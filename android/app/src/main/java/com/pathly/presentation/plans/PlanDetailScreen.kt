@@ -190,14 +190,20 @@ fun PlanDetailRoute(
 private sealed interface PlanDialog {
   data object Title : PlanDialog
   data object Dates : PlanDialog
-  data object Places : PlanDialog
+
+  /** 登録済みの場所から選んで [day] 日目に足す。 */
+  data class Places(val day: Int) : PlanDialog
   data object Tracks : PlanDialog
-  data object NewMemo : PlanDialog
+
+  /** 予定の行を [day] 日目に足す。 */
+  data class NewMemo(val day: Int) : PlanDialog
   data object Leave : PlanDialog
   data object DiscardDraft : PlanDialog
   data class EditItem(val itemId: Long) : PlanDialog
   data class MoveDay(val itemId: Long) : PlanDialog
-  data class AddFromMap(val placeId: Long, val name: String) : PlanDialog
+
+  /** 地図の登録済みの場所を [day] 日目に足すか聞く。 */
+  data class AddFromMap(val placeId: Long, val name: String, val day: Int) : PlanDialog
 }
 
 @Composable
@@ -232,7 +238,7 @@ private fun PlanDetailContent(
   var dialog by remember { mutableStateOf<PlanDialog?>(null) }
   // 保存していない変更があれば、戻る前に保存・下書き・破棄を聞く。
   val requestBack = { if (edit.hasUnsavedChanges) dialog = PlanDialog.Leave else onBack() }
-  BackHandler(enabled = edit.hasUnsavedChanges && dialog != PlanDialog.Places && dialog != PlanDialog.Tracks) { dialog = PlanDialog.Leave }
+  BackHandler(enabled = edit.hasUnsavedChanges && dialog !is PlanDialog.Places && dialog != PlanDialog.Tracks) { dialog = PlanDialog.Leave }
 
   // 計画と実績（結び付いた経路・行った・記録中の経路 → docs/specs/plans.md の「計画と実績」）。
   val actuals by viewModel.actuals.state.collectAsStateWithLifecycle()
@@ -351,10 +357,13 @@ private fun PlanDetailContent(
     fittedLive = true
   }
   // 足した後は、足した日の見出しへ寄せる（足した行が見える所へ。日帰りは末尾へ）。行が増えてから動かす。
+  // その日の「＋ 足す」が丸ごと見えていれば動かさない（足した行はそのすぐ上に出る）。
   var scrollToDay by remember { mutableStateOf<Int?>(null) }
   LaunchedEffect(detail.items.size) {
     val target = scrollToDay ?: return@LaunchedEffect
     scrollToDay = null
+    val info = sheetListState.layoutInfo
+    if (info.visibleItemsInfo.any { it.key == addEntryKey(target) && it.offset + it.size <= info.viewportEndOffset }) return@LaunchedEffect
     val index = if (plan.isDayTrip) sheetListState.layoutInfo.totalItemsCount - 1 else headerIndexOf(detail, target)
     index?.takeIf { it >= 0 }?.let { sheetListState.animateScrollToItem(it) }
   }
@@ -363,9 +372,11 @@ private fun PlanDetailContent(
     if (day == null || plan.isDayTrip) return@LaunchedEffect
     headerIndexOf(detail, day)?.let { sheetListState.animateScrollToItem(it) }
   }
-  // 足す日: 選んでいる日（「すべて」なら最後の日）。
+  // 地図から足す日: 選んでいる日（「すべて」なら最後の日）。日の終わりの「＋ 足す」からは、その日。
   val addDay = day ?: plan.dayCount
-  val destination = if (plan.isDayTrip) "この計画に足す" else "${dayLabel(plan, addDay)} に足す"
+  val destinationOf: (Int) -> String = { d -> if (plan.isDayTrip) "この計画に足す" else "${dayLabel(plan, d)} に足す" }
+  // 「＋ 足す」の「検索して足す」「地図で選ぶ」で選んだ日。登録のシートを開くときに足す日の初期にし、使ったら消す。
+  var pendingAddDay by remember { mutableStateOf<Int?>(null) }
 
   // 新しく登録した場所を足したら、その日へシートを寄せる（足すのは登録が済んでから ViewModel が行う）。
   LaunchedEffect(viewModel) {
@@ -388,11 +399,13 @@ private fun PlanDetailContent(
     snapshotFlow { sheetState.detent }.first { it == SheetDetent.HIDDEN }
     snapshotFlow { sheetState.detent }.first { it != SheetDetent.HIDDEN }
     pickOnMap = false
+    pendingAddDay = null
   }
   // 「地図で選ぶ」の間に戻るを押したら、選ぶのをやめて計画のシートを戻す（計画の一覧へは戻らない）。
   // 保存していない変更のときの戻る（上の BackHandler）より後に置き、こちらを先に効かせる。
   BackHandler(enabled = pickOnMap && placeSheetTarget == null) {
     pickOnMap = false
+    pendingAddDay = null
     sheetState.settleTo(SheetDetent.PEEK)
   }
   // 登録のシートを開いた場所へ地図を寄せる（シートの裏に隠れないように）。
@@ -420,15 +433,17 @@ private fun PlanDetailContent(
       onBringUp = { viewModel.regionMarkers.bringUp(it.placeId, VISIBLE_REGION_CHIPS - 1) },
     )
   }
+  // 登録のシートで足す日（初期は「＋ 足す」で選んだ日、無ければ今見ている日。「すべて」なら最後の日）。
+  var registerDay by remember { mutableIntStateOf(addDay) }
   fun openRegister(target: PlaceSheetTarget) {
+    registerDay = pendingAddDay ?: addDay
+    pendingAddDay = null
     pickOnMap = false
     // 出ているスナックバー（取り消しは押すまで残る）が登録のボタンに重ならないように閉じる。
     onDismissSnackbar()
     infoWindow.close()
     placeSheetTarget = target
   }
-  // 登録のシートで足す日（初期は今見ている日。「すべて」なら最後の日）。
-  var registerDay by remember(placeSheetTarget) { mutableIntStateOf(addDay) }
   val registerOptions = PlaceRegisterOptions(
     initialWishlist = true,
     registerLabel = if (plan.isDayTrip) "登録して足す" else "登録して ${registerDay}日目に足す",
@@ -457,7 +472,12 @@ private fun PlanDetailContent(
       onPOIClick = { openRegister(PlaceSheetTarget.NewPoi(it)) },
     ) {
       // 登録済みの場所（レイヤーで出したとき）。押すと、この計画に足すかを聞く。
-      RegisteredPlaceMarkers(registeredPlaces.visible, infoWindow) { dialog = PlanDialog.AddFromMap(it.placeId, it.name ?: "この場所") }
+      // 「＋ 足す」の「地図で選ぶ」の途中なら、その日に足す。
+      RegisteredPlaceMarkers(registeredPlaces.visible, infoWindow) {
+        dialog = PlanDialog.AddFromMap(it.placeId, it.name ?: "この場所", pendingAddDay ?: addDay)
+        pendingAddDay = null
+        pickOnMap = false
+      }
       // 実際の経路（「実際も見る」の間）。その日の色の実線で、道に沿って描く。計画の線（点線の直線）・マーカーより奥。
       PlanActualTracks(
         lines = shownLines.map { it.second },
@@ -648,17 +668,19 @@ private fun PlanDetailContent(
           listState = sheetListState,
           selectedDay = day,
           actions = PlanSheetActions(
-            onPickPlaces = { dialog = PlanDialog.Places },
+            onPickPlaces = { dialog = PlanDialog.Places(it) },
             onSearchPlace = {
+              pendingAddDay = it
               mapSearchBias = cameraPositionState.projection?.visibleRegion?.latLngBounds?.toGeoBounds()
               viewModel.startPlaceSearch()
               mapSearchOpen = true
             },
             onPickOnMap = {
+              pendingAddDay = it
               pickOnMap = true
               sheetState.settleTo(SheetDetent.HIDDEN)
             },
-            onAddMemo = { dialog = PlanDialog.NewMemo },
+            onAddMemo = { dialog = PlanDialog.NewMemo(it) },
             onSummaryClick = { dialog = PlanDialog.Dates },
             onDayClick = { onSelectDay(if (day == it) null else it) },
             onRemoveDay = viewModel::removeDay,
@@ -747,12 +769,16 @@ private fun PlanDetailContent(
           openRegister(PlaceSheetTarget.NewSearchResult(result))
         },
         // 地域: 閉じて、目印を出し、その地域の範囲へ地図を移す。
+        // 「＋ 足す」から開いていれば、足す日（pendingAddDay）は残す（移った地域で地図をタップして足すことが多いため）。
         onRegionSelected = { region ->
           mapSearchOpen = false
           viewModel.regionMarkers.show(region)
           scope.launch { cameraPositionState.animate(CameraUpdateFactory.newLatLngBounds(region.bounds.toLatLngBounds(), with(density) { FitPadding.roundToPx() })) }
         },
-        onClose = { mapSearchOpen = false },
+        onClose = {
+          mapSearchOpen = false
+          pendingAddDay = null
+        },
         modifier = Modifier.align(Alignment.TopCenter),
         belowModes = regionChips,
       )
@@ -771,13 +797,13 @@ private fun PlanDetailContent(
       )
     }
 
-    if (dialog == PlanDialog.Places) {
+    (dialog as? PlanDialog.Places)?.let { picking ->
       PlacePickerRoute(
         viewModel = placesViewModel,
-        destination = destination,
+        destination = destinationOf(picking.day),
         onAdd = {
-          scrollToDay = addDay
-          viewModel.addPlaces(addDay, it)
+          scrollToDay = picking.day
+          viewModel.addPlaces(picking.day, it)
         },
         onClose = { dialog = null },
       )
@@ -785,7 +811,7 @@ private fun PlanDetailContent(
   }
 
   when (val d = dialog) {
-    null, PlanDialog.Places, PlanDialog.Tracks -> Unit
+    null, is PlanDialog.Places, PlanDialog.Tracks -> Unit
 
     PlanDialog.Title -> PlanTitleDialog(plan = plan, onSave = viewModel::updateTitleAndNote, onDismiss = { dialog = null })
 
@@ -798,11 +824,11 @@ private fun PlanDetailContent(
       outsideTracksOf = { start, days -> viewModel.tracksOutside(start, days).map { trackTitle(it, ZoneId.systemDefault(), LocalDate.now()) } },
     )
 
-    PlanDialog.NewMemo -> PlanItemDialog(
+    is PlanDialog.NewMemo -> PlanItemDialog(
       item = null,
       onSave = { title, time, _, note ->
-        scrollToDay = addDay
-        viewModel.addMemo(addDay, title.orEmpty(), time, note)
+        scrollToDay = d.day
+        viewModel.addMemo(d.day, title.orEmpty(), time, note)
       },
       onDismiss = { dialog = null },
     )
@@ -840,12 +866,12 @@ private fun PlanDetailContent(
     is PlanDialog.AddFromMap -> AlertDialog(
       onDismissRequest = { dialog = null },
       title = { Text(d.name, maxLines = 2, overflow = TextOverflow.Ellipsis) },
-      text = { Text("この場所を$destination。") },
+      text = { Text("この場所を${destinationOf(d.day)}。") },
       confirmButton = {
         TextButton(onClick = {
           dialog = null
-          scrollToDay = addDay
-          viewModel.addPlaces(addDay, listOf(d.placeId))
+          scrollToDay = d.day
+          viewModel.addPlaces(d.day, listOf(d.placeId))
         }, modifier = Modifier.testTag("planAddFromMap")) { Text("足す") }
       },
       dismissButton = { TextButton(onClick = { dialog = null }) { Text("やめる") } },
