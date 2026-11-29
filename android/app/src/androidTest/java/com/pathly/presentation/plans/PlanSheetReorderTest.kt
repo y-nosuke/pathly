@@ -27,7 +27,7 @@ import kotlin.math.abs
 
 /**
  * 計画のシートの行を取っ手で掴んで別の日へ移す（→ docs/specs/plans.md の「並べ替え」・#288）。
- * 端での送りの速さは PlanReorderTest（送り続ける間は描き直しが止まず、画面のテストでは時間を進められないため）。
+ * 並びの動かし方は PlanReorderTest。指への追従と端での送りはライブラリ（Reorderable）が受け持つ。
  */
 @RunWith(AndroidJUnit4::class)
 class PlanSheetReorderTest {

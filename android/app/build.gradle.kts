@@ -170,6 +170,8 @@ dependencies {
   implementation(libs.androidx.ui.graphics)
   implementation(libs.androidx.ui.tooling.preview)
   implementation(libs.androidx.material3)
+  // 一覧の行の並べ替え（計画のシート。→ adr/0051）
+  implementation(libs.reorderable)
 
   // Room
   implementation(libs.androidx.room.runtime)
