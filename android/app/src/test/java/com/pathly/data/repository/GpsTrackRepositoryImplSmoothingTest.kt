@@ -30,6 +30,7 @@ class GpsTrackRepositoryImplSmoothingTest {
     gpsPointDao,
     smoothedPointDao,
     stopDao,
+    mockk<PlanHistory>(relaxed = true),
   )
 
   // まっすぐ北へ等速で進む点列（ジャンプ除外に引っかからない）。

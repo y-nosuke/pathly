@@ -241,7 +241,8 @@ class LocationTrackingService : Service() {
             // 確定が終わらなければ isActive = 1 のまま残り、次の起動で「再開する／完了にする」
             // として現れる＝失敗が隠れない。
             advance(trackId, isFinal = true)
-            gpsTrackDao.finishTrack(trackId, Date())
+            // 閉じたら、結び付いた計画の状態も求め直す（最後の日の後に止めたら完了になる → adr/0054）。
+            gpsTrackRepository.finishTrack(trackId, Date())
           }
           currentTrackId = null
         }

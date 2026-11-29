@@ -6,12 +6,15 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyRow
@@ -21,14 +24,15 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedIconButton
 import androidx.compose.material3.SnackbarHostState
-import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -47,10 +51,13 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -70,9 +77,12 @@ import com.pathly.R
 import com.pathly.domain.model.GeoBounds
 import com.pathly.domain.model.GpsTrack
 import com.pathly.domain.model.MapSurface
+import com.pathly.domain.model.Plan
 import com.pathly.domain.model.PlanDetail
 import com.pathly.domain.model.PlanItem
 import com.pathly.domain.model.PlanSlot
+import com.pathly.domain.model.PlanStatus
+import com.pathly.domain.model.PlanStatusRules
 import com.pathly.presentation.common.DefaultMapLocation
 import com.pathly.presentation.common.FloatingSheet
 import com.pathly.presentation.common.MapBackTitle
@@ -83,12 +93,12 @@ import com.pathly.presentation.common.MapOverflowMenuButton
 import com.pathly.presentation.common.MapPinMarker
 import com.pathly.presentation.common.MapRegisteredPlaces
 import com.pathly.presentation.common.MapRoundButton
-import com.pathly.presentation.common.MapRoundButtonSize
 import com.pathly.presentation.common.MapTopBar
 import com.pathly.presentation.common.MapTopBarInset
 import com.pathly.presentation.common.RegionBoundaries
 import com.pathly.presentation.common.RegisteredPlaceMarkers
 import com.pathly.presentation.common.RegisteredPlacesLayerButton
+import com.pathly.presentation.common.SheetActionsBar
 import com.pathly.presentation.common.SheetDetent
 import com.pathly.presentation.common.SheetRestoreButtonInset
 import com.pathly.presentation.common.SwipeDismissSnackbarHost
@@ -151,11 +161,6 @@ fun PlanDetailRoute(
 
         // 中身の側で、足した日へシートを寄せる。
         is PlanDetailEvent.PlaceAdded -> Unit
-
-        is PlanDetailEvent.ItemRemoved -> scope.launch {
-          val result = snackbarHostState.showSnackbar("「${event.label}」を外しました", actionLabel = "取り消す")
-          if (result == SnackbarResult.ActionPerformed) viewModel.undoRemoveItem()
-        }
       }
     }
   }
@@ -184,14 +189,20 @@ fun PlanDetailRoute(
 private sealed interface PlanDialog {
   data object Title : PlanDialog
   data object Dates : PlanDialog
-  data object Places : PlanDialog
+
+  /** 登録済みの場所から選んで [day] 日目に足す。 */
+  data class Places(val day: Int) : PlanDialog
   data object Tracks : PlanDialog
-  data object NewMemo : PlanDialog
+
+  /** 予定の行を [day] 日目に足す。 */
+  data class NewMemo(val day: Int) : PlanDialog
   data object Leave : PlanDialog
   data object DiscardDraft : PlanDialog
   data class EditItem(val itemId: Long) : PlanDialog
   data class MoveDay(val itemId: Long) : PlanDialog
-  data class AddFromMap(val placeId: Long, val name: String) : PlanDialog
+
+  /** 地図の登録済みの場所を [day] 日目に足すか聞く。 */
+  data class AddFromMap(val placeId: Long, val name: String, val day: Int) : PlanDialog
 }
 
 @Composable
@@ -226,7 +237,7 @@ private fun PlanDetailContent(
   var dialog by remember { mutableStateOf<PlanDialog?>(null) }
   // 保存していない変更があれば、戻る前に保存・下書き・破棄を聞く。
   val requestBack = { if (edit.hasUnsavedChanges) dialog = PlanDialog.Leave else onBack() }
-  BackHandler(enabled = edit.hasUnsavedChanges && dialog != PlanDialog.Places && dialog != PlanDialog.Tracks) { dialog = PlanDialog.Leave }
+  BackHandler(enabled = edit.hasUnsavedChanges && dialog !is PlanDialog.Places && dialog != PlanDialog.Tracks) { dialog = PlanDialog.Leave }
 
   // 計画と実績（結び付いた経路・行った・記録中の経路 → docs/specs/plans.md の「計画と実績」）。
   val actuals by viewModel.actuals.state.collectAsStateWithLifecycle()
@@ -234,6 +245,10 @@ private fun PlanDetailContent(
   val showActualTracks by viewModel.actuals.showTracks.collectAsStateWithLifecycle()
   val actualLines by viewModel.actuals.lines.collectAsStateWithLifecycle()
   val actualStops by viewModel.actuals.stops.collectAsStateWithLifecycle()
+  // 保存済みの計画の今の状態（→ docs/specs/plans.md の「計画の状態」）。
+  val savedPlan by viewModel.savedPlan.collectAsStateWithLifecycle()
+  // 日付が過ぎたのに経路が無い（保存済みの日付で見る。帯で完了・中止を選んでもらう）。
+  val overdue = savedPlan?.let { PlanStatusRules.isOverdue(it, LocalDate.now()) } == true
 
   // 新しく登録する場所（地図のタップ・POI・検索で選んだ施設）。出している間は計画のシートを下げて登録のシートを出す。
   var placeSheetTarget by remember { mutableStateOf<PlaceSheetTarget?>(null) }
@@ -248,6 +263,8 @@ private fun PlanDetailContent(
   val sheetState = rememberFloatingSheetState()
   val placeSheetState = rememberFloatingSheetState(peekFraction = PLACE_SHEET_PEEK_FRACTION)
   val sheetListState = rememberLazyListState()
+  // シートの下端の操作の行の高さ（しまっている間は 0）。スナックバーをその上に出すため。
+  var actionsBarHeight by remember { mutableStateOf(0.dp) }
   // 地図の下の余白は、いま出ているシート（登録のシートか計画のシート）に合わせる。
   val activeSheet = if (placeSheetTarget != null) placeSheetState else sheetState
   val mapBottomPadding = activeSheet.heightOf(activeSheet.detent)
@@ -262,7 +279,8 @@ private fun PlanDetailContent(
   // 日のチップの行・下書きの帯の分だけ、地図の上の余白を足す（マーカーが隠れないように）。
   val showPickBanner = pickOnMap && placeSheetTarget == null
   val topInset = MapTopBarInset + (if (plan.isDayTrip) 0.dp else DayChipRowHeight) +
-    (if (draftUpdatedAt != null) DraftBannerHeight else 0.dp) + (if (showPickBanner) DraftBannerHeight else 0.dp)
+    (if (draftUpdatedAt != null) DraftBannerHeight else 0.dp) + (if (showPickBanner) DraftBannerHeight else 0.dp) +
+    (if (overdue) DraftBannerHeight else 0.dp)
   val day = selectedDay?.takeIf { it in 1..plan.dayCount }
   // 実際の経路・立ち寄りが計画の何日目か（日付の外・日付なしなら null）。日の色で計画の線と対応させる。
   val zone = remember { ZoneId.systemDefault() }
@@ -295,6 +313,12 @@ private fun PlanDetailContent(
   // 出ているマーカーがすべて入るように寄せる（開いたとき・日を選び直したとき・行が増減したとき）。
   val fitKey = "$day:$showActualTracks:" + shownItems.joinToString(",") { "${it.place!!.placeId}" }
   var fittedFor by rememberSaveable { mutableStateOf<String?>(null) }
+  // 右下の［全体］は、寄せる先（下の LaunchedEffect の points と同じもの）が 1 つでもあれば出す。
+  // 場所の行が無い計画でも、結び付けた経路・立ち寄りがあればそこへ寄せられるようにする。
+  val hasFitTarget = shownItems.isNotEmpty() ||
+    shownLines.any { (_, line) -> line.second.any { it.isNotEmpty() } } ||
+    !shownLive?.smoothedPoints.isNullOrEmpty() ||
+    shownStops.isNotEmpty()
   // 右下の［全体］を押した回数。押すたびに寄せ直す（寄せる先が変わっていなくても）。
   var fitRequest by remember { mutableIntStateOf(0) }
   LaunchedEffect(mapLoaded, fitKey, fitRequest) {
@@ -343,10 +367,13 @@ private fun PlanDetailContent(
     fittedLive = true
   }
   // 足した後は、足した日の見出しへ寄せる（足した行が見える所へ。日帰りは末尾へ）。行が増えてから動かす。
+  // その日の「＋ 足す」が丸ごと見えていれば動かさない（足した行はそのすぐ上に出る）。
   var scrollToDay by remember { mutableStateOf<Int?>(null) }
   LaunchedEffect(detail.items.size) {
     val target = scrollToDay ?: return@LaunchedEffect
     scrollToDay = null
+    val info = sheetListState.layoutInfo
+    if (info.visibleItemsInfo.any { it.key == addEntryKey(target) && it.offset + it.size <= info.viewportEndOffset }) return@LaunchedEffect
     val index = if (plan.isDayTrip) sheetListState.layoutInfo.totalItemsCount - 1 else headerIndexOf(detail, target)
     index?.takeIf { it >= 0 }?.let { sheetListState.animateScrollToItem(it) }
   }
@@ -355,9 +382,11 @@ private fun PlanDetailContent(
     if (day == null || plan.isDayTrip) return@LaunchedEffect
     headerIndexOf(detail, day)?.let { sheetListState.animateScrollToItem(it) }
   }
-  // 足す日: 選んでいる日（「すべて」なら最後の日）。
+  // 地図から足す日: 選んでいる日（「すべて」なら最後の日）。日の終わりの「＋ 足す」からは、その日。
   val addDay = day ?: plan.dayCount
-  val destination = if (plan.isDayTrip) "この計画に足す" else "${dayLabel(plan, addDay)} に足す"
+  val destinationOf: (Int) -> String = { d -> if (plan.isDayTrip) "この計画に足す" else "${dayLabel(plan, d)} に足す" }
+  // 「＋ 足す」の「検索して足す」「地図で選ぶ」で選んだ日。登録のシートを開くときに足す日の初期にし、使ったら消す。
+  var pendingAddDay by remember { mutableStateOf<Int?>(null) }
 
   // 新しく登録した場所を足したら、その日へシートを寄せる（足すのは登録が済んでから ViewModel が行う）。
   LaunchedEffect(viewModel) {
@@ -380,11 +409,13 @@ private fun PlanDetailContent(
     snapshotFlow { sheetState.detent }.first { it == SheetDetent.HIDDEN }
     snapshotFlow { sheetState.detent }.first { it != SheetDetent.HIDDEN }
     pickOnMap = false
+    pendingAddDay = null
   }
   // 「地図で選ぶ」の間に戻るを押したら、選ぶのをやめて計画のシートを戻す（計画の一覧へは戻らない）。
   // 保存していない変更のときの戻る（上の BackHandler）より後に置き、こちらを先に効かせる。
   BackHandler(enabled = pickOnMap && placeSheetTarget == null) {
     pickOnMap = false
+    pendingAddDay = null
     sheetState.settleTo(SheetDetent.PEEK)
   }
   // 登録のシートを開いた場所へ地図を寄せる（シートの裏に隠れないように）。
@@ -412,15 +443,17 @@ private fun PlanDetailContent(
       onBringUp = { viewModel.regionMarkers.bringUp(it.placeId, VISIBLE_REGION_CHIPS - 1) },
     )
   }
+  // 登録のシートで足す日（初期は「＋ 足す」で選んだ日、無ければ今見ている日。「すべて」なら最後の日）。
+  var registerDay by remember { mutableIntStateOf(addDay) }
   fun openRegister(target: PlaceSheetTarget) {
+    registerDay = pendingAddDay ?: addDay
+    pendingAddDay = null
     pickOnMap = false
     // 出ているスナックバー（取り消しは押すまで残る）が登録のボタンに重ならないように閉じる。
     onDismissSnackbar()
     infoWindow.close()
     placeSheetTarget = target
   }
-  // 登録のシートで足す日（初期は今見ている日。「すべて」なら最後の日）。
-  var registerDay by remember(placeSheetTarget) { mutableIntStateOf(addDay) }
   val registerOptions = PlaceRegisterOptions(
     initialWishlist = true,
     registerLabel = if (plan.isDayTrip) "登録して足す" else "登録して ${registerDay}日目に足す",
@@ -449,7 +482,12 @@ private fun PlanDetailContent(
       onPOIClick = { openRegister(PlaceSheetTarget.NewPoi(it)) },
     ) {
       // 登録済みの場所（レイヤーで出したとき）。押すと、この計画に足すかを聞く。
-      RegisteredPlaceMarkers(registeredPlaces.visible, infoWindow) { dialog = PlanDialog.AddFromMap(it.placeId, it.name ?: "この場所") }
+      // 「＋ 足す」の「地図で選ぶ」の途中なら、その日に足す。
+      RegisteredPlaceMarkers(registeredPlaces.visible, infoWindow) {
+        dialog = PlanDialog.AddFromMap(it.placeId, it.name ?: "この場所", pendingAddDay ?: addDay)
+        pendingAddDay = null
+        pickOnMap = false
+      }
       // 実際の経路（「実際も見る」の間）。その日の色の実線で、道に沿って描く。計画の線（点線の直線）・マーカーより奥。
       PlanActualTracks(
         lines = shownLines.map { it.second },
@@ -541,9 +579,6 @@ private fun PlanDetailContent(
           )
         },
         actions = {
-          // 一度も保存していない計画だけ、画面を閉じずに下書きに残せる（保存済みの計画は「保存」で足りる）。
-          if (edit.isNew) DraftSaveButton(enabled = edit.hasUnsavedChanges, onClick = { viewModel.saveDraft() })
-          SaveButton(enabled = edit.canSave, onClick = { viewModel.save() })
           PlanLayersButton(
             registeredPlaces = registeredPlaces,
             linkedTrackCount = actuals.linked.size,
@@ -565,6 +600,16 @@ private fun PlanDetailContent(
                 close()
                 dialog = PlanDialog.Tracks
               }, modifier = Modifier.testTag("planMenuLinkTracks"))
+            }
+            // 完了・中止は保存を待たずにすぐ入る（確認もスナックバーも出さない）。手で付けたものだけ取り消せる。
+            savedPlan?.let { saved ->
+              PlanStatusMenuItems(
+                plan = saved,
+                cancelUndoOverlap = viewModel.cancelUndoOverlap(),
+                onSetStatus = viewModel::setStatus,
+                onUndo = viewModel::undoStatus,
+                close = close,
+              )
             }
             if (edit.draftId != null) {
               DropdownMenuItem(text = { Text("下書きを捨てる") }, onClick = {
@@ -596,6 +641,18 @@ private fun PlanDetailContent(
           if (showPickBanner) {
             MapNoticeBanner(text = "地図をタップして足す場所を選ぶ", icon = R.drawable.ic_add, onClick = null)
           }
+          if (overdue) {
+            MapNoticeBanner(
+              text = "日付が過ぎました",
+              icon = R.drawable.ic_event_note,
+              onClick = null,
+              modifier = Modifier.testTag("planOverdueBanner"),
+              actions = {
+                TextButton(onClick = { viewModel.setStatus(PlanStatus.DONE) }, modifier = Modifier.testTag("planOverdueDone")) { Text("完了にする") }
+                TextButton(onClick = { viewModel.setStatus(PlanStatus.CANCELLED) }, modifier = Modifier.testTag("planOverdueCancel")) { Text("中止にする") }
+              },
+            )
+          }
           if (!plan.isDayTrip) DayChips(plan = detail, selectedDay = day, onSelect = onSelectDay)
           regionChips()
         },
@@ -607,10 +664,10 @@ private fun PlanDetailContent(
         bottomInset = if (activeSheet.detent == SheetDetent.HIDDEN) SheetRestoreButtonInset else mapBottomPadding,
         modifier = Modifier.align(Alignment.BottomEnd),
       ) {
-        if (shownItems.isNotEmpty()) {
+        if (hasFitTarget) {
           MapRoundButton(
             icon = R.drawable.ic_fit,
-            contentDescription = "計画の全体を見る",
+            contentDescription = "全体を見る",
             onClick = {
               fittedFor = null
               fitRequest++
@@ -642,18 +699,21 @@ private fun PlanDetailContent(
           detail = detail,
           listState = sheetListState,
           selectedDay = day,
+          status = savedPlan?.status,
           actions = PlanSheetActions(
-            onPickPlaces = { dialog = PlanDialog.Places },
+            onPickPlaces = { dialog = PlanDialog.Places(it) },
             onSearchPlace = {
+              pendingAddDay = it
               mapSearchBias = cameraPositionState.projection?.visibleRegion?.latLngBounds?.toGeoBounds()
               viewModel.startPlaceSearch()
               mapSearchOpen = true
             },
             onPickOnMap = {
+              pendingAddDay = it
               pickOnMap = true
               sheetState.settleTo(SheetDetent.HIDDEN)
             },
-            onAddMemo = { dialog = PlanDialog.NewMemo },
+            onAddMemo = { dialog = PlanDialog.NewMemo(it) },
             onSummaryClick = { dialog = PlanDialog.Dates },
             onDayClick = { onSelectDay(if (day == it) null else it) },
             onRemoveDay = viewModel::removeDay,
@@ -694,6 +754,14 @@ private fun PlanDetailContent(
           sheetDayOf = { date -> if (plan.startDate == null && plan.isDayTrip) 1 else dayOfDate(date) },
           stopColorOf = { stop -> if (stop.live) PathlyMapColors.CurrentStop else actualColor(dayOfDate(stop.date)) },
         )
+        PlanEditActionsBar(
+          edit = edit,
+          onSaveDraft = viewModel::saveDraft,
+          onSave = viewModel::save,
+          onUndo = viewModel::undo,
+          onRedo = viewModel::redo,
+          modifier = Modifier.onSizeChanged { actionsBarHeight = with(density) { it.height.toDp() } },
+        )
       }
     }
 
@@ -709,7 +777,14 @@ private fun PlanDetailContent(
       registerOptions = registerOptions,
     )
 
-    snackbarHost(Modifier.align(Alignment.BottomCenter))
+    // シートの下端の操作の行（下書き・保存）が出ている間は、スナックバーをその上に出す
+    // （取り消しは押すまで残るので、重なると保存が押せなくなる）。
+    // 高さは伸び縮みの間ずっと変わるので、読むのは下の小さな関数の中だけにする（画面ごと組み直さないように）。
+    LiftedSnackbarHost(
+      liftBy = { if (placeSheetTarget == null && sheetState.detent != SheetDetent.HIDDEN) actionsBarHeight else 0.dp },
+      snackbarHost = snackbarHost,
+      modifier = Modifier.align(Alignment.BottomCenter),
+    )
 
     // 地図はそのままに上端へ検索窓を重ねる（記録画面と同じ窓）。
     if (mapSearchOpen) {
@@ -729,12 +804,16 @@ private fun PlanDetailContent(
           openRegister(PlaceSheetTarget.NewSearchResult(result))
         },
         // 地域: 閉じて、目印を出し、その地域の範囲へ地図を移す。
+        // 「＋ 足す」から開いていれば、足す日（pendingAddDay）は残す（移った地域で地図をタップして足すことが多いため）。
         onRegionSelected = { region ->
           mapSearchOpen = false
           viewModel.regionMarkers.show(region)
           scope.launch { cameraPositionState.animate(CameraUpdateFactory.newLatLngBounds(region.bounds.toLatLngBounds(), with(density) { FitPadding.roundToPx() })) }
         },
-        onClose = { mapSearchOpen = false },
+        onClose = {
+          mapSearchOpen = false
+          pendingAddDay = null
+        },
         modifier = Modifier.align(Alignment.TopCenter),
         belowModes = regionChips,
       )
@@ -753,13 +832,13 @@ private fun PlanDetailContent(
       )
     }
 
-    if (dialog == PlanDialog.Places) {
+    (dialog as? PlanDialog.Places)?.let { picking ->
       PlacePickerRoute(
         viewModel = placesViewModel,
-        destination = destination,
+        destination = destinationOf(picking.day),
         onAdd = {
-          scrollToDay = addDay
-          viewModel.addPlaces(addDay, it)
+          scrollToDay = picking.day
+          viewModel.addPlaces(picking.day, it)
         },
         onClose = { dialog = null },
       )
@@ -767,7 +846,7 @@ private fun PlanDetailContent(
   }
 
   when (val d = dialog) {
-    null, PlanDialog.Places, PlanDialog.Tracks -> Unit
+    null, is PlanDialog.Places, PlanDialog.Tracks -> Unit
 
     PlanDialog.Title -> PlanTitleDialog(plan = plan, onSave = viewModel::updateTitleAndNote, onDismiss = { dialog = null })
 
@@ -780,11 +859,11 @@ private fun PlanDetailContent(
       outsideTracksOf = { start, days -> viewModel.tracksOutside(start, days).map { trackTitle(it, ZoneId.systemDefault(), LocalDate.now()) } },
     )
 
-    PlanDialog.NewMemo -> PlanItemDialog(
+    is PlanDialog.NewMemo -> PlanItemDialog(
       item = null,
       onSave = { title, time, _, note ->
-        scrollToDay = addDay
-        viewModel.addMemo(addDay, title.orEmpty(), time, note)
+        scrollToDay = d.day
+        viewModel.addMemo(d.day, title.orEmpty(), time, note)
       },
       onDismiss = { dialog = null },
     )
@@ -822,12 +901,12 @@ private fun PlanDetailContent(
     is PlanDialog.AddFromMap -> AlertDialog(
       onDismissRequest = { dialog = null },
       title = { Text(d.name, maxLines = 2, overflow = TextOverflow.Ellipsis) },
-      text = { Text("この場所を$destination。") },
+      text = { Text("この場所を${destinationOf(d.day)}。") },
       confirmButton = {
         TextButton(onClick = {
           dialog = null
-          scrollToDay = addDay
-          viewModel.addPlaces(addDay, listOf(d.placeId))
+          scrollToDay = d.day
+          viewModel.addPlaces(d.day, listOf(d.placeId))
         }, modifier = Modifier.testTag("planAddFromMap")) { Text("足す") }
       },
       dismissButton = { TextButton(onClick = { dialog = null }) { Text("やめる") } },
@@ -852,46 +931,52 @@ private fun PlanDetailContent(
   }
 }
 
-/** 上のバーの「保存」。保存できる変更があるときだけ押せる。 */
+/** スナックバーを [liftBy] の分（0 より大きければナビゲーションバーの分も）持ち上げて出す。 */
 @Composable
-private fun SaveButton(enabled: Boolean, onClick: () -> Unit) {
-  Button(
-    onClick = onClick,
-    enabled = enabled,
-    elevation = ButtonDefaults.buttonElevation(defaultElevation = PathlyElevation.floating, disabledElevation = PathlyElevation.floating),
-    // 押せないときも地図の上で見えるよう、地は白くする。
-    colors = ButtonDefaults.buttonColors(
-      disabledContainerColor = MaterialTheme.colorScheme.surface,
-      disabledContentColor = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.38f),
-    ),
-    contentPadding = PaddingValues(horizontal = PathlySpacing.md),
-    modifier = Modifier
-      .height(MapRoundButtonSize)
-      .testTag("planSave"),
-  ) {
-    Text("保存")
-  }
+private fun LiftedSnackbarHost(liftBy: () -> Dp, snackbarHost: @Composable (Modifier) -> Unit, modifier: Modifier = Modifier) {
+  val lift = liftBy()
+  snackbarHost(modifier.then(if (lift > 0.dp) Modifier.navigationBarsPadding().padding(bottom = lift) else Modifier))
 }
 
-/** 上のバーの「下書き」（下書きに残す。一度も保存していない計画だけ）。画面は閉じない。 */
+/**
+ * 計画のシートの下端に固定する操作の行（場所の詳細の「保存」の行と同じ形 → docs/specs/plans.md の「保存と下書き」）。
+ * 押せるものがあるときだけ下から出し、無いうちはその分を一覧に回す。左に一つ戻す・進める、右に「下書き」「保存」。
+ * 戻す・進めるは、押せないほうも薄く出す（押す所が動かないように）。
+ */
 @Composable
-private fun DraftSaveButton(enabled: Boolean, onClick: () -> Unit) {
-  Button(
-    onClick = onClick,
-    enabled = enabled,
-    elevation = ButtonDefaults.buttonElevation(defaultElevation = PathlyElevation.floating, disabledElevation = PathlyElevation.floating),
-    colors = ButtonDefaults.buttonColors(
-      containerColor = MaterialTheme.colorScheme.surface,
-      contentColor = MaterialTheme.colorScheme.primary,
-      disabledContainerColor = MaterialTheme.colorScheme.surface,
-      disabledContentColor = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.38f),
-    ),
-    contentPadding = PaddingValues(horizontal = PathlySpacing.md),
-    modifier = Modifier
-      .height(MapRoundButtonSize)
-      .testTag("planSaveDraft"),
+internal fun ColumnScope.PlanEditActionsBar(
+  edit: PlanEditState,
+  onSaveDraft: () -> Unit,
+  onSave: () -> Unit,
+  onUndo: () -> Unit,
+  onRedo: () -> Unit,
+  modifier: Modifier = Modifier,
+) {
+  SheetActionsBar(
+    visible = edit.showsEditActions,
+    modifier = modifier,
+    leading = {
+      OutlinedIconButton(onClick = onUndo, enabled = edit.canUndo, modifier = Modifier.testTag("planUndo")) {
+        Icon(painterResource(R.drawable.ic_undo), contentDescription = "一つ戻す")
+      }
+      OutlinedIconButton(onClick = onRedo, enabled = edit.canRedo, modifier = Modifier.testTag("planRedo")) {
+        Icon(painterResource(R.drawable.ic_redo), contentDescription = "一つ進める")
+      }
+    },
   ) {
-    Text("下書き", maxLines = 1)
+    // 一度も保存していない計画だけ、画面を閉じずに下書きに残せる（保存済みの計画は「保存」で足りる）。
+    if (edit.isNew) {
+      OutlinedButton(
+        onClick = onSaveDraft,
+        enabled = edit.hasUnsavedChanges,
+        modifier = Modifier.testTag("planSaveDraft"),
+      ) {
+        Text("下書き", maxLines = 1)
+      }
+    }
+    Button(onClick = onSave, enabled = edit.canSave, modifier = Modifier.testTag("planSave")) {
+      Text("保存", maxLines = 1)
+    }
   }
 }
 
@@ -982,6 +1067,55 @@ private val DayChipRowHeight = 40.dp
 private val FitPadding = 48.dp
 private val RouteWidth = 4.dp
 private const val PLACE_ZOOM = 16f
+
+/**
+ * ⋮ の「完了にする」「中止にする」（準備中・旅行中のとき）と「完了を取り消す」「中止を取り消す」（手で付けたときだけ）。
+ * 中止を取り消すとほかの計画と日付が重なるときは、重なりを添えて押せなくする（日付を直してから取り消す）。
+ */
+@Composable
+private fun PlanStatusMenuItems(plan: Plan, cancelUndoOverlap: Plan?, onSetStatus: (PlanStatus) -> Unit, onUndo: () -> Unit, close: () -> Unit) {
+  if (PlanStatusRules.canFinishManually(plan)) {
+    DropdownMenuItem(text = { Text("完了にする") }, onClick = {
+      close()
+      onSetStatus(PlanStatus.DONE)
+    }, modifier = Modifier.testTag("planMenuDone"))
+    DropdownMenuItem(text = { Text("中止にする") }, onClick = {
+      close()
+      onSetStatus(PlanStatus.CANCELLED)
+    }, modifier = Modifier.testTag("planMenuCancel"))
+  }
+  if (PlanStatusRules.canUndoManually(plan)) {
+    val label = if (plan.status == PlanStatus.CANCELLED) "中止を取り消す" else "完了を取り消す"
+    val blockedBy = cancelUndoOverlap?.takeIf { plan.status == PlanStatus.CANCELLED }
+    DropdownMenuItem(
+      text = {
+        Column {
+          Text(label)
+          if (blockedBy != null) {
+            Text(
+              text = "${overlapRange(plan)} は『${blockedBy.title}』と重なります",
+              style = MaterialTheme.typography.bodySmall,
+              color = MaterialTheme.colorScheme.error,
+            )
+          }
+        }
+      },
+      onClick = {
+        close()
+        onUndo()
+      },
+      enabled = blockedBy == null,
+      modifier = Modifier.testTag("planMenuUndoStatus"),
+    )
+  }
+}
+
+/** 重なりの文言の日付（「11/30〜12/1」）。 */
+private fun overlapRange(plan: Plan): String {
+  val format = java.time.format.DateTimeFormatter.ofPattern("M/d")
+  val start = plan.startDate ?: return ""
+  return "${format.format(start)}〜${format.format(plan.endDate!!)}"
+}
 
 /** 下書きの帯が上の区画で占める高さ。 */
 private val DraftBannerHeight = 48.dp

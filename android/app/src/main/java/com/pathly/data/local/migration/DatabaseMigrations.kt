@@ -599,6 +599,41 @@ object DatabaseMigrations {
     db.execSQL("CREATE INDEX IF NOT EXISTS `index_plan_tracks_planId` ON `plan_tracks` (`planId`)")
   }
 
+  /**
+   * v23 → v24: 計画の状態（`plans` の status・statusSetManually・statusChangedAt）と、変更の履歴（`plan_versions`・
+   * `plan_status_changes`）を足す（→ adr/0054）。計画はまだリリースしていないので、今ある計画の版や状態の変化は作らない
+   * （状態は次に開いたときに求め直され、最初の版は次の保存でできる）。状態が変わった時刻は、ひとまず計画を直した時刻にする。
+   */
+  val MIGRATION_23_24 = loggedMigration(23, 24) { db ->
+    db.execSQL("ALTER TABLE `plans` ADD COLUMN `status` TEXT NOT NULL DEFAULT 'PLANNING'")
+    db.execSQL("ALTER TABLE `plans` ADD COLUMN `statusSetManually` INTEGER NOT NULL DEFAULT 0")
+    db.execSQL("ALTER TABLE `plans` ADD COLUMN `statusChangedAt` INTEGER NOT NULL DEFAULT 0")
+    db.execSQL("UPDATE `plans` SET `statusChangedAt` = `updatedAt`")
+    db.execSQL(
+      "CREATE TABLE IF NOT EXISTS `plan_versions` (" +
+        "`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, " +
+        "`planId` INTEGER NOT NULL, " +
+        "`createdAt` INTEGER NOT NULL, " +
+        "`reason` TEXT, " +
+        "`json` TEXT NOT NULL, " +
+        "FOREIGN KEY(`planId`) REFERENCES `plans`(`id`) ON UPDATE NO ACTION ON DELETE CASCADE )",
+    )
+    db.execSQL("CREATE INDEX IF NOT EXISTS `index_plan_versions_planId` ON `plan_versions` (`planId`)")
+    db.execSQL(
+      "CREATE TABLE IF NOT EXISTS `plan_status_changes` (" +
+        "`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, " +
+        "`planId` INTEGER NOT NULL, " +
+        "`changedAt` INTEGER NOT NULL, " +
+        "`status` TEXT NOT NULL, " +
+        "`reason` TEXT NOT NULL, " +
+        "`versionId` INTEGER, " +
+        "FOREIGN KEY(`planId`) REFERENCES `plans`(`id`) ON UPDATE NO ACTION ON DELETE CASCADE , " +
+        "FOREIGN KEY(`versionId`) REFERENCES `plan_versions`(`id`) ON UPDATE NO ACTION ON DELETE SET NULL )",
+    )
+    db.execSQL("CREATE INDEX IF NOT EXISTS `index_plan_status_changes_planId` ON `plan_status_changes` (`planId`)")
+    db.execSQL("CREATE INDEX IF NOT EXISTS `index_plan_status_changes_versionId` ON `plan_status_changes` (`versionId`)")
+  }
+
   val ALL_MIGRATIONS = arrayOf(
     MIGRATION_1_2,
     MIGRATION_2_3,
@@ -622,6 +657,7 @@ object DatabaseMigrations {
     MIGRATION_20_21,
     MIGRATION_21_22,
     MIGRATION_22_23,
+    MIGRATION_23_24,
     // 将来のマイグレーションをここに追加
   )
 }

@@ -51,6 +51,7 @@ class WishlistRepositoryImplTest {
     planDao,
     placeRepository,
     placeSearchRepository,
+    mockk<PlanHistory>(relaxed = true),
   )
 
   @Test

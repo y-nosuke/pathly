@@ -6,13 +6,18 @@ import com.pathly.data.local.entity.PlanEntity
 import com.pathly.data.local.entity.PlanItemEntity
 import com.pathly.data.local.entity.PlanItemWithPlace
 import com.pathly.data.local.entity.PlanPlaceRow
+import com.pathly.data.local.entity.PlanStatusChangeEntity
 import com.pathly.data.local.entity.PlanTrackEntity
+import com.pathly.data.local.entity.PlanVersionEntity
 import com.pathly.data.local.entity.TrackStartRow
 import com.pathly.domain.model.Plan
 import com.pathly.domain.model.PlanActuals
 import com.pathly.domain.model.PlanDetail
 import com.pathly.domain.model.PlanItem
 import com.pathly.domain.model.PlanPlace
+import com.pathly.domain.model.PlanStatus
+import com.pathly.domain.model.PlanStatusReason
+import com.pathly.domain.model.PlanStatusRules
 import com.pathly.domain.model.PlanSummary
 import com.pathly.domain.model.PlanTrackLink
 import com.pathly.domain.model.PlanTrackSource
@@ -28,6 +33,7 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import java.time.LocalDate
+import java.time.ZoneId
 import java.util.Date
 import java.util.Locale
 import javax.inject.Inject
@@ -38,6 +44,8 @@ class PlanRepositoryImpl @Inject constructor(
   private val planDao: PlanDao,
   // 記録中の「立ち寄り中」も「行った」に数える（立ち寄った時点で付くように → docs/specs/plans.md の「行った」）。
   private val liveStopRepository: LiveStopRepository,
+  // 状態の求め直しと変更の履歴（→ adr/0054）。
+  private val planHistory: PlanHistory,
 ) : PlanRepository {
 
   private val logger = Logger("PlanRepository")
@@ -45,7 +53,14 @@ class PlanRepositoryImpl @Inject constructor(
   // 取り消し用の控え（直前の 1 件だけ。スナックバーは最新の 1 件しか出さない）。
   private var lastDeleted: DeletedPlan? = null
 
-  private class DeletedPlan(val plan: PlanEntity, val items: List<PlanItemEntity>, val draft: PlanDraftEntity?, val tracks: List<PlanTrackEntity>)
+  private class DeletedPlan(
+    val plan: PlanEntity,
+    val items: List<PlanItemEntity>,
+    val draft: PlanDraftEntity?,
+    val tracks: List<PlanTrackEntity>,
+    val versions: List<PlanVersionEntity>,
+    val statusChanges: List<PlanStatusChangeEntity>,
+  )
 
   override fun observePlans(): Flow<List<PlanSummary>> {
     val base = combine(planDao.observePlans(), planDao.observeDrafts(), planDao.observePlaces(), planDao.observeItemPlaces()) { rows, drafts, places, itemPlaces ->
@@ -59,7 +74,7 @@ class PlanRepositoryImpl @Inject constructor(
         if (draft != null && content != null) {
           // 下書きがあれば、名前・日付・場所の数は下書きのもの（開くと下書きの続きから始まるため）。
           val draftPlaces = content.items.mapNotNull { it.placeId }.filter { it in placeIds }
-          ListedPlan(PlanSummary(content.toPlan(row.plan.id, row.plan.createdAt, draft.updatedAt), draftPlaces.size, draft.id), draftPlaces)
+          ListedPlan(PlanSummary(content.toPlan(row.plan.id, row.plan.createdAt, draft.updatedAt).withStatusOf(row.plan), draftPlaces.size, draft.id), draftPlaces)
         } else {
           ListedPlan(PlanSummary(row.plan.toPlan(), row.placeCount), itemPlacesByPlan[row.plan.id].orEmpty())
         }
@@ -75,14 +90,19 @@ class PlanRepositoryImpl @Inject constructor(
     return combine(base, planDao.observeTrackStarts(), planDao.observeAllPlanTracks(), observeTrackVisits()) { listed, startRows, links, visits ->
       val tracks = startRows.map { it.toTrackStart() }
       val linkedByPlan = links.groupBy({ it.planId }, { it.trackId })
+      val zone = ZoneId.systemDefault()
       listed.map { (summary, itemPlaceIds) ->
         // 一度も保存していない計画（id が 0）には結び付かない。
         val linked = if (summary.plan.id != 0L) linkedByPlan[summary.plan.id].orEmpty().toSet() else emptySet()
         val visited = PlanActuals.visitedPlaceIds(linked, visits)
+        val plan = summary.plan
         summary.copy(
           linkedTrackCount = linked.size,
           visitedCount = PlanActuals.visitedItemCount(itemPlaceIds, visited),
           isRecording = PlanActuals.recordingTrackId(linked, tracks) != null,
+          // 「終わった」の並び: 最後の日（日付なしは結び付いた経路の最後の日）、どちらも無ければ状態が変わった日。
+          lastDay = PlanStatusRules.lastDay(plan, tracks.filter { it.trackId in linked }, zone)
+            ?: plan.statusChangedAt?.toInstant()?.atZone(zone)?.toLocalDate(),
         )
       }
     }
@@ -104,22 +124,39 @@ class PlanRepositoryImpl @Inject constructor(
 
   override fun observeDatedPlans(): Flow<List<Plan>> = planDao.observeDatedPlans().map { rows -> rows.map { it.toPlan() } }
 
-  override suspend fun plansOn(date: LocalDate): List<Plan> = planDao.getDatedPlans().map { it.toPlan() }.filter { PlanActuals.covers(it, date) }
+  override fun observePlan(planId: Long): Flow<Plan?> = planDao.observePlan(planId).map { it?.toPlan() }
+
+  // 完了・中止の計画は記録の開始で聞く候補にしない（→ docs/specs/plans.md の「記録の開始で聞く」）。
+  override suspend fun plansOn(date: LocalDate): List<Plan> = planDao.getDatedPlans().map { it.toPlan() }
+    .filter { it.status != PlanStatus.DONE && it.status != PlanStatus.CANCELLED && PlanActuals.covers(it, date) }
 
   override suspend fun linkTrack(planId: Long, trackId: Long, source: PlanTrackSource) {
+    // 付け替えなら、元の計画も求め直す（経路が外れたので）。
+    val previous = planDao.planIdOfTrack(trackId)?.takeIf { it != planId }
     planDao.upsertPlanTrack(PlanTrackEntity(trackId = trackId, planId = planId, source = source.name))
     logger.i("Linked track $trackId to plan $planId (${source.name})")
+    planHistory.recompute(planId, PlanStatusReason.LINKED)
+    previous?.let { planHistory.recompute(it, PlanStatusReason.UNLINKED) }
   }
 
   override suspend fun unlinkTrack(planId: Long, trackId: Long) {
     planDao.deletePlanTrack(planId, trackId)
     logger.i("Unlinked track $trackId from plan $planId")
+    planHistory.recompute(planId, PlanStatusReason.UNLINKED)
   }
 
   override suspend fun loadPlan(planId: Long): PlanDetail? {
+    // 読むときに、最後の日が過ぎたかを確かめる（最後の日が終わっても何も操作は起きないため）。
+    planHistory.recompute(planId, PlanStatusReason.DAY_PASSED)
     val plan = planDao.getPlan(planId) ?: return null
     return PlanDetail(plan.toPlan(), planDao.getItemsWithPlace(planId).map { it.toPlanItem() })
   }
+
+  override suspend fun refreshStatuses() = planHistory.refreshAll()
+
+  override suspend fun setPlanStatus(planId: Long, status: PlanStatus) = planHistory.setManually(planId, status)
+
+  override suspend fun undoPlanStatus(planId: Long) = planHistory.undoManual(planId)
 
   override suspend fun loadDraft(planId: Long, draftId: Long?): StoredPlanDraft? {
     val draft = (if (draftId != null) planDao.getDraft(draftId) else null)
@@ -156,7 +193,7 @@ class PlanRepositoryImpl @Inject constructor(
     planDao.deleteDraft(draftId)
   }
 
-  override suspend fun savePlan(detail: PlanDetail, draftId: Long?): Long {
+  override suspend fun savePlan(detail: PlanDetail, draftId: Long?, unlinkTrackIds: Set<Long>): Long {
     val now = Date()
     val plan = detail.plan
     val entity = PlanEntity(
@@ -180,22 +217,41 @@ class PlanRepositoryImpl @Inject constructor(
         stayMinutes = it.stayMinutes,
       )
     }
-    val planId = planDao.savePlan(entity, items, draftId)
-    logger.i("Saved plan $planId")
+    // 版には場所のその時の名前と座標も写す（→ adr/0054）。中身が前の版と同じなら版は作らない。
+    val (planId, versionId) = planDao.savePlan(entity, items, draftId, PlanVersionCodec.ifChanged(PlanVersionCodec.encode(detail)))
+    logger.i("Saved plan $planId (new version: ${versionId != null})")
+    // 日付の変更で「外す」を選んだ結び付きを外す。
+    unlinkTrackIds.forEach {
+      planDao.deletePlanTrack(planId, it)
+      logger.i("Unlinked track $it from plan $planId")
+    }
+    // 日付・日数・外した結び付きで状態が変わることがある。変われば、その保存でできた版にひも付ける。
+    val reason = if (unlinkTrackIds.isNotEmpty() && planDao.getPlanTracks(planId).isEmpty()) PlanStatusReason.UNLINKED else PlanStatusReason.DATES_CHANGED
+    planHistory.recompute(planId, reason, versionId)
     return planId
   }
 
   override suspend fun deletePlan(planId: Long) {
     val plan = planDao.getPlan(planId) ?: return
-    lastDeleted = DeletedPlan(plan, planDao.getItems(planId), planDao.getDraftOfPlan(planId), planDao.getPlanTracks(planId))
+    lastDeleted = DeletedPlan(
+      plan,
+      planDao.getItems(planId),
+      planDao.getDraftOfPlan(planId),
+      planDao.getPlanTracks(planId),
+      planDao.getVersions(planId),
+      planDao.getStatusChanges(planId),
+    )
     planDao.deletePlan(planId)
     logger.i("Deleted plan $planId")
   }
 
   override suspend fun undoDeletePlan(): Boolean {
     val deleted = lastDeleted ?: return false
-    planDao.restore(deleted.plan, deleted.items, deleted.draft, deleted.tracks)
+    planDao.restore(deleted.plan, deleted.items, deleted.draft, deleted.tracks, deleted.versions, deleted.statusChanges)
     lastDeleted = null
+    // 消している間に結び付いた経路が消えた・最後の日が過ぎたなら、状態が変わることがある。
+    val tracksLost = planDao.getPlanTracks(deleted.plan.id).size < deleted.tracks.size
+    planHistory.recompute(deleted.plan.id, if (tracksLost) PlanStatusReason.TRACK_DELETED else PlanStatusReason.DAY_PASSED)
     return true
   }
 
@@ -228,7 +284,13 @@ internal fun PlanEntity.toPlan(): Plan = Plan(
   dayCount = dayCount.coerceAtLeast(1),
   createdAt = createdAt,
   updatedAt = updatedAt,
+  status = PlanStatus.of(status),
+  statusSetManually = statusSetManually,
+  statusChangedAt = statusChangedAt,
 )
+
+/** 下書きから作った計画に、保存済みの計画の状態を添える（状態は下書きに入れない → adr/0054）。 */
+private fun Plan.withStatusOf(entity: PlanEntity): Plan = copy(status = PlanStatus.of(entity.status), statusSetManually = entity.statusSetManually, statusChangedAt = entity.statusChangedAt)
 
 /** 表示名は場所と同じ順（自分の名前 → Google 名 → 住所 → 座標 → Place.displayName）。座標はアンカー。 */
 private fun placeName(name: String?, googleName: String?, googleAddress: String?, latitude: Double, longitude: Double): String = name ?: googleName ?: googleAddress ?: String.format(Locale.US, "%.5f, %.5f", latitude, longitude)

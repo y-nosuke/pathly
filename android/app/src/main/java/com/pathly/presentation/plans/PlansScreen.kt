@@ -37,8 +37,10 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.pathly.R
 import com.pathly.domain.model.PlanGroup
+import com.pathly.domain.model.PlanStatus
 import com.pathly.domain.model.PlanSummary
 import com.pathly.presentation.common.ListGroupHeader
+import com.pathly.presentation.common.ListGroupIndent
 import com.pathly.presentation.common.ListHeader
 import com.pathly.presentation.common.ScrollToTopButton
 import com.pathly.presentation.common.ScrollToTopButtonClearance
@@ -172,7 +174,7 @@ internal fun PlansContent(
   }
 }
 
-/** 一覧の 1 行（1 行目に名前、2 行目に日付か日数と場所の数）。名前は 1 行で省略する。 */
+/** 一覧の 1 行（1 行目に名前、2 行目に日付か日数と場所の数）。名前は 1 行で省略する。区分の見出しより一段下げる。 */
 @Composable
 private fun PlanRow(summary: PlanSummary, onClick: () -> Unit) {
   Column(
@@ -181,7 +183,15 @@ private fun PlanRow(summary: PlanSummary, onClick: () -> Unit) {
       .clickable(onClick = onClick)
       .testTag("planRow:${summary.key}"),
   ) {
-    Column(modifier = Modifier.padding(horizontal = PathlySpacing.screenEdge, vertical = PathlySpacing.md)) {
+    // 区分の見出しの下の行なので一段下げる（履歴・場所の分けた一覧と同じ字下げ）。区切りの線は端から端まで。
+    Column(
+      modifier = Modifier.padding(
+        start = PathlySpacing.screenEdge + ListGroupIndent,
+        end = PathlySpacing.screenEdge,
+        top = PathlySpacing.md,
+        bottom = PathlySpacing.md,
+      ),
+    ) {
       Row(verticalAlignment = Alignment.CenterVertically) {
         Text(
           text = summary.plan.title,
@@ -190,6 +200,8 @@ private fun PlanRow(summary: PlanSummary, onClick: () -> Unit) {
           overflow = TextOverflow.Ellipsis,
           modifier = Modifier.weight(1f, fill = false),
         )
+        // 中止は「終わった」の区分に完了とまとめるので、名前の横に印を出す（→ docs/specs/plans.md の「計画の一覧」）。
+        if (summary.plan.status == PlanStatus.CANCELLED) CancelledMark(modifier = Modifier.padding(start = PathlySpacing.sm))
         if (summary.hasDraft) DraftMark(modifier = Modifier.padding(start = PathlySpacing.sm))
         // 記録中の経路が結び付いている（→ docs/specs/plans.md の「重ねて見る」）。
         if (summary.isRecording) RecordingMark(modifier = Modifier.padding(start = PathlySpacing.sm))
@@ -213,6 +225,18 @@ internal fun planProgressLabel(summary: PlanSummary): String = if (summary.linke
 
 /** 右下の（＋）が下端から占める高さ（丸と下の余白）に、上に置くものとの間を足したもの。 */
 private val PlanAddButtonClearance = 56.dp + PathlySpacing.screenEdge + PathlySpacing.sm
+
+/** 中止した計画の印（「中止」）。 */
+@Composable
+internal fun CancelledMark(modifier: Modifier = Modifier) {
+  Text(
+    text = PlanStatus.CANCELLED.label,
+    style = MaterialTheme.typography.labelMedium,
+    color = MaterialTheme.colorScheme.onSurfaceVariant,
+    maxLines = 1,
+    modifier = modifier.testTag("planCancelledMark"),
+  )
+}
 
 /** 下書きのある計画の印（「✎下書き」）。 */
 @Composable

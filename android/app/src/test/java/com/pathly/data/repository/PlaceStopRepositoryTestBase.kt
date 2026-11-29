@@ -93,6 +93,7 @@ abstract class PlaceStopRepositoryTestBase {
     resolver,
     placeOperations,
     session,
+    mockk<PlanHistory>(relaxed = true),
   )
 
   protected fun gp(lat: Double, lon: Double) = GpsPointEntity(

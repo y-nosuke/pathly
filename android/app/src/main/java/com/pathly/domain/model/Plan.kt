@@ -17,6 +17,12 @@ data class Plan(
   val dayCount: Int,
   val createdAt: Date,
   val updatedAt: Date,
+  /** 状態（→ docs/specs/plans.md の「計画の状態」）。一度も保存していない計画は準備中。 */
+  val status: PlanStatus = PlanStatus.PLANNING,
+  /** 手で付けた完了・中止か（手で付けたものだけ取り消せ、自動では変えない）。 */
+  val statusSetManually: Boolean = false,
+  /** 状態が実際に変わった時刻（保存していない計画は null）。 */
+  val statusChangedAt: Date? = null,
 ) {
   val isDayTrip: Boolean get() = dayCount <= 1
 
@@ -26,19 +32,36 @@ data class Plan(
   /** 最後の日の日付。日付なしなら null。 */
   val endDate: LocalDate? get() = dateOf(dayCount)
 
-  /** 一覧のどの区分に入るか（[today] は端末の今日）。 */
-  fun groupOn(today: LocalDate): PlanGroup = when {
-    startDate == null -> PlanGroup.UNDATED
-    endDate!!.isBefore(today) -> PlanGroup.PAST
-    else -> PlanGroup.UPCOMING
+  /** 一覧のどの区分に入るか（[today] は端末の今日）。状態と日付で決める。 */
+  fun groupOn(today: LocalDate): PlanGroup = when (status) {
+    PlanStatus.TRAVELING -> PlanGroup.TRAVELING
+
+    PlanStatus.DONE, PlanStatus.CANCELLED -> PlanGroup.FINISHED
+
+    PlanStatus.PLANNING -> when {
+      startDate == null -> PlanGroup.UNDATED
+      endDate!!.isBefore(today) -> PlanGroup.OVERDUE
+      else -> PlanGroup.UPCOMING
+    }
   }
 }
 
-/** 計画の一覧の区分（→ specs/plans.md の「計画の一覧」）。 */
+/** 計画の一覧の区分（→ specs/plans.md の「計画の一覧」）。この順に並べる。 */
 enum class PlanGroup(val label: String) {
-  UNDATED("日付なし"),
+  /** 旅行中。 */
+  TRAVELING("旅行中"),
+
+  /** 準備中で、最後の日が過ぎた（経路が無い）。 */
+  OVERDUE("日付が過ぎた"),
+
+  /** 準備中で、最後の日が今日以降。 */
   UPCOMING("これから"),
-  PAST("終わった"),
+
+  /** 準備中で、日付なし。 */
+  UNDATED("日付なし"),
+
+  /** 完了・中止。 */
+  FINISHED("終わった"),
 }
 
 /**
@@ -57,6 +80,11 @@ data class PlanSummary(
   val visitedCount: Int = 0,
   /** 記録中の経路が結び付いている。 */
   val isRecording: Boolean = false,
+  /**
+   * 「終わった」の区分の並びに使う最後の日。日付ありなら最後の日、日付なしなら結び付いた経路が始まった日のうち最後の日、
+   * どちらも無ければ状態が変わった日（→ specs/plans.md の「計画の一覧」）。
+   */
+  val lastDay: LocalDate? = null,
 ) {
   val hasDraft: Boolean get() = draftId != null
 
@@ -74,7 +102,7 @@ data class StoredPlanDraft(
 )
 
 /**
- * 計画の行。[place] があれば場所の行、null ならメモの行（文言は [title]）。
+ * 計画の行。[place] があれば場所の行、null なら予定の行（内容は [title]）。
  * [plannedTime] は着く時刻（0 時からの分）、[stayMinutes] は滞在の目安（分）。どちらも任意。
  */
 data class PlanItem(
@@ -93,7 +121,7 @@ data class PlanItem(
   /** 予定の出発時刻（着く時刻 ＋ 滞在の目安。どちらかが無ければ null）。日をまたげば 24 時を超える。 */
   val plannedDeparture: Int? get() = if (plannedTime != null && stayMinutes != null) plannedTime + stayMinutes else null
 
-  /** 行に出す名前（場所の行は場所の表示名、メモの行は文言）。 */
+  /** 行に出す名前（場所の行は場所の表示名、予定の行は内容）。 */
   val label: String get() = place?.name ?: title.orEmpty()
 }
 
@@ -113,7 +141,7 @@ data class PlanDetail(
   /** [day] 日目の行（順番どおり）。 */
   fun itemsOn(day: Int): List<PlanItem> = items.filter { it.dayIndex == day }
 
-  /** 場所の行の日ごとの番号（1 から。メモの行は数えない）。行の id → 番号。 */
+  /** 場所の行の日ごとの番号（1 から。予定の行は数えない）。行の id → 番号。 */
   val placeNumbers: Map<Long, Int> by lazy {
     buildMap {
       items.filter { it.isPlace }.groupBy { it.dayIndex }.values.forEach { dayItems ->

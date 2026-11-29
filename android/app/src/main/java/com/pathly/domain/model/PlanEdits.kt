@@ -27,10 +27,10 @@ fun PlanDetail.withPlacesAdded(day: Int, places: List<PlanPlace>, newId: () -> L
   return copy(items = items + added).normalized()
 }
 
-/** メモの行を [day] 日目の末尾に足す。 */
+/** 予定の行を [day] 日目の末尾に足す。 */
 fun PlanDetail.withMemoAdded(day: Int, title: String, plannedTime: Int?, note: String?, id: Long): PlanDetail = copy(items = items + PlanItem(id, plan.id, day, Int.MAX_VALUE, null, title, note?.ifBlank { null }, plannedTime, null)).normalized()
 
-/** 行の予定時刻・滞在の目安・メモ（メモの行は文言も）を変える。場所の行の名前は場所のもの。 */
+/** 行の予定時刻・滞在の目安・メモ（予定の行は内容も）を変える。場所の行の名前は場所のもの。 */
 fun PlanDetail.withItemUpdated(itemId: Long, title: String?, plannedTime: Int?, stayMinutes: Int?, note: String?): PlanDetail = copy(
   items = items.map { item ->
     if (item.id != itemId) {
@@ -59,23 +59,8 @@ fun PlanDetail.withOrder(order: List<Pair<Long, Int>>): PlanDetail {
   return copy(items = items.map { item -> slots[item.id]?.let { item.copy(dayIndex = it.dayIndex, position = it.position) } ?: item }).normalized()
 }
 
-/** 外した行と、元の並び（取り消しで同じ所へ戻すため）。 */
-data class RemovedPlanItem(val item: PlanItem, val index: Int)
-
-/** 行を外す。外した行を返す（無ければ null）。 */
-fun PlanDetail.withItemRemoved(itemId: Long): Pair<PlanDetail, RemovedPlanItem?> {
-  val index = items.indexOfFirst { it.id == itemId }
-  if (index < 0) return this to null
-  return copy(items = items.filterNot { it.id == itemId }).normalized() to RemovedPlanItem(items[index], index)
-}
-
-/** 外した行を元の所へ戻す（その日が無くなっていれば最後の日の末尾）。 */
-fun PlanDetail.withItemRestored(removed: RemovedPlanItem): PlanDetail {
-  if (items.any { it.id == removed.item.id }) return this
-  val item = removed.item.copy(dayIndex = removed.item.dayIndex.coerceAtMost(plan.dayCount))
-  val list = items.toMutableList().apply { add(removed.index.coerceIn(0, size), item) }
-  return copy(items = list).renumberedInListOrder()
-}
+/** 行を外す（無ければそのまま）。 */
+fun PlanDetail.withItemRemoved(itemId: Long): PlanDetail = if (items.none { it.id == itemId }) this else copy(items = items.filterNot { it.id == itemId }).normalized()
 
 /**
  * [day] 日目を消す（日の見出しの ×）。その日の行は前の日の末尾へ移し（1 日目なら次の日の先頭）、後ろの日を 1 日ずつ詰める。

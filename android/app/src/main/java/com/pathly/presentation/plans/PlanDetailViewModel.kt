@@ -3,6 +3,7 @@ package com.pathly.presentation.plans
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.pathly.di.ComputeDispatcher
 import com.pathly.domain.model.GeoBounds
 import com.pathly.domain.model.GpsTrack
 import com.pathly.domain.model.MapRegion
@@ -11,15 +12,14 @@ import com.pathly.domain.model.Plan
 import com.pathly.domain.model.PlanActuals
 import com.pathly.domain.model.PlanDetail
 import com.pathly.domain.model.PlanPlace
+import com.pathly.domain.model.PlanStatus
 import com.pathly.domain.model.PlanTrackSource
-import com.pathly.domain.model.RemovedPlanItem
 import com.pathly.domain.model.newPlanDetail
 import com.pathly.domain.model.sameContentAs
 import com.pathly.domain.model.withDates
 import com.pathly.domain.model.withDayRemoved
 import com.pathly.domain.model.withItemMovedToDay
 import com.pathly.domain.model.withItemRemoved
-import com.pathly.domain.model.withItemRestored
 import com.pathly.domain.model.withItemUpdated
 import com.pathly.domain.model.withMemoAdded
 import com.pathly.domain.model.withOrder
@@ -38,7 +38,8 @@ import com.pathly.presentation.tracking.RegionMarkerActions
 import com.pathly.util.Logger
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharedFlow
@@ -46,7 +47,10 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
@@ -55,6 +59,12 @@ import kotlinx.coroutines.withTimeoutOrNull
 import java.time.LocalDate
 import java.util.Date
 import javax.inject.Inject
+
+/**
+ * 一つ戻す・進めるで戻す先（→ docs/specs/plans.md の「一つ戻す・進める」）。
+ * 計画の中身と、日付の変更で「結び付きを外す」を選んだ経路（どちらも保存まで入らない編集）。
+ */
+data class PlanEditSnapshot(val detail: PlanDetail, val unlinkTrackIds: Set<Long>)
 
 /**
  * 計画の詳細で編集している中身（→ docs/specs/plans.md の「保存と下書き」）。
@@ -77,14 +87,54 @@ data class PlanEditState(
   val unlinkTrackIds: Set<Long> = emptySet(),
   /** 最後に書いた（下書きに残した）ときの [unlinkTrackIds]。 */
   val persistedUnlinkTrackIds: Set<Long> = emptySet(),
+  /** 一つ戻すで戻る先（古い順。最後が直前の操作の前）。保存・下書きを捨てるで空になる。 */
+  val undoStack: List<PlanEditSnapshot> = emptyList(),
+  /** 一つ進めるで進む先（最後が直前に戻した操作の後）。新しい操作で空になる。 */
+  val redoStack: List<PlanEditSnapshot> = emptyList(),
 ) {
   val isNew: Boolean get() = saved == null
+
+  val canUndo: Boolean get() = undoStack.isNotEmpty()
+  val canRedo: Boolean get() = redoStack.isNotEmpty()
+
+  internal val snapshot: PlanEditSnapshot get() = PlanEditSnapshot(detail, unlinkTrackIds)
+
+  /** [next] の中身にする。中身が変わったら、今の中身を一つ戻すの先に積み、進めるの先は捨てる（変わらなければ数えない）。 */
+  internal fun edited(next: PlanEditSnapshot): PlanEditState {
+    if (next.detail.sameContentAs(detail) && next.unlinkTrackIds == unlinkTrackIds) return this
+    return copy(
+      detail = next.detail,
+      unlinkTrackIds = next.unlinkTrackIds,
+      undoStack = (undoStack + snapshot).takeLast(UNDO_LIMIT),
+      redoStack = emptyList(),
+    )
+  }
+
+  /** 一つ戻す（戻す先が無ければそのまま）。 */
+  internal fun undone(): PlanEditState {
+    val back = undoStack.lastOrNull() ?: return this
+    return copy(detail = back.detail, unlinkTrackIds = back.unlinkTrackIds, undoStack = undoStack.dropLast(1), redoStack = redoStack + snapshot)
+  }
+
+  /** 一つ進める（進む先が無ければそのまま）。 */
+  internal fun redone(): PlanEditState {
+    val forward = redoStack.lastOrNull() ?: return this
+    return copy(detail = forward.detail, unlinkTrackIds = forward.unlinkTrackIds, undoStack = undoStack + snapshot, redoStack = redoStack.dropLast(1))
+  }
 
   /** 保存できる（保存済みと違う・外す経路がある。新しい計画は中身があれば）。 */
   val canSave: Boolean get() = saved?.let { !detail.sameContentAs(it) || unlinkTrackIds.isNotEmpty() } ?: (draftId != null || !detail.sameContentAs(persisted))
 
   /** 戻るときに聞く（最後に書いた中身・外す経路から変えた）。 */
   val hasUnsavedChanges: Boolean get() = !detail.sameContentAs(persisted) || unlinkTrackIds != persistedUnlinkTrackIds
+
+  /** シートの下端の操作の行（戻す・進める・下書き・保存）を出す。押せるもの（保存・新しい計画の下書き・戻す・進める）があるときだけ。 */
+  val showsEditActions: Boolean get() = canSave || (isNew && hasUnsavedChanges) || canUndo || canRedo
+
+  companion object {
+    /** 一つ戻すで戻れる数（古いものから捨てる）。 */
+    const val UNDO_LIMIT = 50
+  }
 }
 
 /** 計画の詳細の読み込みの状態。 */
@@ -99,9 +149,6 @@ sealed interface PlanDetailState {
 
 /** 計画の詳細から出す一言（スナックバー）や、画面を離れる合図。 */
 sealed interface PlanDetailEvent {
-  /** 行を外した（取り消しで戻せる）。 */
-  data class ItemRemoved(val label: String) : PlanDetailEvent
-
   data class Failed(val message: String) : PlanDetailEvent
 
   data class Message(val message: String) : PlanDetailEvent
@@ -127,6 +174,7 @@ class PlanDetailViewModel @Inject constructor(
   gpsTrackRepository: GpsTrackRepository,
   stopRepository: StopRepository,
   liveStopRepository: LiveStopRepository,
+  @ComputeDispatcher computeDispatcher: CoroutineDispatcher,
 ) : ViewModel() {
 
   private val logger = Logger("PlanDetailViewModel")
@@ -153,7 +201,7 @@ class PlanDetailViewModel @Inject constructor(
     stopRepository = stopRepository,
     liveStopRepository = liveStopRepository,
     scope = viewModelScope,
-    computeDispatcher = { Dispatchers.Default },
+    computeDispatcher = { computeDispatcher },
   )
 
   /** 選んでいる日（null は「すべて」）。 */
@@ -164,7 +212,6 @@ class PlanDetailViewModel @Inject constructor(
 
   // 足した行に振る仮の id（保存すると本当の id になる）。
   private var nextTempId = -1_000_000L
-  private var lastRemoved: RemovedPlanItem? = null
 
   // 新しく登録した場所を足す日（登録のボタンを押した順）。登録の結果が届いた順に先頭から使う。
   // 1 つの値にすると、続けて登録したときに後の日で上書きされ、先の場所が違う日に入る。
@@ -222,15 +269,20 @@ class PlanDetailViewModel @Inject constructor(
       places.collect { known ->
         _state.update { s ->
           if (s !is PlanDetailState.Loaded) return@update s
-          val detail = s.edit.detail
-          val items = detail.items.map { item ->
-            val fresh = item.place?.let { known[it.placeId] }
-            if (fresh != null && fresh != item.place) item.copy(place = fresh) else item
-          }
-          if (items == detail.items) s else s.copy(edit = s.edit.copy(detail = detail.copy(items = items)))
+          val fresh = s.edit.detail.withFreshPlaces(known)
+          if (fresh === s.edit.detail) s else s.copy(edit = s.edit.copy(detail = fresh))
         }
       }
     }
+  }
+
+  /** 行が持つ場所を [known] の今の値にする（変わらなければ同じものを返す）。 */
+  private fun PlanDetail.withFreshPlaces(known: Map<Long, PlanPlace>): PlanDetail {
+    val fresh = items.map { item ->
+      val place = item.place?.let { known[it.placeId] }
+      if (place != null && place != item.place) item.copy(place = place) else item
+    }
+    return if (fresh == items) this else copy(items = fresh)
   }
 
   private fun load() {
@@ -255,8 +307,30 @@ class PlanDetailViewModel @Inject constructor(
 
   private val edit: PlanEditState? get() = (_state.value as? PlanDetailState.Loaded)?.edit
 
-  private fun change(transform: (PlanDetail) -> PlanDetail) {
-    _state.update { s -> if (s is PlanDetailState.Loaded) s.copy(edit = s.edit.copy(detail = transform(s.edit.detail))) else s }
+  /** 計画の中身を変える（1 回が一つ戻すの 1 つ → docs/specs/plans.md の「一つ戻す・進める」）。 */
+  private fun change(transform: (PlanDetail) -> PlanDetail) = editSnapshot { it.copy(detail = transform(it.detail)) }
+
+  private fun editSnapshot(transform: (PlanEditSnapshot) -> PlanEditSnapshot) {
+    _state.update { s -> if (s is PlanDetailState.Loaded) s.copy(edit = s.edit.edited(transform(s.edit.snapshot))) else s }
+  }
+
+  /** 一つ戻す。 */
+  fun undo() = travel { it.undone() }
+
+  /** 一つ進める。 */
+  fun redo() = travel { it.redone() }
+
+  private fun travel(step: (PlanEditState) -> PlanEditState) {
+    _state.update { s ->
+      if (s !is PlanDetailState.Loaded) return@update s
+      // 控えの場所の名前・座標は古いことがあるので、場所の一覧の今の値に合わせる（名前の取り直しは操作に数えない）。
+      val moved = step(s.edit)
+      s.copy(edit = moved.copy(detail = moved.detail.withFreshPlaces(places.value)))
+    }
+    // 戻した結果、選んでいた日が無くなったら「すべて」に戻す。
+    val dayCount = edit?.detail?.plan?.dayCount ?: return
+    val day = selectedDay.value
+    if (day != null && day > dayCount) selectDay(null)
   }
 
   fun selectDay(day: Int?) {
@@ -265,9 +339,39 @@ class PlanDetailViewModel @Inject constructor(
 
   fun updateTitleAndNote(title: String, note: String?) = change { it.withTitleAndNote(title.trim().ifEmpty { NEW_PLAN_TITLE }, note?.trim()) }
 
-  /** 日付のある保存済みの計画（日付の重なりを見るため）。 */
+  /** 日付のある保存済みの計画（日付の重なりを見るため。中止の計画は関係しない → docs/specs/plans.md の「計画の日付の重なり」）。 */
   private val datedPlans: StateFlow<List<Plan>> = planRepository.observeDatedPlans()
+    .map { plans -> plans.filter { it.status != PlanStatus.CANCELLED } }
     .stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
+
+  /**
+   * 保存済みの計画の今の状態（→ docs/specs/plans.md の「計画の状態」）。結び付け・完了・中止で変わるので、保存済みの中身とは別に DB から見続ける。
+   * 一度も保存していない計画は null。
+   */
+  @OptIn(ExperimentalCoroutinesApi::class)
+  val savedPlan: StateFlow<Plan?> = _state.map { (it as? PlanDetailState.Loaded)?.edit?.saved?.plan?.id ?: 0L }
+    .distinctUntilChanged()
+    .flatMapLatest { id -> if (id == 0L) flowOf(null) else planRepository.observePlan(id) }
+    .stateIn(viewModelScope, SharingStarted.Eagerly, null)
+
+  /** 手で完了・中止にする（保存を待たず、すぐ入る。確認もスナックバーも出さない → docs/specs/plans.md の「手で完了・中止にする」）。 */
+  fun setStatus(status: PlanStatus) {
+    val planId = edit?.saved?.plan?.id ?: return
+    io("状態を変えられませんでした") { planRepository.setPlanStatus(planId, status) }
+  }
+
+  /** 手で付けた完了・中止を取り消す。中止を取り消すと日付が重なるときは取り消さない（画面は押せなくしている）。 */
+  fun undoStatus() {
+    val plan = savedPlan.value ?: return
+    if (plan.status == PlanStatus.CANCELLED && cancelUndoOverlap() != null) return
+    io("取り消せませんでした") { planRepository.undoPlanStatus(plan.id) }
+  }
+
+  /** 中止を取り消すと日付が重なるほかの計画（無ければ null。保存済みの日付で見る）。 */
+  fun cancelUndoOverlap(): Plan? {
+    val plan = savedPlan.value?.takeIf { it.status == PlanStatus.CANCELLED } ?: return null
+    return PlanActuals.overlappingPlan(plan, datedPlans.value)
+  }
 
   /** [startDate] と [dayCount] にしたとき、日が重なるほかの保存済みの計画（無ければ null）。 */
   fun overlappingPlan(startDate: LocalDate?, dayCount: Int): Plan? {
@@ -285,7 +389,8 @@ class PlanDetailViewModel @Inject constructor(
 
   fun setDates(startDate: LocalDate?, dayCount: Int, unlinkOutside: Boolean = false) {
     val unlink = if (unlinkOutside) tracksOutside(startDate, dayCount).mapTo(HashSet()) { it.id } else emptySet()
-    _state.update { s -> if (s is PlanDetailState.Loaded) s.copy(edit = s.edit.copy(detail = s.edit.detail.withDates(startDate, dayCount), unlinkTrackIds = unlink)) else s }
+    // 日付と「結び付きを外す」は 1 つの操作（一つ戻すで一緒に戻る）。
+    editSnapshot { PlanEditSnapshot(it.detail.withDates(startDate, dayCount), unlink) }
     // 選んでいた日が無くなったら「すべて」に戻す。
     val day = selectedDay.value
     if (day != null && day > dayCount) selectDay(null)
@@ -353,20 +458,8 @@ class PlanDetailViewModel @Inject constructor(
   /** 並べ替えた結果（上から順の行の id と、その行が入った日）。 */
   fun reorder(order: List<Pair<Long, Int>>) = change { it.withOrder(order) }
 
-  fun removeItem(itemId: Long) {
-    val current = edit?.detail ?: return
-    val (next, removed) = current.withItemRemoved(itemId)
-    if (removed == null) return
-    lastRemoved = removed
-    change { next }
-    _events.tryEmit(PlanDetailEvent.ItemRemoved(removed.item.label))
-  }
-
-  fun undoRemoveItem() {
-    val removed = lastRemoved ?: return
-    lastRemoved = null
-    change { it.withItemRestored(removed) }
-  }
+  /** 行を外す（取り消しのスナックバーは出さない。戻すのは一つ戻す → docs/designs/ui-direction.md の「操作の確定のしかた」の②）。 */
+  fun removeItem(itemId: Long) = change { it.withItemRemoved(itemId) }
 
   /** [day] 日目を消す（行は前の日の末尾へ）。 */
   fun removeDay(day: Int) {
@@ -385,9 +478,8 @@ class PlanDetailViewModel @Inject constructor(
       return
     }
     io("保存できませんでした") {
-      val planId = planRepository.savePlan(e.detail, e.draftId)
-      // 日付の変更で「外す」を選んだ結び付きを外す。
-      e.unlinkTrackIds.forEach { planRepository.unlinkTrack(planId, it) }
+      // 日付の変更で「外す」を選んだ結び付きも、保存と一緒に外す（状態は外した後で一度だけ求め直す）。
+      val planId = planRepository.savePlan(e.detail, e.draftId, e.unlinkTrackIds)
       // 新しい計画を保存したら、この画面はその計画を指す（アプリが裏で落とされて戻ったときに、保存した計画を開くように）。
       savedStateHandle[ARG_PLAN_ID] = planId
       savedStateHandle[ARG_DRAFT_ID] = 0L
@@ -432,10 +524,17 @@ class PlanDetailViewModel @Inject constructor(
     val planId = edit?.saved?.plan?.id ?: return
     // 外す予定で隠していた経路を結び付け直したら、外す予定からも外す（保存で外れないように）。
     // 外す予定で隠していた経路は、外す予定から外すだけ（結び付きは残っているので書き直さない。結び付き方も変えない）。
-    if (linked && edit?.unlinkTrackIds?.contains(trackId) == true) {
-      _state.update { s -> if (s is PlanDetailState.Loaded) s.copy(edit = s.edit.copy(unlinkTrackIds = s.edit.unlinkTrackIds - trackId)) else s }
-      return
+    // 結び付けは一つ戻すの対象外なので、戻す・進めるの先からも外す（戻す・進めるで隠れ直して、保存で外れないように）。
+    // 今の中身では外す予定でなくても、控えには入っていることがある（外すを選んで ↶ で戻してから結び付けたとき）。
+    val hidden = linked && edit?.unlinkTrackIds?.contains(trackId) == true
+    if (linked) {
+      _state.update { s ->
+        if (s !is PlanDetailState.Loaded) return@update s
+        fun List<PlanEditSnapshot>.relinked() = map { if (trackId in it.unlinkTrackIds) it.copy(unlinkTrackIds = it.unlinkTrackIds - trackId) else it }
+        s.copy(edit = s.edit.copy(unlinkTrackIds = s.edit.unlinkTrackIds - trackId, undoStack = s.edit.undoStack.relinked(), redoStack = s.edit.redoStack.relinked()))
+      }
     }
+    if (hidden) return
     io(if (linked) "経路を結び付けられませんでした" else "結び付きを外せませんでした") {
       if (linked) planRepository.linkTrack(planId, trackId, PlanTrackSource.MANUAL) else planRepository.unlinkTrack(planId, trackId)
     }

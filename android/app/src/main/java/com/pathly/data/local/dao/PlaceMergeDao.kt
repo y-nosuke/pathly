@@ -158,6 +158,10 @@ abstract class PlaceMergeDao {
   @Query("SELECT id FROM stops WHERE placeId = :placeId")
   protected abstract suspend fun stopIdsOf(placeId: Long): List<Long>
 
+  /** 行が入っている計画（まとめたことで中身が変わった計画に版を残すため）。 */
+  @Query("SELECT DISTINCT planId FROM plan_items WHERE id IN (:itemIds)")
+  abstract suspend fun planIdsOfItems(itemIds: List<Long>): List<Long>
+
   @Query("SELECT id FROM plan_items WHERE placeId = :placeId")
   protected abstract suspend fun planItemIdsOf(placeId: Long): List<Long>
 
