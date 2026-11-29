@@ -153,6 +153,12 @@ fun PathlyNavHost(
           onRequestPermission = onRequestPermission,
           onOpenTrack = { trackId -> navController.navigate(Routes.trackDetail(trackId)) },
           onOpenSettings = { navController.navigateToTab(Routes.SETTINGS) },
+          // 重ねた計画の吹き出しから、計画のタブへ移ってその計画の詳細を開く（戻ると計画の一覧）。計画のタブの中で開くので、
+          // 消したときの「取り消す」（一覧が出す）も、タブを行き来したときの一覧の状態も、一覧から開いたときと同じになる。
+          onOpenPlan = { planId ->
+            navController.navigateToTab(Routes.PLANS_GRAPH)
+            navController.navigate(Routes.planDetail(planId))
+          },
           viewModel = trackingViewModel,
         )
       }

@@ -140,6 +140,10 @@ internal fun MapMarker(
   // 吹き出しを薄く染める色（ふつうはマーカーの地の色）。null なら染めない。
   bubbleColor: Color? = null,
   onClick: () -> Unit = {},
+  // 吹き出しの末尾に添える、押すと何が起きるかの 1 行（「計画を開く ›」）。[onInfoWindowClick] と一緒に渡す。
+  bubbleAction: String? = null,
+  // 吹き出しを押したとき。null なら押しても何もしない（地図の既定）。
+  onInfoWindowClick: (() -> Unit)? = null,
   // MarkerComposable と同じく、中身は地図ではなく通常の UI として描く（ビットマップに焼く）。
   content: @Composable @UiComposable () -> Unit,
 ) {
@@ -173,8 +177,9 @@ internal fun MapMarker(
       anchor = anchor,
       zIndex = zIndex,
       onClick = handleClick,
+      onInfoWindowClick = { onInfoWindowClick?.invoke() },
       onInfoWindowClose = { infoWindow.onInfoWindowClose(state) },
-      infoContent = { MapInfoBubble(title = bubbleTitle, snippet = snippet, color = bubbleColor) },
+      infoContent = { MapInfoBubble(title = bubbleTitle, snippet = snippet, color = bubbleColor, action = bubbleAction) },
       content = content,
     )
   }
@@ -243,7 +248,7 @@ internal fun MapMarker(
  * 吹き出しは地図が画像に焼いて出すので、影（elevation）は描かれない。地図の上で縁が溶けないよう、影の代わりに細い枠を付ける。
  */
 @Composable
-internal fun MapInfoBubble(title: String, snippet: String?, color: Color? = null) {
+internal fun MapInfoBubble(title: String, snippet: String?, color: Color? = null, action: String? = null) {
   val (container, border, accent) = bubbleColors(color)
   Column(horizontalAlignment = Alignment.CenterHorizontally) {
     Surface(
@@ -271,6 +276,15 @@ internal fun MapInfoBubble(title: String, snippet: String?, color: Color? = null
             color = accent,
             maxLines = 2,
             overflow = TextOverflow.Ellipsis,
+          )
+        }
+        // 押すと何が起きるか（「計画を開く ›」）。吹き出しは画像なので、押せることを字で示す。
+        action?.let {
+          Text(
+            text = it,
+            style = MaterialTheme.typography.labelLarge,
+            color = accent,
+            maxLines = 1,
           )
         }
       }

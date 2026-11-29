@@ -43,17 +43,7 @@ class PlansViewModel @Inject constructor(
   val uiState: StateFlow<PlansUiState> = combine(planRepository.observePlans(), query, collapsed) { plans, q, closed ->
     val today = LocalDate.now()
     val matched = if (q.isBlank()) plans else plans.filter { it.plan.title.contains(q.trim(), ignoreCase = true) }
-    val sections = PlanGroup.entries.mapNotNull { group ->
-      val inGroup = matched.filter { it.plan.groupOn(today) == group }
-      if (inGroup.isEmpty()) return@mapNotNull null
-      // 旅行中は開始日の早い順、日付が過ぎたは新しい順、これからは近い順、日付なしは新しく直した順、終わったは最後の日の新しい順。
-      val sorted = when (group) {
-        PlanGroup.TRAVELING -> inGroup.sortedWith(compareBy<PlanSummary, LocalDate?>(nullsLast()) { it.plan.startDate })
-        PlanGroup.OVERDUE -> inGroup.sortedWith(compareByDescending<PlanSummary> { it.plan.startDate }.thenByDescending { it.plan.updatedAt })
-        PlanGroup.UPCOMING -> inGroup.sortedWith(compareBy({ it.plan.startDate }, { it.key }))
-        PlanGroup.UNDATED -> inGroup.sortedByDescending { it.plan.updatedAt }
-        PlanGroup.FINISHED -> inGroup.sortedWith(compareByDescending<PlanSummary, LocalDate?>(nullsFirst()) { it.lastDay }.thenByDescending { it.plan.updatedAt })
-      }
+    val sections = groupPlans(matched, today).map { (group, sorted) ->
       // 検索で絞り込んでいる間は、当たった計画が見えるようにすべて開く。
       PlanSection(group, sorted, expanded = q.isNotBlank() || group.name !in closed)
     }
@@ -88,4 +78,22 @@ class PlansViewModel @Inject constructor(
     const val KEY_COLLAPSED = "collapsedGroups"
     const val KEY_QUERY = "query"
   }
+}
+
+/**
+ * 計画を一覧の区分に分け、区分ごとに並べる（計画の一覧と、記録画面の「重ねる計画」で同じ並び → docs/specs/plans.md の「計画の一覧」）。
+ * 計画の無い区分は入れない。
+ */
+internal fun groupPlans(plans: List<PlanSummary>, today: LocalDate): List<Pair<PlanGroup, List<PlanSummary>>> = PlanGroup.entries.mapNotNull { group ->
+  val inGroup = plans.filter { it.plan.groupOn(today) == group }
+  if (inGroup.isEmpty()) return@mapNotNull null
+  // 旅行中は開始日の早い順、日付が過ぎたは新しい順、これからは近い順、日付なしは新しく直した順、終わったは最後の日の新しい順。
+  val sorted = when (group) {
+    PlanGroup.TRAVELING -> inGroup.sortedWith(compareBy<PlanSummary, LocalDate?>(nullsLast()) { it.plan.startDate })
+    PlanGroup.OVERDUE -> inGroup.sortedWith(compareByDescending<PlanSummary> { it.plan.startDate }.thenByDescending { it.plan.updatedAt })
+    PlanGroup.UPCOMING -> inGroup.sortedWith(compareBy({ it.plan.startDate }, { it.key }))
+    PlanGroup.UNDATED -> inGroup.sortedByDescending { it.plan.updatedAt }
+    PlanGroup.FINISHED -> inGroup.sortedWith(compareByDescending<PlanSummary, LocalDate?>(nullsFirst()) { it.lastDay }.thenByDescending { it.plan.updatedAt })
+  }
+  group to sorted
 }
