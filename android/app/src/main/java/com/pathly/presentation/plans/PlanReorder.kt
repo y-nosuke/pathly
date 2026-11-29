@@ -206,6 +206,9 @@ internal class PlanReorderState(private val listState: LazyListState) {
     val moved = moveSlot(slots, from, to)
     if (moved == slots) return
     awaitingIndex = dragged.index
+    // 一覧は、一番上に見えている行の key で位置を保つ。その行が掴んだ行や入れ替えた相手だと、並びを変えたときに一覧ごと
+    // その行を追って大きく動いてしまう（シートの上端へ寄せたとき）。入れ替えでは位置を番号のまま留め、並びだけを変える。
+    listState.requestScrollToItem(listState.firstVisibleItemIndex, listState.firstVisibleItemScrollOffset)
     slots = moved
   }
 
