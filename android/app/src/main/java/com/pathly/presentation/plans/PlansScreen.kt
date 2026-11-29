@@ -17,14 +17,10 @@ import androidx.compose.material3.FloatingActionButtonDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.SnackbarHostState
-import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -44,13 +40,11 @@ import com.pathly.presentation.common.ListGroupIndent
 import com.pathly.presentation.common.ListHeader
 import com.pathly.presentation.common.ScrollToTopButton
 import com.pathly.presentation.common.ScrollToTopButtonClearance
-import com.pathly.presentation.common.SwipeDismissSnackbarHost
 import com.pathly.ui.theme.PathlyElevation
 import com.pathly.ui.theme.PathlySpacing
 
 /**
- * 計画の一覧（一覧の型 → docs/specs/plans.md）。[deletedPlanTitle] は詳細で消して戻ってきた計画の名前で、
- * 取り消しのスナックバーを出す（出したら [onDeletedShown]）。
+ * 計画の一覧（一覧の型 → docs/specs/plans.md）。詳細で消した計画の「取り消す」は、アプリ全体の器（PlanDeletionSnackbarEffect）が出す。
  */
 @Composable
 fun PlansRoute(
@@ -59,36 +53,17 @@ fun PlansRoute(
   onOpenPlan: (planId: Long, draftId: Long?) -> Unit,
   /** 新しい計画を開く（保存するまで計画は作らない）。 */
   onCreatePlan: () -> Unit,
-  deletedPlanTitle: String?,
-  onDeletedShown: () -> Unit,
   modifier: Modifier = Modifier,
 ) {
   val state by viewModel.uiState.collectAsStateWithLifecycle()
-  val snackbarHostState = remember { SnackbarHostState() }
-  // 受け取った名前は画面の状態に移してから消す（消すと鍵が変わり、出している途中の処理が止まるため）。
-  var undoTitle by remember { mutableStateOf<String?>(null) }
-  LaunchedEffect(deletedPlanTitle) {
-    if (deletedPlanTitle != null) {
-      undoTitle = deletedPlanTitle
-      onDeletedShown()
-    }
-  }
-  LaunchedEffect(undoTitle) {
-    val title = undoTitle ?: return@LaunchedEffect
-    val result = snackbarHostState.showSnackbar("「$title」を削除しました", actionLabel = "取り消す")
-    if (result == SnackbarResult.ActionPerformed) viewModel.undoDelete()
-    undoTitle = null
-  }
-  Box(modifier = modifier.fillMaxSize()) {
-    PlansContent(
-      state = state,
-      onQueryChange = viewModel::setQuery,
-      onToggleGroup = viewModel::toggleGroup,
-      onOpenPlan = onOpenPlan,
-      onCreate = onCreatePlan,
-    )
-    SwipeDismissSnackbarHost(snackbarHostState, modifier = Modifier.align(Alignment.BottomCenter))
-  }
+  PlansContent(
+    state = state,
+    onQueryChange = viewModel::setQuery,
+    onToggleGroup = viewModel::toggleGroup,
+    onOpenPlan = onOpenPlan,
+    onCreate = onCreatePlan,
+    modifier = modifier,
+  )
 }
 
 @Composable

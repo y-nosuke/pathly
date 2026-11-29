@@ -52,6 +52,8 @@ import com.pathly.presentation.places.PlaceDetailRoute
 import com.pathly.presentation.places.PlacesListRoute
 import com.pathly.presentation.places.PlacesViewModel
 import com.pathly.presentation.places.SearchAddRoute
+import com.pathly.presentation.plans.PlanDeletionSnackbarEffect
+import com.pathly.presentation.plans.PlanDeletionViewModel
 import com.pathly.presentation.plans.PlanDetailRoute
 import com.pathly.presentation.plans.PlanDetailViewModel
 import com.pathly.presentation.plans.PlansRoute
@@ -109,11 +111,18 @@ fun PathlyNavHost(
   val navController = rememberNavController()
   val backStackEntry by navController.currentBackStackEntryAsState()
   val currentDestination = backStackEntry?.destination
-  // 経路詳細（全画面）ではボトムバーを隠す。それ以外（各タブ配下の追加・検索・場所詳細を含む）は表示。
-  val hideBottomBar = currentDestination?.route == Routes.TRACK_DETAIL
+  // 経路詳細（全画面）ではボトムバーを隠す。記録画面の上に開いた計画の詳細（重ねた計画の吹き出しから）も同じく隠す
+  // （タブで離れると記録タブの続きとして覚えられ、記録タブに戻ると計画の詳細が出てしまうため。戻るで記録画面へ）。
+  // それ以外（各タブ配下の追加・検索・場所詳細を含む）は表示。
+  val openedOverTracking = remember(backStackEntry) { navController.previousBackStackEntry?.destination?.route == Routes.TRACKING }
+  val hideBottomBar = currentDestination?.route == Routes.TRACK_DETAIL ||
+    (currentDestination?.route == Routes.PLAN_DETAIL && openedOverTracking)
   // 経路の削除の「取り消す」。経路詳細で消すと画面を戻るので、画面ではなくアプリ全体の器で出す。
   val snackbarHostState = remember { SnackbarHostState() }
   TrackDeletionSnackbarEffect(viewModel = hiltViewModel<TrackDeletionViewModel>(), snackbarHostState = snackbarHostState)
+  // 計画の削除の「取り消す」。詳細は一覧からも記録画面からも開くので、同じくアプリ全体の器で出す。
+  val planDeletionViewModel = hiltViewModel<PlanDeletionViewModel>()
+  PlanDeletionSnackbarEffect(viewModel = planDeletionViewModel, snackbarHostState = snackbarHostState)
 
   Scaffold(
     modifier = modifier.fillMaxSize(),
@@ -153,6 +162,8 @@ fun PathlyNavHost(
           onRequestPermission = onRequestPermission,
           onOpenTrack = { trackId -> navController.navigate(Routes.trackDetail(trackId)) },
           onOpenSettings = { navController.navigateToTab(Routes.SETTINGS) },
+          // 重ねた計画の吹き出しから、その計画の詳細を記録画面の上に開く（戻ると記録画面。経路詳細と同じ）。
+          onOpenPlan = { planId -> navController.navigate(Routes.planDetail(planId)) },
           viewModel = trackingViewModel,
         )
       }
@@ -171,7 +182,7 @@ fun PathlyNavHost(
 
       placesGraph(navController)
 
-      plansGraph(navController)
+      plansGraph(navController, onPlanDeleted = planDeletionViewModel::deleted)
 
       composable(
         route = Routes.TRACK_DETAIL,
@@ -231,18 +242,14 @@ private fun NavGraphBuilder.placesGraph(navController: NavController) {
 }
 
 /** 「計画」タブのネストグラフ（→ docs/specs/plans.md）。 */
-private fun NavGraphBuilder.plansGraph(navController: NavController) {
+private fun NavGraphBuilder.plansGraph(navController: NavController, onPlanDeleted: (title: String) -> Unit) {
   navigation(startDestination = Routes.PLANS_LIST, route = Routes.PLANS_GRAPH) {
-    composable(Routes.PLANS_LIST) { entry ->
+    composable(Routes.PLANS_LIST) {
       BackToStartTab(navController)
-      // 詳細で消して戻ってきた計画の名前（取り消しのスナックバーを出す）。
-      val deletedTitle by entry.savedStateHandle.getStateFlow<String?>(DELETED_PLAN_KEY, null).collectAsStateWithLifecycle()
       PlansRoute(
         viewModel = hiltViewModel<PlansViewModel>(),
         onOpenPlan = { planId, draftId -> navController.navigate(Routes.planDetail(planId, draftId)) },
         onCreatePlan = { navController.navigate(Routes.planDetail(0)) },
-        deletedPlanTitle = deletedTitle,
-        onDeletedShown = { entry.savedStateHandle[DELETED_PLAN_KEY] = null },
       )
     }
 
@@ -260,7 +267,7 @@ private fun NavGraphBuilder.plansGraph(navController: NavController) {
         viewModel = hiltViewModel<PlanDetailViewModel>(),
         onBack = { navController.popBackStack() },
         onDeleted = { title ->
-          navController.previousBackStackEntry?.savedStateHandle?.set(DELETED_PLAN_KEY, title)
+          onPlanDeleted(title)
           navController.popBackStack()
         },
         onOpenPlace = { placeId -> navController.navigate(Routes.placeDetail(placeId)) },
@@ -269,8 +276,6 @@ private fun NavGraphBuilder.plansGraph(navController: NavController) {
     }
   }
 }
-
-private const val DELETED_PLAN_KEY = "deletedPlanTitle"
 
 /**
  * 下のタブへ移る。タブごとに状態を保存・復元し、バックスタックを起点（記録タブ）まで畳む。
