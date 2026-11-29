@@ -20,7 +20,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import java.util.Date
 
-/** 計画のシートの下端の「下書き」「保存」の行（→ docs/specs/plans.md の「保存と下書き」）。 */
+/** 計画のシートの下端の「戻す」「進める」「下書き」「保存」の行（→ docs/specs/plans.md の「保存と下書き」）。 */
 @RunWith(AndroidJUnit4::class)
 class PlanEditActionsBarTest {
 
@@ -36,7 +36,13 @@ class PlanEditActionsBarTest {
     composeTestRule.setContent {
       PathlyAndroidTheme {
         Column {
-          PlanEditActionsBar(edit = edit, onSaveDraft = { pressed += "draft" }, onSave = { pressed += "save" })
+          PlanEditActionsBar(
+            edit = edit,
+            onSaveDraft = { pressed += "draft" },
+            onSave = { pressed += "save" },
+            onUndo = { pressed += "undo" },
+            onRedo = { pressed += "redo" },
+          )
         }
       }
     }
@@ -67,5 +73,21 @@ class PlanEditActionsBarTest {
     setBar()
     composeTestRule.onNodeWithTag("planSave").assertIsEnabled()
     composeTestRule.onNodeWithTag("planSaveDraft").assertIsNotEnabled()
+  }
+
+  @Test
+  fun undoAndRedo_areShownTogether_andOnlyTheAvailableOneCanBePressed() {
+    val edited = PlanEditState(base, saved = base, persisted = base).edited(PlanEditSnapshot(changed, emptySet()))
+    edit = edited
+    setBar()
+    composeTestRule.onNodeWithTag("planUndo").assertIsDisplayed().assertIsEnabled().performClick()
+    composeTestRule.onNodeWithTag("planRedo").assertIsDisplayed().assertIsNotEnabled()
+
+    // 戻して保存済みと同じ中身になっても、進めるがあれば行は出たまま（保存は押せない）。
+    edit = edited.undone()
+    composeTestRule.onNodeWithTag("planUndo").assertIsNotEnabled()
+    composeTestRule.onNodeWithTag("planRedo").assertIsEnabled().performClick()
+    composeTestRule.onNodeWithTag("planSave").assertIsNotEnabled()
+    assertEquals(listOf("undo", "redo"), pressed)
   }
 }

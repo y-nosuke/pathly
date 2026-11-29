@@ -9,7 +9,6 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -29,10 +28,11 @@ import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedIconButton
 import androidx.compose.material3.SnackbarHostState
-import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -55,6 +55,7 @@ import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -157,11 +158,6 @@ fun PlanDetailRoute(
 
         // 中身の側で、足した日へシートを寄せる。
         is PlanDetailEvent.PlaceAdded -> Unit
-
-        is PlanDetailEvent.ItemRemoved -> scope.launch {
-          val result = snackbarHostState.showSnackbar("「${event.label}」を外しました", actionLabel = "取り消す")
-          if (result == SnackbarResult.ActionPerformed) viewModel.undoRemoveItem()
-        }
       }
     }
   }
@@ -731,6 +727,8 @@ private fun PlanDetailContent(
           edit = edit,
           onSaveDraft = viewModel::saveDraft,
           onSave = viewModel::save,
+          onUndo = viewModel::undo,
+          onRedo = viewModel::redo,
           modifier = Modifier.onSizeChanged { actionsBarHeight = with(density) { it.height.toDp() } },
         )
       }
@@ -911,18 +909,30 @@ private fun LiftedSnackbarHost(liftBy: () -> Dp, snackbarHost: @Composable (Modi
 
 /**
  * 計画のシートの下端に固定する操作の行（場所の詳細の「保存」の行と同じ形 → docs/specs/plans.md の「保存と下書き」）。
- * 押せるものがあるときだけ下から出し、無いうちはその分を一覧に回す。右に「下書き」「保存」、
- * 左端は一つ戻す・進める（#284）を置く場所として空けてある（[leading]）。
+ * 押せるものがあるときだけ下から出し、無いうちはその分を一覧に回す。左に一つ戻す・進める、右に「下書き」「保存」。
+ * 戻す・進めるは、押せないほうも薄く出す（押す所が動かないように）。
  */
 @Composable
 internal fun ColumnScope.PlanEditActionsBar(
   edit: PlanEditState,
   onSaveDraft: () -> Unit,
   onSave: () -> Unit,
+  onUndo: () -> Unit,
+  onRedo: () -> Unit,
   modifier: Modifier = Modifier,
-  leading: @Composable RowScope.() -> Unit = {},
 ) {
-  SheetActionsBar(visible = edit.showsEditActions, modifier = modifier, leading = leading) {
+  SheetActionsBar(
+    visible = edit.showsEditActions,
+    modifier = modifier,
+    leading = {
+      OutlinedIconButton(onClick = onUndo, enabled = edit.canUndo, modifier = Modifier.testTag("planUndo")) {
+        Icon(painterResource(R.drawable.ic_undo), contentDescription = "一つ戻す")
+      }
+      OutlinedIconButton(onClick = onRedo, enabled = edit.canRedo, modifier = Modifier.testTag("planRedo")) {
+        Icon(painterResource(R.drawable.ic_redo), contentDescription = "一つ進める")
+      }
+    },
+  ) {
     // 一度も保存していない計画だけ、画面を閉じずに下書きに残せる（保存済みの計画は「保存」で足りる）。
     if (edit.isNew) {
       OutlinedButton(
