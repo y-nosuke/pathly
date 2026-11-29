@@ -22,6 +22,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.FilterChip
@@ -29,7 +30,6 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.SwipeToDismissBox
 import androidx.compose.material3.SwipeToDismissBoxValue
@@ -79,13 +79,14 @@ import java.time.LocalDate
 
 /** シートの行から呼ぶ操作。 */
 internal class PlanSheetActions(
-  /** 「場所を足す」のメニューの「登録済みの場所から選ぶ」。 */
-  val onPickPlaces: () -> Unit,
-  /** 「場所を足す」のメニューの「検索して足す」（記録画面と同じ検索窓を地図の上端に重ねる）。 */
-  val onSearchPlace: () -> Unit,
-  /** 「場所を足す」のメニューの「地図で選ぶ」（シートを畳んで、地図をタップする案内を出す）。 */
-  val onPickOnMap: () -> Unit,
-  val onAddMemo: () -> Unit,
+  /** 日の終わりの「＋ 足す」のメニューの「登録済みの場所から選ぶ」（引数は足す日）。 */
+  val onPickPlaces: (Int) -> Unit,
+  /** 「＋ 足す」のメニューの「検索して足す」（記録画面と同じ検索窓を地図の上端に重ねる）。 */
+  val onSearchPlace: (Int) -> Unit,
+  /** 「＋ 足す」のメニューの「地図で選ぶ」（シートを畳んで、地図をタップする案内を出す）。 */
+  val onPickOnMap: (Int) -> Unit,
+  /** 「＋ 足す」のメニューの「予定を足す」。 */
+  val onAddMemo: (Int) -> Unit,
   /** 日付・日数の要約を押した（「日付と日数」を開く）。 */
   val onSummaryClick: () -> Unit,
   /** 日の見出しを押した（地図にその日だけ出して寄せる）。 */
@@ -115,7 +116,7 @@ internal class PlanSheetActions(
 )
 
 /**
- * 計画の詳細のシートの中身: 日付・日数の要約、場所を足す・予定を足す、日ごとの見出しの下に並ぶ行。
+ * 計画の詳細のシートの中身: 日付・日数の要約、日ごとの見出しの下に並ぶ行、日の終わりの「＋ 足す」。
  * 行は左端の取っ手（⋮⋮）に触れて縦に動かすと、長押しなしで掴める（→ adr/0051）。
  */
 @Composable
@@ -194,17 +195,10 @@ internal fun ColumnScope.PlanSheetContent(
         summary = planDateSummary(plan),
         visited = visitedSummary(detail, actuals),
         onSummaryClick = actions.onSummaryClick,
-        onPickPlaces = actions.onPickPlaces,
-        onSearchPlace = actions.onSearchPlace,
-        onPickOnMap = actions.onPickOnMap,
-        onAddMemo = actions.onAddMemo,
         // 結び付いた経路があるときだけ「実際も見る」を出す。
         showActuals = showActuals.takeIf { actuals.savedLinked.isNotEmpty() },
         onToggleActuals = actions.onToggleActuals,
       )
-    }
-    if (detail.items.isEmpty() && plan.isDayTrip) {
-      item(key = "emptyPlan") { EmptyDayLine("場所か予定を足してください") }
     }
     items(rendered, key = { it.key }) { entry ->
       when (entry) {
@@ -216,7 +210,12 @@ internal fun ColumnScope.PlanSheetContent(
           onRemove = { actions.onRemoveDay(entry.day) },
         )
 
-        is SheetEntry.Empty -> EmptyDayLine("まだ何もありません")
+        is SheetEntry.Add -> AddToDayRow(
+          day = entry.day,
+          label = if (plan.isDayTrip) "この計画に足す" else "${dayLabel(plan, entry.day)}に足す",
+          color = planDayColor(entry.day),
+          actions = actions,
+        )
 
         is SheetEntry.Actual -> ActualStopRow(
           actual = entry.stop,
@@ -376,8 +375,9 @@ private sealed interface SheetEntry {
     override val key: String get() = PlanSlotKey.Row(itemId).key
   }
 
-  data class Empty(val day: Int) : SheetEntry {
-    override val key: String get() = "empty:$day"
+  /** 日の終わりの「＋ 足す」（行の無い日はこれだけ。掴んだ行をその日へ落とせることも分かる）。 */
+  data class Add(val day: Int) : SheetEntry {
+    override val key: String get() = addEntryKey(day)
   }
 
   /** 計画に無い（予定外の）実際の立ち寄り。並べ替えでは掴めない（見出しと行の間に挟むだけ）。 */
@@ -391,21 +391,25 @@ private sealed interface SheetEntry {
   }
 }
 
+/** 日の終わりの「＋ 足す」の一覧の鍵（足した後に、見えているかを確かめるため）。 */
+internal fun addEntryKey(day: Int): String = "add:$day"
+
 /**
- * 並びに、行の無い日の案内と、予定外の実際の立ち寄り（[merged]）を挟む（掴んだ行をその日へ落とせることが分かるように）。
+ * 並びに、予定外の実際の立ち寄り（[merged]）と、日の終わりの「＋ 足す」を挟む。
+ * 「＋」は日の最後の行・立ち寄りの後ろに置く（見出しの無い日帰りは、全部の後ろに 1 つ）。
  */
 private fun renderedEntries(slots: List<PlanSlotKey>, merged: MergedActuals = MergedActuals()): List<SheetEntry> = buildList {
   fun addActuals(key: String) = merged.unplannedAfter[key].orEmpty().forEach { add(SheetEntry.Actual(it)) }
   // 見出しの無い日帰りは、いちばん上が 1 日目の頭。
   if (slots.firstOrNull() !is PlanSlotKey.Day) addActuals(MergedActuals.dayStartKey(1))
+  var day = 1
   slots.forEachIndexed { i, slot ->
     when (slot) {
       is PlanSlotKey.Day -> {
+        if (i > 0) add(SheetEntry.Add(day))
+        day = slot.day
         add(SheetEntry.Header(slot.day))
         addActuals(MergedActuals.dayStartKey(slot.day))
-        if (slots.getOrNull(i + 1) !is PlanSlotKey.Row && merged.unplannedAfter[MergedActuals.dayStartKey(slot.day)].isNullOrEmpty()) {
-          add(SheetEntry.Empty(slot.day))
-        }
       }
 
       is PlanSlotKey.Row -> {
@@ -414,6 +418,7 @@ private fun renderedEntries(slots: List<PlanSlotKey>, merged: MergedActuals = Me
       }
     }
   }
+  add(SheetEntry.Add(day))
   if (merged.outside.isNotEmpty()) {
     add(SheetEntry.OutsideHeader)
     merged.outside.forEach { add(SheetEntry.Actual(it)) }
@@ -441,10 +446,6 @@ private fun PlanSummaryHeader(
   summary: String,
   visited: String?,
   onSummaryClick: () -> Unit,
-  onPickPlaces: () -> Unit,
-  onSearchPlace: () -> Unit,
-  onPickOnMap: () -> Unit,
-  onAddMemo: () -> Unit,
   /** 「実際も見る」が今オンか（結び付いた経路が無ければ null で出さない）。 */
   showActuals: Boolean? = null,
   onToggleActuals: () -> Unit = {},
@@ -473,37 +474,6 @@ private fun PlanSummaryHeader(
         VisitedCount(text = it)
       }
     }
-    Spacer(modifier = Modifier.height(PathlySpacing.sm))
-    Row(horizontalArrangement = Arrangement.spacedBy(PathlySpacing.sm)) {
-      // 押すと足し方を選ぶ（登録済みから選ぶ・検索して足す・地図で選ぶ）。
-      Box {
-        var menuOpen by remember { mutableStateOf(false) }
-        OutlinedButton(onClick = { menuOpen = true }, modifier = Modifier.testTag("planAddPlaces")) {
-          Icon(painterResource(R.drawable.ic_place), contentDescription = null, modifier = Modifier.size(18.dp))
-          Spacer(modifier = Modifier.width(PathlySpacing.xs))
-          Text("場所を足す")
-        }
-        DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
-          AddPlaceMenuItem("登録済みの場所から選ぶ", R.drawable.ic_place, "planAddPlacesPick") {
-            menuOpen = false
-            onPickPlaces()
-          }
-          AddPlaceMenuItem("検索して足す", R.drawable.ic_search, "planAddPlacesSearch") {
-            menuOpen = false
-            onSearchPlace()
-          }
-          AddPlaceMenuItem("地図で選ぶ", R.drawable.ic_map, "planAddPlacesMap") {
-            menuOpen = false
-            onPickOnMap()
-          }
-        }
-      }
-      OutlinedButton(onClick = onAddMemo, modifier = Modifier.testTag("planAddMemo")) {
-        Icon(painterResource(R.drawable.ic_edit), contentDescription = null, modifier = Modifier.size(18.dp))
-        Spacer(modifier = Modifier.width(PathlySpacing.xs))
-        Text("予定を足す")
-      }
-    }
     // 実際の立ち寄り・経路を、地図とシートの両方で出す・隠す（計画だけを見るとき）。ボタンの並びに入れると折り返すので、1 行に置く。
     if (showActuals != null) {
       FilterChip(
@@ -514,6 +484,48 @@ private fun PlanSummaryHeader(
       )
     }
     Spacer(modifier = Modifier.height(PathlySpacing.sm))
+  }
+}
+
+/**
+ * 日の終わりの「＋ 足す」。押すと足し方のメニュー（登録済みから選ぶ・検索して足す・地図で選ぶ・予定を足す）を出し、
+ * どれもその日の末尾に足す（→ docs/specs/plans.md の「場所を足す」）。文字はその日の色。
+ */
+@Composable
+private fun AddToDayRow(day: Int, label: String, color: Color, actions: PlanSheetActions) {
+  Box(modifier = Modifier.padding(start = SheetContentHorizontalPadding + HandleWidth - PathlySpacing.md)) {
+    var menuOpen by remember { mutableStateOf(false) }
+    TextButton(
+      onClick = { menuOpen = true },
+      colors = ButtonDefaults.textButtonColors(contentColor = color),
+      // 読み上げでは、どの日に足すかも言う（「足す」が日の数だけ並ぶため）。
+      modifier = Modifier
+        .semantics { contentDescription = label }
+        .testTag("planAddToDay$day"),
+    ) {
+      Icon(painterResource(R.drawable.ic_add), contentDescription = null, modifier = Modifier.size(18.dp))
+      Spacer(modifier = Modifier.width(PathlySpacing.xs))
+      Text("足す")
+    }
+    DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
+      AddPlaceMenuItem("登録済みの場所から選ぶ", R.drawable.ic_place, "planAddPlacesPick") {
+        menuOpen = false
+        actions.onPickPlaces(day)
+      }
+      AddPlaceMenuItem("検索して足す", R.drawable.ic_search, "planAddPlacesSearch") {
+        menuOpen = false
+        actions.onSearchPlace(day)
+      }
+      AddPlaceMenuItem("地図で選ぶ", R.drawable.ic_map, "planAddPlacesMap") {
+        menuOpen = false
+        actions.onPickOnMap(day)
+      }
+      HorizontalDivider()
+      AddPlaceMenuItem("予定を足す", R.drawable.ic_edit, "planAddMemo") {
+        menuOpen = false
+        actions.onAddMemo(day)
+      }
+    }
   }
 }
 
