@@ -1,10 +1,9 @@
 package com.pathly.presentation.plans
 
+import android.os.SystemClock
 import androidx.annotation.DrawableRes
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.gestures.detectVerticalDragGestures
-import androidx.compose.foundation.gestures.scrollBy
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -37,6 +36,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberSwipeToDismissBoxState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -44,14 +44,12 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
-import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
-import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.testTag
@@ -63,7 +61,6 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.zIndex
 import com.pathly.R
 import com.pathly.domain.model.GpsTrack
 import com.pathly.domain.model.PlanDetail
@@ -74,8 +71,10 @@ import com.pathly.ui.theme.PathlyElevation
 import com.pathly.ui.theme.PathlyMapColors
 import com.pathly.ui.theme.PathlySpacing
 import com.pathly.ui.theme.PathlyTheme
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import sh.calvin.reorderable.ReorderableItem
+import sh.calvin.reorderable.rememberReorderableLazyListState
+import sh.calvin.reorderable.rememberScroller
 import java.time.LocalDate
 
 /** シートの行から呼ぶ操作。 */
@@ -146,7 +145,7 @@ internal fun ColumnScope.PlanSheetContent(
 ) {
   val plan = detail.plan
   val original = remember(detail) { slotsOf(detail) }
-  val reorder = remember(listState) { PlanReorderState(listState) }
+  val reorder = remember { PlanReorderState() }
   LaunchedEffect(original) { reorder.sync(original) }
   val slots = reorder.slots.ifEmpty { original }
   val itemsById = remember(detail) { detail.items.associateBy { it.id } }
@@ -157,28 +156,24 @@ internal fun ColumnScope.PlanSheetContent(
   val haptic = LocalHapticFeedback.current
   val scope = rememberCoroutineScope()
   val density = LocalDensity.current
-
-  // 掴んだ行を一覧の上端・下端へ寄せている間は、一覧を送る。
-  LaunchedEffect(reorder) {
-    snapshotFlow { reorder.dragging }.collect { dragging ->
-      if (dragging == null) return@collect
-      val edge = with(density) { AutoScrollEdge.toPx() }
-      val step = with(density) { AutoScrollStep.toPx() }
-      while (reorder.dragging == dragging) {
-        val center = reorder.draggedCenter()
-        val info = listState.layoutInfo
-        if (center != null) {
-          val delta = when {
-            center < info.viewportStartOffset + edge -> -step
-            center > info.viewportEndOffset - edge -> step
-            else -> 0f
-          }
-          if (delta != 0f) reorder.onScrolled(listState.scrollBy(delta))
-        }
-        delay(16)
-      }
-    }
+  // 掴んだ行を指に付けて動かし、一覧の上端・下端へ寄せている間は一覧を送る（端に寄せるほど速い）。
+  // 行や日の見出しと入れ替えるのはライブラリ（Reorderable）。見出しと入れ替われば、その日へ移る。
+  val acceleration = remember { EdgeScrollAcceleration(clock = SystemClock::uptimeMillis) }
+  val reorderable = rememberReorderableLazyListState(
+    lazyListState = listState,
+    scrollThreshold = AutoScrollEdge,
+    scroller = rememberScroller(
+      scrollableState = listState,
+      // 100 ミリ秒ごとに送る量。端に寄せ続けるほど速める。
+      pixelAmountProvider = { with(density) { AutoScrollSpeedPerSecond.toPx() } / 10f * acceleration.factor() },
+    ),
+  ) { from, to ->
+    // 一覧は、一番上に見えている行の key で位置を保つ。間に「＋ 足す」の行などが挟まった見出しと入れ替えると、その行が一番上のとき
+    // 掴んだ行がその上（画面の外）へ押し出されて指から外れる（ライブラリは隣り合う行どうしのときだけ手当てする）。位置は番号のまま留める。
+    listState.requestScrollToItem(listState.firstVisibleItemIndex, listState.firstVisibleItemScrollOffset)
+    reorder.move(from.key, to.key)
   }
+  val firstDay = (slots.firstOrNull() as? PlanSlotKey.Day)?.day
 
   val merged = remember(slots, itemsById, actualStops, showActuals) {
     if (showActuals) mergeActuals(slots, itemsById, actualStops, sheetDayOf) else MergedActuals()
@@ -205,20 +200,25 @@ internal fun ColumnScope.PlanSheetContent(
     }
     items(rendered, key = { it.key }) { entry ->
       when (entry) {
-        is SheetEntry.Header -> DayHeader(
-          label = dayLabel(plan, entry.day),
-          color = planDayColor(entry.day),
-          selected = entry.day == selectedDay,
-          onClick = { actions.onDayClick(entry.day) },
-          onRemove = { actions.onRemoveDay(entry.day) },
-        )
+        // 日の見出しも入れ替えの相手にする（越えれば別の日へ）。いちばん上の見出しより上へは出さない。
+        is SheetEntry.Header -> ReorderableItem(reorderable, key = entry.key, enabled = entry.day != firstDay) {
+          DayHeader(
+            label = dayLabel(plan, entry.day),
+            color = planDayColor(entry.day),
+            selected = entry.day == selectedDay,
+            onClick = { actions.onDayClick(entry.day) },
+            onRemove = { actions.onRemoveDay(entry.day) },
+          )
+        }
 
-        is SheetEntry.Add -> AddToDayRow(
-          day = entry.day,
-          label = if (plan.isDayTrip) "この計画に足す" else "${dayLabel(plan, entry.day)}に足す",
-          color = planDayColor(entry.day),
-          actions = actions,
-        )
+        is SheetEntry.Add -> Box(modifier = Modifier.animateItem()) {
+          AddToDayRow(
+            day = entry.day,
+            label = if (plan.isDayTrip) "この計画に足す" else "${dayLabel(plan, entry.day)}に足す",
+            color = planDayColor(entry.day),
+            actions = actions,
+          )
+        }
 
         is SheetEntry.Actual -> ActualStopRow(
           actual = entry.stop,
@@ -237,72 +237,60 @@ internal fun ColumnScope.PlanSheetContent(
         is SheetEntry.Item -> {
           val item = itemsById[entry.itemId] ?: return@items
           val index = slots.indexOfFirst { it.key == entry.key }
-          val lifted = reorder.dragging == item.id
           val day = dayOfSlot(slots, index)
-          PlanItemRow(
-            item = item,
-            number = numbers[item.id],
-            visited = item.place?.placeId?.let { it in actuals.visitedPlaceIds } == true,
-            visits = item.place?.placeId?.let { merged.visitsByPlace[it] }.orEmpty(),
-            rowDay = day,
-            sheetDayOf = sheetDayOf,
-            stopColorOf = stopColorOf,
-            color = planDayColor(day),
-            lifted = lifted,
-            canMoveDay = !plan.isDayTrip,
-            actions = actions,
-            modifier = Modifier
-              .zIndex(if (lifted) 1f else 0f)
-              .graphicsLayer {
+          // 掴んで元と違う日に入っている間は、移す先の日を行に出す。
+          val originalDay = remember(original, entry.key) { original.indexOfFirst { it.key == entry.key }.let { if (it < 0) null else dayOfSlot(original, it) } }
+          // 掴んだまま行が消えたら（ほかの操作で計画から外れた）、離したことにする（並びが掴んだままで止まらないように）。
+          DisposableEffect(item.id) { onDispose { reorder.cancel(item.id, currentOriginal) } }
+          ReorderableItem(reorderable, key = entry.key) { lifted ->
+            PlanItemRow(
+              item = item,
+              number = numbers[item.id],
+              visited = item.place?.placeId?.let { it in actuals.visitedPlaceIds } == true,
+              visits = item.place?.placeId?.let { merged.visitsByPlace[it] }.orEmpty(),
+              rowDay = day,
+              sheetDayOf = sheetDayOf,
+              stopColorOf = stopColorOf,
+              color = planDayColor(day),
+              lifted = lifted,
+              movingToDay = day.takeIf { lifted && originalDay != null && it != originalDay },
+              canMoveDay = !plan.isDayTrip,
+              actions = actions,
+              modifier = Modifier.graphicsLayer {
                 if (lifted) {
-                  translationY = reorder.offset
                   scaleX = LIFTED_SCALE
                   scaleY = LIFTED_SCALE
                 }
-              }
-              .then(if (lifted) Modifier else Modifier.animateItem()),
-            handleModifier = Modifier.pointerInput(item.id, reorder) {
-              var holding = false
-              detectVerticalDragGestures(
-                onDragStart = {
-                  holding = reorder.start(item.id)
-                  if (holding) haptic.performHapticFeedback(HapticFeedbackType.GestureThresholdActivate)
+              },
+              handleModifier = Modifier.draggableHandle(
+                onDragStarted = {
+                  reorder.start(item.id)
+                  haptic.performHapticFeedback(HapticFeedbackType.GestureThresholdActivate)
                 },
-                onVerticalDrag = { change, amount ->
-                  change.consume()
-                  if (holding) reorder.dragBy(amount)
-                },
-                onDragEnd = {
-                  if (holding) reorder.drop(currentOriginal)?.let { currentActions.onReorder(it) }
-                  holding = false
-                },
-                onDragCancel = {
-                  if (holding) reorder.drop(currentOriginal)?.let { currentActions.onReorder(it) }
-                  holding = false
-                },
-              )
-            },
-            // 読み上げ（TalkBack）では「上へ移す」「下へ移す」で 1 つずつ動かす（見出しを越えれば別の日へ）。
-            accessibilityActions = buildList {
-              val min = if (slots.firstOrNull() is PlanSlotKey.Day) 1 else 0
-              if (index > min) {
-                add(
-                  CustomAccessibilityAction("上へ移す") {
-                    scope.launch { currentActions.onReorder(orderOf(moveSlot(slots, index, index - 1))) }
-                    true
-                  },
-                )
-              }
-              if (index in 0 until slots.lastIndex) {
-                add(
-                  CustomAccessibilityAction("下へ移す") {
-                    scope.launch { currentActions.onReorder(orderOf(moveSlot(slots, index, index + 1))) }
-                    true
-                  },
-                )
-              }
-            },
-          )
+                onDragStopped = { reorder.drop(currentOriginal)?.let { currentActions.onReorder(it) } },
+              ),
+              // 読み上げ（TalkBack）では「上へ移す」「下へ移す」で 1 つずつ動かす（見出しを越えれば別の日へ）。
+              accessibilityActions = buildList {
+                val min = if (slots.firstOrNull() is PlanSlotKey.Day) 1 else 0
+                if (index > min) {
+                  add(
+                    CustomAccessibilityAction("上へ移す") {
+                      scope.launch { currentActions.onReorder(orderOf(moveSlot(slots, index, index - 1))) }
+                      true
+                    },
+                  )
+                }
+                if (index in 0 until slots.lastIndex) {
+                  add(
+                    CustomAccessibilityAction("下へ移す") {
+                      scope.launch { currentActions.onReorder(orderOf(moveSlot(slots, index, index + 1))) }
+                      true
+                    },
+                  )
+                }
+              },
+            )
+          }
         }
       }
     }
@@ -610,6 +598,8 @@ private fun PlanItemRow(
   stopColorOf: (ActualStop) -> Color,
   color: Color,
   lifted: Boolean,
+  /** 掴んで元と違う日に入っている間の、移す先の日（それ以外は null）。 */
+  movingToDay: Int?,
   canMoveDay: Boolean,
   actions: PlanSheetActions,
   handleModifier: Modifier,
@@ -724,10 +714,26 @@ private fun PlanItemRow(
             )
           }
         }
+        movingToDay?.let { MovingToDayLabel(day = it) }
         PlanItemMenu(item = item, canMoveDay = canMoveDay, actions = actions)
       }
     }
   }
+}
+
+/** 掴んだ行を別の日へ移している間に出す「→ N日目」（その日の色）。 */
+@Composable
+private fun MovingToDayLabel(day: Int) {
+  Text(
+    text = "→ ${day}日目",
+    style = MaterialTheme.typography.labelLarge,
+    fontWeight = FontWeight.Bold,
+    color = planDayColor(day),
+    maxLines = 1,
+    modifier = Modifier
+      .padding(start = PathlySpacing.sm)
+      .testTag("planItemMovingTo:$day"),
+  )
 }
 
 /**
@@ -853,6 +859,11 @@ private val BadgeSize = 28.dp
 private const val MAX_VISIT_LINES = 2
 private val HandleWidth = 32.dp
 private val DayBarWidth = 6.dp
+
+// 端での送り: 掴んだ取っ手が一覧の端からこの帯に入ったら送る。
 private val AutoScrollEdge = 48.dp
-private val AutoScrollStep = 12.dp
+
+// 端での送りの速さの基準。ライブラリは端に寄せるほど（帯の入口の 0 倍から端の 5 倍まで）速くするので、寄せ始めはいちばん速くて 300dp/秒
+// （1 行の行で 6 つほど）。寄せ続けると 1.5 秒かけて 4 倍（1200dp/秒）まで速める（EdgeScrollAcceleration）。
+private val AutoScrollSpeedPerSecond = 60.dp
 private const val LIFTED_SCALE = 1.02f
