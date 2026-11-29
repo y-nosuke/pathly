@@ -76,17 +76,6 @@ internal class EdgeScrollAcceleration(
 }
 
 /**
- * 掴んだ行を一覧の中に留めるための、縦にずらす量（px）。[top] と [height] は今描いている行の上端と高さ、[listTop]・[listBottom] は一覧の上下の端。
- * 指をシートの一番上（一覧の外）まで動かしても、行は一覧の端で止める（一覧の外は描かれず、行が消えたように見えるため）。
- */
-internal fun keepInsideList(top: Float, height: Float, listTop: Float, listBottom: Float): Float = when {
-  height >= listBottom - listTop -> listTop - top
-  top < listTop -> listTop - top
-  top + height > listBottom -> listBottom - (top + height)
-  else -> 0f
-}
-
-/**
  * 計画の行を取っ手で掴んで並べ替える間の状態（→ adr/0051）。
  *
  * 指への追従・端での送り・入れ替えの見極めは並べ替えのライブラリ（Reorderable）が受け持ち、ここは並び（[slots]）だけを持つ。

@@ -39,7 +39,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -51,9 +50,6 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
-import androidx.compose.ui.layout.boundsInRoot
-import androidx.compose.ui.layout.onGloballyPositioned
-import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.testTag
@@ -160,9 +156,6 @@ internal fun ColumnScope.PlanSheetContent(
   // 掴んだ行を指に付けて動かし、一覧の上端・下端へ寄せている間は一覧を送る（端に寄せるほど速い）。
   // 行や日の見出しと入れ替えるのはライブラリ（Reorderable）。見出しと入れ替われば、その日へ移る。
   val acceleration = remember { EdgeScrollAcceleration(clock = SystemClock::uptimeMillis) }
-  // 一覧の上下の端（画面の中の位置）。掴んだ行をこの中に留める。
-  var listTop by remember { mutableFloatStateOf(0f) }
-  var listBottom by remember { mutableFloatStateOf(Float.MAX_VALUE) }
   val reorderable = rememberReorderableLazyListState(
     lazyListState = listState,
     scrollThreshold = AutoScrollEdge,
@@ -189,13 +182,7 @@ internal fun ColumnScope.PlanSheetContent(
     modifier = Modifier
       .weight(1f)
       .fillMaxWidth()
-      .testTag("planSheetList")
-      .onGloballyPositioned { coordinates ->
-        coordinates.boundsInRoot().let {
-          listTop = it.top
-          listBottom = it.bottom
-        }
-      },
+      .testTag("planSheetList"),
     contentPadding = PaddingValues(bottom = PathlySpacing.xl),
   ) {
     item(key = "summary") {
@@ -253,8 +240,6 @@ internal fun ColumnScope.PlanSheetContent(
           // 掴んだまま行が消えたら（ほかの操作で計画から外れた）、離したことにする（並びが掴んだままで止まらないように）。
           DisposableEffect(item.id) { onDispose { reorder.cancel(item.id, currentOriginal) } }
           ReorderableItem(reorderable, key = entry.key) { lifted ->
-            var drawnTop by remember { mutableFloatStateOf(0f) }
-            var drawnHeight by remember { mutableFloatStateOf(0f) }
             PlanItemRow(
               item = item,
               number = numbers[item.id],
@@ -268,19 +253,12 @@ internal fun ColumnScope.PlanSheetContent(
               movingToDay = day.takeIf { lifted && originalDay != null && it != originalDay },
               canMoveDay = !plan.isDayTrip,
               actions = actions,
-              modifier = Modifier
-                // 今描いている所（ライブラリが指に合わせてずらした後）を測り、一覧からはみ出す分だけ戻す。
-                .onGloballyPositioned {
-                  drawnTop = it.positionInRoot().y
-                  drawnHeight = it.size.height.toFloat()
+              modifier = Modifier.graphicsLayer {
+                if (lifted) {
+                  scaleX = LIFTED_SCALE
+                  scaleY = LIFTED_SCALE
                 }
-                .graphicsLayer {
-                  if (lifted) {
-                    translationY = keepInsideList(drawnTop, drawnHeight, listTop, listBottom)
-                    scaleX = LIFTED_SCALE
-                    scaleY = LIFTED_SCALE
-                  }
-                },
+              },
               handleModifier = Modifier.draggableHandle(
                 onDragStarted = {
                   reorder.start(item.id)

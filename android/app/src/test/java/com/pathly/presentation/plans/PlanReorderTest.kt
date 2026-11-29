@@ -95,12 +95,4 @@ class PlanReorderTest {
     now = 2_000
     assertEquals(1f, acceleration.factor(), 0.001f)
   }
-
-  @Test
-  fun keepInsideList_stopsTheRowAtTheListEdges() {
-    // 一覧は 100〜900。行の高さは 50。
-    assertEquals(0f, keepInsideList(top = 400f, height = 50f, listTop = 100f, listBottom = 900f), 0f)
-    assertEquals(30f, keepInsideList(top = 70f, height = 50f, listTop = 100f, listBottom = 900f), 0f)
-    assertEquals(-20f, keepInsideList(top = 870f, height = 50f, listTop = 100f, listBottom = 900f), 0f)
-  }
 }
