@@ -2,7 +2,7 @@ package com.pathly.domain.model
 
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
-import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.time.LocalDate
@@ -90,15 +90,14 @@ class PlanEditsTest {
   }
 
   @Test
-  fun removeAndRestore_bringsTheRowBackToTheSamePlace() {
+  fun withItemRemoved_dropsOnlyThatRow_andUnknownIdChangesNothing() {
     val detail = plan(1, item(1, 1, 0), item(2, 1, 1), item(3, 1, 2))
 
-    val (removedDetail, removed) = detail.withItemRemoved(2)
-    assertNotNull(removed)
-    assertEquals(listOf(1L, 3L), removedDetail.items.map { it.id })
+    val removed = detail.withItemRemoved(2)
+    assertEquals(listOf(1L, 3L), removed.items.map { it.id })
+    assertEquals(listOf(0, 1), removed.items.map { it.position })
 
-    val restored = removedDetail.withItemRestored(removed!!)
-    assertEquals(listOf(1L, 2L, 3L), restored.items.map { it.id })
+    assertSame(detail, detail.withItemRemoved(99))
   }
 
   @Test

@@ -38,6 +38,7 @@ import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
@@ -446,6 +447,140 @@ class PlanDetailViewModelTest {
 
     coVerify { planRepository.linkTrack(1L, 30L, PlanTrackSource.MANUAL) }
     coVerify { planRepository.unlinkTrack(1L, 31L) }
+  }
+
+  private val PlanDetailViewModel.edit: PlanEditState get() = (state.value as PlanDetailState.Loaded).edit
+
+  private val PlanDetailViewModel.titles: List<String?> get() = edit.detail.items.map { it.title }
+
+  @Test
+  fun undoAndRedo_stepThroughEachOperation_andANewOperationDropsTheRedo() = runTest(testDispatcher) {
+    val vm = viewModel()
+    advanceUntilIdle()
+    assertFalse(vm.edit.canUndo)
+
+    vm.addMemo(1, "昼食", null, null)
+    vm.addMemo(1, "お茶", null, null)
+    val tea = vm.edit.detail.items.last().id
+    vm.removeItem(tea)
+    assertEquals(listOf("昼食"), vm.titles)
+    assertTrue(vm.edit.showsEditActions)
+
+    vm.undo()
+    assertEquals(listOf("昼食", "お茶"), vm.titles)
+    vm.undo()
+    vm.undo()
+    assertEquals(emptyList<String?>(), vm.titles)
+    assertFalse(vm.edit.canUndo)
+    // 開いたときの中身に戻れば、保存も戻るときの確認も要らない（戻す・進めるは押せるので行は出たまま）。
+    assertFalse(vm.edit.canSave)
+    assertFalse(vm.edit.hasUnsavedChanges)
+    assertTrue(vm.edit.showsEditActions)
+
+    vm.redo()
+    assertEquals(listOf("昼食"), vm.titles)
+    vm.updateTitleAndNote("鎌倉と江の島", null)
+    assertFalse("新しい操作で進める先は捨てる", vm.edit.canRedo)
+    vm.undo()
+    assertEquals("鎌倉", vm.edit.detail.plan.title)
+    assertEquals(listOf("昼食"), vm.titles)
+  }
+
+  @Test
+  fun operationsThatChangeNothing_areNotCounted() = runTest(testDispatcher) {
+    val vm = viewModel()
+    advanceUntilIdle()
+
+    vm.updateTitleAndNote("鎌倉", null)
+    vm.removeItem(99L)
+    vm.setDates(null, 3)
+
+    assertFalse(vm.edit.canUndo)
+    assertFalse(vm.edit.showsEditActions)
+  }
+
+  @Test
+  fun datesAndTheUnlinkChoice_areUndoneTogether_andRelinkingIsNotUndone() = runTest(testDispatcher) {
+    val day = LocalDate.of(2026, 11, 30)
+    coEvery { planRepository.loadPlan(1L) } returns PlanDetail(Plan(1L, "鎌倉", null, day, 1, Date(0), Date(0)), emptyList())
+    tracks.value = listOf(gpsTrack(20L, Date.from(day.atTime(10, 0).atZone(ZoneId.systemDefault()).toInstant())))
+    links.value = listOf(PlanTrackLink(20L, 1L, PlanTrackSource.START))
+    val vm = viewModel()
+    backgroundScope.launch { vm.actuals.state.collect {} }
+    advanceUntilIdle()
+
+    vm.setDates(day.plusDays(7), 1, unlinkOutside = true)
+    assertEquals(setOf(20L), vm.edit.unlinkTrackIds)
+    vm.undo()
+    assertEquals(day, vm.edit.detail.plan.startDate)
+    assertEquals(emptySet<Long>(), vm.edit.unlinkTrackIds)
+
+    // 進めてから結び付け直すと、戻しても進めても隠れ直さない（結び付けは一つ戻すの対象外）。
+    vm.redo()
+    vm.setTrackLinked(20L, linked = true)
+    vm.undo()
+    vm.redo()
+    assertEquals(day.plusDays(7), vm.edit.detail.plan.startDate)
+    assertEquals(emptySet<Long>(), vm.edit.unlinkTrackIds)
+  }
+
+  @Test
+  fun relinkingAfterUndoingTheUnlinkChoice_keepsTheTrackOnRedo() = runTest(testDispatcher) {
+    val day = LocalDate.of(2026, 11, 30)
+    coEvery { planRepository.loadPlan(1L) } returns PlanDetail(Plan(1L, "鎌倉", null, day, 1, Date(0), Date(0)), emptyList())
+    tracks.value = listOf(gpsTrack(20L, Date.from(day.atTime(10, 0).atZone(ZoneId.systemDefault()).toInstant())))
+    links.value = listOf(PlanTrackLink(20L, 1L, PlanTrackSource.START))
+    val vm = viewModel()
+    backgroundScope.launch { vm.actuals.state.collect {} }
+    advanceUntilIdle()
+
+    vm.setDates(day.plusDays(7), 1, unlinkOutside = true)
+    vm.undo()
+    vm.setTrackLinked(20L, linked = true)
+    advanceUntilIdle()
+    vm.redo()
+
+    assertEquals(day.plusDays(7), vm.edit.detail.plan.startDate)
+    assertEquals(emptySet<Long>(), vm.edit.unlinkTrackIds)
+  }
+
+  @Test
+  fun saving_clearsTheHistory_butSavingADraftKeepsIt() = runTest(testDispatcher) {
+    coEvery { planRepository.saveDraft(any(), any(), any()) } returns 5L
+    coEvery { planRepository.savePlan(any(), any()) } returns 1L
+    val vm = viewModel()
+    advanceUntilIdle()
+
+    vm.addMemo(1, "昼食", null, null)
+    vm.saveDraft()
+    advanceUntilIdle()
+    assertTrue(vm.edit.canUndo)
+
+    vm.save()
+    advanceUntilIdle()
+    assertFalse(vm.edit.canUndo)
+    assertFalse(vm.edit.canRedo)
+  }
+
+  @Test
+  fun undo_keepsPlaceNamesUpToDate_andResetsADayThatIsGone() = runTest(testDispatcher) {
+    places.value = mapOf(9L to newPlace.copy(name = "35.0, 139.0"))
+    val vm = viewModel()
+    backgroundScope.launch { vm.places.collect {} }
+    advanceUntilIdle()
+
+    vm.addPlaces(1, listOf(9L))
+    vm.setDates(null, 4)
+    vm.selectDay(4)
+    // 名前は後から入る（操作に数えない）。
+    places.value = mapOf(9L to newPlace)
+    advanceUntilIdle()
+
+    vm.undo()
+    assertEquals(null, vm.selectedDay.value)
+    vm.undo()
+    vm.redo()
+    assertEquals("新しい店", vm.edit.detail.items.single().place?.name)
   }
 
   private fun gpsTrack(id: Long, start: Date) = GpsTrack(id = id, startTime = start, endTime = start, isActive = false, createdAt = start, updatedAt = start)
