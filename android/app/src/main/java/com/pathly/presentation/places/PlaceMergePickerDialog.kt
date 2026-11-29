@@ -35,8 +35,9 @@ import kotlin.math.roundToInt
 /**
  * 「ほかの場所とまとめる」（→ docs/specs/places.md の「手で場所をまとめる」）。
  *
- * 近くのほかの場所を近い順に出し、選ぶと確認に進む。「まとめる」で [item] を選んだ場所にまとめる
- * （[item] は消える）。両方に施設情報があるときは、[item] の施設情報が外れることを確認に出す。
+ * 近くのほかの場所を近い順に出し、選ぶとすぐ [item] を選んだ場所にまとめる（[item] は消える）。
+ * 確認は出さず、まとめた後のスナックバーの「取り消す」で戻す（→ designs/ui-direction.md の「操作の確定のしかた」③b）。
+ * 両方に施設情報があるときは、[item] の施設情報が外れることを候補の行に出す（同じく④）。
  */
 @Composable
 internal fun PlaceMergePickerDialog(
@@ -47,7 +48,6 @@ internal fun PlaceMergePickerDialog(
 ) {
   // null は読み込み中。
   var candidates by remember(item.place.id) { mutableStateOf<List<PlaceWithDistance>?>(null) }
-  var chosen by remember(item.place.id) { mutableStateOf<PlaceWithDistance?>(null) }
   LaunchedEffect(item.place.id) {
     candidates = try {
       onFindCandidates(item)
@@ -58,86 +58,69 @@ internal fun PlaceMergePickerDialog(
     }
   }
 
-  val target = chosen
-  if (target == null) {
-    AlertDialog(
-      onDismissRequest = onDismiss,
-      title = { Text("ほかの場所とまとめる") },
-      text = {
-        Column(verticalArrangement = Arrangement.spacedBy(PathlySpacing.sm)) {
-          Text(
-            "「${item.displayName}」と同じ場所を選んでください。" +
-              "${PlaceEditUseCase.MERGE_RADIUS_METERS.roundToInt()}m 以内の場所を近い順に出します。",
+  AlertDialog(
+    onDismissRequest = onDismiss,
+    title = { Text("ほかの場所とまとめる") },
+    text = {
+      Column(verticalArrangement = Arrangement.spacedBy(PathlySpacing.sm)) {
+        Text(
+          "「${item.displayName}」と同じ場所を選んでください。" +
+            "${PlaceEditUseCase.MERGE_RADIUS_METERS.roundToInt()}m 以内の場所を近い順に出します。",
+          style = MaterialTheme.typography.bodyMedium,
+        )
+        Text(
+          "選ぶとすぐまとめます（この場所は消え、立ち寄り・メモ・行きたいは選んだ方へ。名前は選んだ方を優先）。" +
+            "スナックバーの「取り消す」で戻せます。",
+          style = MaterialTheme.typography.bodySmall,
+          color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        val list = candidates
+        when {
+          list == null -> Box(
+            modifier = Modifier
+              .fillMaxWidth()
+              .padding(PathlySpacing.lg),
+            contentAlignment = Alignment.Center,
+          ) { CircularProgressIndicator() }
+
+          list.isEmpty() -> Text(
+            "近くにほかの場所はありません",
             style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
           )
-          val list = candidates
-          when {
-            list == null -> Box(
-              modifier = Modifier
-                .fillMaxWidth()
-                .padding(PathlySpacing.lg),
-              contentAlignment = Alignment.Center,
-            ) { CircularProgressIndicator() }
 
-            list.isEmpty() -> Text(
-              "近くにほかの場所はありません",
-              style = MaterialTheme.typography.bodyMedium,
-              color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-
-            else -> LazyColumn(modifier = Modifier.heightIn(max = 360.dp)) {
-              items(list, key = { it.place.placeId }) { candidate ->
-                CandidateRow(candidate = candidate, onClick = { chosen = candidate })
-                HorizontalDivider()
-              }
+          else -> LazyColumn(modifier = Modifier.heightIn(max = 360.dp)) {
+            items(list, key = { it.place.placeId }) { candidate ->
+              CandidateRow(
+                candidate = candidate,
+                lostFacilityNote = lostFacilityNote(item, candidate),
+                onClick = { onMerge(SameFacilityPlace(candidate.place.placeId, candidate.place.displayName)) },
+              )
+              HorizontalDivider()
             }
           }
         }
-      },
-      confirmButton = {
-        TextButton(onClick = onDismiss) { Text("閉じる") }
-      },
-    )
-  } else {
-    val otherName = target.place.displayName
-    // 施設は 1 つの場所にしか持てないので、両方にあれば残る方（選んだ方）のものだけが残る（→ adr/0037）。
-    val losesFacility = item.place.googlePlaceId != null && target.place.hasGoogleInfo
-    AlertDialog(
-      onDismissRequest = onDismiss,
-      title = { Text("「$otherName」にまとめますか？") },
-      text = {
-        Column(verticalArrangement = Arrangement.spacedBy(PathlySpacing.sm)) {
-          Text(
-            "「${item.displayName}」を「$otherName」にまとめます。立ち寄り・メモ・行きたいは「$otherName」に引き継ぎます。" +
-              "名前は「$otherName」に付けた名前を優先し、無ければ「${item.displayName}」の名前を使います。",
-            style = MaterialTheme.typography.bodyMedium,
-          )
-          if (losesFacility) {
-            Text(
-              "「${item.displayName}」の施設情報（${item.place.googleName ?: "Google の施設"}）は外れます。",
-              style = MaterialTheme.typography.bodyMedium,
-              color = MaterialTheme.colorScheme.error,
-            )
-          }
-          Text(
-            "まとめた後でも、スナックバーの「取り消す」で戻せます。",
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-          )
-        }
-      },
-      confirmButton = {
-        TextButton(onClick = { onMerge(SameFacilityPlace(target.place.placeId, otherName)) }) { Text("まとめる") }
-      },
-      dismissButton = {
-        TextButton(onClick = { chosen = null }) { Text("戻る") }
-      },
-    )
-  }
+      }
+    },
+    confirmButton = {
+      TextButton(onClick = onDismiss) { Text("閉じる") }
+    },
+  )
+}
+
+/**
+ * [candidate] にまとめると [item] の施設情報が外れるときの注記。外れないなら null。
+ * 施設は 1 つの場所にしか持てないので、両方にあれば残る方（選んだ方）のものだけが残る（→ adr/0037）。
+ * 施設名は表示名と違うときだけ添える（自分で名前を付けていなければ表示名が施設名なので、重ねて出さない）。
+ */
+internal fun lostFacilityNote(item: PlaceListItem, candidate: PlaceWithDistance): String? {
+  if (item.place.googlePlaceId == null || !candidate.place.hasGoogleInfo) return null
+  val facility = item.place.googleName?.takeUnless { it == item.displayName }?.let { "（$it）" }.orEmpty()
+  return "「${item.displayName}」の施設情報${facility}は外れます"
 }
 
 @Composable
-private fun CandidateRow(candidate: PlaceWithDistance, onClick: () -> Unit) {
+private fun CandidateRow(candidate: PlaceWithDistance, lostFacilityNote: String?, onClick: () -> Unit) {
   Column(
     modifier = Modifier
       .fillMaxWidth()
@@ -150,6 +133,13 @@ private fun CandidateRow(candidate: PlaceWithDistance, onClick: () -> Unit) {
       style = MaterialTheme.typography.bodySmall,
       color = MaterialTheme.colorScheme.onSurfaceVariant,
     )
+    if (lostFacilityNote != null) {
+      Text(
+        lostFacilityNote,
+        style = MaterialTheme.typography.bodySmall,
+        color = MaterialTheme.colorScheme.error,
+      )
+    }
   }
 }
 
