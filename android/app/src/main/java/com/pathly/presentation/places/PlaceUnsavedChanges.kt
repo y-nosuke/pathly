@@ -1,0 +1,110 @@
+package com.pathly.presentation.places
+
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.Stable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
+import com.pathly.domain.model.PlaceListItem
+import com.pathly.presentation.common.UnsavedChangesDialog
+
+/**
+ * 場所の編集で、保存していない変更があるまま閉じようとしたときに聞く（→ docs/specs/places.md の「編集して保存する」）。
+ *
+ * 開いている編集部が [AttachPlaceEditor] で自分を登録し、閉じる側（シート・画面）は閉じる前に [confirmLeave] を通す。
+ * 聞いている間は [UnsavedPlaceChangesDialog] がダイアログを出す。
+ */
+@Stable
+internal class PlaceUnsavedChanges {
+  class Editor internal constructor(val hasChanges: () -> Boolean, val save: () -> Unit, val discard: () -> Unit)
+
+  private class Request(val proceed: () -> Unit, val keep: () -> Unit)
+
+  private var editor by mutableStateOf<Editor?>(null)
+  private var request by mutableStateOf<Request?>(null)
+
+  /** 開いている編集部に保存していない変更があるか。 */
+  val hasChanges: Boolean get() = editor?.hasChanges?.invoke() == true
+
+  /** 聞いている最中か。 */
+  val isAsking: Boolean get() = request != null
+
+  /**
+   * 閉じる操作 [proceed] を、保存していない変更があれば聞いてから、無ければすぐ行う。
+   * ［編集を続ける］を選んだら [keep] を呼ぶ（閉じる操作が先に起きていたら、ここで元に戻す）。
+   */
+  fun confirmLeave(keep: () -> Unit = {}, proceed: () -> Unit) {
+    if (hasChanges) request = Request(proceed, keep) else proceed()
+  }
+
+  /** 聞いているのをやめる（閉じる操作は行わない）。 */
+  fun cancel() {
+    request = null
+  }
+
+  internal fun attach(hasChanges: () -> Boolean, save: () -> Unit, discard: () -> Unit): Editor = Editor(hasChanges, save, discard).also { editor = it }
+
+  /** [attached] を外す（入れ替わりで別の編集部が登録済みなら、そちらは残す）。 */
+  internal fun detach(attached: Editor) {
+    if (editor === attached) editor = null
+  }
+
+  internal fun onSave() = resolve { editor ->
+    editor?.save?.invoke()
+    // 保存は非同期に入るので、入り終わるまで変更ありのまま。閉じる操作の中でもう一度聞かないよう、手元の変更は消しておく。
+    editor?.discard?.invoke()
+  }
+
+  internal fun onDiscard() = resolve { editor -> editor?.discard?.invoke() }
+
+  internal fun onKeepEditing() {
+    val r = request ?: return
+    request = null
+    r.keep()
+  }
+
+  private inline fun resolve(action: (Editor?) -> Unit) {
+    val r = request ?: return
+    request = null
+    action(editor)
+    r.proceed()
+  }
+}
+
+@Composable
+internal fun rememberPlaceUnsavedChanges(): PlaceUnsavedChanges = remember { PlaceUnsavedChanges() }
+
+/** [item] の編集（[state]）を [unsaved] に登録する。編集部が画面から消えたら外す。 */
+@Composable
+internal fun AttachPlaceEditor(
+  unsaved: PlaceUnsavedChanges,
+  state: PlaceEditorState,
+  item: PlaceListItem,
+  onSave: PlaceSaveAction,
+) {
+  val currentItem by rememberUpdatedState(item)
+  val currentOnSave by rememberUpdatedState(onSave)
+  DisposableEffect(unsaved, state) {
+    val attached = unsaved.attach(
+      hasChanges = { state.hasChanges(currentItem) },
+      save = { state.save(currentItem, currentOnSave) },
+      discard = state::discard,
+    )
+    onDispose { unsaved.detach(attached) }
+  }
+}
+
+/** [unsaved] が聞いている間、「保存していない変更があります」を出す。 */
+@Composable
+internal fun UnsavedPlaceChangesDialog(unsaved: PlaceUnsavedChanges) {
+  if (!unsaved.isAsking) return
+  UnsavedChangesDialog(
+    message = "保存しないと、今の変更は場所に入りません。",
+    onSave = unsaved::onSave,
+    onDiscard = unsaved::onDiscard,
+    onDismiss = unsaved::onKeepEditing,
+  )
+}

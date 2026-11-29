@@ -1,11 +1,13 @@
 package com.pathly.presentation.places
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -303,6 +305,17 @@ internal fun PlaceDetailContent(
   // ⋮ のメニュー・ダイアログ（上のバー）と、シートの本文の両方から触る状態。
   val editorState = rememberPlaceEditorState(item.place.id)
   val mergeActions = remember(placeEdit) { placeEdit.mergeActions() }
+  val onSave: PlaceSaveAction = { name, note, wishlist, priority, visited, link ->
+    placeEdit.savePlaceEdits(item, name, note, wishlist, priority, visited, link)
+  }
+  // 保存していない変更があるまま戻るときは聞く（→ docs/specs/places.md の「編集して保存する」）。
+  // 編集は [editorState] にあるので、地図のタップで別のシートが出て本文が引っ込んでも残る（聞かない）。
+  val unsaved = rememberPlaceUnsavedChanges()
+  AttachPlaceEditor(unsaved, editorState, item, onSave)
+  val requestBack = { unsaved.confirmLeave(proceed = onBack) }
+  // 変わり目だけを読む（打つたびに画面ごと描き直さないように）。地図のタップで出た場所シートのバックは、後に置いたシート側が先に受ける。
+  val hasUnsavedChanges by remember(unsaved) { derivedStateOf { unsaved.hasChanges } }
+  BackHandler(enabled = hasUnsavedChanges, onBack = requestBack)
   val hasLocationPermission = rememberLocationPermitted()
   val context = LocalContext.current
 
@@ -387,7 +400,7 @@ internal fun PlaceDetailContent(
         MapBackTitle(
           title = item.displayName,
           subtitle = item.place.category?.label,
-          onBack = onBack,
+          onBack = requestBack,
           // 経路の見出しと同じく、押すと名前のダイアログ（空にすると Google の名前に戻る）。
           onTitleClick = { editorState.renameOpen = true },
           titleClickLabel = renameLabel(item),
@@ -445,9 +458,7 @@ internal fun PlaceDetailContent(
         PlaceEditorBody(
           item = item,
           visits = visits,
-          onSave = { name, note, wishlist, priority, visited, link ->
-            placeEdit.savePlaceEdits(item, name, note, wishlist, priority, visited, link)
-          },
+          onSave = onSave,
           onDelete = onDeleteRequest,
           onOpenTrack = onOpenTrack,
           // 「Googleで情報を取得」: 登録座標の近くの候補から選ぶ（保存で確定・選び直しと同じ仕組み）。
@@ -467,9 +478,7 @@ internal fun PlaceDetailContent(
     PlaceEditorDialogs(
       item = item,
       state = editorState,
-      onSave = { name, note, wishlist, priority, visited, link ->
-        placeEdit.savePlaceEdits(item, name, note, wishlist, priority, visited, link)
-      },
+      onSave = onSave,
       mergeActions = mergeActions,
       onFetchNearbyPois = placeEdit::nearbyPois,
       onSearchPredictions = placeEdit::predictPlaces,
@@ -482,6 +491,8 @@ internal fun PlaceDetailContent(
       placeEdit = placeEdit,
       target = placeSheetTarget,
       onDismiss = { placeSheetTarget = null },
+      // 保存していない変更を聞いて「編集を続ける」なら、入れ替えずに元のシートに戻す。
+      onRestoreTarget = { placeSheetTarget = it },
       modifier = Modifier.align(Alignment.BottomCenter),
       infoWindow = infoWindow,
       sheetState = placeSheetState,
@@ -489,5 +500,7 @@ internal fun PlaceDetailContent(
       // この場所は主マーカーで見えているので、近接確認の対象にしない。
       mainPlaceId = item.place.id,
     )
+
+    UnsavedPlaceChangesDialog(unsaved)
   }
 }
