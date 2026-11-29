@@ -5,6 +5,7 @@ import com.pathly.domain.model.GpsTrack
 import com.pathly.domain.model.Plan
 import com.pathly.domain.model.PlanDetail
 import com.pathly.domain.model.PlanPlace
+import com.pathly.domain.model.PlanStatus
 import com.pathly.domain.model.PlanTrackLink
 import com.pathly.domain.model.PlanTrackSource
 import com.pathly.domain.model.Priority
@@ -65,6 +66,7 @@ class PlanDetailViewModelTest {
   private val visits = MutableStateFlow<List<TrackVisit>>(emptyList())
   private val links = MutableStateFlow<List<PlanTrackLink>>(emptyList())
   private val datedPlans = MutableStateFlow<List<Plan>>(emptyList())
+  private val savedPlanFlow = MutableStateFlow<Plan?>(null)
   private val tracks = MutableStateFlow<List<GpsTrack>>(emptyList())
 
   // 場所の一覧（DB の購読）。登録した直後はまだ入っていない。
@@ -82,6 +84,7 @@ class PlanDetailViewModelTest {
     every { planRepository.observeTrackVisits() } returns visits
     every { planRepository.observePlanTracks(any()) } returns links
     every { planRepository.observeDatedPlans() } returns datedPlans
+    every { planRepository.observePlan(any()) } returns savedPlanFlow
     every { planRepository.observeTrackPlans() } returns MutableStateFlow(emptyMap())
     every { gpsTrackRepository.getAllTracks() } returns tracks
     every { stopRepository.getStopsForTrack(any()) } returns MutableStateFlow(emptyList())
@@ -295,7 +298,7 @@ class PlanDetailViewModelTest {
   fun changingDates_asksToUnlinkTracksOutside_andUnlinksThemOnSave() = runTest(testDispatcher) {
     val day = LocalDate.of(2026, 11, 30)
     coEvery { planRepository.loadPlan(1L) } returns PlanDetail(Plan(1L, "鎌倉", null, day, 1, Date(0), Date(0)), emptyList())
-    coEvery { planRepository.savePlan(any(), any()) } returns 1L
+    coEvery { planRepository.savePlan(any(), any(), any()) } returns 1L
     val onDay = Date.from(day.atTime(10, 0).atZone(ZoneId.systemDefault()).toInstant())
     tracks.value = listOf(gpsTrack(20L, onDay))
     links.value = listOf(PlanTrackLink(20L, 1L, PlanTrackSource.START))
@@ -316,7 +319,7 @@ class PlanDetailViewModelTest {
 
     vm.save()
     advanceUntilIdle()
-    coVerify { planRepository.unlinkTrack(1L, 20L) }
+    coVerify { planRepository.savePlan(any(), any(), setOf(20L)) }
   }
 
   @Test
@@ -325,7 +328,7 @@ class PlanDetailViewModelTest {
     val saved = PlanDetail(Plan(1L, "鎌倉", null, day, 1, Date(0), Date(0)), emptyList())
     coEvery { planRepository.loadPlan(1L) } returns saved
     coEvery { planRepository.saveDraft(any(), any(), any()) } returns 5L
-    coEvery { planRepository.savePlan(any(), any()) } returns 1L
+    coEvery { planRepository.savePlan(any(), any(), any()) } returns 1L
     tracks.value = listOf(gpsTrack(20L, Date.from(day.atTime(10, 0).atZone(ZoneId.systemDefault()).toInstant())))
     links.value = listOf(PlanTrackLink(20L, 1L, PlanTrackSource.START))
     val vm = viewModel()
@@ -345,14 +348,14 @@ class PlanDetailViewModelTest {
     advanceUntilIdle()
     reopened.save()
     advanceUntilIdle()
-    coVerify { planRepository.unlinkTrack(1L, 20L) }
+    coVerify { planRepository.savePlan(any(), any(), setOf(20L)) }
   }
 
   @Test
   fun hiddenTracks_comeBack_whenTheChoiceIsUndone() = runTest(testDispatcher) {
     val day = LocalDate.of(2026, 11, 30)
     coEvery { planRepository.loadPlan(1L) } returns PlanDetail(Plan(1L, "鎌倉", null, day, 1, Date(0), Date(0)), emptyList())
-    coEvery { planRepository.savePlan(any(), any()) } returns 1L
+    coEvery { planRepository.savePlan(any(), any(), any()) } returns 1L
     tracks.value = listOf(gpsTrack(20L, Date.from(day.atTime(10, 0).atZone(ZoneId.systemDefault()).toInstant())))
     links.value = listOf(PlanTrackLink(20L, 1L, PlanTrackSource.START))
     val vm = viewModel()
@@ -373,14 +376,14 @@ class PlanDetailViewModelTest {
     vm.setTrackLinked(20L, linked = true)
     vm.save()
     advanceUntilIdle()
-    coVerify(exactly = 0) { planRepository.unlinkTrack(any(), any()) }
+    coVerify { planRepository.savePlan(any(), any(), emptySet()) }
   }
 
   @Test
   fun choosingToUnlink_withoutChangingTheDates_canBeSaved_andAsksOnLeave() = runTest(testDispatcher) {
     val day = LocalDate.of(2026, 11, 30)
     coEvery { planRepository.loadPlan(1L) } returns PlanDetail(Plan(1L, "鎌倉", null, day, 1, Date(0), Date(0)), emptyList())
-    coEvery { planRepository.savePlan(any(), any()) } returns 1L
+    coEvery { planRepository.savePlan(any(), any(), any()) } returns 1L
     // 最初から計画の日付の外にある経路（手動で結び付けた前の週の経路）。
     tracks.value = listOf(gpsTrack(20L, Date.from(day.minusDays(7).atTime(10, 0).atZone(ZoneId.systemDefault()).toInstant())))
     links.value = listOf(PlanTrackLink(20L, 1L, PlanTrackSource.MANUAL))
@@ -398,14 +401,14 @@ class PlanDetailViewModelTest {
 
     vm.save()
     advanceUntilIdle()
-    coVerify { planRepository.unlinkTrack(1L, 20L) }
+    coVerify { planRepository.savePlan(any(), any(), setOf(20L)) }
   }
 
   @Test
   fun keepingTracksOutside_doesNotUnlink() = runTest(testDispatcher) {
     val day = LocalDate.of(2026, 11, 30)
     coEvery { planRepository.loadPlan(1L) } returns PlanDetail(Plan(1L, "鎌倉", null, day, 1, Date(0), Date(0)), emptyList())
-    coEvery { planRepository.savePlan(any(), any()) } returns 1L
+    coEvery { planRepository.savePlan(any(), any(), any()) } returns 1L
     tracks.value = listOf(gpsTrack(20L, Date.from(day.atTime(10, 0).atZone(ZoneId.systemDefault()).toInstant())))
     links.value = listOf(PlanTrackLink(20L, 1L, PlanTrackSource.MANUAL))
     val vm = viewModel()
@@ -416,7 +419,7 @@ class PlanDetailViewModelTest {
     vm.save()
     advanceUntilIdle()
 
-    coVerify(exactly = 0) { planRepository.unlinkTrack(any(), any()) }
+    coVerify { planRepository.savePlan(any(), any(), emptySet()) }
   }
 
   @Test
@@ -433,7 +436,47 @@ class PlanDetailViewModelTest {
     vm.setDates(day, 3)
     vm.save()
     advanceUntilIdle()
-    coVerify(exactly = 0) { planRepository.savePlan(any(), any()) }
+    coVerify(exactly = 0) { planRepository.savePlan(any(), any(), any()) }
+  }
+
+  @Test
+  fun cancelledPlans_doNotBlockTheDates() = runTest(testDispatcher) {
+    val day = LocalDate.of(2026, 11, 30)
+    datedPlans.value = listOf(Plan(2L, "京都旅行", null, day.plusDays(1), 3, Date(0), Date(0), status = PlanStatus.CANCELLED))
+    val vm = viewModel()
+    advanceUntilIdle()
+
+    assertEquals("中止の計画とは重ならない", null, vm.overlappingPlan(day, 3))
+  }
+
+  @Test
+  fun statusActions_writeAtOnce_andUndoingACancelThatWouldOverlap_isRefused() = runTest(testDispatcher) {
+    val day = LocalDate.of(2026, 11, 30)
+    val cancelled = Plan(1L, "鎌倉", null, day, 3, Date(0), Date(0), status = PlanStatus.CANCELLED, statusSetManually = true)
+    coEvery { planRepository.loadPlan(1L) } returns PlanDetail(cancelled, emptyList())
+    val vm = viewModel()
+    backgroundScope.launch { vm.savedPlan.collect {} }
+    advanceUntilIdle()
+
+    vm.setStatus(PlanStatus.DONE)
+    advanceUntilIdle()
+    coVerify { planRepository.setPlanStatus(1L, PlanStatus.DONE) }
+
+    savedPlanFlow.value = cancelled
+    datedPlans.value = listOf(Plan(2L, "京都旅行", null, day.plusDays(1), 3, Date(0), Date(0)))
+    advanceUntilIdle()
+    assertEquals("京都旅行", vm.cancelUndoOverlap()?.title)
+    vm.undoStatus()
+    advanceUntilIdle()
+    coVerify(exactly = 0) { planRepository.undoPlanStatus(any()) }
+
+    // 重ならなければ取り消せる。
+    datedPlans.value = emptyList()
+    advanceUntilIdle()
+    assertEquals(null, vm.cancelUndoOverlap())
+    vm.undoStatus()
+    advanceUntilIdle()
+    coVerify { planRepository.undoPlanStatus(1L) }
   }
 
   @Test
@@ -547,7 +590,7 @@ class PlanDetailViewModelTest {
   @Test
   fun saving_clearsTheHistory_butSavingADraftKeepsIt() = runTest(testDispatcher) {
     coEvery { planRepository.saveDraft(any(), any(), any()) } returns 5L
-    coEvery { planRepository.savePlan(any(), any()) } returns 1L
+    coEvery { planRepository.savePlan(any(), any(), any()) } returns 1L
     val vm = viewModel()
     advanceUntilIdle()
 

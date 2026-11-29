@@ -45,6 +45,7 @@ class GpsTrackRepositoryImplIntegrationTest {
       database.gpsPointDao(),
       database.smoothedPointDao(),
       database.stopDao(),
+      PlanHistory(database.planDao()),
     )
   }
 

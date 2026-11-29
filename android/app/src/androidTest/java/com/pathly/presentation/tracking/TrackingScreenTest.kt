@@ -3,6 +3,7 @@ package com.pathly.presentation.tracking
 import android.Manifest
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.SemanticsNodeInteraction
@@ -13,6 +14,8 @@ import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotDisplayed
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertIsNotSelected
+import androidx.compose.ui.test.assertIsOff
+import androidx.compose.ui.test.assertIsOn
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasAnyDescendant
@@ -40,7 +43,13 @@ import com.pathly.domain.model.MapRegion
 import com.pathly.domain.model.Place
 import com.pathly.domain.model.PlacePrediction
 import com.pathly.domain.model.PlaceSearchResult
+import com.pathly.domain.model.Plan
+import com.pathly.domain.model.PlanDetail
+import com.pathly.domain.model.PlanItem
+import com.pathly.domain.model.PlanPlace
+import com.pathly.domain.model.PlanSummary
 import com.pathly.domain.model.Stop
+import com.pathly.domain.repository.PlanRepository
 import com.pathly.presentation.history.SameFacilityReview
 import com.pathly.presentation.places.PlaceDeleteUndo
 import com.pathly.presentation.places.PlaceEditActions
@@ -52,11 +61,13 @@ import io.mockk.coVerify
 import io.mockk.mockk
 import io.mockk.verify
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.map
 import org.junit.Assert.assertEquals
 import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
+import java.time.LocalDate
 import java.util.Date
 
 @RunWith(AndroidJUnit4::class)
@@ -69,6 +80,9 @@ class TrackingScreenTest {
   private lateinit var mockViewModel: TrackingViewModel
   private lateinit var overlayViewModel: TrackOverlayViewModel
   private lateinit var planLinkPromptViewModel: PlanLinkPromptViewModel
+  private lateinit var planOverlayViewModel: PlanOverlayViewModel
+  private lateinit var plansFlow: MutableStateFlow<List<PlanSummary>>
+  private lateinit var planDetails: MutableMap<Long, PlanDetail>
   private lateinit var uiStateFlow: MutableStateFlow<TrackingState>
   private lateinit var placeEdit: PlaceEditActions
   private lateinit var regionMarkers: RegionMarkerActions
@@ -94,6 +108,14 @@ class TrackingScreenTest {
     mockViewModel = mockk(relaxed = true)
     overlayViewModel = TrackOverlayViewModel(mockk(relaxed = true), mockk(relaxed = true))
     planLinkPromptViewModel = PlanLinkPromptViewModel(mockk(relaxed = true), mockk(relaxed = true))
+    // 地図に重ねる計画。計画の一覧と中身は本物の値で返す（テストごとに足す）。
+    plansFlow = MutableStateFlow(emptyList())
+    planDetails = mutableMapOf()
+    val planRepository = mockk<PlanRepository>(relaxed = true)
+    io.mockk.every { planRepository.observePlans() } returns plansFlow
+    io.mockk.every { planRepository.observeDatedPlans() } returns plansFlow.map { list -> list.map { it.plan }.filter { it.startDate != null } }
+    coEvery { planRepository.loadPlan(any()) } answers { planDetails[firstArg()] }
+    planOverlayViewModel = PlanOverlayViewModel(planRepository)
 
     uiStateFlow = MutableStateFlow(
       TrackingState(
@@ -145,6 +167,7 @@ class TrackingScreenTest {
           viewModel = mockViewModel,
           trackOverlayViewModel = overlayViewModel,
           planLinkPromptViewModel = planLinkPromptViewModel,
+          planOverlayViewModel = planOverlayViewModel,
           mapContent = {},
         )
       }
@@ -175,6 +198,7 @@ class TrackingScreenTest {
           viewModel = mockViewModel,
           trackOverlayViewModel = overlayViewModel,
           planLinkPromptViewModel = planLinkPromptViewModel,
+          planOverlayViewModel = planOverlayViewModel,
           mapContent = {},
         )
       }
@@ -198,6 +222,7 @@ class TrackingScreenTest {
           viewModel = mockViewModel,
           trackOverlayViewModel = overlayViewModel,
           planLinkPromptViewModel = planLinkPromptViewModel,
+          planOverlayViewModel = planOverlayViewModel,
           mapContent = {},
         )
       }
@@ -225,6 +250,7 @@ class TrackingScreenTest {
           viewModel = mockViewModel,
           trackOverlayViewModel = overlayViewModel,
           planLinkPromptViewModel = planLinkPromptViewModel,
+          planOverlayViewModel = planOverlayViewModel,
           mapContent = {},
         )
       }
@@ -248,6 +274,7 @@ class TrackingScreenTest {
           viewModel = mockViewModel,
           trackOverlayViewModel = overlayViewModel,
           planLinkPromptViewModel = planLinkPromptViewModel,
+          planOverlayViewModel = planOverlayViewModel,
           mapContent = {},
         )
       }
@@ -282,6 +309,7 @@ class TrackingScreenTest {
           viewModel = mockViewModel,
           trackOverlayViewModel = overlayViewModel,
           planLinkPromptViewModel = planLinkPromptViewModel,
+          planOverlayViewModel = planOverlayViewModel,
           mapContent = {},
         )
       }
@@ -314,6 +342,7 @@ class TrackingScreenTest {
           viewModel = mockViewModel,
           trackOverlayViewModel = overlayViewModel,
           planLinkPromptViewModel = planLinkPromptViewModel,
+          planOverlayViewModel = planOverlayViewModel,
           mapContent = {},
         )
       }
@@ -338,6 +367,7 @@ class TrackingScreenTest {
           viewModel = mockViewModel,
           trackOverlayViewModel = overlayViewModel,
           planLinkPromptViewModel = planLinkPromptViewModel,
+          planOverlayViewModel = planOverlayViewModel,
           mapContent = {},
         )
       }
@@ -371,6 +401,7 @@ class TrackingScreenTest {
           viewModel = mockViewModel,
           trackOverlayViewModel = overlayViewModel,
           planLinkPromptViewModel = planLinkPromptViewModel,
+          planOverlayViewModel = planOverlayViewModel,
           mapContent = {},
         )
       }
@@ -414,6 +445,7 @@ class TrackingScreenTest {
           viewModel = mockViewModel,
           trackOverlayViewModel = overlayViewModel,
           planLinkPromptViewModel = planLinkPromptViewModel,
+          planOverlayViewModel = planOverlayViewModel,
           mapContent = {},
         )
       }
@@ -453,6 +485,7 @@ class TrackingScreenTest {
           viewModel = mockViewModel,
           trackOverlayViewModel = overlayViewModel,
           planLinkPromptViewModel = planLinkPromptViewModel,
+          planOverlayViewModel = planOverlayViewModel,
           mapContent = {},
         )
       }
@@ -722,6 +755,7 @@ class TrackingScreenTest {
           viewModel = mockViewModel,
           trackOverlayViewModel = overlayViewModel,
           planLinkPromptViewModel = planLinkPromptViewModel,
+          planOverlayViewModel = planOverlayViewModel,
           mapContent = {},
         )
       }
@@ -756,6 +790,7 @@ class TrackingScreenTest {
           viewModel = mockViewModel,
           trackOverlayViewModel = overlayViewModel,
           planLinkPromptViewModel = planLinkPromptViewModel,
+          planOverlayViewModel = planOverlayViewModel,
           mapContent = {},
         )
       }
@@ -782,6 +817,7 @@ class TrackingScreenTest {
           viewModel = mockViewModel,
           trackOverlayViewModel = overlayViewModel,
           planLinkPromptViewModel = planLinkPromptViewModel,
+          planOverlayViewModel = planOverlayViewModel,
           mapContent = {},
         )
       }
@@ -816,6 +852,7 @@ class TrackingScreenTest {
           viewModel = mockViewModel,
           trackOverlayViewModel = overlayViewModel,
           planLinkPromptViewModel = planLinkPromptViewModel,
+          planOverlayViewModel = planOverlayViewModel,
           mapContent = {},
         )
       }
@@ -848,6 +885,7 @@ class TrackingScreenTest {
           viewModel = mockViewModel,
           trackOverlayViewModel = overlayViewModel,
           planLinkPromptViewModel = planLinkPromptViewModel,
+          planOverlayViewModel = planOverlayViewModel,
           mapContent = {},
         )
       }
@@ -872,6 +910,7 @@ class TrackingScreenTest {
           viewModel = mockViewModel,
           trackOverlayViewModel = overlayViewModel,
           planLinkPromptViewModel = planLinkPromptViewModel,
+          planOverlayViewModel = planOverlayViewModel,
           mapContent = {},
         )
       }
@@ -905,6 +944,7 @@ class TrackingScreenTest {
           viewModel = mockViewModel,
           trackOverlayViewModel = overlayViewModel,
           planLinkPromptViewModel = planLinkPromptViewModel,
+          planOverlayViewModel = planOverlayViewModel,
           mapContent = {},
         )
       }
@@ -950,6 +990,7 @@ class TrackingScreenTest {
           viewModel = mockViewModel,
           trackOverlayViewModel = overlayViewModel,
           planLinkPromptViewModel = planLinkPromptViewModel,
+          planOverlayViewModel = planOverlayViewModel,
           mapContent = {},
         )
       }
@@ -996,6 +1037,7 @@ class TrackingScreenTest {
           viewModel = mockViewModel,
           trackOverlayViewModel = overlayViewModel,
           planLinkPromptViewModel = planLinkPromptViewModel,
+          planOverlayViewModel = planOverlayViewModel,
           mapContent = {},
         )
       }
@@ -1022,6 +1064,7 @@ class TrackingScreenTest {
           viewModel = mockViewModel,
           trackOverlayViewModel = overlayViewModel,
           planLinkPromptViewModel = planLinkPromptViewModel,
+          planOverlayViewModel = planOverlayViewModel,
           mapContent = {},
         )
       }
@@ -1029,6 +1072,90 @@ class TrackingScreenTest {
 
     composeTestRule.onNodeWithText("電池の最適化で記録が止まることがあります").performClick()
     verify { onOpenSettings() }
+  }
+
+  /** 計画を一覧に足す（中身は場所の行 1 つ）。 */
+  private fun addPlan(id: Long, title: String, start: LocalDate?, days: Int = 1) {
+    val plan = Plan(id = id, title = title, note = null, startDate = start, dayCount = days, createdAt = Date(0), updatedAt = Date(0))
+    val item = PlanItem(
+      id = id * 10,
+      planId = id,
+      dayIndex = 1,
+      position = 0,
+      place = PlanPlace(placeId = id, name = "場所$id", latitude = 35.0, longitude = 139.0),
+      title = null,
+      note = null,
+      plannedTime = null,
+      stayMinutes = null,
+    )
+    planDetails[id] = PlanDetail(plan, listOf(item))
+    plansFlow.value = plansFlow.value + PlanSummary(plan, placeCount = 1)
+  }
+
+  private fun setTrackingScreen() {
+    composeTestRule.setContent {
+      PathlyAndroidTheme {
+        TrackingScreen(
+          onRequestPermission = mockOnRequestPermission,
+          viewModel = mockViewModel,
+          trackOverlayViewModel = overlayViewModel,
+          planLinkPromptViewModel = planLinkPromptViewModel,
+          planOverlayViewModel = planOverlayViewModel,
+          mapContent = {},
+        )
+      }
+    }
+  }
+
+  /** レイヤーのボタンの状態（「表示中」「なし」）。 */
+  private fun layersButtonState(state: String) = SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, state)
+
+  @Test
+  fun trackingScreen_planLayer_todaysPlanIsShownAndStaysOffAfterHiding() {
+    addPlan(1, "鎌倉散歩", LocalDate.now())
+    setTrackingScreen()
+
+    composeTestRule.waitUntil(5_000) { planOverlayViewModel.uiState.value.active }
+    composeTestRule.onNodeWithContentDescription("地図に重ねるもの").assert(layersButtonState("表示中"))
+    composeTestRule.onNodeWithContentDescription("地図に重ねるもの").performClick()
+    composeTestRule.onNodeWithText("計画を重ねる").assertIsDisplayed()
+    composeTestRule.onNodeWithTag("planOverlayRow:1").assertIsOn()
+    composeTestRule.onNodeWithText("今日・日帰り").assertIsDisplayed()
+
+    // 外しても行は残り、自動で戻らない（計画の一覧が流れ直しても）。
+    composeTestRule.onNodeWithTag("planOverlayRow:1").performClick()
+    composeTestRule.onNodeWithTag("planOverlayRow:1").assertIsOff()
+    plansFlow.value = plansFlow.value.toList()
+    composeTestRule.waitForIdle()
+    composeTestRule.onNodeWithTag("planOverlayRow:1").assertIsOff()
+    composeTestRule.onNodeWithText("ほかの計画を選ぶ").assertIsDisplayed()
+  }
+
+  @Test
+  fun trackingScreen_planLayer_chooseAnotherPlanFromPicker() {
+    addPlan(2, "いつか鎌倉", null)
+    addPlan(3, "紅葉の高尾山", LocalDate.now().plusDays(7))
+    setTrackingScreen()
+
+    composeTestRule.waitUntil(5_000) { planOverlayViewModel.uiState.value.choices.isNotEmpty() }
+    composeTestRule.onNodeWithContentDescription("地図に重ねるもの").assert(layersButtonState("なし"))
+    composeTestRule.onNodeWithContentDescription("地図に重ねるもの").performClick()
+    // 今日の計画が無ければ、選ぶ行だけ。
+    composeTestRule.onNodeWithText("計画を重ねる").assertDoesNotExist()
+    composeTestRule.onNodeWithText("計画を選んで重ねる").performClick()
+
+    composeTestRule.onNodeWithTag("planOverlayPicker").assertIsDisplayed()
+    composeTestRule.onNodeWithText("これから").assertIsDisplayed()
+    composeTestRule.onNodeWithText("日付なし").assertIsDisplayed()
+    composeTestRule.onNodeWithTag("planOverlayChoice:2").assertIsOff().performClick()
+    composeTestRule.onNodeWithTag("planOverlayChoice:2").assertIsOn()
+    composeTestRule.onNodeWithText("閉じる").performClick()
+
+    // 手で重ねた計画はレイヤーの行に出る。
+    composeTestRule.onNodeWithContentDescription("地図に重ねるもの").assert(layersButtonState("表示中"))
+    composeTestRule.onNodeWithContentDescription("地図に重ねるもの").performClick()
+    composeTestRule.onNodeWithTag("planOverlayRow:2").assertIsOn()
+    composeTestRule.onNodeWithTag("planOverlayRow:3").assertDoesNotExist()
   }
 }
 

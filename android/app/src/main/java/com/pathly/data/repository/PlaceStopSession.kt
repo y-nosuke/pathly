@@ -40,6 +40,9 @@ class PlaceStopSession @Inject constructor() {
   // 直近のまとめで、滞在中の place を差し替えた経路（取り消しで元に戻す）。
   var lastMergeLiveTracks: Set<Long> = emptySet()
 
+  // 直前の手でまとめたことで計画に残した版（取り消すと消す → adr/0054）。
+  var lastMergePlanVersionIds: List<Long> = emptyList()
+
   // 記録中に確定・追記した立ち寄りの「最後の departure（ミリ秒）」をトラック単位で覚える。
   // これを削除では下げずセッション中は単調増加させることで、ユーザーが記録中に削除した
   // 立ち寄りを、検出（GPSは変わらないので同じ結果になる）が再挿入して復活させないようにする。

@@ -65,6 +65,7 @@ import com.pathly.R
 import com.pathly.domain.model.GpsTrack
 import com.pathly.domain.model.PlanDetail
 import com.pathly.domain.model.PlanItem
+import com.pathly.domain.model.PlanStatus
 import com.pathly.presentation.common.SheetContentHorizontalPadding
 import com.pathly.ui.theme.PathlyElevation
 import com.pathly.ui.theme.PathlyMapColors
@@ -139,6 +140,8 @@ internal fun ColumnScope.PlanSheetContent(
   sheetDayOf: (LocalDate?) -> Int? = { null },
   /** 立ち寄りの印の色（地図と同じ）。 */
   stopColorOf: (ActualStop) -> Color = { PathlyMapColors.PlanActualTrack },
+  /** 保存済みの計画の状態（要約に添える。一度も保存していなければ null）。 */
+  status: PlanStatus? = null,
 ) {
   val plan = detail.plan
   val original = remember(detail) { slotsOf(detail) }
@@ -187,7 +190,7 @@ internal fun ColumnScope.PlanSheetContent(
   ) {
     item(key = "summary") {
       PlanSummaryHeader(
-        summary = planDateSummary(plan),
+        summary = planSummaryText(plan, status),
         visited = visitedSummary(detail, actuals),
         onSummaryClick = actions.onSummaryClick,
         // 結び付いた経路があるときだけ「実際も見る」を出す。

@@ -68,14 +68,18 @@ class PlanArrangementTest {
   }
 
   @Test
-  fun groupOn_splitsUndatedUpcomingAndPast_byTheLastDay() {
+  fun groupOn_splitsByStatusAndTheLastDay() {
     val today = LocalDate.of(2026, 11, 30)
-    fun plan(start: LocalDate?, days: Int) = Plan(1, "計画", null, start, days, Date(0), Date(0))
+    fun plan(start: LocalDate?, days: Int, status: PlanStatus = PlanStatus.PLANNING) = Plan(1, "計画", null, start, days, Date(0), Date(0), status = status)
 
     assertEquals(PlanGroup.UNDATED, plan(null, 3).groupOn(today))
     assertEquals(PlanGroup.UPCOMING, plan(today, 1).groupOn(today))
     assertEquals("最後の日が今日なら、これから", PlanGroup.UPCOMING, plan(today.minusDays(1), 2).groupOn(today))
-    assertEquals(PlanGroup.PAST, plan(today.minusDays(2), 2).groupOn(today))
+    assertEquals("準備中で最後の日が過ぎたら、日付が過ぎた", PlanGroup.OVERDUE, plan(today.minusDays(2), 2).groupOn(today))
+    assertEquals(PlanGroup.TRAVELING, plan(today, 2, PlanStatus.TRAVELING).groupOn(today))
+    assertEquals("日付なしでも旅行中は旅行中", PlanGroup.TRAVELING, plan(null, 1, PlanStatus.TRAVELING).groupOn(today))
+    assertEquals(PlanGroup.FINISHED, plan(today.minusDays(2), 2, PlanStatus.DONE).groupOn(today))
+    assertEquals("日付が先でも中止は終わった", PlanGroup.FINISHED, plan(today.plusDays(3), 2, PlanStatus.CANCELLED).groupOn(today))
     assertNull(plan(null, 2).dateOf(1))
     assertEquals(LocalDate.of(2026, 12, 1), plan(today, 2).dateOf(2))
   }

@@ -1,0 +1,315 @@
+package com.pathly.presentation.places
+
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performTextInput
+import androidx.test.espresso.Espresso
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import com.google.android.gms.maps.model.LatLng
+import com.pathly.domain.model.MapPlaceFilter
+import com.pathly.domain.model.Place
+import com.pathly.domain.model.PlaceListItem
+import com.pathly.domain.model.PlaceSearchResult
+import com.pathly.domain.model.Priority
+import com.pathly.presentation.common.MapRegisteredPlaces
+import com.pathly.ui.theme.PathlyAndroidTheme
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.flowOf
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import java.util.Date
+
+/**
+ * 場所の編集で、保存していない変更があるまま閉じると聞く（→ docs/specs/places.md の「編集して保存する」）。
+ * 場所詳細（戻る）と、地図のマーカーから開くシート（閉じる・戻る・入れ替わり・立ち寄りに追加）を確かめる。
+ */
+@RunWith(AndroidJUnit4::class)
+class PlaceUnsavedChangesTest {
+
+  @get:Rule
+  val composeTestRule = createComposeRule()
+
+  private val existing = PlaceSheetTarget.Existing(placeId = 1L)
+  private val newPoint = PlaceSheetTarget.NewPoint(LatLng(35.33, 139.56))
+
+  private var savedNote: String? = null
+
+  // ---- 場所詳細 ----
+
+  @Test
+  fun `場所詳細は変更が無ければ聞かずに戻る`() {
+    var backed = false
+    setDetail(onBack = { backed = true })
+
+    composeTestRule.onNodeWithContentDescription("戻る").performClick()
+
+    assertTrue(backed)
+    composeTestRule.onNodeWithText("保存していない変更があります").assertDoesNotExist()
+  }
+
+  @Test
+  fun `場所詳細で直してから戻ると聞き編集を続けると留まり破棄で保存せずに戻る`() {
+    var backed = false
+    setDetail(onBack = { backed = true })
+    composeTestRule.onNodeWithText("メモ（任意）").performTextInput("窓際の席")
+
+    composeTestRule.onNodeWithContentDescription("戻る").performClick()
+    composeTestRule.onNodeWithText("保存していない変更があります").assertIsDisplayed()
+    composeTestRule.onNodeWithTag("unsavedKeepEditing").performClick()
+    assertFalse(backed)
+    composeTestRule.onNodeWithText("窓際の席").assertIsDisplayed()
+
+    composeTestRule.onNodeWithContentDescription("戻る").performClick()
+    composeTestRule.onNodeWithTag("unsavedDiscard").performClick()
+    assertTrue(backed)
+    assertNull(savedNote)
+  }
+
+  @Test
+  fun `場所詳細で直してから戻ると聞き保存で保存してから戻る`() {
+    var backed = false
+    setDetail(onBack = { backed = true })
+    composeTestRule.onNodeWithText("メモ（任意）").performTextInput("窓際の席")
+
+    composeTestRule.onNodeWithContentDescription("戻る").performClick()
+    composeTestRule.onNodeWithTag("unsavedSave").performClick()
+
+    assertEquals("窓際の席", savedNote)
+    assertTrue(backed)
+  }
+
+  // 場所詳細で地図を押して別のシートが出ると本文は引っ込むが、直した中身は [PlaceEditorState] に残る。
+  @Test
+  fun `本文が引っ込んで戻っても直した中身は残る`() {
+    var shownBody by mutableStateOf(true)
+    composeTestRule.setContent {
+      PathlyAndroidTheme {
+        val state = rememberPlaceEditorState(1L)
+        Column(modifier = Modifier.fillMaxSize()) {
+          if (shownBody) {
+            PlaceEditorBody(
+              item = item(),
+              visits = emptyList(),
+              onSave = { _, _, _, _, _, _ -> },
+              onDelete = {},
+              onOpenTrack = {},
+              onFetchNearbyPois = { _, _ -> emptyList() },
+              onSearchPredictions = { emptyList() },
+              onFetchPrediction = { null },
+              mergeActions = null,
+              state = state,
+              showHeader = false,
+            )
+          }
+        }
+      }
+    }
+    composeTestRule.onNodeWithText("メモ（任意）").performTextInput("窓際の席")
+
+    composeTestRule.runOnIdle { shownBody = false }
+    composeTestRule.onNodeWithText("窓際の席").assertDoesNotExist()
+    composeTestRule.runOnIdle { shownBody = true }
+
+    composeTestRule.onNodeWithText("窓際の席").assertIsDisplayed()
+  }
+
+  // ---- 地図のマーカーから開くシート ----
+
+  @Test
+  fun `シートで直してからシステムの戻るを押すと聞き破棄で閉じる`() {
+    var target: PlaceSheetTarget? by mutableStateOf(existing)
+    setHost(target = { target }, setTarget = { target = it })
+    composeTestRule.onNodeWithText("メモ（任意）").performTextInput("窓際の席")
+    // 入力中はキーボードが戻るを受けるので、先に閉じる。
+    Espresso.closeSoftKeyboard()
+
+    Espresso.pressBack()
+    composeTestRule.onNodeWithText("保存していない変更があります").assertIsDisplayed()
+    composeTestRule.runOnIdle { assertEquals(existing, target) }
+    composeTestRule.onNodeWithTag("unsavedDiscard").performClick()
+
+    composeTestRule.runOnIdle { assertNull(target) }
+    assertNull(savedNote)
+  }
+
+  @Test
+  fun `同じ場所のまま対象だけが変わっても聞かない`() {
+    var target: PlaceSheetTarget? by mutableStateOf(existing)
+    setHost(target = { target }, setTarget = { target = it })
+    composeTestRule.onNodeWithText("メモ（任意）").performTextInput("窓際の席")
+
+    composeTestRule.runOnIdle { target = PlaceSheetTarget.Existing(placeId = 1L, openLinkPicker = true) }
+
+    composeTestRule.onNodeWithText("保存していない変更があります").assertDoesNotExist()
+    composeTestRule.onNodeWithText("窓際の席").assertIsDisplayed()
+  }
+
+  @Test
+  fun `シートは変更が無ければほかの地点を押しても聞かずに入れ替わる`() {
+    var target: PlaceSheetTarget? by mutableStateOf(existing)
+    setHost(target = { target }, setTarget = { target = it })
+    composeTestRule.onNodeWithText("メモ（任意）").assertIsDisplayed()
+
+    composeTestRule.runOnIdle { target = newPoint }
+
+    composeTestRule.onNodeWithText("保存していない変更があります").assertDoesNotExist()
+    composeTestRule.onNodeWithText("この地点を場所として登録").assertIsDisplayed()
+  }
+
+  @Test
+  fun `シートで直してからほかの地点を押すと聞き編集を続けると元のシートに戻る`() {
+    var target: PlaceSheetTarget? by mutableStateOf(existing)
+    setHost(target = { target }, setTarget = { target = it })
+    composeTestRule.onNodeWithText("メモ（任意）").performTextInput("窓際の席")
+
+    composeTestRule.runOnIdle { target = newPoint }
+    composeTestRule.onNodeWithText("保存していない変更があります").assertIsDisplayed()
+    composeTestRule.onNodeWithTag("unsavedKeepEditing").performClick()
+
+    // 呼び出し側の対象も元に戻り、直した中身は残る。
+    composeTestRule.runOnIdle { assertEquals(existing, target) }
+    composeTestRule.onNodeWithText("窓際の席").assertIsDisplayed()
+    composeTestRule.onNodeWithText("この地点を場所として登録").assertDoesNotExist()
+  }
+
+  @Test
+  fun `シートで直してからほかの地点を押し破棄すると保存せずに入れ替わる`() {
+    var target: PlaceSheetTarget? by mutableStateOf(existing)
+    setHost(target = { target }, setTarget = { target = it })
+    composeTestRule.onNodeWithText("メモ（任意）").performTextInput("窓際の席")
+
+    composeTestRule.runOnIdle { target = newPoint }
+    composeTestRule.onNodeWithTag("unsavedDiscard").performClick()
+
+    composeTestRule.onNodeWithText("この地点を場所として登録").assertIsDisplayed()
+    composeTestRule.runOnIdle { assertEquals(newPoint, target) }
+    assertNull(savedNote)
+  }
+
+  @Test
+  fun `シートで直してから閉じると聞き保存で保存してから閉じる`() {
+    var target: PlaceSheetTarget? by mutableStateOf(existing)
+    setHost(target = { target }, setTarget = { target = it })
+    composeTestRule.onNodeWithText("メモ（任意）").performTextInput("窓際の席")
+
+    composeTestRule.onNodeWithText("閉じる").performClick()
+    composeTestRule.onNodeWithText("保存していない変更があります").assertIsDisplayed()
+    composeTestRule.onNodeWithTag("unsavedSave").performClick()
+
+    assertEquals("窓際の席", savedNote)
+    composeTestRule.runOnIdle { assertNull(target) }
+    composeTestRule.onNodeWithText("メモ（任意）").assertDoesNotExist()
+    // 閉じる操作の中でもう一度聞かない。
+    composeTestRule.onNodeWithText("保存していない変更があります").assertDoesNotExist()
+  }
+
+  @Test
+  fun `シートで直してから立ち寄りに追加すると聞き破棄で捨ててから追加する`() {
+    var target: PlaceSheetTarget? by mutableStateOf(existing)
+    var added: PlaceListItem? = null
+    setHost(target = { target }, setTarget = { target = it }, onAddStop = { added = it })
+    composeTestRule.onNodeWithText("メモ（任意）").performTextInput("窓際の席")
+
+    composeTestRule.onNodeWithText("立ち寄りに追加").performClick()
+    assertNull(added)
+    composeTestRule.onNodeWithTag("unsavedDiscard").performClick()
+
+    assertEquals(1L, added?.place?.id)
+    assertNull(savedNote)
+    composeTestRule.runOnIdle { assertNull(target) }
+  }
+
+  private fun placeEdit() = object : PlaceEditUi by PlaceEditUi.None {
+    override fun observePlace(placeId: Long): Flow<PlaceListItem?> = flowOf(item())
+
+    override fun savePlaceEdits(
+      item: PlaceListItem,
+      name: String,
+      note: String,
+      wishlist: Boolean,
+      priority: Priority,
+      visited: Boolean,
+      link: PlaceSearchResult?,
+    ) {
+      savedNote = note
+    }
+  }
+
+  private fun setDetail(onBack: () -> Unit) {
+    val placeEdit = placeEdit()
+    composeTestRule.setContent {
+      PathlyAndroidTheme {
+        PlaceDetailContent(
+          item = item(),
+          visits = emptyList(),
+          onBack = onBack,
+          onOpenTrack = {},
+          onDeleteRequest = {},
+          placeEdit = placeEdit,
+          registeredPlaces = MapRegisteredPlaces(places = emptyList(), shown = false, onToggle = {}, filter = MapPlaceFilter(), onFilterChange = {}),
+          mapContent = {},
+        )
+      }
+    }
+  }
+
+  // 呼び出し側（記録画面・経路詳細・場所詳細）と同じく、対象を状態に持ち、閉じる・元に戻すをそこへ書く。
+  private fun setHost(
+    target: () -> PlaceSheetTarget?,
+    setTarget: (PlaceSheetTarget?) -> Unit,
+    onAddStop: ((PlaceListItem) -> Unit)? = null,
+  ) {
+    val placeEdit = placeEdit()
+    composeTestRule.setContent {
+      PathlyAndroidTheme {
+        Box(modifier = Modifier.fillMaxSize()) {
+          PlaceEditHost(
+            placeEdit = placeEdit,
+            target = target(),
+            onDismiss = { setTarget(null) },
+            onRestoreTarget = setTarget,
+            onAddStop = onAddStop,
+            modifier = Modifier.align(Alignment.BottomCenter),
+          )
+        }
+      }
+    }
+  }
+
+  private fun item() = PlaceListItem(
+    place = Place(
+      id = 1,
+      name = null,
+      latitude = 35.32,
+      longitude = 139.55,
+      note = null,
+      googleName = "喫茶ひなた",
+      googleAddress = null,
+      category = null,
+      googlePlaceId = null,
+      createdAt = Date(0),
+      updatedAt = Date(0),
+    ),
+    wishlistId = null,
+    priority = null,
+    markedVisitedAt = null,
+    visitCount = 0,
+  )
+}

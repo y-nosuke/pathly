@@ -49,7 +49,6 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
@@ -63,23 +62,23 @@ import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.google.android.gms.maps.CameraUpdateFactory
 import com.google.android.gms.maps.model.CameraPosition
-import com.google.android.gms.maps.model.Dash
-import com.google.android.gms.maps.model.Gap
 import com.google.android.gms.maps.model.LatLng
 import com.google.android.gms.maps.model.LatLngBounds
 import com.google.maps.android.compose.GoogleMap
 import com.google.maps.android.compose.MapProperties
 import com.google.maps.android.compose.MapUiSettings
 import com.google.maps.android.compose.MarkerState
-import com.google.maps.android.compose.Polyline
 import com.google.maps.android.compose.rememberCameraPositionState
 import com.pathly.R
 import com.pathly.domain.model.GeoBounds
 import com.pathly.domain.model.GpsTrack
 import com.pathly.domain.model.MapSurface
+import com.pathly.domain.model.Plan
 import com.pathly.domain.model.PlanDetail
 import com.pathly.domain.model.PlanItem
 import com.pathly.domain.model.PlanSlot
+import com.pathly.domain.model.PlanStatus
+import com.pathly.domain.model.PlanStatusRules
 import com.pathly.presentation.common.DefaultMapLocation
 import com.pathly.presentation.common.FloatingSheet
 import com.pathly.presentation.common.MapBackTitle
@@ -242,6 +241,10 @@ private fun PlanDetailContent(
   val showActualTracks by viewModel.actuals.showTracks.collectAsStateWithLifecycle()
   val actualLines by viewModel.actuals.lines.collectAsStateWithLifecycle()
   val actualStops by viewModel.actuals.stops.collectAsStateWithLifecycle()
+  // 保存済みの計画の今の状態（→ docs/specs/plans.md の「計画の状態」）。
+  val savedPlan by viewModel.savedPlan.collectAsStateWithLifecycle()
+  // 日付が過ぎたのに経路が無い（保存済みの日付で見る。帯で完了・中止を選んでもらう）。
+  val overdue = savedPlan?.let { PlanStatusRules.isOverdue(it, LocalDate.now()) } == true
 
   // 新しく登録する場所（地図のタップ・POI・検索で選んだ施設）。出している間は計画のシートを下げて登録のシートを出す。
   var placeSheetTarget by remember { mutableStateOf<PlaceSheetTarget?>(null) }
@@ -272,7 +275,8 @@ private fun PlanDetailContent(
   // 日のチップの行・下書きの帯の分だけ、地図の上の余白を足す（マーカーが隠れないように）。
   val showPickBanner = pickOnMap && placeSheetTarget == null
   val topInset = MapTopBarInset + (if (plan.isDayTrip) 0.dp else DayChipRowHeight) +
-    (if (draftUpdatedAt != null) DraftBannerHeight else 0.dp) + (if (showPickBanner) DraftBannerHeight else 0.dp)
+    (if (draftUpdatedAt != null) DraftBannerHeight else 0.dp) + (if (showPickBanner) DraftBannerHeight else 0.dp) +
+    (if (overdue) DraftBannerHeight else 0.dp)
   val day = selectedDay?.takeIf { it in 1..plan.dayCount }
   // 実際の経路・立ち寄りが計画の何日目か（日付の外・日付なしなら null）。日の色で計画の線と対応させる。
   val zone = remember { ZoneId.systemDefault() }
@@ -487,41 +491,14 @@ private fun PlanDetailContent(
       )
       // 実際の立ち寄り（番号は日ごとに行った順）。
       PlanActualStops(shownStops, infoWindow, colorOf = { stop -> actualColor(dayOfDate(stop.date)) })
-      // 同じ日の中を順に点線の直線で結ぶ（「すべて」のときは日ごとに色を変える）。予定なので点線にし、実際の経路（実線）と見分ける。
-      val planDash = with(density) { listOf(Dash(PlanDash.toPx()), Gap(PlanGap.toPx())) }
-      shownItems.groupBy { it.dayIndex }.forEach { (d, dayItems) ->
-        if (dayItems.size >= 2) {
-          Polyline(
-            points = dayItems.map { LatLng(it.place!!.latitude, it.place.longitude) },
-            color = planDayColor(d),
-            width = with(density) { RouteWidth.toPx() },
-            pattern = planDash,
-          )
-        }
-      }
-      shownItems.forEach { item ->
-        val place = item.place!!
-        val number = numbers[item.id] ?: return@forEach
-        val markerState = remember(place.latitude, place.longitude) { MarkerState(LatLng(place.latitude, place.longitude)) }
-        // シートの番号の丸と同じ日の色（行ったかは、シートの ✓ と実際の立ち寄りの印で分かる）。
-        val color = planDayColor(item.dayIndex)
-        MapMarker(
-          "plan-item",
-          item.id,
-          number,
-          color,
-          infoWindow = infoWindow,
-          state = markerState,
-          title = place.name,
-          snippet = listOfNotNull(dayLabel(plan, item.dayIndex).takeIf { !plan.isDayTrip }, itemTimeLine(item)).joinToString("・").ifEmpty { null },
-          bubbleColor = color,
-          // 番号の丸の真ん中を場所に置く（線が丸の中心を通るように）。
-          anchor = Offset(0.5f, 0.5f),
-          zIndex = PLAN_MARKER_Z_INDEX,
-        ) {
-          PlanNumberBadge(number = number, color = color)
-        }
-      }
+      // 計画の場所（日の色の番号）と、同じ日の中を順に結ぶ点線の直線（「すべて」のときは日ごとに色を変える）。
+      PlanMapItems(
+        items = shownItems,
+        numbers = numbers,
+        infoWindow = infoWindow,
+        snippetOf = { item -> listOfNotNull(dayLabel(plan, item.dayIndex).takeIf { !plan.isDayTrip }, itemTimeLine(item)).joinToString("・").ifEmpty { null } },
+        markerZIndex = PLAN_MARKER_Z_INDEX,
+      )
       // 検索で選んだ施設の青いピン（地図に施設のアイコンが無いこともあるので示す。記録画面と同じ）。
       (placeSheetTarget as? PlaceSheetTarget.NewSearchResult)?.result?.let { result ->
         val pick = LatLng(result.latitude, result.longitude)
@@ -593,6 +570,16 @@ private fun PlanDetailContent(
                 dialog = PlanDialog.Tracks
               }, modifier = Modifier.testTag("planMenuLinkTracks"))
             }
+            // 完了・中止は保存を待たずにすぐ入る（確認もスナックバーも出さない）。手で付けたものだけ取り消せる。
+            savedPlan?.let { saved ->
+              PlanStatusMenuItems(
+                plan = saved,
+                cancelUndoOverlap = viewModel.cancelUndoOverlap(),
+                onSetStatus = viewModel::setStatus,
+                onUndo = viewModel::undoStatus,
+                close = close,
+              )
+            }
             if (edit.draftId != null) {
               DropdownMenuItem(text = { Text("下書きを捨てる") }, onClick = {
                 close()
@@ -622,6 +609,18 @@ private fun PlanDetailContent(
           }
           if (showPickBanner) {
             MapNoticeBanner(text = "地図をタップして足す場所を選ぶ", icon = R.drawable.ic_add, onClick = null)
+          }
+          if (overdue) {
+            MapNoticeBanner(
+              text = "日付が過ぎました",
+              icon = R.drawable.ic_event_note,
+              onClick = null,
+              modifier = Modifier.testTag("planOverdueBanner"),
+              actions = {
+                TextButton(onClick = { viewModel.setStatus(PlanStatus.DONE) }, modifier = Modifier.testTag("planOverdueDone")) { Text("完了にする") }
+                TextButton(onClick = { viewModel.setStatus(PlanStatus.CANCELLED) }, modifier = Modifier.testTag("planOverdueCancel")) { Text("中止にする") }
+              },
+            )
           }
           if (!plan.isDayTrip) DayChips(plan = detail, selectedDay = day, onSelect = onSelectDay)
           regionChips()
@@ -669,6 +668,7 @@ private fun PlanDetailContent(
           detail = detail,
           listState = sheetListState,
           selectedDay = day,
+          status = savedPlan?.status,
           actions = PlanSheetActions(
             onPickPlaces = { dialog = PlanDialog.Places(it) },
             onSearchPlace = {
@@ -1034,8 +1034,56 @@ private fun DayDot(color: Color) {
 /** 日のチップの行が上の区画で占める高さ（チップと間）。 */
 private val DayChipRowHeight = 40.dp
 private val FitPadding = 48.dp
-private val RouteWidth = 4.dp
 private const val PLACE_ZOOM = 16f
+
+/**
+ * ⋮ の「完了にする」「中止にする」（準備中・旅行中のとき）と「完了を取り消す」「中止を取り消す」（手で付けたときだけ）。
+ * 中止を取り消すとほかの計画と日付が重なるときは、重なりを添えて押せなくする（日付を直してから取り消す）。
+ */
+@Composable
+private fun PlanStatusMenuItems(plan: Plan, cancelUndoOverlap: Plan?, onSetStatus: (PlanStatus) -> Unit, onUndo: () -> Unit, close: () -> Unit) {
+  if (PlanStatusRules.canFinishManually(plan)) {
+    DropdownMenuItem(text = { Text("完了にする") }, onClick = {
+      close()
+      onSetStatus(PlanStatus.DONE)
+    }, modifier = Modifier.testTag("planMenuDone"))
+    DropdownMenuItem(text = { Text("中止にする") }, onClick = {
+      close()
+      onSetStatus(PlanStatus.CANCELLED)
+    }, modifier = Modifier.testTag("planMenuCancel"))
+  }
+  if (PlanStatusRules.canUndoManually(plan)) {
+    val label = if (plan.status == PlanStatus.CANCELLED) "中止を取り消す" else "完了を取り消す"
+    val blockedBy = cancelUndoOverlap?.takeIf { plan.status == PlanStatus.CANCELLED }
+    DropdownMenuItem(
+      text = {
+        Column {
+          Text(label)
+          if (blockedBy != null) {
+            Text(
+              text = "${overlapRange(plan)} は『${blockedBy.title}』と重なります",
+              style = MaterialTheme.typography.bodySmall,
+              color = MaterialTheme.colorScheme.error,
+            )
+          }
+        }
+      },
+      onClick = {
+        close()
+        onUndo()
+      },
+      enabled = blockedBy == null,
+      modifier = Modifier.testTag("planMenuUndoStatus"),
+    )
+  }
+}
+
+/** 重なりの文言の日付（「11/30〜12/1」）。 */
+private fun overlapRange(plan: Plan): String {
+  val format = java.time.format.DateTimeFormatter.ofPattern("M/d")
+  val start = plan.startDate ?: return ""
+  return "${format.format(start)}〜${format.format(plan.endDate!!)}"
+}
 
 /** 下書きの帯が上の区画で占める高さ。 */
 private val DraftBannerHeight = 48.dp
@@ -1045,10 +1093,6 @@ private const val PLAN_MARKER_Z_INDEX = 5f
 
 /** 押した経路の線を読み終えるのを待つ長さ。 */
 private const val FOCUS_WAIT_MILLIS = 5_000L
-
-/** 計画の線（点線）の線と間の長さ。 */
-private val PlanDash = 10.dp
-private val PlanGap = 6.dp
 
 /** 下書きを残した日時（「11/27 0:23」）。 */
 private fun draftStamp(date: java.util.Date): String = java.time.format.DateTimeFormatter.ofPattern("M/d H:mm")

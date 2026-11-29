@@ -17,14 +17,10 @@ import androidx.compose.material3.FloatingActionButtonDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.SnackbarHostState
-import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -37,19 +33,18 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.pathly.R
 import com.pathly.domain.model.PlanGroup
+import com.pathly.domain.model.PlanStatus
 import com.pathly.domain.model.PlanSummary
 import com.pathly.presentation.common.ListGroupHeader
 import com.pathly.presentation.common.ListGroupIndent
 import com.pathly.presentation.common.ListHeader
 import com.pathly.presentation.common.ScrollToTopButton
 import com.pathly.presentation.common.ScrollToTopButtonClearance
-import com.pathly.presentation.common.SwipeDismissSnackbarHost
 import com.pathly.ui.theme.PathlyElevation
 import com.pathly.ui.theme.PathlySpacing
 
 /**
- * 計画の一覧（一覧の型 → docs/specs/plans.md）。[deletedPlanTitle] は詳細で消して戻ってきた計画の名前で、
- * 取り消しのスナックバーを出す（出したら [onDeletedShown]）。
+ * 計画の一覧（一覧の型 → docs/specs/plans.md）。詳細で消した計画の「取り消す」は、アプリ全体の器（PlanDeletionSnackbarEffect）が出す。
  */
 @Composable
 fun PlansRoute(
@@ -58,36 +53,17 @@ fun PlansRoute(
   onOpenPlan: (planId: Long, draftId: Long?) -> Unit,
   /** 新しい計画を開く（保存するまで計画は作らない）。 */
   onCreatePlan: () -> Unit,
-  deletedPlanTitle: String?,
-  onDeletedShown: () -> Unit,
   modifier: Modifier = Modifier,
 ) {
   val state by viewModel.uiState.collectAsStateWithLifecycle()
-  val snackbarHostState = remember { SnackbarHostState() }
-  // 受け取った名前は画面の状態に移してから消す（消すと鍵が変わり、出している途中の処理が止まるため）。
-  var undoTitle by remember { mutableStateOf<String?>(null) }
-  LaunchedEffect(deletedPlanTitle) {
-    if (deletedPlanTitle != null) {
-      undoTitle = deletedPlanTitle
-      onDeletedShown()
-    }
-  }
-  LaunchedEffect(undoTitle) {
-    val title = undoTitle ?: return@LaunchedEffect
-    val result = snackbarHostState.showSnackbar("「$title」を削除しました", actionLabel = "取り消す")
-    if (result == SnackbarResult.ActionPerformed) viewModel.undoDelete()
-    undoTitle = null
-  }
-  Box(modifier = modifier.fillMaxSize()) {
-    PlansContent(
-      state = state,
-      onQueryChange = viewModel::setQuery,
-      onToggleGroup = viewModel::toggleGroup,
-      onOpenPlan = onOpenPlan,
-      onCreate = onCreatePlan,
-    )
-    SwipeDismissSnackbarHost(snackbarHostState, modifier = Modifier.align(Alignment.BottomCenter))
-  }
+  PlansContent(
+    state = state,
+    onQueryChange = viewModel::setQuery,
+    onToggleGroup = viewModel::toggleGroup,
+    onOpenPlan = onOpenPlan,
+    onCreate = onCreatePlan,
+    modifier = modifier,
+  )
 }
 
 @Composable
@@ -199,6 +175,8 @@ private fun PlanRow(summary: PlanSummary, onClick: () -> Unit) {
           overflow = TextOverflow.Ellipsis,
           modifier = Modifier.weight(1f, fill = false),
         )
+        // 中止は「終わった」の区分に完了とまとめるので、名前の横に印を出す（→ docs/specs/plans.md の「計画の一覧」）。
+        if (summary.plan.status == PlanStatus.CANCELLED) CancelledMark(modifier = Modifier.padding(start = PathlySpacing.sm))
         if (summary.hasDraft) DraftMark(modifier = Modifier.padding(start = PathlySpacing.sm))
         // 記録中の経路が結び付いている（→ docs/specs/plans.md の「重ねて見る」）。
         if (summary.isRecording) RecordingMark(modifier = Modifier.padding(start = PathlySpacing.sm))
@@ -222,6 +200,18 @@ internal fun planProgressLabel(summary: PlanSummary): String = if (summary.linke
 
 /** 右下の（＋）が下端から占める高さ（丸と下の余白）に、上に置くものとの間を足したもの。 */
 private val PlanAddButtonClearance = 56.dp + PathlySpacing.screenEdge + PathlySpacing.sm
+
+/** 中止した計画の印（「中止」）。 */
+@Composable
+internal fun CancelledMark(modifier: Modifier = Modifier) {
+  Text(
+    text = PlanStatus.CANCELLED.label,
+    style = MaterialTheme.typography.labelMedium,
+    color = MaterialTheme.colorScheme.onSurfaceVariant,
+    maxLines = 1,
+    modifier = modifier.testTag("planCancelledMark"),
+  )
+}
 
 /** 下書きのある計画の印（「✎下書き」）。 */
 @Composable

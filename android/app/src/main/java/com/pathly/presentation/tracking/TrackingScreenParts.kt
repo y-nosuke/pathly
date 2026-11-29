@@ -190,6 +190,8 @@ internal fun StopTrackingConfirmDialog(
  *
  * @param overlayEnabled 立ち寄りの追加中は、そちらのシートが優先なので「この範囲の経路」を押せなくする。
  * @param registerEnabled 立ち寄りの追加中は登録できないので、検索の入口を「地域を検索」にする（窓も地域だけを出す）。
+ * @param plansActive 計画を重ねているか（レイヤーのボタンを塗る）。
+ * @param planItems レイヤーの末尾の「計画を重ねる」（`close` でパネルを閉じる）。
  */
 @Composable
 internal fun TrackingTopBar(
@@ -204,6 +206,8 @@ internal fun TrackingTopBar(
   onToggleOverlay: () -> Unit,
   onSearch: () -> Unit,
   modifier: Modifier = Modifier,
+  plansActive: Boolean = false,
+  planItems: @Composable (close: () -> Unit) -> Unit = {},
   status: @Composable () -> Unit = {},
 ) {
   MapTopBar(
@@ -213,7 +217,7 @@ internal fun TrackingTopBar(
     },
     actions = {
       MapLayersButton(
-        active = showRegisteredPlaces || overlayActive,
+        active = showRegisteredPlaces || overlayActive || plansActive,
         filtered = showRegisteredPlaces && !mapPlaceFilter.isEmpty,
       ) { close ->
         RegisteredPlacesLayerItems(
@@ -236,6 +240,8 @@ internal fun TrackingTopBar(
             onToggleOverlay()
           },
         )
+        MapLayerDivider()
+        planItems(close)
       }
     },
     status = { status() },

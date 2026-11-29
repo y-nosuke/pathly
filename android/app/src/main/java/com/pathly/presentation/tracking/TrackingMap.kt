@@ -84,6 +84,8 @@ import com.pathly.R
 import com.pathly.domain.model.GeoBounds
 import com.pathly.domain.model.GpsPoint
 import com.pathly.domain.model.GpsTrack
+import com.pathly.domain.model.Plan
+import com.pathly.domain.model.PlanItem
 import com.pathly.domain.model.RegisteredPlace
 import com.pathly.domain.model.Stop
 import com.pathly.presentation.common.CloseInfoWindowWithSheet
@@ -110,6 +112,8 @@ import com.pathly.presentation.places.PlaceActionSheet
 import com.pathly.presentation.places.PlaceDeleteUndoEffect
 import com.pathly.presentation.places.PlaceMergeActions
 import com.pathly.presentation.places.PlaceSheetTarget
+import com.pathly.presentation.plans.PlanMapItems
+import com.pathly.presentation.plans.formatClock
 import com.pathly.presentation.stops.ManualStopOrigin
 import com.pathly.presentation.stops.ManualStopSheet
 import com.pathly.presentation.stops.ManualStopTarget
@@ -154,6 +158,9 @@ internal fun TrackingMapView(
   focusNonce: Int = 0,
   // 一覧から選んで重ねている過去の経路（色分け）。
   overlayTracks: List<OverlayTrack> = emptyList(),
+  // 重ねた計画（日の色の番号と点線の直線）。吹き出しを押すと [onOpenPlan] でその計画の詳細へ。
+  planOverlays: List<PlanOverlayDrawing> = emptyList(),
+  onOpenPlan: (planId: Long) -> Unit = {},
   // 範囲の経路の一覧で「この経路の全体を見る」を押したとき、その範囲が全部入るまで寄せる（[fitNonce] の変化が合図）。
   fitBounds: LatLngBounds? = null,
   fitNonce: Int = 0,
@@ -290,6 +297,20 @@ internal fun TrackingMapView(
     ) {
       // 過去の経路は記録中の経路の下に描く。
       TrackOverlayContent(overlayTracks, infoWindow)
+      // 重ねた計画。記録画面の主役は今の記録なので、番号は立ち寄りの印より奥（登録済みの場所よりは手前）に置く。
+      planOverlays.forEach { drawing ->
+        val plan = drawing.plan
+        PlanMapItems(
+          items = drawing.items,
+          numbers = drawing.numbers,
+          infoWindow = infoWindow,
+          snippetOf = { item -> planOverlaySnippet(plan, item) },
+          markerZIndex = PLAN_OVERLAY_MARKER_Z_INDEX,
+          keyPrefix = plan.id,
+          bubbleAction = "計画を開く ›",
+          onInfoWindowClick = { onOpenPlan(plan.id) },
+        )
+      }
       val displayPoints = track?.smoothedPoints.orEmpty()
       if (track != null && displayPoints.size >= 2) {
         // 確定済み立ち寄りの滞在区間（帯）。詳細画面と同じ描画。
@@ -421,3 +442,13 @@ internal fun RegionMarkerBadge(name: String) {
     MapPinMarker(bg = PathlyMapColors.Region, glyph = R.drawable.ic_public)
   }
 }
+
+/** 重ねた計画の吹き出しの 2 行目（「京都旅行・2日目・10:00」。日帰りなら何日目は無し、予定時刻が無ければ時刻は無し）。 */
+private fun planOverlaySnippet(plan: Plan, item: PlanItem): String = listOfNotNull(
+  plan.title,
+  "${item.dayIndex}日目".takeIf { !plan.isDayTrip },
+  item.plannedTime?.let(::formatClock),
+).joinToString("・")
+
+/** 重ねた計画の番号は、登録済みの場所（0）より手前、立ち寄りの印（既定の 1）より奥。 */
+private const val PLAN_OVERLAY_MARKER_Z_INDEX = 0.5f

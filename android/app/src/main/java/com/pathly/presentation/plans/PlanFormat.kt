@@ -3,6 +3,7 @@ package com.pathly.presentation.plans
 import androidx.compose.ui.graphics.Color
 import com.pathly.domain.model.Plan
 import com.pathly.domain.model.PlanItem
+import com.pathly.domain.model.PlanStatus
 import com.pathly.ui.theme.PathlyMapColors
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
@@ -26,6 +27,14 @@ internal fun planDateSummary(plan: Plan, today: LocalDate = LocalDate.now()): St
   val start = plan.startDate ?: return "日付なし・${dayCountLabel(plan.dayCount)}"
   if (plan.isDayTrip) return "${formatPlanDate(start, today)} 日帰り"
   return "${formatPlanDate(start, today)}〜${formatPlanDate(plan.endDate!!, today)} ${dayCountLabel(plan.dayCount)}"
+}
+
+/**
+ * 詳細の要約（日付と日数に状態を添える。「11/29(土)〜12/1(月) 3日・旅行中」。準備中は添えない → docs/specs/plans.md の「手で完了・中止にする」）。
+ */
+internal fun planSummaryText(plan: Plan, status: PlanStatus?, today: LocalDate = LocalDate.now()): String {
+  val label = status?.takeIf { it != PlanStatus.PLANNING }?.label
+  return planDateSummary(plan, today) + (label?.let { "・$it" } ?: "")
 }
 
 /** 日の見出し・日のチップの文言（「1日目 11/30(日)」。日付なしなら「1日目」）。 */

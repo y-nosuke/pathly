@@ -2,7 +2,12 @@ package com.pathly.presentation.places
 
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.pathly.domain.model.NearbyRegisterPrompt
@@ -152,6 +157,9 @@ internal fun PlaceDeleteUndoEffect(placeEdit: PlaceEditUi, snackbarHostState: Sn
  * - [target] があれば場所シート（[PlaceActionSheet]）を出す。シートは**この関数を置いた位置**に重なるので、
  *   画面の Box の中で、重ね順を保ちたい位置に置く。
  * - 近くに既存の場所があるときの確認ダイアログを出す。
+ * - 登録済みの場所の編集に保存していない変更があるまま閉じる・[target] が変わるときは、「保存していない変更があります」と
+ *   聞いてから閉じる・入れ替える（→ docs/specs/places.md の「編集して保存する」）。［編集を続ける］なら元のシートのまま
+ *   にし、[onRestoreTarget] で呼び出し側の対象を元に戻してもらう。
  * - [snackbarHostState] を渡すと、場所の削除（まとめる）の「取り消す」をそこに出す。削除の取り消しを
  *   別の画面に任せるとき（場所詳細は一覧に戻ってから出す）は渡さない。
  *
@@ -160,6 +168,8 @@ internal fun PlaceDeleteUndoEffect(placeEdit: PlaceEditUi, snackbarHostState: Sn
  * @param onAddStop 既存の場所を「立ち寄りに追加」する（記録中だけ）。null なら出さない。
  * @param mainPlaceId 場所詳細の地図から登録するときの、その場所（→ [PlaceEditUi.registerPlaceWithNearbyCheck]）。
  * @param registerOptions 計画の詳細から登録するときの違い（足す日・行きたいの初期・登録のボタンの文言）。
+ * @param onRestoreTarget 聞いて［編集を続ける］を選んだときに、呼び出し側の対象を元（いま出ているシート）に戻す。
+ *   [PlaceSheetTarget.Existing] を出す画面は必ず渡す。
  */
 @Composable
 internal fun PlaceEditHost(
@@ -174,14 +184,45 @@ internal fun PlaceEditHost(
   onAddStop: ((item: PlaceListItem) -> Unit)? = null,
   mainPlaceId: Long? = null,
   registerOptions: PlaceRegisterOptions? = null,
+  onRestoreTarget: (PlaceSheetTarget) -> Unit = {},
 ) {
   if (snackbarHostState != null) PlaceDeleteUndoEffect(placeEdit, snackbarHostState)
 
-  target?.let { t ->
+  // いま出しているシートの対象。[target] が変わっても、保存していない変更があれば聞き終わるまでは前のシートのまま。
+  val unsaved = rememberPlaceUnsavedChanges()
+  var shown by remember { mutableStateOf(target) }
+  val currentOnRestoreTarget by rememberUpdatedState(onRestoreTarget)
+  LaunchedEffect(target) {
+    if (target == shown) {
+      // 聞いている間に呼び出し側が元の対象に戻した（ほかの操作で）なら、聞くのをやめる。
+      unsaved.cancel()
+      return@LaunchedEffect
+    }
+    val current = shown
+    // 同じ場所のまま対象だけが変わる（施設の選び直しを開く）なら、編集は場所ごとに残るので聞かない。
+    if (current is PlaceSheetTarget.Existing && target is PlaceSheetTarget.Existing && current.placeId == target.placeId) {
+      shown = target
+      return@LaunchedEffect
+    }
+    unsaved.confirmLeave(
+      keep = { current?.let { currentOnRestoreTarget(it) } },
+      proceed = { shown = target },
+    )
+  }
+  // 聞かずに閉じる（聞き終わった後・その場所が無くなったとき）。
+  val closeNow = {
+    shown = null
+    onDismiss()
+  }
+
+  shown?.let { t ->
     infoWindow?.let { CloseInfoWindowWithSheet(it) }
     PlaceActionSheet(
       target = t,
-      onDismiss = onDismiss,
+      // 戻る・「閉じる」は、保存していない変更があれば聞いてから閉じる。
+      onDismiss = { unsaved.confirmLeave(proceed = closeNow) },
+      closeNow = closeNow,
+      unsaved = unsaved,
       onFetchPoiDetails = placeEdit::fetchPoiDetails,
       onObservePlace = placeEdit::observePlace,
       onObserveVisits = placeEdit::visitsFor,
@@ -215,6 +256,7 @@ internal fun PlaceEditHost(
       registerOptions = registerOptions,
     )
   }
+  UnsavedPlaceChangesDialog(unsaved)
 
   // 近接確認: 近くの既存に紐付け／新規で登録。
   val nearbyRegisterPrompt by placeEdit.nearbyRegisterPrompt.collectAsStateWithLifecycle()

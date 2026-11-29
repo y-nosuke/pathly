@@ -46,6 +46,7 @@ class PlanRepositoryIntegrationTest {
 
   private lateinit var database: PathlyDatabase
   private lateinit var repository: PlanRepositoryImpl
+  private lateinit var history: PlanHistory
   private var nextId = -1L
 
   // 記録中の「立ち寄り中」（テストで差し替える）。
@@ -58,7 +59,8 @@ class PlanRepositoryIntegrationTest {
     database = Room.inMemoryDatabaseBuilder(context, PathlyDatabase::class.java)
       .allowMainThreadQueries()
       .build()
-    repository = PlanRepositoryImpl(database.planDao(), liveStops)
+    history = PlanHistory(database.planDao())
+    repository = PlanRepositoryImpl(database.planDao(), liveStops, history)
   }
 
   @After

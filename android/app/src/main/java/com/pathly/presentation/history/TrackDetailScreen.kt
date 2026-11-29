@@ -330,6 +330,8 @@ fun TrackDetailScreen(
       placeEdit = placeEdit,
       target = state.placeSheetTarget,
       onDismiss = { state.placeSheetTarget = null },
+      // 保存していない変更を聞いて「編集を続ける」なら、入れ替えずに元のシートに戻す。
+      onRestoreTarget = { state.placeSheetTarget = it },
       modifier = Modifier.align(Alignment.BottomCenter),
       infoWindow = infoWindow,
       snackbarHostState = snackbarHostState,

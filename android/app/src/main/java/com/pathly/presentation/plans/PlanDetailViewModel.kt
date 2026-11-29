@@ -12,6 +12,7 @@ import com.pathly.domain.model.Plan
 import com.pathly.domain.model.PlanActuals
 import com.pathly.domain.model.PlanDetail
 import com.pathly.domain.model.PlanPlace
+import com.pathly.domain.model.PlanStatus
 import com.pathly.domain.model.PlanTrackSource
 import com.pathly.domain.model.newPlanDetail
 import com.pathly.domain.model.sameContentAs
@@ -38,6 +39,7 @@ import com.pathly.util.Logger
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharedFlow
@@ -45,7 +47,10 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
@@ -334,9 +339,39 @@ class PlanDetailViewModel @Inject constructor(
 
   fun updateTitleAndNote(title: String, note: String?) = change { it.withTitleAndNote(title.trim().ifEmpty { NEW_PLAN_TITLE }, note?.trim()) }
 
-  /** 日付のある保存済みの計画（日付の重なりを見るため）。 */
+  /** 日付のある保存済みの計画（日付の重なりを見るため。中止の計画は関係しない → docs/specs/plans.md の「計画の日付の重なり」）。 */
   private val datedPlans: StateFlow<List<Plan>> = planRepository.observeDatedPlans()
+    .map { plans -> plans.filter { it.status != PlanStatus.CANCELLED } }
     .stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
+
+  /**
+   * 保存済みの計画の今の状態（→ docs/specs/plans.md の「計画の状態」）。結び付け・完了・中止で変わるので、保存済みの中身とは別に DB から見続ける。
+   * 一度も保存していない計画は null。
+   */
+  @OptIn(ExperimentalCoroutinesApi::class)
+  val savedPlan: StateFlow<Plan?> = _state.map { (it as? PlanDetailState.Loaded)?.edit?.saved?.plan?.id ?: 0L }
+    .distinctUntilChanged()
+    .flatMapLatest { id -> if (id == 0L) flowOf(null) else planRepository.observePlan(id) }
+    .stateIn(viewModelScope, SharingStarted.Eagerly, null)
+
+  /** 手で完了・中止にする（保存を待たず、すぐ入る。確認もスナックバーも出さない → docs/specs/plans.md の「手で完了・中止にする」）。 */
+  fun setStatus(status: PlanStatus) {
+    val planId = edit?.saved?.plan?.id ?: return
+    io("状態を変えられませんでした") { planRepository.setPlanStatus(planId, status) }
+  }
+
+  /** 手で付けた完了・中止を取り消す。中止を取り消すと日付が重なるときは取り消さない（画面は押せなくしている）。 */
+  fun undoStatus() {
+    val plan = savedPlan.value ?: return
+    if (plan.status == PlanStatus.CANCELLED && cancelUndoOverlap() != null) return
+    io("取り消せませんでした") { planRepository.undoPlanStatus(plan.id) }
+  }
+
+  /** 中止を取り消すと日付が重なるほかの計画（無ければ null。保存済みの日付で見る）。 */
+  fun cancelUndoOverlap(): Plan? {
+    val plan = savedPlan.value?.takeIf { it.status == PlanStatus.CANCELLED } ?: return null
+    return PlanActuals.overlappingPlan(plan, datedPlans.value)
+  }
 
   /** [startDate] と [dayCount] にしたとき、日が重なるほかの保存済みの計画（無ければ null）。 */
   fun overlappingPlan(startDate: LocalDate?, dayCount: Int): Plan? {
@@ -443,9 +478,8 @@ class PlanDetailViewModel @Inject constructor(
       return
     }
     io("保存できませんでした") {
-      val planId = planRepository.savePlan(e.detail, e.draftId)
-      // 日付の変更で「外す」を選んだ結び付きを外す。
-      e.unlinkTrackIds.forEach { planRepository.unlinkTrack(planId, it) }
+      // 日付の変更で「外す」を選んだ結び付きも、保存と一緒に外す（状態は外した後で一度だけ求め直す）。
+      val planId = planRepository.savePlan(e.detail, e.draftId, e.unlinkTrackIds)
       // 新しい計画を保存したら、この画面はその計画を指す（アプリが裏で落とされて戻ったときに、保存した計画を開くように）。
       savedStateHandle[ARG_PLAN_ID] = planId
       savedStateHandle[ARG_DRAFT_ID] = 0L

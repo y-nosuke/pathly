@@ -25,6 +25,7 @@ import com.pathly.domain.model.PlaceRegistration
 import com.pathly.domain.model.PlaceSearchResult
 import com.pathly.domain.model.PlaceSource
 import com.pathly.domain.model.PlaceVisit
+import com.pathly.domain.model.PlanVersionReason
 import com.pathly.domain.model.Priority
 import com.pathly.domain.model.RegisteredPlace
 import com.pathly.domain.model.SameFacilityPlace
@@ -51,6 +52,8 @@ class WishlistRepositoryImpl @Inject constructor(
   private val planDao: PlanDao,
   private val placeRepository: PlaceRepository,
   private val placeSearchRepository: PlaceSearchRepository,
+  // 場所を消して計画の中身が変わったら、理由付きの版を残す（→ adr/0054）。
+  private val planHistory: PlanHistory,
 ) : WishlistRepository {
 
   private val logger = Logger("WishlistRepositoryImpl")
@@ -225,6 +228,10 @@ class WishlistRepositoryImpl @Inject constructor(
     )
     placeDao.deleteById(placeId)
     logger.i("Deleted place $placeId")
+    val planIds = lastDeletedPlace?.planItems.orEmpty().map { it.planId }
+    if (planIds.isNotEmpty()) {
+      lastDeletedPlace?.planVersionIds = planHistory.recordAutoVersions(planIds, PlanVersionReason.PLACE_DELETED)
+    }
   }
 
   override suspend fun undoLastPlaceDeletion(): Boolean {
@@ -240,6 +247,7 @@ class WishlistRepositoryImpl @Inject constructor(
     for (item in snap.planItems) {
       if (planDao.getPlan(item.planId) != null) planDao.insertItem(item)
     }
+    planHistory.deleteVersions(snap.planVersionIds)
     lastDeletedPlace = null
     logger.i("Undid place deletion: restored ${snap.place.id}")
     return true
@@ -254,7 +262,10 @@ class WishlistRepositoryImpl @Inject constructor(
     val resolution: PlaceResolutionEntity?,
     val google: GooglePlaceEntity?,
     val planItems: List<PlanItemEntity>,
-  )
+  ) {
+    /** 消したことで計画に残した版（取り消すと消す → 取り消し＝無かったことにする）。 */
+    var planVersionIds: List<Long> = emptyList()
+  }
 
   private fun PlaceWithWishlist.toPlaceListItem(): PlaceListItem = PlaceListItem(
     place = Place(
