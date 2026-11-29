@@ -1,5 +1,6 @@
 package com.pathly.presentation.plans
 
+import android.os.SystemClock
 import androidx.annotation.DrawableRes
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -38,6 +39,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -49,6 +51,9 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.layout.boundsInRoot
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.testTag
@@ -154,10 +159,18 @@ internal fun ColumnScope.PlanSheetContent(
   val density = LocalDensity.current
   // 掴んだ行を指に付けて動かし、一覧の上端・下端へ寄せている間は一覧を送る（端に寄せるほど速い）。
   // 行や日の見出しと入れ替えるのはライブラリ（Reorderable）。見出しと入れ替われば、その日へ移る。
+  val acceleration = remember { EdgeScrollAcceleration(clock = SystemClock::uptimeMillis) }
+  // 一覧の上下の端（画面の中の位置）。掴んだ行をこの中に留める。
+  var listTop by remember { mutableFloatStateOf(0f) }
+  var listBottom by remember { mutableFloatStateOf(Float.MAX_VALUE) }
   val reorderable = rememberReorderableLazyListState(
     lazyListState = listState,
     scrollThreshold = AutoScrollEdge,
-    scroller = rememberScroller(listState, pixelPerSecond = with(density) { AutoScrollSpeedPerSecond.toPx() }),
+    scroller = rememberScroller(
+      scrollableState = listState,
+      // 100 ミリ秒ごとに送る量。端に寄せ続けるほど速める。
+      pixelAmountProvider = { with(density) { AutoScrollSpeedPerSecond.toPx() } / 10f * acceleration.factor() },
+    ),
   ) { from, to ->
     // 一覧は、一番上に見えている行の key で位置を保つ。間に「＋ 足す」の行などが挟まった見出しと入れ替えると、その行が一番上のとき
     // 掴んだ行がその上（画面の外）へ押し出されて指から外れる（ライブラリは隣り合う行どうしのときだけ手当てする）。位置は番号のまま留める。
@@ -176,7 +189,13 @@ internal fun ColumnScope.PlanSheetContent(
     modifier = Modifier
       .weight(1f)
       .fillMaxWidth()
-      .testTag("planSheetList"),
+      .testTag("planSheetList")
+      .onGloballyPositioned { coordinates ->
+        coordinates.boundsInRoot().let {
+          listTop = it.top
+          listBottom = it.bottom
+        }
+      },
     contentPadding = PaddingValues(bottom = PathlySpacing.xl),
   ) {
     item(key = "summary") {
@@ -234,6 +253,8 @@ internal fun ColumnScope.PlanSheetContent(
           // 掴んだまま行が消えたら（ほかの操作で計画から外れた）、離したことにする（並びが掴んだままで止まらないように）。
           DisposableEffect(item.id) { onDispose { reorder.cancel(item.id, currentOriginal) } }
           ReorderableItem(reorderable, key = entry.key) { lifted ->
+            var drawnTop by remember { mutableFloatStateOf(0f) }
+            var drawnHeight by remember { mutableFloatStateOf(0f) }
             PlanItemRow(
               item = item,
               number = numbers[item.id],
@@ -247,12 +268,19 @@ internal fun ColumnScope.PlanSheetContent(
               movingToDay = day.takeIf { lifted && originalDay != null && it != originalDay },
               canMoveDay = !plan.isDayTrip,
               actions = actions,
-              modifier = Modifier.graphicsLayer {
-                if (lifted) {
-                  scaleX = LIFTED_SCALE
-                  scaleY = LIFTED_SCALE
+              modifier = Modifier
+                // 今描いている所（ライブラリが指に合わせてずらした後）を測り、一覧からはみ出す分だけ戻す。
+                .onGloballyPositioned {
+                  drawnTop = it.positionInRoot().y
+                  drawnHeight = it.size.height.toFloat()
                 }
-              },
+                .graphicsLayer {
+                  if (lifted) {
+                    translationY = keepInsideList(drawnTop, drawnHeight, listTop, listBottom)
+                    scaleX = LIFTED_SCALE
+                    scaleY = LIFTED_SCALE
+                  }
+                },
               handleModifier = Modifier.draggableHandle(
                 onDragStarted = {
                   reorder.start(item.id)
@@ -854,6 +882,7 @@ private val DayBarWidth = 6.dp
 // 端での送り: 掴んだ取っ手が一覧の端からこの帯に入ったら送る。
 private val AutoScrollEdge = 48.dp
 
-// 端での送りの速さの基準。ライブラリは端に寄せるほど（帯の入口の 0 倍から端の 5 倍まで）速くするので、いちばん速くて 300dp/秒（1 行の行で 6 つほど）。
+// 端での送りの速さの基準。ライブラリは端に寄せるほど（帯の入口の 0 倍から端の 5 倍まで）速くするので、寄せ始めはいちばん速くて 300dp/秒
+// （1 行の行で 6 つほど）。寄せ続けると 1.5 秒かけて 4 倍（1200dp/秒）まで速める（EdgeScrollAcceleration）。
 private val AutoScrollSpeedPerSecond = 60.dp
 private const val LIFTED_SCALE = 1.02f

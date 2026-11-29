@@ -53,6 +53,40 @@ internal fun moveSlot(slots: List<PlanSlotKey>, from: Int, to: Int): List<PlanSl
 }
 
 /**
+ * 端での送りを、端に寄せ続けている時間で速める（よくある加速。離れた日へ運ぶときに長く待たせない）。
+ * 送りの速さを求めるたびに [factor] を呼ぶ。少し（[gapMillis]）間が空いたら、寄せ直したとみなして初めの速さに戻す。
+ * 寄せ始めは 1 倍で、[rampMillis] かけて [maxFactor] 倍まで上げる（初めはゆっくりで、行の間に合わせやすい）。
+ */
+internal class EdgeScrollAcceleration(
+  private val clock: () -> Long,
+  private val rampMillis: Long = 1_500,
+  private val maxFactor: Float = 4f,
+  private val gapMillis: Long = 250,
+) {
+  private var startedAt = 0L
+  private var lastAt: Long? = null
+
+  fun factor(): Float {
+    val now = clock()
+    if (lastAt.let { it == null || now - it > gapMillis }) startedAt = now
+    lastAt = now
+    val ramp = ((now - startedAt).toFloat() / rampMillis).coerceIn(0f, 1f)
+    return 1f + (maxFactor - 1f) * ramp * ramp
+  }
+}
+
+/**
+ * 掴んだ行を一覧の中に留めるための、縦にずらす量（px）。[top] と [height] は今描いている行の上端と高さ、[listTop]・[listBottom] は一覧の上下の端。
+ * 指をシートの一番上（一覧の外）まで動かしても、行は一覧の端で止める（一覧の外は描かれず、行が消えたように見えるため）。
+ */
+internal fun keepInsideList(top: Float, height: Float, listTop: Float, listBottom: Float): Float = when {
+  height >= listBottom - listTop -> listTop - top
+  top < listTop -> listTop - top
+  top + height > listBottom -> listBottom - (top + height)
+  else -> 0f
+}
+
+/**
  * 計画の行を取っ手で掴んで並べ替える間の状態（→ adr/0051）。
  *
  * 指への追従・端での送り・入れ替えの見極めは並べ替えのライブラリ（Reorderable）が受け持ち、ここは並び（[slots]）だけを持つ。
