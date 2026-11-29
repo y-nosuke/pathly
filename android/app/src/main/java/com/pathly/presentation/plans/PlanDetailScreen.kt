@@ -49,7 +49,6 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
@@ -63,15 +62,12 @@ import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.google.android.gms.maps.CameraUpdateFactory
 import com.google.android.gms.maps.model.CameraPosition
-import com.google.android.gms.maps.model.Dash
-import com.google.android.gms.maps.model.Gap
 import com.google.android.gms.maps.model.LatLng
 import com.google.android.gms.maps.model.LatLngBounds
 import com.google.maps.android.compose.GoogleMap
 import com.google.maps.android.compose.MapProperties
 import com.google.maps.android.compose.MapUiSettings
 import com.google.maps.android.compose.MarkerState
-import com.google.maps.android.compose.Polyline
 import com.google.maps.android.compose.rememberCameraPositionState
 import com.pathly.R
 import com.pathly.domain.model.GeoBounds
@@ -495,41 +491,14 @@ private fun PlanDetailContent(
       )
       // 実際の立ち寄り（番号は日ごとに行った順）。
       PlanActualStops(shownStops, infoWindow, colorOf = { stop -> actualColor(dayOfDate(stop.date)) })
-      // 同じ日の中を順に点線の直線で結ぶ（「すべて」のときは日ごとに色を変える）。予定なので点線にし、実際の経路（実線）と見分ける。
-      val planDash = with(density) { listOf(Dash(PlanDash.toPx()), Gap(PlanGap.toPx())) }
-      shownItems.groupBy { it.dayIndex }.forEach { (d, dayItems) ->
-        if (dayItems.size >= 2) {
-          Polyline(
-            points = dayItems.map { LatLng(it.place!!.latitude, it.place.longitude) },
-            color = planDayColor(d),
-            width = with(density) { RouteWidth.toPx() },
-            pattern = planDash,
-          )
-        }
-      }
-      shownItems.forEach { item ->
-        val place = item.place!!
-        val number = numbers[item.id] ?: return@forEach
-        val markerState = remember(place.latitude, place.longitude) { MarkerState(LatLng(place.latitude, place.longitude)) }
-        // シートの番号の丸と同じ日の色（行ったかは、シートの ✓ と実際の立ち寄りの印で分かる）。
-        val color = planDayColor(item.dayIndex)
-        MapMarker(
-          "plan-item",
-          item.id,
-          number,
-          color,
-          infoWindow = infoWindow,
-          state = markerState,
-          title = place.name,
-          snippet = listOfNotNull(dayLabel(plan, item.dayIndex).takeIf { !plan.isDayTrip }, itemTimeLine(item)).joinToString("・").ifEmpty { null },
-          bubbleColor = color,
-          // 番号の丸の真ん中を場所に置く（線が丸の中心を通るように）。
-          anchor = Offset(0.5f, 0.5f),
-          zIndex = PLAN_MARKER_Z_INDEX,
-        ) {
-          PlanNumberBadge(number = number, color = color)
-        }
-      }
+      // 計画の場所（日の色の番号）と、同じ日の中を順に結ぶ点線の直線（「すべて」のときは日ごとに色を変える）。
+      PlanMapItems(
+        items = shownItems,
+        numbers = numbers,
+        infoWindow = infoWindow,
+        snippetOf = { item -> listOfNotNull(dayLabel(plan, item.dayIndex).takeIf { !plan.isDayTrip }, itemTimeLine(item)).joinToString("・").ifEmpty { null } },
+        markerZIndex = PLAN_MARKER_Z_INDEX,
+      )
       // 検索で選んだ施設の青いピン（地図に施設のアイコンが無いこともあるので示す。記録画面と同じ）。
       (placeSheetTarget as? PlaceSheetTarget.NewSearchResult)?.result?.let { result ->
         val pick = LatLng(result.latitude, result.longitude)
@@ -1065,7 +1034,6 @@ private fun DayDot(color: Color) {
 /** 日のチップの行が上の区画で占める高さ（チップと間）。 */
 private val DayChipRowHeight = 40.dp
 private val FitPadding = 48.dp
-private val RouteWidth = 4.dp
 private const val PLACE_ZOOM = 16f
 
 /**
@@ -1125,10 +1093,6 @@ private const val PLAN_MARKER_Z_INDEX = 5f
 
 /** 押した経路の線を読み終えるのを待つ長さ。 */
 private const val FOCUS_WAIT_MILLIS = 5_000L
-
-/** 計画の線（点線）の線と間の長さ。 */
-private val PlanDash = 10.dp
-private val PlanGap = 6.dp
 
 /** 下書きを残した日時（「11/27 0:23」）。 */
 private fun draftStamp(date: java.util.Date): String = java.time.format.DateTimeFormatter.ofPattern("M/d H:mm")

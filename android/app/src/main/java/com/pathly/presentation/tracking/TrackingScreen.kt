@@ -18,6 +18,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
@@ -77,6 +78,8 @@ import kotlinx.coroutines.launch
  * 場所の操作の UI は [PlaceEditHost]・[ManualStopHost] がつなぐ（経路詳細・場所タブと同じ）。
  *
  * @param onOpenTrack 場所シートの訪問履歴から、その訪問のお出掛け（経路詳細）を開く。
+ * @param onOpenPlan 地図に重ねた計画のマーカーの吹き出しから、その計画の詳細を開く。
+ * @param planOverlayViewModel 地図に重ねる計画（今日の計画は自動で → docs/specs/plans.md の「記録画面に重ねる」）。
  * @param trackOverlayViewModel 「この範囲の経路」（地図に映っている範囲の過去の経路を選んで重ねる）。記録まわりとは別の ViewModel。
  * @param mapContent 地図スロット。null（既定）は実マップ（GoogleMap）を描画する。
  *   テストは空スロット（{}）を渡し、GMS 依存の地図描画を避けてオーバーレイだけを検証する。
@@ -88,14 +91,18 @@ fun TrackingScreen(
   onOpenTrack: (trackId: Long) -> Unit = {},
   // 電池の最適化の帯を押したとき（設定タブの「電池の最適化」へ）。
   onOpenSettings: () -> Unit = {},
+  onOpenPlan: (planId: Long) -> Unit = {},
   viewModel: TrackingViewModel = hiltViewModel(),
   trackOverlayViewModel: TrackOverlayViewModel = hiltViewModel(),
   planLinkPromptViewModel: PlanLinkPromptViewModel = hiltViewModel(),
+  planOverlayViewModel: PlanOverlayViewModel = hiltViewModel(),
   mapContent: (@Composable () -> Unit)? = null,
 ) {
   val uiState by viewModel.uiState.collectAsStateWithLifecycle()
   val mapPlaceFilter by viewModel.mapPlaceFilter.collectAsStateWithLifecycle()
   val overlayState by trackOverlayViewModel.uiState.collectAsStateWithLifecycle()
+  val planOverlay by planOverlayViewModel.uiState.collectAsStateWithLifecycle()
+  val planFitRequest by planOverlayViewModel.fitRequest.collectAsStateWithLifecycle()
   val regionMarkers by viewModel.regionMarkers.state.collectAsStateWithLifecycle()
   val mapSearchMode by viewModel.mapSearchMode.collectAsStateWithLifecycle()
   val unresolvedCount by viewModel.stopEdit.unresolvedCount.collectAsStateWithLifecycle()
@@ -183,6 +190,16 @@ fun TrackingScreen(
     fitTo(region.bounds.toLatLngBounds())
     viewModel.regionMarkers.focus(region.placeId)
   }
+  // 「ほかの計画を選ぶ」のダイアログ。
+  var planPickerOpen by rememberSaveable { mutableStateOf(false) }
+  if (planPickerOpen) {
+    PlanOverlayPickerDialog(
+      sections = planOverlay.choices,
+      today = planOverlay.today,
+      onToggle = planOverlayViewModel::toggle,
+      onClose = { planPickerOpen = false },
+    )
+  }
   // 一覧の「この経路の全体を見る」。
   TrackFocusEffect(
     focusRequest = overlayState.focusRequest,
@@ -241,6 +258,16 @@ fun TrackingScreen(
     focusTarget = latLng
     focusNonce++
   }
+  // 手で重ねた計画: その計画の場所が全部入るように寄せる（場所が 1 つならそこへ寄せる）。
+  LaunchedEffect(planFitRequest) {
+    val places = planFitRequest ?: return@LaunchedEffect
+    if (places.size == 1) {
+      focusOn(LatLng(places[0].latitude, places[0].longitude))
+    } else {
+      fitTo(LatLngBounds.builder().apply { places.forEach { include(LatLng(it.latitude, it.longitude)) } }.build())
+    }
+    planOverlayViewModel.consumeFit()
+  }
   // 記録が止まったら手動追加モードは自動で抜ける（立ち寄りを足すトラックが無い）。
   LaunchedEffect(uiState.isTracking) { if (!uiState.isTracking) manualMode = false }
   // システムバックは、画面（アプリ）を抜ける前に、出ているものを 1 つずつ閉じる: 立ち寄りを足すシート → 地図で指すモード。
@@ -293,6 +320,8 @@ fun TrackingScreen(
         track = uiState.currentTrack,
         currentLocation = uiState.currentLocation,
         overlayTracks = overlayState.selected,
+        planOverlays = planOverlay.drawings,
+        onOpenPlan = onOpenPlan,
         stops = uiState.stops,
         currentStop = uiState.currentStop,
         infoWindow = infoWindow,
@@ -410,6 +439,18 @@ fun TrackingScreen(
           mapSearchOpen = true
         },
         modifier = Modifier.align(Alignment.TopCenter),
+        plansActive = planOverlay.active,
+        planItems = { close ->
+          PlanOverlayLayerItems(
+            rows = planOverlay.rows,
+            today = planOverlay.today,
+            onToggle = planOverlayViewModel::toggle,
+            onChoose = {
+              close()
+              planPickerOpen = true
+            },
+          )
+        },
       ) {
         // 今の状態のピル（記録中・現在地を取得中）を左寄せで 1 行に。
         Row(
