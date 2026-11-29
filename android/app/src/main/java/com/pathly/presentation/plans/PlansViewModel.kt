@@ -37,7 +37,7 @@ class PlansViewModel @Inject constructor(
   private val logger = Logger("PlansViewModel")
 
   // 開け閉めはアプリを使っている間だけ覚える（最初は「終わった」だけ閉じる）。
-  private val collapsed = savedStateHandle.getStateFlow<List<String>>(KEY_COLLAPSED, arrayListOf(PlanGroup.PAST.name))
+  private val collapsed = savedStateHandle.getStateFlow<List<String>>(KEY_COLLAPSED, arrayListOf(PlanGroup.FINISHED.name))
   private val query = savedStateHandle.getStateFlow(KEY_QUERY, "")
 
   val uiState: StateFlow<PlansUiState> = combine(planRepository.observePlans(), query, collapsed) { plans, q, closed ->
@@ -46,17 +46,26 @@ class PlansViewModel @Inject constructor(
     val sections = PlanGroup.entries.mapNotNull { group ->
       val inGroup = matched.filter { it.plan.groupOn(today) == group }
       if (inGroup.isEmpty()) return@mapNotNull null
-      // 日付なしは新しく直した順、これからは近い順、終わったは新しい順。
+      // 旅行中は開始日の早い順、日付が過ぎたは新しい順、これからは近い順、日付なしは新しく直した順、終わったは最後の日の新しい順。
       val sorted = when (group) {
-        PlanGroup.UNDATED -> inGroup.sortedByDescending { it.plan.updatedAt }
+        PlanGroup.TRAVELING -> inGroup.sortedWith(compareBy<PlanSummary, LocalDate?>(nullsLast()) { it.plan.startDate })
+        PlanGroup.OVERDUE -> inGroup.sortedWith(compareByDescending<PlanSummary> { it.plan.startDate }.thenByDescending { it.plan.updatedAt })
         PlanGroup.UPCOMING -> inGroup.sortedWith(compareBy({ it.plan.startDate }, { it.key }))
-        PlanGroup.PAST -> inGroup.sortedWith(compareByDescending<PlanSummary> { it.plan.startDate }.thenByDescending { it.plan.updatedAt })
+        PlanGroup.UNDATED -> inGroup.sortedByDescending { it.plan.updatedAt }
+        PlanGroup.FINISHED -> inGroup.sortedWith(compareByDescending<PlanSummary, LocalDate?>(nullsFirst()) { it.lastDay }.thenByDescending { it.plan.updatedAt })
       }
       // 検索で絞り込んでいる間は、当たった計画が見えるようにすべて開く。
       PlanSection(group, sorted, expanded = q.isNotBlank() || group.name !in closed)
     }
     PlansUiState(isLoading = false, sections = sections, query = q, isEmpty = plans.isEmpty())
   }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), PlansUiState())
+
+  init {
+    // 一覧を開いたときに、最後の日が過ぎた計画の状態を求め直す（→ docs/specs/plans.md の「状態の移り方」）。
+    viewModelScope.launch {
+      runCatching { planRepository.refreshStatuses() }.onFailure { logger.e("Failed to refresh plan statuses", it) }
+    }
+  }
 
   fun setQuery(value: String) {
     savedStateHandle[KEY_QUERY] = value

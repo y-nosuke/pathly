@@ -12,6 +12,7 @@ import com.pathly.domain.model.GpsPoint
 import com.pathly.domain.model.GpsTrack
 import com.pathly.domain.model.PlaceCategoryFacet
 import com.pathly.domain.model.PlaceRegion
+import com.pathly.domain.model.PlanStatusReason
 import com.pathly.domain.model.SmoothingParams
 import com.pathly.domain.model.TrackSegments
 import com.pathly.domain.model.TrackSmoother
@@ -33,6 +34,8 @@ class GpsTrackRepositoryImpl @Inject constructor(
   private val gpsPointDao: GpsPointDao,
   private val smoothedPointDao: SmoothedPointDao,
   private val stopDao: StopDao,
+  // 結び付いた計画の状態を求め直す（経路の削除・記録の停止は計画の側のコードを通らないため → adr/0054）。
+  private val planHistory: PlanHistory,
 ) : GpsTrackRepository {
 
   private val logger = Logger("GpsTrackRepositoryImpl")
@@ -143,8 +146,11 @@ class GpsTrackRepositoryImpl @Inject constructor(
         createdAt = track.createdAt,
         updatedAt = track.updatedAt,
       )
+      // 結び付きは CASCADE で消えるので、消す前に計画を控えて、消した後で状態を求め直す。
+      val planId = planHistory.planIdOfTrack(track.id)
       gpsTrackDao.deleteTrack(entity)
       logger.i("Successfully deleted track ${track.id}")
+      planId?.let { planHistory.recompute(it, PlanStatusReason.TRACK_DELETED) }
     } catch (e: Exception) {
       logger.e("Repository operation failed", e)
       throw e
@@ -159,6 +165,9 @@ class GpsTrackRepositoryImpl @Inject constructor(
       logger.e("Repository operation failed", e)
       throw e
     }
+    // 経路はもう閉じたので、状態の求め直しが失敗しても閉じたこと自体は失敗にしない。
+    runCatching { planHistory.recomputeForTrack(trackId, PlanStatusReason.RECORDING_STOPPED) }
+      .onFailure { logger.e("Failed to recompute plan status after finishing track $trackId", it) }
   }
 
   override suspend fun renameTrack(trackId: Long, name: String?) {

@@ -12,7 +12,9 @@ import com.pathly.data.local.entity.PlaceEntity
 import com.pathly.data.local.entity.PlanDraftEntity
 import com.pathly.data.local.entity.PlanEntity
 import com.pathly.data.local.entity.PlanItemEntity
+import com.pathly.data.local.entity.PlanStatusChangeEntity
 import com.pathly.data.local.entity.PlanTrackEntity
+import com.pathly.data.local.entity.PlanVersionEntity
 import com.pathly.data.local.migration.DatabaseMigrations
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
@@ -134,7 +136,7 @@ class BackupArchiveTest {
   }
 
   @Test
-  fun exportThenApplyRestoresPlansWithTheirRowsDraftsAndLinkedTracks() = runBlocking {
+  fun exportThenApplyRestoresPlansWithTheirRowsDraftsLinkedTracksAndHistory() = runBlocking {
     val db = openDatabase()
     val placeId = db.placeDao().insert(PlaceEntity(name = "店", latitude = 35.0, longitude = 135.0))
     val planDao = db.planDao()
@@ -149,6 +151,11 @@ class BackupArchiveTest {
     // 結び付いた経路（v23）。
     val trackId = db.gpsTrackDao().insertTrack(GpsTrackEntity(startTime = Date(0), endTime = Date(1), isActive = false))
     planDao.upsertPlanTrack(PlanTrackEntity(trackId = trackId, planId = planId, source = "START"))
+    // 状態と変更の履歴（v24）。
+    planDao.updateStatus(planId, "CANCELLED", manual = true, changedAt = Date(5))
+    val versionId = planDao.insertVersion(PlanVersionEntity(planId = planId, createdAt = Date(3), json = "{\"v\":1}"))
+    val change = PlanStatusChangeEntity(planId = planId, changedAt = Date(5), status = "CANCELLED", reason = "MANUAL", versionId = versionId)
+    planDao.insertStatusChange(change)
 
     val bytes = exportBytes(db)
 
@@ -176,6 +183,10 @@ class BackupArchiveTest {
     assertEquals("{\"draft\":1}", restored.getDraftOfPlan(planId)?.json)
     assertEquals(listOf("{\"draft\":2}"), restored.observeDrafts().first().filter { it.planId == null }.map { it.json })
     assertEquals("結び付いた経路も戻る", listOf(PlanTrackEntity(trackId = trackId, planId = planId, source = "START")), restored.getPlanTracks(planId))
+    assertEquals("状態も戻る", "CANCELLED", plan.status)
+    assertTrue(plan.statusSetManually)
+    assertEquals(listOf("{\"v\":1}"), restored.getVersions(planId).map { it.json })
+    assertEquals("状態の変化も戻る", listOf("CANCELLED" to versionId), restored.getStatusChanges(planId).map { it.status to it.versionId })
   }
 
   @Test

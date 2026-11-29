@@ -9,6 +9,7 @@ import com.pathly.domain.model.Geo
 import com.pathly.domain.model.PlaceSearchResult
 import com.pathly.domain.model.PlaceSource
 import com.pathly.domain.model.PlaceWithDistance
+import com.pathly.domain.model.PlanVersionReason
 import com.pathly.domain.model.RegisteredPlace
 import com.pathly.domain.model.SameFacilityPending
 import com.pathly.domain.model.SameFacilityPlace
@@ -30,6 +31,8 @@ class PlaceRepositoryImpl @Inject constructor(
   private val placesNameResolver: PlacesNameResolver,
   private val places: PlaceOperations,
   private val session: PlaceStopSession,
+  // 場所をまとめて計画の行が付け替わったら、理由付きの版を残す（→ adr/0054）。
+  private val planHistory: PlanHistory,
 ) : PlaceRepository {
 
   private val logger = Logger("PlaceRepositoryImpl")
@@ -117,6 +120,11 @@ class PlaceRepositoryImpl @Inject constructor(
     // 付け替えた立ち寄りが、残る方の行きたいを「行った」にすることがある（→ adr/0036）。
     places.fulfillReachedWishes()
     session.lastPlaceMerge = snapshot
+    session.lastMergePlanVersionIds = if (snapshot.movedPlanItemIds.isEmpty()) {
+      emptyList()
+    } else {
+      planHistory.recordAutoVersions(placeMergeDao.planIdsOfItems(snapshot.movedPlanItemIds), PlanVersionReason.PLACE_MERGED)
+    }
     // 立ち寄りの変更の控えは、消えた場所を指していることがあるので捨てる（取り消すと外部キーで失敗する）。
     session.lastStopChange = null
     logger.i("Merged place $fromPlaceId into $intoPlaceId by user (${snapshot.movedStopIds.size} stops)")
@@ -139,6 +147,9 @@ class PlaceRepositoryImpl @Inject constructor(
     }
     session.lastMergeLiveTracks = emptySet()
     session.lastPlaceMerge = null
+    // まとめたことで残した版は消す（取り消し＝無かったことにする）。
+    planHistory.deleteVersions(session.lastMergePlanVersionIds)
+    session.lastMergePlanVersionIds = emptyList()
     logger.i("Undid place merge: restored $fromPlaceId")
     true
   }

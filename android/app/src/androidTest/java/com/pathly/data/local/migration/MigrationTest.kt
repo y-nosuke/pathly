@@ -695,6 +695,49 @@ class MigrationTest {
     db.close()
   }
 
+  @Test
+  fun migrate23To24_addsPlanStatusAndHistory_keepingPlans() {
+    helper.createDatabase(TEST_DB, 23).apply {
+      execSQL("INSERT INTO plans (id, title, note, startDate, dayCount, createdAt, updatedAt) VALUES (1, '鎌倉', NULL, NULL, 1, 0, 5000)")
+      execSQL("INSERT INTO plan_items (id, planId, dayIndex, position, placeId, title, note, plannedTime, stayMinutes) VALUES (1, 1, 1, 0, NULL, '昼食', NULL, NULL, NULL)")
+      close()
+    }
+
+    // 足した列・表の DDL（既定値・外部キー・索引を含む）が Room の生成物とずれていればここで失敗する。
+    val db = helper.runMigrationsAndValidate(TEST_DB, 24, true, DatabaseMigrations.MIGRATION_23_24)
+
+    db.query("SELECT status, statusSetManually, statusChangedAt, (SELECT COUNT(*) FROM plan_items) FROM plans WHERE id = 1").use {
+      assertTrue(it.moveToFirst())
+      assertEquals("今ある計画は準備中", "PLANNING", it.getString(0))
+      assertEquals(0, it.getInt(1))
+      assertEquals("状態の時刻は計画を直した時刻", 5000L, it.getLong(2))
+      assertEquals("行は残る", 1, it.getInt(3))
+    }
+    db.query("SELECT (SELECT COUNT(*) FROM plan_versions), (SELECT COUNT(*) FROM plan_status_changes)").use {
+      assertTrue(it.moveToFirst())
+      assertEquals("今ある計画の版は作らない", 0, it.getInt(0))
+      assertEquals(0, it.getInt(1))
+    }
+    db.execSQL("PRAGMA foreign_keys = ON")
+    db.execSQL("INSERT INTO plan_versions (id, planId, createdAt, reason, json) VALUES (1, 1, 0, NULL, '{}')")
+    db.execSQL("INSERT INTO plan_status_changes (id, planId, changedAt, status, reason, versionId) VALUES (1, 1, 0, 'TRAVELING', 'DATES_CHANGED', 1)")
+    // 版を消すと、状態の変化のひも付けだけ外れる（SET NULL）。
+    db.execSQL("DELETE FROM plan_versions WHERE id = 1")
+    db.query("SELECT versionId FROM plan_status_changes WHERE id = 1").use {
+      assertTrue(it.moveToFirst())
+      assertTrue(it.isNull(0))
+    }
+    // 計画を消すと、版と状態の変化も消える（CASCADE）。
+    db.execSQL("INSERT INTO plan_versions (id, planId, createdAt, reason, json) VALUES (2, 1, 0, 'PLACE_DELETED', '{}')")
+    db.execSQL("DELETE FROM plans WHERE id = 1")
+    db.query("SELECT (SELECT COUNT(*) FROM plan_versions), (SELECT COUNT(*) FROM plan_status_changes)").use {
+      assertTrue(it.moveToFirst())
+      assertEquals(0, it.getInt(0))
+      assertEquals(0, it.getInt(1))
+    }
+    db.close()
+  }
+
   companion object {
     private const val TEST_DB = "migration-test"
   }

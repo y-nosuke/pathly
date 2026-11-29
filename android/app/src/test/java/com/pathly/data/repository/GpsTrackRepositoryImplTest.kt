@@ -64,6 +64,7 @@ class GpsTrackRepositoryImplTest {
       mockGpsPointDao,
       mockSmoothedPointDao,
       mockStopDao,
+      mockk<PlanHistory>(relaxed = true),
     )
   }
 

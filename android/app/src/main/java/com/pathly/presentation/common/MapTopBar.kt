@@ -132,6 +132,8 @@ fun MapNoticeBanner(
   modifier: Modifier = Modifier,
   isError: Boolean = false,
   maxLines: Int = 1,
+  /** 帯の右に並べるボタン（「完了にする」など）。渡すと [onClick] の矢印は出さない。 */
+  actions: (@Composable RowScope.() -> Unit)? = null,
 ) {
   Surface(
     modifier = modifier
@@ -158,7 +160,9 @@ fun MapNoticeBanner(
         overflow = TextOverflow.Ellipsis,
         modifier = Modifier.weight(1f),
       )
-      if (onClick != null) {
+      if (actions != null) {
+        actions()
+      } else if (onClick != null) {
         Icon(painter = painterResource(R.drawable.ic_chevron_right), contentDescription = null, modifier = Modifier.size(20.dp))
       }
     }

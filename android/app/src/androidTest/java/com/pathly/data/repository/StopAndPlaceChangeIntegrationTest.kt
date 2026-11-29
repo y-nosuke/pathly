@@ -86,6 +86,7 @@ class StopAndPlaceChangeIntegrationTest {
       resolver,
       placeOperations,
       session,
+      PlanHistory(database.planDao()),
     )
     stopRepository = StopRepositoryImpl(
       database.placeDao(),
@@ -109,6 +110,7 @@ class StopAndPlaceChangeIntegrationTest {
       database.planDao(),
       placeRepository,
       PlacesTextSearcher(context),
+      PlanHistory(database.planDao()),
     )
 
     trackId = database.gpsTrackDao().insertTrack(
