@@ -114,6 +114,10 @@ internal fun PlaceActionSheet(
   sheetState: FloatingSheetState = rememberFloatingSheetState(peekFraction = PLACE_SHEET_PEEK_FRACTION),
   // 計画の詳細から登録するときの違い（null は場所タブ・記録画面などのふつうの登録）。
   registerOptions: PlaceRegisterOptions? = null,
+  // 登録済みの場所の編集で、保存していない変更があるまま閉じるときに聞く（[PlaceEditHost] が持つ）。
+  // null なら聞かない。聞く場合の [onDismiss] は聞いてから閉じ、[closeNow] は聞かずに閉じる。
+  unsaved: PlaceUnsavedChanges? = null,
+  closeNow: () -> Unit = onDismiss,
 ) {
   // 非モーダルなのでバックは自分で受ける（モーダルのときは自動で閉じていた）。
   BackHandler { onDismiss() }
@@ -185,6 +189,8 @@ internal fun PlaceActionSheet(
         mergeActions = mergeActions,
         openLinkPicker = target.openLinkPicker,
         onDismiss = onDismiss,
+        closeNow = closeNow,
+        unsaved = unsaved,
       )
     }
   }
@@ -317,6 +323,8 @@ private fun ColumnScope.ExistingPlaceEditor(
   mergeActions: PlaceMergeActions?,
   openLinkPicker: Boolean,
   onDismiss: () -> Unit,
+  closeNow: () -> Unit,
+  unsaved: PlaceUnsavedChanges?,
 ) {
   // 購読なので、保存しても値が古くならない（＝詳細と同じく保存後もシートに留まれる）。
   val placeFlow = remember(placeId) { onObservePlace(placeId) }
@@ -331,7 +339,8 @@ private fun ColumnScope.ExistingPlaceEditor(
     if (item != null) {
       everLoaded = true
     } else if (everLoaded) {
-      onDismiss()
+      // その場所が無くなったので、保存していない変更があっても聞かない。
+      closeNow()
     }
   }
 
@@ -343,12 +352,16 @@ private fun ColumnScope.ExistingPlaceEditor(
     return
   }
 
+  val state = rememberPlaceEditorState(placeId, initiallyOpenLinkPicker = openLinkPicker)
+  val onSave: PlaceSaveAction = { name, note, wishlist, priority, visited, link ->
+    onSaveExisting(loaded, name, note, wishlist, priority, visited, link)
+  }
+  unsaved?.let { AttachPlaceEditor(it, state, loaded, onSave) }
+
   PlaceEditorBody(
     item = loaded,
     visits = visits,
-    onSave = { name, note, wishlist, priority, visited, link ->
-      onSaveExisting(loaded, name, note, wishlist, priority, visited, link)
-    },
+    onSave = onSave,
     // 消えると購読が null を流し、上の LaunchedEffect がシートを閉じる。
     onDelete = { onDeletePlace(loaded.place.id) },
     onOpenTrack = onOpenTrack,
@@ -356,11 +369,15 @@ private fun ColumnScope.ExistingPlaceEditor(
     onSearchPredictions = onSearchPredictions,
     onFetchPrediction = onFetchPrediction,
     mergeActions = mergeActions,
-    state = rememberPlaceEditorState(placeId, initiallyOpenLinkPicker = openLinkPicker),
+    state = state,
+    // 追加するとシートを閉じるので、保存していない変更があれば先に聞く（［保存］［破棄］のどちらでも追加は続ける）。
     onAddStop = onAddStop?.let { add ->
       {
-        add(loaded)
-        onDismiss()
+        val proceed = {
+          add(loaded)
+          closeNow()
+        }
+        if (unsaved != null) unsaved.confirmLeave(proceed = proceed) else proceed()
       }
     },
     onClose = onDismiss,

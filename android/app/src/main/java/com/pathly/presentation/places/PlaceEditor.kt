@@ -99,7 +99,79 @@ class PlaceEditorState internal constructor(initiallyOpenLinkPicker: Boolean) {
    * （保存は ViewModel で非同期に走るので、結果は購読している場所の変化で知る）。
    */
   var awaitingLinkResult by mutableStateOf(false)
+
+  // 名前以外の編集は「保存」でまとめて確定する（何が未保存かを一目で分かるように）。保存していない値だけを持ち、
+  // null は保存済みのまま。本文の外（画面）に置くので、場所詳細で別のシートが出て本文が引っ込んでも消えない。
+  private var noteEdit by mutableStateOf<String?>(null)
+  private var visitedEdit by mutableStateOf<Boolean?>(null)
+
+  // 行きたい・優先度は行きたいの行（wishlistId）ごとに覚える。行きたいを外した・行って終わった（行が変わった）ら保存済みに戻す。
+  private var wishlistEdit by mutableStateOf<Boolean?>(null)
+  private var priorityEdit by mutableStateOf<Priority?>(null)
+  private var editedWishlistId by mutableStateOf<Long?>(null)
+
+  fun note(item: PlaceListItem): String = noteEdit ?: item.note.orEmpty()
+  fun visited(item: PlaceListItem): Boolean = visitedEdit ?: item.isManuallyVisited
+  fun wishlist(item: PlaceListItem): Boolean = wishlistEdit?.takeIf { editedWishlistId == item.wishlistId } ?: item.isWishlisted
+  fun priority(item: PlaceListItem): Priority = priorityEdit?.takeIf { editedWishlistId == item.wishlistId } ?: savedPriority(item)
+
+  fun setNote(value: String) {
+    noteEdit = value
+  }
+
+  fun setVisited(value: Boolean) {
+    visitedEdit = value
+  }
+
+  fun setWishlist(item: PlaceListItem, value: Boolean) {
+    keyWishlistEdits(item)
+    wishlistEdit = value
+  }
+
+  fun setPriority(item: PlaceListItem, value: Priority) {
+    keyWishlistEdits(item)
+    priorityEdit = value
+  }
+
+  private fun keyWishlistEdits(item: PlaceListItem) {
+    if (editedWishlistId == item.wishlistId) return
+    wishlistEdit = null
+    priorityEdit = null
+    editedWishlistId = item.wishlistId
+  }
+
+  /** 保存していない変更があるか（「保存」を押せるか・閉じるときに聞くか）。 */
+  fun hasChanges(item: PlaceListItem): Boolean {
+    val wishlist = wishlist(item)
+    return note(item).trim() != item.note.orEmpty().trim() ||
+      wishlist != item.isWishlisted ||
+      (wishlist && priority(item) != savedPriority(item)) ||
+      (item.visitCount == 0 && visited(item) != item.isManuallyVisited) ||
+      pendingLink != null
+  }
+
+  /** 今の編集を [onSave] で保存する。 */
+  fun save(item: PlaceListItem, onSave: PlaceSaveAction) {
+    if (pendingLink != null) awaitingLinkResult = true
+    onSave(item.place.name.orEmpty(), note(item), wishlist(item), priority(item), visited(item), pendingLink)
+    // 保存したら紐付け予定は消化済み。残すとボタンが活性のまま・予定表示が残るため確実にクリアする。
+    pendingLink = null
+  }
+
+  /** 保存していない変更を捨てて、保存済みの値に戻す。 */
+  fun discard() {
+    noteEdit = null
+    visitedEdit = null
+    wishlistEdit = null
+    priorityEdit = null
+    pendingLink = null
+  }
+
+  private fun savedPriority(item: PlaceListItem): Priority = item.priority ?: Priority.MEDIUM
 }
+
+/** 場所の編集の保存（名前・メモ・行きたい・優先度・訪問済み・紐付ける施設）。 */
+internal typealias PlaceSaveAction = (name: String, note: String, wishlist: Boolean, priority: Priority, visited: Boolean, link: PlaceSearchResult?) -> Unit
 
 /** [PlaceEditorState] を場所ごとに作る（別の場所に切り替わったら作り直す）。 */
 @Composable
@@ -147,20 +219,8 @@ internal fun ColumnScope.PlaceEditorBody(
 ) {
   val context = LocalContext.current
 
-  val savedNote = item.note ?: ""
-  val savedPriority = item.priority ?: Priority.MEDIUM
-  // 名前以外の編集はローカルに溜め、「保存」でまとめて確定する（何が未保存かを一目で分かるように）。
-  var note by remember(item.place.id) { mutableStateOf(savedNote) }
-  var wishlist by remember(item.wishlistId) { mutableStateOf(item.isWishlisted) }
-  var priority by remember(item.wishlistId) { mutableStateOf(savedPriority) }
-  // 訪問済みは行きたいとは別の軸なので、行きたい行の有無ではなく場所そのものに紐付けて覚える。
-  var visited by remember(item.place.id) { mutableStateOf(item.isManuallyVisited) }
-
-  val hasChanges = note.trim() != savedNote.trim() ||
-    wishlist != item.isWishlisted ||
-    (wishlist && priority != savedPriority) ||
-    (item.visitCount == 0 && visited != item.isManuallyVisited) ||
-    state.pendingLink != null
+  // 名前以外の編集は [state] に溜め、「保存」でまとめて確定する。
+  val hasChanges = state.hasChanges(item)
 
   if (showHeader) {
     PlaceEditorHeader(
@@ -181,13 +241,9 @@ internal fun ColumnScope.PlaceEditorBody(
       // 記録中のみ「立ち寄りに追加」（この訪問を既存 place にひも付ける）。
       onAddStop?.let { OutlinedButton(onClick = it) { Text("立ち寄りに追加") } }
       Button(
-        onClick = {
-          if (state.pendingLink != null) state.awaitingLinkResult = true
-          onSave(item.place.name.orEmpty(), note, wishlist, priority, visited, state.pendingLink)
-          // 保存したら紐付け予定は消化済み。残すとボタンが活性のまま・予定表示が残るため確実にクリアする。
-          state.pendingLink = null
-        },
+        onClick = { state.save(item, onSave) },
         enabled = hasChanges,
+        modifier = Modifier.testTag("placeSave"),
       ) {
         Text("保存")
       }
@@ -226,18 +282,19 @@ internal fun ColumnScope.PlaceEditorBody(
       onOpenInMaps = {
         openPlaceInGoogleMaps(context, item.place.googlePlaceId, item.place.latitude, item.place.longitude, item.displayName)
       },
-      memo = note,
-      onMemoChange = { note = it },
-      wishlist = wishlist,
-      onWishlistChange = { wishlist = it },
-      priority = priority,
-      onPriorityChange = { priority = it },
+      memo = state.note(item),
+      onMemoChange = state::setNote,
+      wishlist = state.wishlist(item),
+      onWishlistChange = { state.setWishlist(item, it) },
+      priority = state.priority(item),
+      onPriorityChange = { state.setPriority(item, it) },
       wishlistHistory = wishlistHistoryText(item),
       // 立ち寄り記録がある場所は自動で訪問済み（切替不可・件数を表示）。無ければ手動トグル。
+      // 訪問済みは行きたいとは別の軸なので、行きたい行の有無ではなく場所そのものに紐付けて覚える。
       visitedContent = if (item.visitCount > 0) {
         { VisitedByStopsChip(item.visitCount) }
       } else {
-        { VisitedToggle(visited) { visited = it } }
+        { VisitedToggle(state.visited(item), state::setVisited) }
       },
     )
 

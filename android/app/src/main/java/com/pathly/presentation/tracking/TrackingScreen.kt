@@ -546,6 +546,8 @@ fun TrackingScreen(
       placeEdit = viewModel.placeEdit,
       target = placeSheetTarget,
       onDismiss = { placeSheetTarget = null },
+      // 保存していない変更を聞いて「編集を続ける」なら、入れ替えずに元のシートに戻す。
+      onRestoreTarget = { placeSheetTarget = it },
       modifier = Modifier.align(Alignment.BottomCenter),
       infoWindow = infoWindow,
       snackbarHostState = snackbarHostState,

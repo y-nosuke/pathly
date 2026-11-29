@@ -61,7 +61,9 @@ class PlaceMapScreensTest {
     composeTestRule.onNodeWithText("メモ（任意）").performTextInput("窓際の席")
     composeTestRule.onNodeWithText("保存").assertIsDisplayed().assertIsEnabled()
 
+    // 保存していない変更があるので、戻ると聞く（→ PlaceUnsavedChangesTest）。破棄すれば戻る。
     composeTestRule.onNodeWithContentDescription("戻る").performClick()
+    composeTestRule.onNodeWithTag("unsavedDiscard").performClick()
     assertTrue(backed)
   }
 
