@@ -3,6 +3,7 @@ package com.pathly.domain.repository
 import com.pathly.domain.model.Plan
 import com.pathly.domain.model.PlanDetail
 import com.pathly.domain.model.PlanPlace
+import com.pathly.domain.model.PlanStatus
 import com.pathly.domain.model.PlanSummary
 import com.pathly.domain.model.PlanTrackLink
 import com.pathly.domain.model.PlanTrackSource
@@ -35,8 +36,11 @@ interface PlanRepository {
 
   suspend fun deleteDraft(draftId: Long)
 
-  /** 計画を保存する（新しければ作る）。[draftId] の下書きは消す。保存した計画の id を返す。 */
-  suspend fun savePlan(detail: PlanDetail, draftId: Long?): Long
+  /**
+   * 計画を保存する（新しければ作る）。[draftId] の下書きは消し、[unlinkTrackIds] の結び付きは外す。保存した計画の id を返す。
+   * 中身が前の版と違えば版を残し、状態を求め直す（→ docs/specs/plans.md の「変更の履歴」）。
+   */
+  suspend fun savePlan(detail: PlanDetail, draftId: Long?, unlinkTrackIds: Set<Long> = emptySet()): Long
 
   /** 計画を消す（下書きも）。直前の 1 件だけ [undoDeletePlan] で戻せる。 */
   suspend fun deletePlan(planId: Long)
@@ -60,11 +64,25 @@ interface PlanRepository {
   /** 経路が結び付いている計画の名前（経路の id → 計画の id と名前）。 */
   fun observeTrackPlans(): Flow<Map<Long, Pair<Long, String>>>
 
-  /** 日付のある保存済みの計画（日付の重なりを見るため）。 */
+  /** 日付のある保存済みの計画（日付の重なりを見るため。中止の計画も入るので、見る側で外す）。 */
   fun observeDatedPlans(): Flow<List<Plan>>
 
-  /** [date] が日付に入る保存済みの計画（記録の開始で聞くため）。 */
+  /** 保存済みの計画（状態が変わると流れ直す。無ければ null）。 */
+  fun observePlan(planId: Long): Flow<Plan?>
+
+  /** [date] が日付に入る保存済みの計画（記録の開始で聞くため。完了・中止の計画は入れない）。 */
   suspend fun plansOn(date: LocalDate): List<Plan>
+
+  // ---- 計画の状態（→ docs/specs/plans.md の「計画の状態」） ----
+
+  /** すべての計画の状態を求め直す（アプリを開いたとき。最後の日が過ぎたことに気付くため）。 */
+  suspend fun refreshStatuses()
+
+  /** 手で完了・中止にする（保存を待たず、すぐ入る）。 */
+  suspend fun setPlanStatus(planId: Long, status: PlanStatus)
+
+  /** 手で付けた完了・中止を取り消す（自動の状態を求め直す）。 */
+  suspend fun undoPlanStatus(planId: Long)
 
   /** 経路を結び付ける（保存を待たず、すぐ入る。ほかの計画に結び付いていれば付け替える）。 */
   suspend fun linkTrack(planId: Long, trackId: Long, source: PlanTrackSource)

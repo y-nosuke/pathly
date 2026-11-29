@@ -17,6 +17,12 @@ data class Plan(
   val dayCount: Int,
   val createdAt: Date,
   val updatedAt: Date,
+  /** 状態（→ docs/specs/plans.md の「計画の状態」）。一度も保存していない計画は準備中。 */
+  val status: PlanStatus = PlanStatus.PLANNING,
+  /** 手で付けた完了・中止か（手で付けたものだけ取り消せ、自動では変えない）。 */
+  val statusSetManually: Boolean = false,
+  /** 状態が実際に変わった時刻（保存していない計画は null）。 */
+  val statusChangedAt: Date? = null,
 ) {
   val isDayTrip: Boolean get() = dayCount <= 1
 
@@ -26,19 +32,36 @@ data class Plan(
   /** 最後の日の日付。日付なしなら null。 */
   val endDate: LocalDate? get() = dateOf(dayCount)
 
-  /** 一覧のどの区分に入るか（[today] は端末の今日）。 */
-  fun groupOn(today: LocalDate): PlanGroup = when {
-    startDate == null -> PlanGroup.UNDATED
-    endDate!!.isBefore(today) -> PlanGroup.PAST
-    else -> PlanGroup.UPCOMING
+  /** 一覧のどの区分に入るか（[today] は端末の今日）。状態と日付で決める。 */
+  fun groupOn(today: LocalDate): PlanGroup = when (status) {
+    PlanStatus.TRAVELING -> PlanGroup.TRAVELING
+
+    PlanStatus.DONE, PlanStatus.CANCELLED -> PlanGroup.FINISHED
+
+    PlanStatus.PLANNING -> when {
+      startDate == null -> PlanGroup.UNDATED
+      endDate!!.isBefore(today) -> PlanGroup.OVERDUE
+      else -> PlanGroup.UPCOMING
+    }
   }
 }
 
-/** 計画の一覧の区分（→ specs/plans.md の「計画の一覧」）。 */
+/** 計画の一覧の区分（→ specs/plans.md の「計画の一覧」）。この順に並べる。 */
 enum class PlanGroup(val label: String) {
-  UNDATED("日付なし"),
+  /** 旅行中。 */
+  TRAVELING("旅行中"),
+
+  /** 準備中で、最後の日が過ぎた（経路が無い）。 */
+  OVERDUE("日付が過ぎた"),
+
+  /** 準備中で、最後の日が今日以降。 */
   UPCOMING("これから"),
-  PAST("終わった"),
+
+  /** 準備中で、日付なし。 */
+  UNDATED("日付なし"),
+
+  /** 完了・中止。 */
+  FINISHED("終わった"),
 }
 
 /**
@@ -57,6 +80,11 @@ data class PlanSummary(
   val visitedCount: Int = 0,
   /** 記録中の経路が結び付いている。 */
   val isRecording: Boolean = false,
+  /**
+   * 「終わった」の区分の並びに使う最後の日。日付ありなら最後の日、日付なしなら結び付いた経路が始まった日のうち最後の日、
+   * どちらも無ければ状態が変わった日（→ specs/plans.md の「計画の一覧」）。
+   */
+  val lastDay: LocalDate? = null,
 ) {
   val hasDraft: Boolean get() = draftId != null
 
