@@ -67,13 +67,6 @@ class PlansViewModel @Inject constructor(
     savedStateHandle[KEY_COLLAPSED] = ArrayList(if (group.name in now) now - group.name else now + group.name)
   }
 
-  /** 詳細で消した計画を戻す（一覧のスナックバーの「取り消す」）。 */
-  fun undoDelete() {
-    viewModelScope.launch {
-      runCatching { planRepository.undoDeletePlan() }.onFailure { logger.e("Failed to undo plan deletion", it) }
-    }
-  }
-
   private companion object {
     const val KEY_COLLAPSED = "collapsedGroups"
     const val KEY_QUERY = "query"
