@@ -1,0 +1,115 @@
+package com.pathly.presentation.plans
+
+import com.pathly.domain.model.Plan
+import com.pathly.domain.model.PlanDetail
+import com.pathly.domain.model.PlanHistoryLog
+import com.pathly.domain.model.PlanItem
+import com.pathly.domain.model.PlanPlace
+import com.pathly.domain.model.PlanRowChange
+import com.pathly.domain.model.PlanRowDiff
+import com.pathly.domain.model.PlanStatus
+import com.pathly.domain.model.PlanStatusChange
+import com.pathly.domain.model.PlanStatusReason
+import com.pathly.domain.model.PlanVersion
+import com.pathly.domain.model.PlanVersionDiff
+import com.pathly.domain.model.PlanVersionReason
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Test
+import java.time.LocalDate
+import java.util.Date
+
+/** 変更の履歴の文言と並べ方（→ docs/specs/plans.md の「変更の履歴」）。 */
+class PlanHistoryFormatTest {
+
+  private val today = LocalDate.of(2026, 11, 30)
+
+  private fun place(id: Long, day: Int, placeId: Long, name: String = "場所$placeId", time: Int? = null) = PlanItem(id, 1L, day, 0, PlanPlace(placeId, name, 35.0, 139.0), null, null, time, null)
+
+  private fun detail(vararg items: PlanItem, days: Int = 1) = PlanDetail(Plan(1L, "鎌倉", null, null, days, Date(0), Date(0)), items.mapIndexed { i, it -> it.copy(position = i) })
+
+  private fun at(minutes: Long) = Date(1_764_000_000_000L + minutes * 60_000)
+
+  @Test
+  fun `新しい順に並べ、保存で変わった状態は版の行にまとめる`() {
+    val log = PlanHistoryLog(
+      versions = listOf(
+        PlanVersion(1, at(0), null, detail(place(1, 1, 10), place(2, 1, 20))),
+        PlanVersion(2, at(10), PlanVersionReason.PLACE_DELETED, detail(place(1, 1, 10))),
+        PlanVersion(3, at(30), null, detail(place(1, 1, 10), days = 2)),
+      ),
+      statusChanges = listOf(
+        PlanStatusChange(1, at(20), PlanStatus.TRAVELING, PlanStatusReason.LINKED, null),
+        PlanStatusChange(2, at(30), PlanStatus.PLANNING, PlanStatusReason.DATES_CHANGED, versionId = 3),
+      ),
+    )
+
+    val entries = planHistoryEntries(log, today)
+
+    assertEquals(
+      listOf("今の版・準備中に戻った", "経路を結び付けて旅行中になった", "場所『場所20』を消したため外れた", "最初の計画"),
+      entries.map { it.title },
+    )
+    assertEquals("日数 1→2", (entries[0] as PlanHistoryEntry.Version).summary)
+    assertEquals("場所 −1", (entries[2] as PlanHistoryEntry.Version).summary)
+    assertEquals("日付なし・日帰り・場所 2", (entries[3] as PlanHistoryEntry.Version).summary)
+  }
+
+  @Test
+  fun `読めない版は押せない`() {
+    val log = PlanHistoryLog(versions = listOf(PlanVersion(1, at(0), null, null)))
+
+    val entry = planHistoryEntries(log, today).single() as PlanHistoryEntry.Version
+
+    assertFalse(entry.readable)
+  }
+
+  @Test
+  fun `取り消しは前の状態を言う`() {
+    val changes = listOf(
+      PlanStatusChange(1, at(0), PlanStatus.CANCELLED, PlanStatusReason.MANUAL, null),
+      PlanStatusChange(2, at(5), PlanStatus.PLANNING, PlanStatusReason.UNDO, null),
+    )
+
+    val titles = planHistoryEntries(PlanHistoryLog(statusChanges = changes), today).map { it.title }
+
+    assertEquals(listOf("中止を取り消した（準備中）", "中止にした"), titles)
+  }
+
+  @Test
+  fun `違いの要約は変わったものだけ並べる`() {
+    val before = detail(place(1, 1, 10, time = 600), place(2, 1, 20))
+    val after = detail(place(3, 1, 10, time = 570), place(4, 1, 30), days = 3)
+
+    assertEquals("日数 1→3・場所 +1 −1・時刻 1", diffSummary(PlanVersionDiff.of(before, after), today))
+  }
+
+  @Test
+  fun `外した行は、前の版でそのすぐ前にあった行の後ろに置く`() {
+    val previous = detail(place(1, 1, 10), place(2, 1, 20), place(3, 1, 30))
+    val current = detail(place(11, 1, 10), place(13, 1, 30))
+    val diff = PlanVersionDiff.of(previous, current)
+
+    val entries = versionSheetEntries(current, previous, diff)
+
+    assertEquals(
+      listOf("row:場所10", "removed:場所20", "row:場所30"),
+      entries.map {
+        when (it) {
+          is VersionSheetEntry.Row -> "row:${it.item.label}"
+          is VersionSheetEntry.Removed -> "removed:${it.item.label}"
+          is VersionSheetEntry.Header -> "day:${it.day}"
+        }
+      },
+    )
+  }
+
+  @Test
+  fun `前の時刻を添える`() {
+    val item = place(1, 1, 10, time = 570)
+
+    assertEquals("10:00 着", previousTimeNote(item, PlanRowDiff(PlanRowChange.KEPT, timeChanged = true, previousTime = 600)))
+    assertEquals("着く時刻なし", previousTimeNote(item, PlanRowDiff(PlanRowChange.KEPT, timeChanged = true, previousTime = null)))
+    assertEquals(null, previousTimeNote(item, PlanRowDiff(PlanRowChange.KEPT)))
+  }
+}

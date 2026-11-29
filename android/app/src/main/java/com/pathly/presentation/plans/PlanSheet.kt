@@ -433,10 +433,11 @@ private fun placeNumbersOf(slots: List<PlanSlotKey>, items: Map<Long, PlanItem>)
 }
 
 @Composable
-private fun PlanSummaryHeader(
+internal fun PlanSummaryHeader(
   summary: String,
   visited: String?,
-  onSummaryClick: () -> Unit,
+  /** 押すと「日付と日数」を開く（読むだけの画面では null）。 */
+  onSummaryClick: (() -> Unit)?,
   /** 「実際も見る」が今オンか（結び付いた経路が無ければ null で出さない）。 */
   showActuals: Boolean? = null,
   onToggleActuals: () -> Unit = {},
@@ -446,7 +447,7 @@ private fun PlanSummaryHeader(
     Row(
       modifier = Modifier
         .clip(MaterialTheme.shapes.small)
-        .clickable(onClickLabel = "日付と日数を変える", onClick = onSummaryClick)
+        .then(if (onSummaryClick != null) Modifier.clickable(onClickLabel = "日付と日数を変える", onClick = onSummaryClick) else Modifier)
         .padding(vertical = PathlySpacing.xs)
         .testTag("planSummary"),
       verticalAlignment = Alignment.CenterVertically,
@@ -535,7 +536,7 @@ private fun AddPlaceMenuItem(text: String, @DrawableRes icon: Int, tag: String, 
  * 右の × でその日を消す（行は前の日の末尾へ）。
  */
 @Composable
-private fun DayHeader(label: String, color: Color, selected: Boolean, onClick: () -> Unit, onRemove: () -> Unit) {
+internal fun DayHeader(label: String, color: Color, selected: Boolean, onClick: () -> Unit, onRemove: (() -> Unit)?) {
   Row(
     modifier = Modifier
       .fillMaxWidth()
@@ -562,8 +563,13 @@ private fun DayHeader(label: String, color: Color, selected: Boolean, onClick: (
       overflow = TextOverflow.Ellipsis,
       modifier = Modifier.weight(1f),
     )
-    IconButton(onClick = onRemove, modifier = Modifier.testTag("planDayRemove")) {
-      Icon(painterResource(R.drawable.ic_close), contentDescription = "${label}を消す", tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(20.dp))
+    if (onRemove != null) {
+      IconButton(onClick = onRemove, modifier = Modifier.testTag("planDayRemove")) {
+        Icon(painterResource(R.drawable.ic_close), contentDescription = "${label}を消す", tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(20.dp))
+      }
+    } else {
+      // 読むだけの画面（版を見る）では消せない。高さは × のあるときにそろえる。
+      Spacer(modifier = Modifier.height(48.dp))
     }
   }
   HorizontalDivider(modifier = Modifier.padding(horizontal = SheetContentHorizontalPadding), color = MaterialTheme.colorScheme.outlineVariant)
@@ -855,9 +861,9 @@ internal fun PlanNumberBadge(number: Int, color: Color, modifier: Modifier = Mod
   }
 }
 
-private val BadgeSize = 28.dp
+internal val BadgeSize = 28.dp
 private const val MAX_VISIT_LINES = 2
-private val HandleWidth = 32.dp
+internal val HandleWidth = 32.dp
 private val DayBarWidth = 6.dp
 
 // 端での送り: 掴んだ取っ手が一覧の端からこの帯に入ったら送る。

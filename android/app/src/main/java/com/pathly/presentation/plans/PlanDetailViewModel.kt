@@ -11,10 +11,12 @@ import com.pathly.domain.model.PlacePrediction
 import com.pathly.domain.model.Plan
 import com.pathly.domain.model.PlanActuals
 import com.pathly.domain.model.PlanDetail
+import com.pathly.domain.model.PlanHistoryLog
 import com.pathly.domain.model.PlanPlace
 import com.pathly.domain.model.PlanStatus
 import com.pathly.domain.model.PlanTrackSource
 import com.pathly.domain.model.newPlanDetail
+import com.pathly.domain.model.normalized
 import com.pathly.domain.model.sameContentAs
 import com.pathly.domain.model.withDates
 import com.pathly.domain.model.withDayRemoved
@@ -538,6 +540,78 @@ class PlanDetailViewModel @Inject constructor(
     io(if (linked) "経路を結び付けられませんでした" else "結び付きを外せませんでした") {
       if (linked) planRepository.linkTrack(planId, trackId, PlanTrackSource.MANUAL) else planRepository.unlinkTrack(planId, trackId)
     }
+  }
+
+  // ---- 変更の履歴（→ docs/specs/plans.md の「変更の履歴」） ----
+
+  private val _history = MutableStateFlow<PlanHistoryLog?>(null)
+
+  /** 変更の履歴（[loadHistory] で読む。読むまでは null）。 */
+  val history: StateFlow<PlanHistoryLog?> = _history.asStateFlow()
+
+  private val _historyFailed = MutableStateFlow(false)
+
+  /** 変更の履歴を読めなかった（履歴の画面に出す。詳細のスナックバーはその間見えないため）。 */
+  val historyFailed: StateFlow<Boolean> = _historyFailed.asStateFlow()
+
+  /**
+   * 変更の履歴を読み直す（履歴の一覧を開いたとき。保存済みの計画だけ）。計画の id は画面の引数から取る
+   * （アプリが裏で落とされて戻ったときは、詳細の読み込みより先に履歴の画面が呼ぶため）。
+   */
+  fun loadHistory() {
+    val planId = planIdArg.takeIf { it != 0L } ?: return
+    viewModelScope.launch {
+      try {
+        _history.value = planRepository.loadHistory(planId)
+        _historyFailed.value = false
+      } catch (e: CancellationException) {
+        throw e
+      } catch (e: Exception) {
+        logger.e("Failed to load plan history", e)
+        _historyFailed.value = true
+      }
+    }
+  }
+
+  /** 「この版から編集する」で置き換えるものがある（保存していない変更か下書きがある）。 */
+  val hasEditsToReplace: Boolean get() = edit?.let { it.hasUnsavedChanges || it.draftId != null } == true
+
+  /**
+   * 「この版から編集する」: [versionId] の版の中身を、保存していない変更として読み込む（一つ戻すの 1 つ → docs/specs/plans.md の「版を見る」）。
+   * もう無い場所の行は読み込めないので外す（下書きを開いたときと同じ）。場所の名前・座標は今の値にする。
+   * 読み込めたら true（詳細がまだ読み込み中・版が無ければ false）。
+   */
+  fun editFromVersion(versionId: Long): Boolean {
+    val version = _history.value?.versions?.firstOrNull { it.id == versionId }?.detail ?: return false
+    val current = edit?.detail ?: return false
+    val known = places.value
+    val items = version.items.filter { item -> item.place == null || item.place.placeId in known }
+    val dropped = version.items.size - items.size
+    val loaded = current.copy(
+      plan = current.plan.copy(title = version.plan.title, note = version.plan.note, startDate = version.plan.startDate, dayCount = version.plan.dayCount),
+      items = items.map { item -> item.copy(id = nextTempId--, planId = current.plan.id, place = item.place?.let { known[it.placeId] }) },
+    ).normalized()
+    change { loaded }
+    val day = selectedDay.value
+    if (day != null && day > loaded.plan.dayCount) selectDay(null)
+    // 日付の外になる結び付いた経路は、そのまま残す（外すかは「日付と日数」で選べる）。気付けるように一言に添える。
+    val outside = tracksOutside(loaded.plan.startDate, loaded.plan.dayCount).size
+    // 版を見る画面から詳細へ戻ってから出す（今は詳細の画面が無く、一言を受け取る人がいない）。
+    val notes = listOfNotNull(
+      "もう無い場所の行 $dropped 件は外しました".takeIf { dropped > 0 },
+      "日付の外の経路 $outside 本は結び付いたままです".takeIf { outside > 0 },
+    )
+    _pendingMessage.value = "版を読み込みました" + if (notes.isEmpty()) "" else notes.joinToString("・", prefix = "（", postfix = "）")
+    return true
+  }
+
+  private val _pendingMessage = MutableStateFlow<String?>(null)
+
+  /** 詳細の画面に戻ったときに出す一言（「この版から編集する」の結果）。出したら [consumePendingMessage]。 */
+  val pendingMessage: StateFlow<String?> = _pendingMessage.asStateFlow()
+
+  fun consumePendingMessage() {
+    _pendingMessage.value = null
   }
 
   /** 計画を消す（保存済みのとき）。 */

@@ -1,0 +1,89 @@
+package com.pathly.presentation.plans
+
+import androidx.compose.foundation.layout.Column
+import androidx.compose.ui.test.assertHasClickAction
+import androidx.compose.ui.test.assertHasNoClickAction
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import com.pathly.domain.model.Plan
+import com.pathly.domain.model.PlanDetail
+import com.pathly.domain.model.PlanHistoryLog
+import com.pathly.domain.model.PlanItem
+import com.pathly.domain.model.PlanPlace
+import com.pathly.domain.model.PlanStatus
+import com.pathly.domain.model.PlanStatusChange
+import com.pathly.domain.model.PlanStatusReason
+import com.pathly.domain.model.PlanVersion
+import com.pathly.domain.model.PlanVersionDiff
+import com.pathly.ui.theme.PathlyAndroidTheme
+import org.junit.Assert.assertEquals
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import java.util.Date
+
+/** 変更の履歴の一覧と、版を見る画面のシート（→ docs/specs/plans.md の「変更の履歴」）。 */
+@RunWith(AndroidJUnit4::class)
+class PlanHistoryScreenTest {
+
+  @get:Rule
+  val composeTestRule = createComposeRule()
+
+  private fun place(id: Long, day: Int, placeId: Long, name: String, time: Int? = null) = PlanItem(id, 1L, day, id.toInt(), PlanPlace(placeId, name, 35.0, 139.0), null, null, time, null)
+
+  private fun detail(vararg items: PlanItem, days: Int = 2) = PlanDetail(Plan(1L, "鎌倉", null, null, days, Date(0), Date(0)), items.toList())
+
+  private val first = detail(place(1, 1, 10, "鶴岡八幡宮", time = 600), place(2, 1, 20, "長谷寺"), place(3, 2, 30, "江ノ島"))
+  private val second = detail(place(1, 1, 10, "鶴岡八幡宮", time = 570), place(2, 1, 30, "江ノ島"), place(3, 1, 40, "小町通り"))
+
+  @Test
+  fun versionRowsOpenTheVersion_statusRowsDoNot() {
+    val opened = mutableListOf<Long>()
+    val log = PlanHistoryLog(
+      versions = listOf(PlanVersion(1, Date(1_000_000), null, first), PlanVersion(2, Date(3_000_000), null, second)),
+      statusChanges = listOf(PlanStatusChange(5, Date(2_000_000), PlanStatus.TRAVELING, PlanStatusReason.LINKED, null)),
+    )
+    composeTestRule.setContent {
+      PathlyAndroidTheme { PlanHistoryScreen(history = log, onBack = {}, onOpenVersion = { opened += it }) }
+    }
+
+    composeTestRule.onNodeWithText("今の版").assertIsDisplayed()
+    composeTestRule.onNodeWithText("場所 +1 −1・別の日へ 1・時刻 1").assertIsDisplayed()
+    composeTestRule.onNodeWithTag("planHistoryRow:status:5").assertIsDisplayed().assertHasNoClickAction()
+    composeTestRule.onNodeWithTag("planHistoryRow:version:1").assertHasClickAction().performClick()
+    assertEquals(listOf(1L), opened)
+  }
+
+  @Test
+  fun versionSheetShowsTheMarksAgainstThePreviousVersion() {
+    val diff = PlanVersionDiff.of(first, second)
+    composeTestRule.setContent {
+      PathlyAndroidTheme {
+        Column {
+          PlanVersionSheet(
+            detail = second,
+            previous = first,
+            diff = diff,
+            selectedDay = null,
+            visitedPlaceIds = emptySet(),
+            visitedSummary = null,
+            showActuals = null,
+            onToggleActuals = {},
+            onDayClick = {},
+            onItemClick = {},
+          )
+        }
+      }
+    }
+
+    composeTestRule.onNodeWithText("9:30 着（前は 10:00 着）").assertIsDisplayed()
+    composeTestRule.onNodeWithText("長谷寺").assertIsDisplayed()
+    composeTestRule.onNodeWithText("この版で外した").assertIsDisplayed()
+    composeTestRule.onNodeWithText("2日目から移した").assertIsDisplayed()
+    composeTestRule.onNodeWithText("＋足した").assertIsDisplayed()
+  }
+}

@@ -56,6 +56,8 @@ import com.pathly.presentation.plans.PlanDeletionSnackbarEffect
 import com.pathly.presentation.plans.PlanDeletionViewModel
 import com.pathly.presentation.plans.PlanDetailRoute
 import com.pathly.presentation.plans.PlanDetailViewModel
+import com.pathly.presentation.plans.PlanHistoryRoute
+import com.pathly.presentation.plans.PlanVersionRoute
 import com.pathly.presentation.plans.PlansRoute
 import com.pathly.presentation.plans.PlansViewModel
 import com.pathly.presentation.settings.SettingsScreen
@@ -84,6 +86,11 @@ object Routes {
 
   /** 計画の詳細。[planId] が 0 なら新しい計画（[draftId] があれば、その下書きの続き）。 */
   fun planDetail(planId: Long, draftId: Long? = null) = "plan_detail/$planId" + (draftId?.let { "?draftId=$it" } ?: "")
+
+  /** 計画の変更の履歴と版を見る（詳細の上に重ねる。詳細の ViewModel を使う）。 */
+  const val PLAN_HISTORY = "plan_history"
+  const val PLAN_VERSION = "plan_version/{versionId}"
+  fun planVersion(versionId: Long) = "plan_version/$versionId"
 
   fun placeDetail(placeId: Long) = "place_detail/$placeId"
   fun trackDetail(trackId: Long) = "track_detail/$trackId"
@@ -272,9 +279,35 @@ private fun NavGraphBuilder.plansGraph(navController: NavController, onPlanDelet
         },
         onOpenPlace = { placeId -> navController.navigate(Routes.placeDetail(placeId)) },
         onOpenTrack = { trackId -> navController.navigate(Routes.trackDetail(trackId)) },
+        onOpenHistory = { navController.navigate(Routes.PLAN_HISTORY) },
+      )
+    }
+
+    composable(Routes.PLAN_HISTORY) { entry ->
+      PlanHistoryRoute(
+        viewModel = entry.planDetailViewModel(navController),
+        onBack = { navController.popBackStack() },
+        onOpenVersion = { navController.navigate(Routes.planVersion(it)) },
+      )
+    }
+
+    composable(Routes.PLAN_VERSION, arguments = listOf(navArgument("versionId") { type = NavType.LongType })) { entry ->
+      PlanVersionRoute(
+        viewModel = entry.planDetailViewModel(navController),
+        versionId = entry.arguments?.getLong("versionId") ?: 0L,
+        onBack = { navController.popBackStack() },
+        // 読み込んだら履歴の一覧も閉じて、詳細へ戻る。
+        onEdited = { navController.popBackStack(Routes.PLAN_DETAIL, inclusive = false) },
       )
     }
   }
+}
+
+/** 履歴の一覧・版を見るで、下にある計画の詳細の ViewModel を使う（履歴を読み、版から編集を読み込むため）。 */
+@Composable
+private fun NavBackStackEntry.planDetailViewModel(navController: NavController): PlanDetailViewModel {
+  val detailEntry = remember(this) { navController.getBackStackEntry(Routes.PLAN_DETAIL) }
+  return hiltViewModel(detailEntry)
 }
 
 /**

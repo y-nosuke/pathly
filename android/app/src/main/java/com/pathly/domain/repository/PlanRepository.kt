@@ -2,6 +2,7 @@ package com.pathly.domain.repository
 
 import com.pathly.domain.model.Plan
 import com.pathly.domain.model.PlanDetail
+import com.pathly.domain.model.PlanHistoryLog
 import com.pathly.domain.model.PlanPlace
 import com.pathly.domain.model.PlanStatus
 import com.pathly.domain.model.PlanSummary
@@ -41,6 +42,9 @@ interface PlanRepository {
    * 中身が前の版と違えば版を残し、状態を求め直す（→ docs/specs/plans.md の「変更の履歴」）。
    */
   suspend fun savePlan(detail: PlanDetail, draftId: Long?, unlinkTrackIds: Set<Long> = emptySet()): Long
+
+  /** 計画の版と状態の変化（→ docs/specs/plans.md の「変更の履歴」）。計画が無ければ空。 */
+  suspend fun loadHistory(planId: Long): PlanHistoryLog
 
   /** 計画を消す（下書きも）。直前の 1 件だけ [undoDeletePlan] で戻せる。 */
   suspend fun deletePlan(planId: Long)

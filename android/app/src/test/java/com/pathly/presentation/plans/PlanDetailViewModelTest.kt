@@ -4,10 +4,13 @@ import androidx.lifecycle.SavedStateHandle
 import com.pathly.domain.model.GpsTrack
 import com.pathly.domain.model.Plan
 import com.pathly.domain.model.PlanDetail
+import com.pathly.domain.model.PlanHistoryLog
+import com.pathly.domain.model.PlanItem
 import com.pathly.domain.model.PlanPlace
 import com.pathly.domain.model.PlanStatus
 import com.pathly.domain.model.PlanTrackLink
 import com.pathly.domain.model.PlanTrackSource
+import com.pathly.domain.model.PlanVersion
 import com.pathly.domain.model.Priority
 import com.pathly.domain.model.RegisteredPlace
 import com.pathly.domain.model.Stop
@@ -624,6 +627,43 @@ class PlanDetailViewModelTest {
     vm.undo()
     vm.redo()
     assertEquals("新しい店", vm.edit.detail.items.single().place?.name)
+  }
+
+  @Test
+  fun `この版から編集するで、版の中身を保存していない変更として読み込み、もう無い場所の行は外す`() = runTest(testDispatcher) {
+    places.value = mapOf(10L to PlanPlace(10L, "今の名前", 35.1, 139.1))
+    val version = PlanDetail(
+      Plan(1L, "前の鎌倉", "前のメモ", LocalDate.of(2026, 12, 1), 2, Date(0), Date(0)),
+      listOf(
+        PlanItem(1, 1L, 1, 0, PlanPlace(10L, "前の名前", 35.0, 139.0), null, null, 600, 60),
+        PlanItem(2, 1L, 2, 0, PlanPlace(99L, "消した場所", 35.0, 139.0), null, null, null, null),
+        PlanItem(3, 1L, 2, 1, null, "昼ごはん", null, 720, null),
+      ),
+    )
+    coEvery { planRepository.loadHistory(1L) } returns PlanHistoryLog(versions = listOf(PlanVersion(7L, Date(0), null, version)))
+    val vm = viewModel()
+    advanceUntilIdle()
+    assertFalse(vm.hasEditsToReplace)
+
+    vm.loadHistory()
+    advanceUntilIdle()
+    vm.editFromVersion(7L)
+    advanceUntilIdle()
+
+    val detail = vm.edit.detail
+    assertEquals("前の鎌倉", detail.plan.title)
+    assertEquals(2, detail.plan.dayCount)
+    assertEquals(listOf("今の名前", "昼ごはん"), detail.items.map { it.label })
+    assertTrue(detail.items.all { it.id < 0 })
+    assertTrue(vm.edit.canSave)
+    assertTrue(vm.hasEditsToReplace)
+    assertEquals("版を読み込みました（もう無い場所の行 1 件は外しました）", vm.pendingMessage.value)
+    vm.consumePendingMessage()
+    assertEquals(null, vm.pendingMessage.value)
+
+    // 一つ戻すで、読み込む前に戻る。
+    vm.undo()
+    assertEquals("鎌倉", vm.edit.detail.plan.title)
   }
 
   private fun gpsTrack(id: Long, start: Date) = GpsTrack(id = id, startTime = start, endTime = start, isActive = false, createdAt = start, updatedAt = start)

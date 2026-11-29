@@ -137,6 +137,8 @@ fun PlanDetailRoute(
   onDeleted: (title: String) -> Unit,
   onOpenPlace: (placeId: Long) -> Unit,
   onOpenTrack: (trackId: Long) -> Unit,
+  /** ⋮ の「変更の履歴」（保存済みの計画だけ）。 */
+  onOpenHistory: () -> Unit,
   modifier: Modifier = Modifier,
 ) {
   val state by viewModel.state.collectAsStateWithLifecycle()
@@ -160,6 +162,13 @@ fun PlanDetailRoute(
       }
     }
   }
+  // 版を見る画面で「この版から編集する」を選んで戻ってきたときの一言。
+  val pendingMessage by viewModel.pendingMessage.collectAsStateWithLifecycle()
+  LaunchedEffect(pendingMessage) {
+    val message = pendingMessage ?: return@LaunchedEffect
+    viewModel.consumePendingMessage()
+    scope.launch { snackbarHostState.showSnackbar(message) }
+  }
   when (val s = state) {
     PlanDetailState.Loading -> Box(modifier = modifier.fillMaxSize())
 
@@ -173,6 +182,7 @@ fun PlanDetailRoute(
         onBack = onBack,
         onOpenPlace = onOpenPlace,
         onOpenTrack = onOpenTrack,
+        onOpenHistory = onOpenHistory,
         viewModel = viewModel,
         snackbarHost = { SwipeDismissSnackbarHost(snackbarHostState, modifier = it) },
         onDismissSnackbar = { snackbarHostState.currentSnackbarData?.dismiss() },
@@ -209,6 +219,7 @@ private fun PlanDetailContent(
   onBack: () -> Unit,
   onOpenPlace: (Long) -> Unit,
   onOpenTrack: (Long) -> Unit,
+  onOpenHistory: () -> Unit,
   viewModel: PlanDetailViewModel,
   snackbarHost: @Composable (Modifier) -> Unit,
   onDismissSnackbar: () -> Unit,
@@ -579,6 +590,13 @@ private fun PlanDetailContent(
                 onUndo = viewModel::undoStatus,
                 close = close,
               )
+            }
+            // 一度も保存していない計画には版が無いので出さない。
+            if (!edit.isNew) {
+              DropdownMenuItem(text = { Text("変更の履歴") }, onClick = {
+                close()
+                onOpenHistory()
+              }, modifier = Modifier.testTag("planMenuHistory"))
             }
             if (edit.draftId != null) {
               DropdownMenuItem(text = { Text("下書きを捨てる") }, onClick = {
@@ -987,7 +1005,7 @@ private fun headerIndexOf(detail: PlanDetail, day: Int): Int? {
 
 /** 日のチップ（すべて／N日目）。横にスクロールし、選んだチップが見える所まで寄せる。点はその日の色。 */
 @Composable
-private fun DayChips(plan: PlanDetail, selectedDay: Int?, onSelect: (Int?) -> Unit) {
+internal fun DayChips(plan: PlanDetail, selectedDay: Int?, onSelect: (Int?) -> Unit) {
   val listState = rememberLazyListState()
   LaunchedEffect(selectedDay) {
     listState.animateScrollToItem(((selectedDay ?: 0) - 1).coerceAtLeast(0))
@@ -1032,9 +1050,9 @@ private fun DayDot(color: Color) {
 }
 
 /** 日のチップの行が上の区画で占める高さ（チップと間）。 */
-private val DayChipRowHeight = 40.dp
-private val FitPadding = 48.dp
-private const val PLACE_ZOOM = 16f
+internal val DayChipRowHeight = 40.dp
+internal val FitPadding = 48.dp
+internal const val PLACE_ZOOM = 16f
 
 /**
  * ⋮ の「完了にする」「中止にする」（準備中・旅行中のとき）と「完了を取り消す」「中止を取り消す」（手で付けたときだけ）。
@@ -1086,10 +1104,10 @@ private fun overlapRange(plan: Plan): String {
 }
 
 /** 下書きの帯が上の区画で占める高さ。 */
-private val DraftBannerHeight = 48.dp
+internal val DraftBannerHeight = 48.dp
 
 // 計画の番号のマーカーは、登録済みの場所のマーカーより上に描く。
-private const val PLAN_MARKER_Z_INDEX = 5f
+internal const val PLAN_MARKER_Z_INDEX = 5f
 
 /** 押した経路の線を読み終えるのを待つ長さ。 */
 private const val FOCUS_WAIT_MILLIS = 5_000L
