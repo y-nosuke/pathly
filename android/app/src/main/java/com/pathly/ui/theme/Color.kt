@@ -120,6 +120,17 @@ private val WishlistRed = Color(0xFFC62D42)
 internal val PathlyLightStatusColors = PathlyStatusColors(visited = Color(0xFF2E7D32), wishlist = WishlistRed)
 internal val PathlyDarkStatusColors = PathlyStatusColors(visited = Color(0xFF8FD49A), wishlist = Color(0xFFFF8A95))
 
+/**
+ * 計画の版の違いの色（→ docs/specs/plans.md の「変更の履歴」）。足した・外した・変えたを分ける。
+ * 壁紙の色（ダイナミックカラー）でも変えない（色が違いの種類を表すので）。色だけに頼らず「＋」「−」「→」も添える。
+ * `PathlyTheme.diffColors` で取る。
+ */
+@Immutable
+data class PathlyDiffColors(val added: Color, val removed: Color, val changed: Color)
+
+internal val PathlyLightDiffColors = PathlyDiffColors(added = Color(0xFF2E7D32), removed = Color(0xFFBA1A1A), changed = Color(0xFFA8501F))
+internal val PathlyDarkDiffColors = PathlyDiffColors(added = Color(0xFF8FD49A), removed = Color(0xFFFFB4AB), changed = Color(0xFFFFB68F))
+
 /** ビルドの種類の印の色。テーマに従わない。 */
 object PathlyBuildColors {
   /** 開発版（com.pathly.debug）の印。アイコンの地（src/debug/res）と同じ黄。上端の帯に使う。 */

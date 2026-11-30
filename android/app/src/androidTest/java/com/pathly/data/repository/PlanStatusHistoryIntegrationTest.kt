@@ -202,6 +202,25 @@ class PlanStatusHistoryIntegrationTest {
   }
 
   @Test
+  fun loadHistory_readsVersionsWithTheirPlaceNames_andStatusChanges() = runTest {
+    val a = insertPlace("鶴岡八幡宮")
+    val planId = plans.savePlan(newPlanDetail("鎌倉").withPlacesAdded(1, listOf(place(a))) { nextId-- }, null)
+    // 後で場所の名前を直しても、版はその時の名前で読む（→ docs/specs/plans.md の「版を見る」）。
+    database.placeDao().update(database.placeDao().getById(a)!!.copy(name = "八幡宮"))
+    plans.savePlan(plans.loadPlan(planId)!!.withTitleAndNote("鎌倉散歩", null), null)
+    plans.setPlanStatus(planId, PlanStatus.CANCELLED)
+
+    val log = plans.loadHistory(planId)
+
+    assertEquals(listOf("鎌倉", "鎌倉散歩"), log.versions.map { it.detail!!.plan.title })
+    assertEquals("鶴岡八幡宮", log.versions.first().detail!!.items.single().place!!.name)
+    assertEquals("八幡宮", log.versions.last().detail!!.items.single().place!!.name)
+    assertEquals(PlanStatus.CANCELLED, log.statusChanges.single().status)
+    assertEquals(PlanStatusReason.MANUAL, log.statusChanges.single().reason)
+    assertTrue("無い計画は空", plans.loadHistory(planId + 100).versions.isEmpty())
+  }
+
+  @Test
   fun savingLongerDates_returnsToTraveling_andTheChangeIsTiedToThatVersion() = runTest {
     val planId = plans.savePlan(newPlanDetail("京都").withDates(today.minusDays(2), 1), null)
     plans.linkTrack(planId, insertTrack(today.minusDays(2)), PlanTrackSource.START)

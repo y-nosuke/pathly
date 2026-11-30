@@ -13,14 +13,18 @@ import com.pathly.data.local.entity.TrackStartRow
 import com.pathly.domain.model.Plan
 import com.pathly.domain.model.PlanActuals
 import com.pathly.domain.model.PlanDetail
+import com.pathly.domain.model.PlanHistoryLog
 import com.pathly.domain.model.PlanItem
 import com.pathly.domain.model.PlanPlace
 import com.pathly.domain.model.PlanStatus
+import com.pathly.domain.model.PlanStatusChange
 import com.pathly.domain.model.PlanStatusReason
 import com.pathly.domain.model.PlanStatusRules
 import com.pathly.domain.model.PlanSummary
 import com.pathly.domain.model.PlanTrackLink
 import com.pathly.domain.model.PlanTrackSource
+import com.pathly.domain.model.PlanVersion
+import com.pathly.domain.model.PlanVersionReason
 import com.pathly.domain.model.StoredPlanDraft
 import com.pathly.domain.model.TrackStart
 import com.pathly.domain.model.TrackVisit
@@ -150,6 +154,22 @@ class PlanRepositoryImpl @Inject constructor(
     planHistory.recompute(planId, PlanStatusReason.DAY_PASSED)
     val plan = planDao.getPlan(planId) ?: return null
     return PlanDetail(plan.toPlan(), planDao.getItemsWithPlace(planId).map { it.toPlanItem() })
+  }
+
+  override suspend fun loadHistory(planId: Long): PlanHistoryLog {
+    val plan = planDao.getPlan(planId)?.toPlan() ?: return PlanHistoryLog()
+    val versions = planDao.getVersions(planId).map { entity ->
+      PlanVersion(
+        id = entity.id,
+        createdAt = entity.createdAt,
+        reason = entity.reason?.let { name -> PlanVersionReason.entries.firstOrNull { it.name == name } },
+        detail = PlanVersionCodec.decode(entity.json)?.let { PlanVersionCodec.toDetail(it, plan) },
+      )
+    }
+    val changes = planDao.getStatusChanges(planId).map {
+      PlanStatusChange(it.id, it.changedAt, PlanStatus.of(it.status), PlanStatusReason.of(it.reason), it.versionId)
+    }
+    return PlanHistoryLog(versions, changes)
   }
 
   override suspend fun refreshStatuses() = planHistory.refreshAll()
