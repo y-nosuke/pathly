@@ -56,6 +56,7 @@ import com.pathly.presentation.common.requestCurrentLatLng
 import com.pathly.presentation.places.PLACE_SHEET_PEEK_FRACTION
 import com.pathly.presentation.places.PlaceEditHost
 import com.pathly.presentation.places.PlaceEditUi
+import com.pathly.presentation.places.PlaceNameDialog
 import com.pathly.presentation.places.PlaceSheetTarget
 import com.pathly.presentation.stops.LiveStopActions
 import com.pathly.presentation.stops.ManualStopHost
@@ -603,7 +604,7 @@ private fun TrackDetailDialogs(
 
   state.editingStop?.let { stop ->
     PlaceNameDialog(
-      stop = stop,
+      place = stop.place,
       onDismiss = { state.editingStop = null },
       onConfirm = { name ->
         stopActions.onEditPlaceName(stop.place.id, name)

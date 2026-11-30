@@ -331,14 +331,15 @@ internal fun SelectionBar(
         fontWeight = FontWeight.Bold,
       )
       TextButton(onClick = onSelectAll) {
-        Text(if (selectedCount == totalCount && totalCount > 0) "全解除" else "全選択")
+        Text(if (selectedCount == totalCount && totalCount > 0) "すべて外す" else "すべて選ぶ")
       }
+      // やめるは確定（まとめる・削除）の左に置く（→ docs/designs/ui.md の「ボタンとダイアログ」の並び）。
+      TextButton(onClick = onCancel) { Text("やめる") }
       // 同じ場所への複数の訪問を1件にまとめる（到着は最も早い・出発は最も遅い・メモは連結）。
       TextButton(onClick = onMerge, enabled = canMerge) { Text("まとめる") }
       TextButton(onClick = onDelete, enabled = selectedCount > 0) {
         Text("削除", color = MaterialTheme.colorScheme.error)
       }
-      TextButton(onClick = onCancel) { Text("キャンセル") }
     }
   }
 }

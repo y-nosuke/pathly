@@ -11,7 +11,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 
 /**
- * 「保存」まで待つ編集で、保存していない変更があるまま閉じようとしたときに聞くダイアログ（保存・破棄・編集を続ける）。
+ * 「保存」まで待つ編集で、保存していない変更があるまま閉じようとしたときに聞くダイアログ（保存・捨てる・編集を続ける）。
  * 外を押すと編集を続ける。文言と並びは計画の「保存していない変更があります」に揃える
  * （→ docs/designs/ui-direction.md の「操作の確定のしかた」の②）。下書きの選択肢は持たない。
  */
@@ -30,7 +30,7 @@ fun UnsavedChangesDialog(
       Column(horizontalAlignment = Alignment.End) {
         TextButton(onClick = onSave, modifier = Modifier.testTag("unsavedSave")) { Text("保存") }
         TextButton(onClick = onDiscard, modifier = Modifier.testTag("unsavedDiscard")) {
-          Text("破棄", color = MaterialTheme.colorScheme.error)
+          Text("捨てる", color = MaterialTheme.colorScheme.error)
         }
         TextButton(onClick = onDismiss, modifier = Modifier.testTag("unsavedKeepEditing")) { Text("編集を続ける") }
       }

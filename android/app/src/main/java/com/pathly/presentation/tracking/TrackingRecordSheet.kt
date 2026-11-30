@@ -92,7 +92,6 @@ import com.pathly.presentation.common.rememberFloatingSheetState
 import com.pathly.presentation.common.rememberMapInfoWindowState
 import com.pathly.presentation.common.toGeoBounds
 import com.pathly.presentation.common.toLatLngBounds
-import com.pathly.presentation.history.PlaceNameDialog
 import com.pathly.presentation.history.RenameTrackDialog
 import com.pathly.presentation.history.SameFacilityReview
 import com.pathly.presentation.history.SameFacilityReviewDialog

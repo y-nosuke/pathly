@@ -151,7 +151,7 @@ internal fun ManualPickPrompt(
           style = MaterialTheme.typography.bodyMedium,
           modifier = Modifier.weight(1f),
         )
-        TextButton(onClick = onCancel) { Text("キャンセル") }
+        TextButton(onClick = onCancel) { Text("やめる") }
       }
       // 地図に出ていない施設は指しようがないので、名前から選べるようにする。選んだ施設の座標を
       // 指した地点として扱うので、そのあとの流れ（到着・出発の推定、区間の調整）は同じになる。

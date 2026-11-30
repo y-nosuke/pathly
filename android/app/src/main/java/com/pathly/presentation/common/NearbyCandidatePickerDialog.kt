@@ -184,7 +184,7 @@ fun NearbyCandidatePickerDialog(
       }
     },
     dismissButton = {
-      TextButton(onClick = onDismiss) { Text("キャンセル") }
+      TextButton(onClick = onDismiss) { Text("やめる") }
     },
   )
 }

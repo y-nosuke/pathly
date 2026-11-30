@@ -23,8 +23,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -277,7 +275,7 @@ internal fun ColumnScope.PlaceEditorBody(
           color = MaterialTheme.colorScheme.primary,
           modifier = Modifier.weight(1f),
         )
-        TextButton(onClick = { state.pendingLink = null }) { Text("取消") }
+        TextButton(onClick = { state.pendingLink = null }) { Text("取り消す") }
       }
     }
 
@@ -475,16 +473,11 @@ internal fun PlaceEditorDialogs(
   }
 
   if (state.renameOpen) {
-    RenamePlaceDialog(
-      initialName = item.place.name.orEmpty(),
-      // 自分の名前が無いときの表示名（Google の名前・無ければ住所や座標）。
-      defaultName = item.place.copy(name = null).displayName,
-      googleName = item.place.googleName,
+    PlaceNameDialog(
+      place = item.place,
       onDismiss = { state.renameOpen = false },
-      onConfirm = { typed ->
+      onConfirm = { name ->
         state.renameOpen = false
-        // Google の名前と同じなら、自分の名前は付けなかった扱いにする（登録のときと同じ。Google の名前が変わっても追う）。
-        val name = typed.takeUnless { it.trim() == item.place.googleName?.trim() }.orEmpty()
         // 保存は変わったものだけを書く（PlaceEditUseCase.saveEdits）ので、名前以外は保存済みの値を渡す。
         onSave(name, item.note.orEmpty(), item.isWishlisted, item.priority ?: Priority.MEDIUM, item.isManuallyVisited, null)
       },
@@ -529,53 +522,6 @@ internal fun PlaceEditorDialogs(
 /** 見出しを押したときの読み上げ（経路の見出しと同じ言い方）。 */
 internal fun renameLabel(item: PlaceListItem): String = if (item.place.name.isNullOrBlank()) "名前を付ける" else "名前を編集"
 
-/**
- * 場所の名前を付ける・直すダイアログ（経路の名前のダイアログと同じ形）。空で保存すると自分で付けた名前が消え、
- * Google の名前（無ければ住所など）に戻る。Google の名前があれば、それを元に書き換える導線を出す。
- * 欄は自分で付ける名前だけ。欄の名札（ラベル）に、自分の名前が無いときに出る名前（[defaultName]。ふつうは Google の
- * 名前）を出す。空のうちは欄の中に薄い字で、打ち始めると枠の上に移るので、自分の名前と Google の名前を見分けられる。
- */
-@Composable
-private fun RenamePlaceDialog(
-  initialName: String,
-  defaultName: String,
-  googleName: String?,
-  onDismiss: () -> Unit,
-  onConfirm: (String) -> Unit,
-) {
-  var text by remember { mutableStateOf(initialName) }
-  AlertDialog(
-    onDismissRequest = onDismiss,
-    title = { Text("場所の名前") },
-    text = {
-      Column {
-        OutlinedTextField(
-          value = text,
-          onValueChange = { text = it },
-          singleLine = true,
-          label = { Text(defaultName, maxLines = 1, overflow = TextOverflow.Ellipsis) },
-          // 欄の中の名札（Google の名前）は、打った字（自分の名前）と見分けられるよう薄くする。
-          colors = OutlinedTextFieldDefaults.colors(unfocusedLabelColor = MaterialTheme.colorScheme.outline),
-          supportingText = {
-            Text(if (googleName != null) "空のときは Google の名前で表示します" else "空のときは住所などで表示します")
-          },
-          modifier = Modifier.testTag("placeNameField"),
-        )
-        // 施設名を少し変えたいだけのときに打ち直さずに済むよう、Google の名前から書き換えられるようにする。
-        googleName?.takeIf { it.isNotBlank() && text.isEmpty() }?.let { candidate ->
-          TextButton(onClick = { text = candidate }) { Text("Google の名前から書き換える") }
-        }
-      }
-    },
-    confirmButton = {
-      // 名前が変わっていないうちは押せない（自分の名前が無いまま空で保存しても何も起きないため）。
-      // 自分の名前を消して空にしたときは押せる（Google の名前に戻す）。
-      TextButton(onClick = { onConfirm(text) }, enabled = text.trim() != initialName.trim()) { Text("保存") }
-    },
-    dismissButton = {
-      TextButton(onClick = onDismiss) { Text("キャンセル") }
-    },
-  )
 }
 
 /**

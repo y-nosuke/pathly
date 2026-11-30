@@ -79,6 +79,7 @@ import com.pathly.domain.model.PlanItem
 import com.pathly.domain.model.PlanSlot
 import com.pathly.domain.model.PlanStatus
 import com.pathly.domain.model.PlanStatusRules
+import com.pathly.presentation.common.ConfirmDialog
 import com.pathly.presentation.common.DefaultMapLocation
 import com.pathly.presentation.common.FloatingSheet
 import com.pathly.presentation.common.MapBackTitle
@@ -872,31 +873,29 @@ private fun PlanDetailContent(
       onDismiss = { dialog = null },
     )
 
-    PlanDialog.DiscardDraft -> AlertDialog(
-      onDismissRequest = { dialog = null },
-      title = { Text("下書きを捨てますか？") },
-      text = { Text(if (edit.isNew) "この計画はまだ保存していないので、計画ごと無くなります。" else "保存してある計画の中身に戻ります。") },
-      confirmButton = {
-        TextButton(onClick = {
-          dialog = null
-          viewModel.discardDraft()
-        }) { Text("捨てる", color = MaterialTheme.colorScheme.error) }
+    PlanDialog.DiscardDraft -> ConfirmDialog(
+      title = "下書きを捨てますか？",
+      text = if (edit.isNew) "この計画はまだ保存していないので、計画ごと無くなります。" else "保存してある計画の中身に戻ります。",
+      confirmLabel = "捨てる",
+      onConfirm = {
+        dialog = null
+        viewModel.discardDraft()
       },
-      dismissButton = { TextButton(onClick = { dialog = null }) { Text("やめる") } },
+      onDismiss = { dialog = null },
+      destructive = true,
     )
 
-    is PlanDialog.AddFromMap -> AlertDialog(
-      onDismissRequest = { dialog = null },
-      title = { Text(d.name, maxLines = 2, overflow = TextOverflow.Ellipsis) },
-      text = { Text("この場所を${destinationOf(d.day)}。") },
-      confirmButton = {
-        TextButton(onClick = {
-          dialog = null
-          scrollToDay = d.day
-          viewModel.addPlaces(d.day, listOf(d.placeId))
-        }, modifier = Modifier.testTag("planAddFromMap")) { Text("足す") }
+    is PlanDialog.AddFromMap -> ConfirmDialog(
+      title = d.name,
+      text = "この場所を${destinationOf(d.day)}。",
+      confirmLabel = "足す",
+      onConfirm = {
+        dialog = null
+        scrollToDay = d.day
+        viewModel.addPlaces(d.day, listOf(d.placeId))
       },
-      dismissButton = { TextButton(onClick = { dialog = null }) { Text("やめる") } },
+      onDismiss = { dialog = null },
+      confirmTestTag = "planAddFromMap",
     )
 
     is PlanDialog.EditItem -> ItemOrClose(detail, d.itemId, onMissing = { dialog = null }) { item ->
@@ -967,7 +966,7 @@ internal fun ColumnScope.PlanEditActionsBar(
   }
 }
 
-/** 保存していない変更があるときの戻る（保存・下書きに残す・破棄。外を押せば編集を続ける）。 */
+/** 保存していない変更があるときの戻る（保存・下書きに残す・捨てる。外を押せば編集を続ける）。 */
 @Composable
 private fun LeaveDialog(isNew: Boolean, onSave: () -> Unit, onSaveDraft: () -> Unit, onDiscard: () -> Unit, onDismiss: () -> Unit) {
   AlertDialog(
@@ -979,7 +978,7 @@ private fun LeaveDialog(isNew: Boolean, onSave: () -> Unit, onSaveDraft: () -> U
         TextButton(onClick = onSave, modifier = Modifier.testTag("planLeaveSave")) { Text("保存") }
         TextButton(onClick = onSaveDraft, modifier = Modifier.testTag("planLeaveDraft")) { Text("下書きに残す") }
         TextButton(onClick = onDiscard, modifier = Modifier.testTag("planLeaveDiscard")) {
-          Text("破棄", color = MaterialTheme.colorScheme.error)
+          Text("捨てる", color = MaterialTheme.colorScheme.error)
         }
         TextButton(onClick = onDismiss) { Text("編集を続ける") }
       }

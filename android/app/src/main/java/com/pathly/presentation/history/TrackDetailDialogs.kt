@@ -119,33 +119,6 @@ internal fun GpsDebugDialog(
   )
 }
 
-@Composable
-internal fun PlaceNameDialog(
-  stop: Stop,
-  onDismiss: () -> Unit,
-  onConfirm: (String) -> Unit,
-) {
-  var text by remember(stop.id) { mutableStateOf(stop.place.name ?: "") }
-  AlertDialog(
-    onDismissRequest = onDismiss,
-    title = { Text("場所の名前") },
-    text = {
-      OutlinedTextField(
-        value = text,
-        onValueChange = { text = it },
-        singleLine = true,
-        placeholder = { Text("例: スターバックス ◯◯店") },
-      )
-    },
-    confirmButton = {
-      TextButton(onClick = { onConfirm(text) }) { Text("保存") }
-    },
-    dismissButton = {
-      TextButton(onClick = onDismiss) { Text("キャンセル") }
-    },
-  )
-}
-
 /** 立ち寄り（訪問）のメモを編集するダイアログ。stop 単位・複数行入力。空で保存すると消える。 */
 @Composable
 internal fun StopNoteDialog(
@@ -183,7 +156,7 @@ internal fun StopNoteDialog(
       TextButton(onClick = { onConfirm(text) }) { Text("保存") }
     },
     dismissButton = {
-      TextButton(onClick = onDismiss) { Text("キャンセル") }
+      TextButton(onClick = onDismiss) { Text("やめる") }
     },
   )
 }
