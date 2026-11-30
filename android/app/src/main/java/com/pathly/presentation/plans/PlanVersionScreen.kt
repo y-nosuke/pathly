@@ -386,7 +386,7 @@ private fun VersionItemRow(item: PlanItem, number: Int?, diff: PlanRowDiff?, vis
         Text(
           text = (timeLine ?: "時刻なし") + (diff?.let { previousTimeNote(item, it) }?.let { "（前は $it）" } ?: ""),
           style = MaterialTheme.typography.bodySmall,
-          color = if (changedTime) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+          color = if (changedTime) PathlyTheme.diffColors.changed else MaterialTheme.colorScheme.onSurfaceVariant,
           maxLines = 2,
           overflow = TextOverflow.Ellipsis,
         )
@@ -395,15 +395,15 @@ private fun VersionItemRow(item: PlanItem, number: Int?, diff: PlanRowDiff?, vis
         Text(
           text = (item.note?.lineSequence()?.first() ?: "メモなし") + if (diff?.noteChanged == true) "（メモを変えた）" else "",
           style = MaterialTheme.typography.bodySmall,
-          color = if (diff?.noteChanged == true) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+          color = if (diff?.noteChanged == true) PathlyTheme.diffColors.changed else MaterialTheme.colorScheme.onSurfaceVariant,
           maxLines = 1,
           overflow = TextOverflow.Ellipsis,
         )
       }
     }
     when (diff?.change) {
-      PlanRowChange.ADDED -> ChangeLabel("＋足した", MaterialTheme.colorScheme.primary, "planVersionAdded:${item.id}")
-      PlanRowChange.MOVED -> ChangeLabel("${diff.fromDay}日目から移した", planDayColor(diff.fromDay ?: 1), "planVersionMoved:${item.id}")
+      PlanRowChange.ADDED -> ChangeLabel("＋足した", PathlyTheme.diffColors.added, "planVersionAdded:${item.id}")
+      PlanRowChange.MOVED -> ChangeLabel("${diff.fromDay}日目から移した", PathlyTheme.diffColors.changed, "planVersionMoved:${item.id}")
       PlanRowChange.KEPT, null -> Unit
     }
   }
@@ -419,7 +419,7 @@ internal fun previousTimeNote(item: PlanItem, diff: PlanRowDiff): String? {
   return parts.joinToString("・").ifEmpty { null }
 }
 
-/** 1 つ前の版にあって、この版で外した行（灰色・取り消し線・番号なし）。 */
+/** 1 つ前の版にあって、この版で外した行（外したの赤・取り消し線・番号なし）。 */
 @Composable
 private fun RemovedItemRow(item: PlanItem) {
   Row(
@@ -429,18 +429,18 @@ private fun RemovedItemRow(item: PlanItem) {
       .testTag("planVersionRemoved"),
     verticalAlignment = Alignment.CenterVertically,
   ) {
-    SmallDot(MaterialTheme.colorScheme.outline)
+    SmallDot(PathlyTheme.diffColors.removed)
     Spacer(modifier = Modifier.width(PathlySpacing.md))
     Text(
       text = item.label,
       style = MaterialTheme.typography.bodyLarge,
-      color = MaterialTheme.colorScheme.outline,
+      color = PathlyTheme.diffColors.removed,
       textDecoration = TextDecoration.LineThrough,
       maxLines = 1,
       overflow = TextOverflow.Ellipsis,
       modifier = Modifier.weight(1f).padding(vertical = PathlySpacing.md),
     )
-    ChangeLabel("この版で外した", MaterialTheme.colorScheme.outline, null)
+    ChangeLabel("この版で外した", PathlyTheme.diffColors.removed, null)
   }
 }
 

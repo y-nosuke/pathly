@@ -35,8 +35,9 @@ fun PathlyAndroidTheme(
   }
 
   val statusColors = if (darkTheme) PathlyDarkStatusColors else PathlyLightStatusColors
+  val diffColors = if (darkTheme) PathlyDarkDiffColors else PathlyLightDiffColors
 
-  CompositionLocalProvider(LocalPathlyStatusColors provides statusColors) {
+  CompositionLocalProvider(LocalPathlyStatusColors provides statusColors, LocalPathlyDiffColors provides diffColors) {
     MaterialTheme(
       colorScheme = colorScheme,
       typography = Typography,
@@ -47,6 +48,7 @@ fun PathlyAndroidTheme(
 }
 
 private val LocalPathlyStatusColors = staticCompositionLocalOf { PathlyLightStatusColors }
+private val LocalPathlyDiffColors = staticCompositionLocalOf { PathlyLightDiffColors }
 
 /** MaterialTheme に無い Pathly のトークンの入口。 */
 object PathlyTheme {
@@ -55,4 +57,10 @@ object PathlyTheme {
     @Composable
     @ReadOnlyComposable
     get() = LocalPathlyStatusColors.current
+
+  /** 計画の版の違いの色（足した・外した・変えた）。 */
+  val diffColors: PathlyDiffColors
+    @Composable
+    @ReadOnlyComposable
+    get() = LocalPathlyDiffColors.current
 }

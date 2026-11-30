@@ -4,6 +4,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.ui.test.assertHasClickAction
 import androidx.compose.ui.test.assertHasNoClickAction
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
@@ -52,10 +53,27 @@ class PlanHistoryScreenTest {
     }
 
     composeTestRule.onNodeWithText("今の版").assertIsDisplayed()
-    composeTestRule.onNodeWithText("場所 +1 −1・別の日へ 1・時刻 1").assertIsDisplayed()
+    composeTestRule.onNodeWithText("− 長谷寺（1日目）").assertIsDisplayed()
+    composeTestRule.onNodeWithText("時刻 鶴岡八幡宮 10:00 → 9:30").assertIsDisplayed()
     composeTestRule.onNodeWithTag("planHistoryRow:status:5").assertIsDisplayed().assertHasNoClickAction()
     composeTestRule.onNodeWithTag("planHistoryRow:version:1").assertHasClickAction().performClick()
     assertEquals(listOf(1L), opened)
+  }
+
+  @Test
+  fun manyChangesStopAtTheLimit_andTheRestOpenInPlace() {
+    val many = PlanDetail(Plan(1L, "鎌倉", null, null, 1, Date(0), Date(0)), (1L..7L).map { place(it, 1, it * 10, "場所$it") })
+    val log = PlanHistoryLog(versions = listOf(PlanVersion(1, Date(1_000_000), null, detail(days = 1)), PlanVersion(2, Date(2_000_000), null, many)))
+    composeTestRule.setContent {
+      PathlyAndroidTheme { PlanHistoryScreen(history = log, onBack = {}, onOpenVersion = {}) }
+    }
+
+    composeTestRule.onNodeWithText("＋ 場所5").assertIsDisplayed()
+    composeTestRule.onNodeWithText("＋ 場所6").assertDoesNotExist()
+    composeTestRule.onNodeWithTag("planHistoryMore:version:2").assertTextEquals("▾ ほか 2 件").performClick()
+    composeTestRule.onNodeWithText("＋ 場所7").assertIsDisplayed()
+    composeTestRule.onNodeWithTag("planHistoryMore:version:2").assertTextEquals("▴ たたむ").performClick()
+    composeTestRule.onNodeWithText("＋ 場所6").assertDoesNotExist()
   }
 
   @Test

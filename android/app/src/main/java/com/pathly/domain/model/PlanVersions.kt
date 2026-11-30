@@ -80,8 +80,8 @@ data class PlanVersionDiff(
   val rows: Map<Long, PlanRowDiff>,
   /** 前の版にあって、この版で無くなった行（前の版の行のまま。日も前の版の日）。 */
   val removed: List<PlanItem>,
-  /** 同じ日に残った行の並びが変わった。 */
-  val reordered: Boolean,
+  /** 同じ日に残った行の並びが変わった日。 */
+  val reorderedDays: Set<Int>,
   val dayCount: Int,
   /** 足した場所の行の数。 */
   val addedPlaces: Int,
@@ -89,6 +89,9 @@ data class PlanVersionDiff(
   val addedMemos: Int,
 ) {
   val dayCountChanged: Boolean get() = previousDayCount != dayCount
+
+  /** 同じ日に残った行の並びが変わった。 */
+  val reordered: Boolean get() = reorderedDays.isNotEmpty()
 
   val removedPlaces: Int get() = removed.count { it.isPlace }
   val removedMemos: Int get() = removed.count { !it.isPlace }
@@ -130,7 +133,7 @@ data class PlanVersionDiff(
           previousNote = prev.note,
         )
       }
-      val reordered = keptOrder.groupBy({ it.first }) { it.second }.values.any { indices -> indices.zipWithNext().any { (a, b) -> a > b } }
+      val reorderedDays = keptOrder.groupBy({ it.first }) { it.second }.filterValues { indices -> indices.zipWithNext().any { (a, b) -> a > b } }.keys
       return PlanVersionDiff(
         titleChanged = previous.plan.title != current.plan.title,
         noteChanged = previous.plan.note != current.plan.note,
@@ -140,7 +143,7 @@ data class PlanVersionDiff(
         previousDayCount = previous.plan.dayCount,
         rows = rows,
         removed = prevItems.filterIndexed { index, _ -> index !in matchedPrev },
-        reordered = reordered,
+        reorderedDays = reorderedDays,
         dayCount = current.plan.dayCount,
         addedPlaces = curItems.count { it.isPlace && rows[it.id]?.change == PlanRowChange.ADDED },
         addedMemos = curItems.count { !it.isPlace && rows[it.id]?.change == PlanRowChange.ADDED },

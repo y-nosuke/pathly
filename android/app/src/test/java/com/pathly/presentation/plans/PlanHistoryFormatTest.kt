@@ -50,8 +50,9 @@ class PlanHistoryFormatTest {
       listOf("今の版・準備中に戻った", "経路を結び付けて旅行中になった", "場所『場所20』を消したため外れた", "最初の計画"),
       entries.map { it.title },
     )
-    assertEquals("日数 1→2", (entries[0] as PlanHistoryEntry.Version).summary)
-    assertEquals("場所 −1", (entries[2] as PlanHistoryEntry.Version).summary)
+    assertEquals(listOf("日数 日帰り → 2日"), (entries[0] as PlanHistoryEntry.Version).changes.map { it.text })
+    assertEquals(null, (entries[0] as PlanHistoryEntry.Version).summary)
+    assertEquals(listOf("− 場所20"), (entries[2] as PlanHistoryEntry.Version).changes.map { it.text })
     assertEquals("日付なし・日帰り・場所 2", (entries[3] as PlanHistoryEntry.Version).summary)
   }
 
@@ -82,6 +83,48 @@ class PlanHistoryFormatTest {
     val after = detail(place(3, 1, 10, time = 570), place(4, 1, 30), days = 3)
 
     assertEquals("日数 1→3・場所 +1 −1・時刻 1", diffSummary(PlanVersionDiff.of(before, after), today))
+  }
+
+  @Test
+  fun `変わったものを 1 つずつ前と後で並べ、種類で色を分ける`() {
+    val before = PlanDetail(
+      Plan(1L, "鎌倉", null, null, 2, Date(0), Date(0)),
+      listOf(place(1, 1, 10, "鶴岡八幡宮", time = 600), place(2, 1, 20, "長谷寺"), place(3, 2, 30, "江ノ島"), place(4, 2, 50, "大仏"), place(5, 2, 60, "銭洗弁天")),
+    ).let { d -> d.copy(items = d.items.mapIndexed { i, it -> it.copy(position = i) }) }
+    val after = PlanDetail(
+      Plan(1L, "鎌倉と江ノ島をめぐる長い名前の旅行", null, LocalDate.of(2026, 12, 1), 3, Date(0), Date(0)),
+      listOf(place(11, 1, 10, "鶴岡八幡宮", time = 570), place(12, 1, 30, "江ノ島"), place(13, 2, 40, "小町通り"), place(14, 2, 60, "銭洗弁天"), place(15, 2, 50, "大仏")),
+    ).let { d -> d.copy(items = d.items.mapIndexed { i, it -> it.copy(position = i) }) }
+
+    val lines = diffLines(before, after, PlanVersionDiff.of(before, after), today)
+
+    assertEquals(
+      listOf(
+        "名前 鎌倉 → 鎌倉と江ノ島をめぐる長い…",
+        "日付 日付なし → 12/1",
+        "日数 2日 → 3日",
+        "＋ 小町通り（2日目）",
+        "− 長谷寺（1日目）",
+        "移動 江ノ島 2日目 → 1日目",
+        "時刻 鶴岡八幡宮 10:00 → 9:30",
+        "並び 2日目を並べ替えた",
+      ),
+      lines.map { it.text },
+    )
+    assertEquals(
+      listOf(HistoryChangeKind.CHANGED, HistoryChangeKind.CHANGED, HistoryChangeKind.CHANGED, HistoryChangeKind.ADDED, HistoryChangeKind.REMOVED, HistoryChangeKind.CHANGED, HistoryChangeKind.CHANGED, HistoryChangeKind.CHANGED),
+      lines.map { it.kind },
+    )
+  }
+
+  @Test
+  fun `中身が同じ版は「中身の変更なし」`() {
+    val log = PlanHistoryLog(versions = listOf(PlanVersion(1, at(0), null, detail(place(1, 1, 10))), PlanVersion(2, at(5), null, detail(place(2, 1, 10, name = "新しい名前")))))
+
+    val entry = planHistoryEntries(log, today).first() as PlanHistoryEntry.Version
+
+    assertEquals("中身の変更なし", entry.summary)
+    assertEquals(emptyList<HistoryChangeLine>(), entry.changes)
   }
 
   @Test

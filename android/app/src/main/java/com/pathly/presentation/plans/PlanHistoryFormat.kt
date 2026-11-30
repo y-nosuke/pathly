@@ -24,8 +24,18 @@ internal sealed interface PlanHistoryEntry {
   val at: Date
   val title: String
 
-  /** 版の行。[summary] は 1 つ前の版との違いの要約（最初の版は中身の要約）。読めない版は [readable] が false で押せない。 */
-  data class Version(val versionId: Long, override val at: Date, override val title: String, val summary: String?, val readable: Boolean) : PlanHistoryEntry {
+  /**
+   * 版の行。[changes] は 1 つ前の版から変わったもの（前 → 後）。[summary] は変わったものが無いとき（「中身の変更なし」）と、
+   * 最初の版（中身の要約）に出す。読めない版は [readable] が false で押せない。
+   */
+  data class Version(
+    val versionId: Long,
+    override val at: Date,
+    override val title: String,
+    val summary: String?,
+    val readable: Boolean,
+    val changes: List<HistoryChangeLine> = emptyList(),
+  ) : PlanHistoryEntry {
     override val key: String get() = "version:$versionId"
   }
 
@@ -47,17 +57,19 @@ internal fun planHistoryEntries(log: PlanHistoryLog, today: LocalDate = LocalDat
     val diff = diffOf(previous, version)
     val base = versionTitle(version, diff, isFirst = index == 0, isLatest = index == log.versions.lastIndex)
     val statuses = attached[version.id].orEmpty().map { statusResult(it.status) }
+    val changes = if (diff != null && previous?.detail != null && version.detail != null) diffLines(previous.detail, version.detail, diff, today) else emptyList()
     PlanHistoryEntry.Version(
       versionId = version.id,
       at = version.createdAt,
       title = (listOf(base) + statuses).joinToString("・"),
       summary = when {
         version.detail == null -> null
-        diff != null -> diffSummary(diff, today)
+        diff != null -> "中身の変更なし".takeIf { changes.isEmpty() }
         index == 0 || previous?.detail == null -> contentSummary(version.detail, today)
         else -> null
       },
       readable = version.detail != null,
+      changes = changes,
     )
   }
   val statuses = log.statusChanges.filter { it.versionId !in versionIds }.map {
@@ -153,6 +165,59 @@ internal fun diffSummary(diff: PlanVersionDiff, today: LocalDate = LocalDate.now
   )
   return parts.joinToString("・").ifEmpty { "中身の変更なし" }
 }
+
+/** 履歴の一覧の、変わったものの種類（色を分ける）。 */
+internal enum class HistoryChangeKind { ADDED, REMOVED, CHANGED }
+
+/** 履歴の一覧の、変わったもの 1 つ（「名前 鎌倉 → 鎌倉と江ノ島」「＋ 江ノ島（2日目）」）。 */
+internal data class HistoryChangeLine(val kind: HistoryChangeKind, val text: String)
+
+/**
+ * 1 つ前の版から変わったものを、1 つずつ「前 → 後」で並べる（→ docs/specs/plans.md の「履歴の一覧」）。
+ * 並びは 名前・日付・日数・計画のメモ・足した行・外した行・移した行・時刻・滞在・行のメモ・並べ替えた日。
+ */
+internal fun diffLines(previous: PlanDetail, current: PlanDetail, diff: PlanVersionDiff, today: LocalDate = LocalDate.now()): List<HistoryChangeLine> = buildList {
+  fun changed(label: String, text: String) = add(HistoryChangeLine(HistoryChangeKind.CHANGED, "$label $text"))
+  val before = previous.plan
+  val after = current.plan
+  if (diff.titleChanged) changed("名前", "${clip(before.title)} → ${clip(after.title)}")
+  if (diff.startDateChanged) changed("日付", "${shortDate(diff.previousStartDate, today)} → ${shortDate(diff.currentStartDate, today)}")
+  if (diff.dayCountChanged) changed("日数", "${dayCountLabel(diff.previousDayCount)} → ${dayCountLabel(diff.dayCount)}")
+  if (diff.noteChanged) changed("計画のメモ", "${clipOrNone(before.note)} → ${clipOrNone(after.note)}")
+  val rows = current.items.mapNotNull { item -> diff.rows[item.id]?.let { item to it } }
+  rows.filter { it.second.change == PlanRowChange.ADDED }.forEach { (item, _) ->
+    add(HistoryChangeLine(HistoryChangeKind.ADDED, "＋ ${clip(item.label)}${dayNote(item.dayIndex, after.isDayTrip)}"))
+  }
+  diff.removed.forEach { item ->
+    add(HistoryChangeLine(HistoryChangeKind.REMOVED, "− ${clip(item.label)}${dayNote(item.dayIndex, before.isDayTrip)}"))
+  }
+  rows.filter { it.second.change == PlanRowChange.MOVED }.forEach { (item, row) ->
+    changed("移動", "${clip(item.label)} ${row.fromDay}日目 → ${item.dayIndex}日目")
+  }
+  rows.filter { it.second.timeChanged }.forEach { (item, row) ->
+    changed("時刻", "${clip(item.label)} ${row.previousTime?.let { formatClock(it) } ?: "なし"} → ${item.plannedTime?.let { formatClock(it) } ?: "なし"}")
+  }
+  rows.filter { it.second.stayChanged && it.first.isPlace }.forEach { (item, row) ->
+    changed("滞在", "${clip(item.label)} ${row.previousStay?.let { stayLabel(it) } ?: "なし"} → ${item.stayMinutes?.let { stayLabel(it) } ?: "なし"}")
+  }
+  rows.filter { it.second.noteChanged }.forEach { (item, row) ->
+    changed("メモ", "${clip(item.label)} ${clipOrNone(row.previousNote)} → ${clipOrNone(item.note)}")
+  }
+  diff.reorderedDays.sorted().forEach { day -> changed("並び", if (after.isDayTrip) "並べ替えた" else "${day}日目を並べ替えた") }
+}
+
+/** 行の日（「（2日目）」。日帰りなら付けない）。 */
+private fun dayNote(day: Int, dayTrip: Boolean): String = if (dayTrip) "" else "（${day}日目）"
+
+/** 長い名前・メモは 1 行に収まるよう切る（改行は空白に）。 */
+private fun clip(text: String, max: Int = CHANGE_TEXT_MAX): String {
+  val flat = text.replace(Regex("\\s+"), " ").trim()
+  return if (flat.length > max) flat.take(max) + "…" else flat
+}
+
+private fun clipOrNone(text: String?): String = text?.takeIf { it.isNotBlank() }?.let { clip(it) } ?: "なし"
+
+private const val CHANGE_TEXT_MAX = 12
 
 /** 最初の版の中身の要約（「11/20(木) 日帰り・場所 5・予定 1」）。 */
 internal fun contentSummary(detail: PlanDetail, today: LocalDate = LocalDate.now()): String {

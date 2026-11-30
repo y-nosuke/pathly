@@ -21,9 +21,13 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.style.TextAlign
@@ -32,6 +36,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.pathly.R
 import com.pathly.domain.model.PlanHistoryLog
 import com.pathly.ui.theme.PathlySpacing
+import com.pathly.ui.theme.PathlyTheme
 import java.time.LocalDate
 
 /** 変更の履歴の一覧（計画の詳細の ⋮ から全画面で開く → docs/specs/plans.md の「履歴の一覧」）。 */
@@ -93,8 +98,8 @@ internal fun PlanHistoryScreen(
 }
 
 /**
- * 履歴の 1 行。左に時刻、右に何があったか。版の行は下に 1 つ前の版との違いの要約（2 行まで）を添えて押せる。
- * 状態の変化の行は灰色の字で、押せない。
+ * 履歴の 1 行。左に時刻、右に何があったか。版の行は下に 1 つ前の版から変わったものを 1 行ずつ（足した緑・外した赤・変えた橙）、
+ * [HISTORY_CHANGE_LIMIT] 行まで添えて押せる。残りは「▾ ほか N 件」を押すとその場で広がる。状態の変化の行は灰色の字で、押せない。
  */
 @Composable
 private fun HistoryRow(entry: PlanHistoryEntry, today: LocalDate, onClick: (() -> Unit)?) {
@@ -133,5 +138,46 @@ private fun HistoryRow(entry: PlanHistoryEntry, today: LocalDate, onClick: (() -
         modifier = Modifier.padding(top = PathlySpacing.xxs),
       )
     }
+    (entry as? PlanHistoryEntry.Version)?.changes?.takeIf { it.isNotEmpty() }?.let { changes -> ChangeLines(entry.key, changes) }
   }
 }
+
+/** 変わったものの行。多ければ [HISTORY_CHANGE_LIMIT] 行で止め、「▾ ほか N 件」「▴ たたむ」で広げる・たたむ。 */
+@Composable
+private fun ChangeLines(key: String, changes: List<HistoryChangeLine>) {
+  var expanded by rememberSaveable(key) { mutableStateOf(false) }
+  val overflow = changes.size > HISTORY_CHANGE_LIMIT
+  val shown = if (overflow && !expanded) changes.take(HISTORY_CHANGE_LIMIT) else changes
+  Column(modifier = Modifier.padding(top = PathlySpacing.xxs).testTag("planHistoryChanges:$key")) {
+    shown.forEach { change ->
+      Text(
+        text = change.text,
+        style = MaterialTheme.typography.bodySmall,
+        color = changeColor(change.kind),
+        maxLines = 1,
+        overflow = TextOverflow.Ellipsis,
+      )
+    }
+    if (overflow) {
+      Text(
+        text = if (expanded) "▴ たたむ" else "▾ ほか ${changes.size - HISTORY_CHANGE_LIMIT} 件",
+        style = MaterialTheme.typography.labelLarge,
+        color = MaterialTheme.colorScheme.primary,
+        modifier = Modifier
+          .clickable(onClickLabel = if (expanded) "たたむ" else "全部見る") { expanded = !expanded }
+          .padding(vertical = PathlySpacing.sm)
+          .testTag("planHistoryMore:$key"),
+      )
+    }
+  }
+}
+
+@Composable
+private fun changeColor(kind: HistoryChangeKind): Color = when (kind) {
+  HistoryChangeKind.ADDED -> PathlyTheme.diffColors.added
+  HistoryChangeKind.REMOVED -> PathlyTheme.diffColors.removed
+  HistoryChangeKind.CHANGED -> PathlyTheme.diffColors.changed
+}
+
+/** 版の行に出す変わったものの数（残りは「ほか N 件」）。 */
+internal const val HISTORY_CHANGE_LIMIT = 5

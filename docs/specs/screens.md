@@ -530,6 +530,9 @@ Jetpack Compose による Android アプリの画面仕様。**マップを主�
 | secondaryContainer                        | `#DAE2F9`              | `#3E4759`              | 控えめな選択（下のタブの印・選択中の行・案内の帯）                                   |
 | 行った（`PathlyStatusColors.visited`）    | `#2E7D32`              | `#8FD49A`              | 訪問済み・記録中・行きたいで行った旗の文字とアイコン（壁紙の色でも変えない）         |
 | 行きたい（`PathlyStatusColors.wishlist`） | `#C62D42`              | `#FF8A95`              | 行きたいの旗・「行きたい ★★★」・優先度の星・行きたいのボタン（壁紙の色でも変えない） |
+| 足した（`PathlyDiffColors.added`）        | `#2E7D32`              | `#8FD49A`              | 計画の変更の履歴・版を見るの、足した行（壁紙の色でも変えない）                       |
+| 外した（`PathlyDiffColors.removed`）      | `#BA1A1A`              | `#FFB4AB`              | 計画の変更の履歴・版を見るの、外した行（壁紙の色でも変えない）                       |
+| 変えた（`PathlyDiffColors.changed`）      | `#A8501F`              | `#FFB68F`              | 計画の変更の履歴・版を見るの、変えた欄・移した行・並べ替え（壁紙の色でも変えない）   |
 | tertiary                                  | `#A8501F`              | `#FFB68F`              | 経路まわりの控えめな強調                                                             |
 | tertiaryContainer                         | `#FADFCF`              | `#7E3A12`              | 立ち寄りの操作などの淡い地                                                           |
 | error                                     | `#BA1A1A`              | `#FFB4AB`              | 失敗・削除                                                                           |
