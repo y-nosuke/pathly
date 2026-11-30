@@ -21,10 +21,10 @@ import kotlinx.coroutines.launch
 import javax.inject.Inject
 
 /**
- * 記録画面の「経路」。地図に映っている範囲に入る過去の経路を探し、一覧から選んだものを色分けで地図に重ねる。
+ * 記録画面の下のシートの「履歴」のタブ（この範囲の経路）。地図に映っている範囲に入る過去の経路を探し、一覧から選んだものを色分けで地図に重ねる。
  *
  * 記録まわり（[TrackingViewModel]）とは関わりが無いので分けてある。範囲は押した時点のものを受け取り、
- * 地図を動かすたびには探さない（性能のため。探し直すにはもう一度押す）。
+ * 地図を動かすたびには探さない（性能のため。探し直すのはタブを開き直す・「探し直す」）。
  */
 @HiltViewModel
 class TrackOverlayViewModel @Inject constructor(
@@ -58,7 +58,7 @@ class TrackOverlayViewModel @Inject constructor(
   /** [bounds] に入る経路を探して一覧を出す。前の検索が終わっていなければ取り消す。 */
   fun search(bounds: GeoBounds) {
     searchJob?.cancel()
-    _uiState.update { it.copy(isSheetOpen = true, isSearching = true, errorMessage = null) }
+    _uiState.update { it.copy(hasSearched = true, isSearching = true, errorMessage = null) }
     searchJob = viewModelScope.launch {
       try {
         val ids = gpsTrackRepository.getFinishedTrackIdsInBounds(bounds)
@@ -85,10 +85,4 @@ class TrackOverlayViewModel @Inject constructor(
 
   /** 重ねている経路をすべて外す。 */
   fun clearAll() = selection.clearAll()
-
-  /** 一覧を閉じる。重ねた線も消す（線だけが地図に残って、どこから外すか分からなくならないように）。 */
-  fun closeSheet() {
-    searchJob?.cancel()
-    _uiState.value = TrackOverlayState()
-  }
 }

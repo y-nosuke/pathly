@@ -1,14 +1,23 @@
 package com.pathly.presentation.common
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -23,8 +32,10 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.pathly.R
+import com.pathly.ui.theme.PathlyShapes
 import com.pathly.ui.theme.PathlySpacing
 
 /**
@@ -137,3 +148,69 @@ fun SheetTodoBanner(text: String, onClick: () -> Unit, modifier: Modifier = Modi
     }
   }
 }
+
+/** [SheetTabs] の 1 つのタブ。[count] が 1 以上なら名前の後ろに添える（「履歴 2」。いま地図に重ねている数など）。 */
+data class SheetTab(val label: String, val count: Int = 0, val testTag: String? = null)
+
+/** [SheetTabs] の行の高さ（シートの高さを決めるときに足す）。 */
+val SheetTabsHeight: Dp = 48.dp
+
+/**
+ * タブを持つシートの見出しの行（docs/designs/ui.md の「シートの中身の型」）。見出しの行の位置に、左寄せで字だけのタブを並べる。
+ * 選んでいるタブは primary の太字と下線、ほかは薄字。[actions] は右端の補助の操作（見出しの行と同じ置き方）。
+ */
+@Composable
+fun SheetTabs(
+  tabs: List<SheetTab>,
+  selectedIndex: Int,
+  onSelect: (Int) -> Unit,
+  modifier: Modifier = Modifier,
+  actions: @Composable RowScope.() -> Unit = {},
+) {
+  Row(
+    modifier = modifier
+      .fillMaxWidth()
+      .height(SheetTabsHeight)
+      // タブの字の左端を本文の 20dp にそろえる（押せる範囲はタブの左右に広げてある）。
+      .padding(start = SheetContentHorizontalPadding - PathlySpacing.sm, end = PathlySpacing.xs)
+      .testTag("sheetTabs"),
+    verticalAlignment = Alignment.CenterVertically,
+  ) {
+    Row(modifier = Modifier.weight(1f).fillMaxHeight().selectableGroup()) {
+      tabs.forEachIndexed { index, tab ->
+        val selected = index == selectedIndex
+        Column(
+          modifier = Modifier
+            .fillMaxHeight()
+            .clip(MaterialTheme.shapes.small)
+            .selectable(selected = selected, role = Role.Tab, onClick = { onSelect(index) })
+            .padding(horizontal = PathlySpacing.sm)
+            .then(tab.testTag?.let { Modifier.testTag(it) } ?: Modifier),
+          verticalArrangement = Arrangement.Center,
+        ) {
+          // 下線はタブの字の幅にそろえる。
+          Column(modifier = Modifier.width(IntrinsicSize.Max)) {
+            Spacer(modifier = Modifier.height(TAB_INDICATOR_HEIGHT))
+            Text(
+              text = if (tab.count > 0) "${tab.label} ${tab.count}" else tab.label,
+              style = MaterialTheme.typography.titleSmall,
+              fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+              color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+              maxLines = 1,
+            )
+            Spacer(modifier = Modifier.height(PathlySpacing.xxs))
+            Box(
+              modifier = Modifier
+                .fillMaxWidth()
+                .height(TAB_INDICATOR_HEIGHT)
+                .background(if (selected) MaterialTheme.colorScheme.primary else Color.Transparent, PathlyShapes.pill),
+            )
+          }
+        }
+      }
+    }
+    actions()
+  }
+}
+
+private val TAB_INDICATOR_HEIGHT = 3.dp

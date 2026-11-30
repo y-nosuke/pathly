@@ -1,6 +1,6 @@
 # 0051. 計画のタブを足して 5 つにし、計画は番号と直線で地図に描き、記録画面と計画の詳細で記録中の経路と重ねて見る
 
-- Status: Accepted
+- Status: Accepted（記録画面で計画を選ぶ入口をレイヤーとダイアログに置いた点は [0057](0057-tracking-sheet-tabs.md) で置き換え）
 - Date: 2026-11-27
 
 関連: データの持ち方は [0050](0050-plans-as-ordered-items-with-optional-dates.md)。

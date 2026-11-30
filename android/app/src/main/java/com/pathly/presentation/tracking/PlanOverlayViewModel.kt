@@ -58,8 +58,8 @@ data class PlanOverlayUiState(
   val drawings: List<PlanOverlayDrawing> = emptyList(),
   val choices: List<PlanOverlayChoiceSection> = emptyList(),
 ) {
-  /** 何か重ねているか（レイヤーのボタンを塗る）。 */
-  val active: Boolean get() = rows.any { it.shown }
+  /** 重ねている計画の数（下のシートの「計画」のタブに添える）。 */
+  val shownCount: Int get() = rows.count { it.shown }
 }
 
 /**

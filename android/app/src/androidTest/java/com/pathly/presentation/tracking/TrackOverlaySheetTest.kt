@@ -1,8 +1,7 @@
 package com.pathly.presentation.tracking
 
-import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
@@ -15,7 +14,6 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollToNode
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.pathly.domain.model.GpsTrack
-import com.pathly.presentation.common.rememberFloatingSheetState
 import com.pathly.ui.theme.PathlyAndroidTheme
 import org.junit.Assert.assertEquals
 import org.junit.Rule
@@ -23,7 +21,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import java.util.Date
 
-/** 記録画面の「この範囲の経路」の一覧（選ぶ・上限・範囲の外の経路）。 */
+/** 記録画面の下のシートの「履歴」のタブ（この範囲の経路の一覧。選ぶ・上限・範囲の外の経路・探し直す）。 */
 @RunWith(AndroidJUnit4::class)
 class TrackOverlaySheetTest {
 
@@ -41,18 +39,16 @@ class TrackOverlaySheetTest {
     updatedAt = Date(),
   )
 
-  private fun show(initial: TrackOverlayState, onToggle: (GpsTrack) -> Unit = {}) {
+  private fun show(initial: TrackOverlayState, onToggle: (GpsTrack) -> Unit = {}, onResearch: () -> Unit = {}) {
     composeTestRule.setContent {
       PathlyAndroidTheme {
-        Box(modifier = Modifier.fillMaxSize()) {
-          TrackOverlaySheet(
+        Column(modifier = Modifier.fillMaxSize()) {
+          TrackOverlayTabContent(
             state = initial,
-            sheetState = rememberFloatingSheetState(),
             onToggle = onToggle,
             onFocus = {},
             onClearAll = {},
-            onClose = {},
-            modifier = Modifier.align(Alignment.BottomCenter),
+            onResearch = onResearch,
           )
         }
       }
@@ -63,7 +59,7 @@ class TrackOverlaySheetTest {
   fun listsTracksInRange_andTogglesOnTap() {
     val a = track(1, "海沿いの散歩")
     var toggled: GpsTrack? = null
-    show(TrackOverlayState(isSheetOpen = true, inRange = listOf(a)), onToggle = { toggled = it })
+    show(TrackOverlayState(hasSearched = true, inRange = listOf(a)), onToggle = { toggled = it })
 
     composeTestRule.onNodeWithText("この範囲の経路 1 件").assertIsDisplayed()
     composeTestRule.onNodeWithText("海沿いの散歩").assertIsDisplayed().performClick()
@@ -72,7 +68,7 @@ class TrackOverlaySheetTest {
 
   @Test
   fun emptyRange_showsMessage() {
-    show(TrackOverlayState(isSheetOpen = true))
+    show(TrackOverlayState(hasSearched = true))
 
     composeTestRule.onNodeWithText("この範囲を通った経路はありません").assertIsDisplayed()
   }
@@ -81,7 +77,7 @@ class TrackOverlaySheetTest {
   fun atLimit_unselectedRowsAreDisabled_butSelectedCanBeRemoved() {
     val tracks = (1L..9L).map { track(it, "経路$it") }
     val selected = tracks.take(TRACK_OVERLAY_MAX).mapIndexed { i, t -> OverlayTrack(t, i) }
-    show(TrackOverlayState(isSheetOpen = true, inRange = tracks, selected = selected))
+    show(TrackOverlayState(hasSearched = true, inRange = tracks, selected = selected))
 
     composeTestRule.onNodeWithText("地図に重ねる経路を選ぶ（8 / 8 本）").assertIsDisplayed()
     composeTestRule.onNodeWithTag("trackOverlayRow-1").assertIsEnabled()
@@ -95,7 +91,7 @@ class TrackOverlaySheetTest {
     val outside = track(2, "前に重ねた経路")
     show(
       TrackOverlayState(
-        isSheetOpen = true,
+        hasSearched = true,
         inRange = listOf(inside),
         selected = listOf(OverlayTrack(outside, 0)),
       ),
@@ -104,5 +100,22 @@ class TrackOverlaySheetTest {
     composeTestRule.onNodeWithText("範囲の外（重ねている経路）").assertIsDisplayed()
     composeTestRule.onNodeWithText("前に重ねた経路").assertIsDisplayed()
     composeTestRule.onNodeWithText("すべて外す").assertIsDisplayed()
+  }
+
+  @Test
+  fun research_searchesAgain() {
+    var researched = 0
+    show(TrackOverlayState(), onResearch = { researched++ })
+
+    composeTestRule.onNodeWithText("探し直す").performClick()
+    assertEquals(1, researched)
+  }
+
+  @Test
+  fun notSearchedYet_saysItWillSearch() {
+    show(TrackOverlayState())
+
+    composeTestRule.onNodeWithText("この範囲の経路").assertIsDisplayed()
+    composeTestRule.onNodeWithText("地図の準備ができたら", substring = true).assertIsDisplayed()
   }
 }

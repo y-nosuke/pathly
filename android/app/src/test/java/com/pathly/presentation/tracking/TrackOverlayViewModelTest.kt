@@ -76,7 +76,7 @@ class TrackOverlayViewModelTest {
     coEvery { repository.getAllTracks() } returns flowOf(listOf(track(3), track(2), track(1)))
 
     viewModel.search(bounds)
-    assertTrue("探している間はシートを出して読み込み中", viewModel.uiState.value.isSheetOpen && viewModel.uiState.value.isSearching)
+    assertTrue("探している間は読み込み中", viewModel.uiState.value.isSearching && viewModel.uiState.value.hasSearched)
     testDispatcher.scheduler.advanceUntilIdle()
 
     val state = viewModel.uiState.value
@@ -155,19 +155,6 @@ class TrackOverlayViewModelTest {
     testDispatcher.scheduler.advanceUntilIdle()
 
     assertTrue(viewModel.uiState.value.selected.isEmpty())
-  }
-
-  @Test
-  fun `一覧を閉じると_重ねた線も消える`() = runTest {
-    coEvery { repository.getDisplaySegments(any()) } returns listOf(listOf(point(0), point(1)))
-    viewModel.toggle(track(1))
-    testDispatcher.scheduler.advanceUntilIdle()
-
-    viewModel.closeSheet()
-
-    val state = viewModel.uiState.value
-    assertFalse(state.isSheetOpen)
-    assertTrue(state.selected.isEmpty())
   }
 
   @Test
