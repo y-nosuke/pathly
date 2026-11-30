@@ -24,7 +24,8 @@ import com.pathly.domain.model.GpsPoint
 import com.pathly.domain.model.Stop
 import com.pathly.presentation.common.FloatingSheet
 import com.pathly.presentation.common.FloatingSheetState
-import com.pathly.presentation.common.SheetContentHorizontalPadding
+import com.pathly.presentation.common.SheetFormLayout
+import com.pathly.presentation.common.SheetHeader
 import com.pathly.presentation.common.rememberFloatingSheetState
 import com.pathly.ui.theme.PathlySpacing
 
@@ -66,24 +67,20 @@ fun StopDurationSheet(
   LaunchedEffect(arrivalIdx, departureIdx) { onRangeChange(arrivalIdx, departureIdx) }
 
   FloatingSheet(state = sheetState, modifier = modifier) {
-    Column(
-      modifier = Modifier
-        .weight(1f)
-        .fillMaxWidth()
-        .verticalScroll(rememberScrollState())
-        .padding(horizontal = SheetContentHorizontalPadding),
-      verticalArrangement = Arrangement.spacedBy(PathlySpacing.md),
+    SheetHeader(
+      title = stop.place.displayName,
+      subtitle = if (arrivalOnly) "立ち寄り中の到着時刻を直します（GPSの記録そのものは変わりません）。" else "滞在期間だけを直します（GPSの記録そのものは変わりません）。",
+    )
+    SheetFormLayout(
+      actions = {
+        TextButton(onClick = onCancel) { Text("やめる") }
+        Button(
+          onClick = { onConfirm(arrivalIdx, departureIdx) },
+          // 到着＝出発（滞在0分）は押し間違いでしか作れないので保存させない。
+          enabled = departureIdx > arrivalIdx,
+        ) { Text("保存") }
+      },
     ) {
-      Text(
-        text = stop.place.displayName,
-        style = MaterialTheme.typography.titleMedium,
-        fontWeight = FontWeight.Bold,
-      )
-      Text(
-        text = if (arrivalOnly) "立ち寄り中の到着時刻を直します（GPSの記録そのものは変わりません）。" else "滞在期間だけを直します（GPSの記録そのものは変わりません）。",
-        style = MaterialTheme.typography.bodySmall,
-        color = MaterialTheme.colorScheme.onSurfaceVariant,
-      )
       StopRangeEditor(
         arrivalTime = arrival,
         departureTime = departure,
@@ -96,22 +93,6 @@ fun StopDurationSheet(
         },
         arrivalOnly = arrivalOnly,
       )
-    }
-
-    Row(
-      modifier = Modifier
-        .fillMaxWidth()
-        .padding(horizontal = SheetContentHorizontalPadding)
-        .padding(top = PathlySpacing.sm, bottom = PathlySpacing.lg),
-      horizontalArrangement = Arrangement.spacedBy(PathlySpacing.sm),
-    ) {
-      TextButton(onClick = onCancel, modifier = Modifier.weight(1f)) { Text("キャンセル") }
-      Button(
-        onClick = { onConfirm(arrivalIdx, departureIdx) },
-        // 到着＝出発（滞在0分）は押し間違いでしか作れないので保存させない。
-        enabled = departureIdx > arrivalIdx,
-        modifier = Modifier.weight(1f),
-      ) { Text("保存") }
     }
   }
 }

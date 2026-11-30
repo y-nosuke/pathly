@@ -95,7 +95,6 @@ import com.pathly.presentation.history.PlaceNameDialog
 import com.pathly.presentation.history.RenameTrackDialog
 import com.pathly.presentation.history.SameFacilityReview
 import com.pathly.presentation.history.SameFacilityReviewDialog
-import com.pathly.presentation.history.SheetTodoBanner
 import com.pathly.presentation.history.StopNoteDialog
 import com.pathly.presentation.places.PLACE_SHEET_PEEK_FRACTION
 import com.pathly.presentation.places.PlaceEditHost

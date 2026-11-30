@@ -30,7 +30,9 @@ import com.pathly.domain.model.PlacePrediction
 import com.pathly.domain.model.PlaceSearchResult
 import com.pathly.domain.model.StopCandidate
 import com.pathly.presentation.common.PlaceNameSearchField
+import com.pathly.presentation.common.SheetActionsBar
 import com.pathly.presentation.common.SheetContentHorizontalPadding
+import com.pathly.presentation.common.SheetHeader
 import com.pathly.ui.theme.PathlyElevation
 import com.pathly.ui.theme.PathlyShapes
 import com.pathly.ui.theme.PathlySpacing
@@ -65,25 +67,12 @@ internal fun CandidateOverlay(
     shadowElevation = PathlyElevation.sheet,
   ) {
     Column(modifier = Modifier.fillMaxSize()) {
-      // 固定ヘッダー: 説明と操作。スクロールから外して常に押せるようにする。
-      Column(
-        modifier = Modifier
-          .fillMaxWidth()
-          .padding(horizontal = SheetContentHorizontalPadding)
-          .padding(top = PathlySpacing.lg, bottom = PathlySpacing.sm),
-        verticalArrangement = Arrangement.spacedBy(PathlySpacing.xs),
-      ) {
-        Text(
-          text = "一覧に無い立ち寄り ${candidates.size}件",
-          style = MaterialTheme.typography.titleMedium,
-          fontWeight = FontWeight.Bold,
-        )
-        Text(
-          text = "オレンジのピンが候補です。行をタップすると地図が寄ります。追加するものを選んでください。",
-          style = MaterialTheme.typography.bodySmall,
-          color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
-      }
+      // 見出しの行（スクロールしない）。つまみの行が無いので上に余白を足す。
+      SheetHeader(
+        title = "一覧に無い立ち寄り ${candidates.size}件",
+        subtitle = "オレンジのピンが候補です。行をタップすると地図が寄ります。追加するものを選んでください。",
+        modifier = Modifier.padding(top = PathlySpacing.sm),
+      )
       // 候補リスト（このカード内でスクロール）。
       Column(
         modifier = Modifier
@@ -117,19 +106,12 @@ internal fun CandidateOverlay(
           }
         }
       }
-      // 固定フッター: キャンセル／追加。
-      Row(
-        modifier = Modifier
-          .fillMaxWidth()
-          .padding(horizontal = SheetContentHorizontalPadding)
-          .padding(top = PathlySpacing.sm, bottom = PathlySpacing.lg),
-        horizontalArrangement = Arrangement.spacedBy(PathlySpacing.sm),
-      ) {
-        TextButton(onClick = onCancel, modifier = Modifier.weight(1f)) { Text("キャンセル") }
+      // 下端の操作の行（スクロールしない）。
+      SheetActionsBar(visible = true) {
+        TextButton(onClick = onCancel) { Text("やめる") }
         Button(
           onClick = onConfirm,
           enabled = selectedIndices.isNotEmpty(),
-          modifier = Modifier.weight(1f),
         ) { Text("追加（${selectedIndices.size}件）") }
       }
     }

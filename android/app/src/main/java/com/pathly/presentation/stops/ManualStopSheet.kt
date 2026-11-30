@@ -37,7 +37,8 @@ import com.pathly.domain.model.PlaceSearchResult
 import com.pathly.presentation.common.FloatingSheet
 import com.pathly.presentation.common.FloatingSheetState
 import com.pathly.presentation.common.PlaceNameSearchField
-import com.pathly.presentation.common.SheetContentHorizontalPadding
+import com.pathly.presentation.common.SheetFormLayout
+import com.pathly.presentation.common.SheetHeader
 import com.pathly.presentation.common.rememberFloatingSheetState
 import com.pathly.ui.theme.PathlySpacing
 import com.pathly.util.DateFormatters
@@ -160,132 +161,117 @@ fun ManualStopSheet(
   val googleName = (selected?.name ?: (origin as? ManualStopOrigin.Poi)?.name)?.trim()?.ifBlank { null }
 
   FloatingSheet(state = sheetState, modifier = modifier) {
-    Column(
-      modifier = Modifier
-        .weight(1f)
-        .fillMaxWidth()
-        .verticalScroll(rememberScrollState())
-        .padding(horizontal = SheetContentHorizontalPadding),
-      verticalArrangement = Arrangement.spacedBy(PathlySpacing.md),
+    // 見出しは場所の名前。名前欄は空で始まるので、識別はここが担う。
+    SheetHeader(
+      title = when {
+        origin is ManualStopOrigin.ExistingPlace -> origin.name ?: "登録済みの場所"
+        googleName != null -> googleName
+        isHere -> ADD_HERE_NAME
+        else -> "立ち寄りを追加"
+      },
+    )
+    SheetFormLayout(
+      actions = {
+        TextButton(onClick = onCancel) { Text("やめる") }
+        Button(
+          onClick = {
+            val picked = selected
+            // 名前欄は空で始まるので、入力があれば自分で付けた名前。候補を書き換えずにそのまま
+            // 確定したときは Google の名前と同じなので、ユーザー名としては残さない。
+            // 施設との紐付け（googlePlaceId）は名前を変えても外さない。列が分かれているので
+            // 「スタバだけど自分は休憩と呼ぶ」がそのまま表現でき、カテゴリ・住所も残る。
+            val typed = name.trim().ifBlank { null }
+            val userName = typed?.takeIf { it != googleName }
+            val googleId = picked?.googlePlaceId ?: (origin as? ManualStopOrigin.Poi)?.googlePlaceId
+            // 候補を選んだときはその施設の座標を使う（他経路と揃える）。
+            val lat = picked?.latitude ?: latitude
+            val lng = picked?.longitude ?: longitude
+            onConfirm(ManualStopInput(lat, lng, arrival, departure, userName, googleId, googleName))
+          },
+        ) {
+          Text(
+            when {
+              origin is ManualStopOrigin.ExistingPlace -> "この場所に追加"
+
+              isHere -> if (liveStopArrival != null) "この場所にする" else "立ち寄り中にする"
+
+              // 名前欄が空でも、施設の名前が使われるなら「名前なし」ではない。
+              googleName == null && name.isBlank() -> "名前なしで追加"
+
+              else -> "追加"
+            },
+          )
+        }
+      },
     ) {
-      // 見出しは場所の名前。名前欄は空で始まるので、識別はここが担う。
-      Text(
-        text = when {
-          origin is ManualStopOrigin.ExistingPlace -> origin.name ?: "登録済みの場所"
-          googleName != null -> googleName
-          isHere -> ADD_HERE_NAME
-          else -> "立ち寄りを追加"
-        },
-        style = MaterialTheme.typography.titleMedium,
-        fontWeight = FontWeight.Bold,
-      )
+      Column(verticalArrangement = Arrangement.spacedBy(PathlySpacing.md)) {
+        when (origin) {
+          // 既存の場所へ紐付ける。名前は編集しない（その場所のものを使う）。
+          is ManualStopOrigin.ExistingPlace -> Text(
+            text = "登録済みの場所に紐付けます（新しい場所は作りません）。",
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+          )
 
-      when (origin) {
-        // 既存の場所へ紐付ける。名前は編集しない（その場所のものを使う）。
-        is ManualStopOrigin.ExistingPlace -> Text(
-          text = "登録済みの場所に紐付けます（新しい場所は作りません）。",
-          style = MaterialTheme.typography.bodySmall,
-          color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
+          // 「今ここ」は地点を指していないので、近くの施設から選ばせる。
+          ManualStopOrigin.CurrentLocation -> CandidatePicker(
+            candidates = candidates,
+            selected = selected,
+            onSelect = { selected = it },
+            name = name,
+            onNameChange = { name = it },
+            googleName = googleName,
+          )
 
-        // 「今ここ」は地点を指していないので、近くの施設から選ばせる。
-        ManualStopOrigin.CurrentLocation -> CandidatePicker(
-          candidates = candidates,
-          selected = selected,
-          onSelect = { selected = it },
-          name = name,
-          onNameChange = { name = it },
-          googleName = googleName,
-        )
+          // POI・空き地点は施設が確定済み（または名前なし）なので候補は出さない。
+          else -> UserNameField(
+            name = name,
+            onNameChange = { name = it },
+            googleName = googleName,
+          )
+        }
 
-        // POI・空き地点は施設が確定済み（または名前なし）なので候補は出さない。
-        else -> UserNameField(
-          name = name,
-          onNameChange = { name = it },
-          googleName = googleName,
-        )
-      }
+        // 施設がまだ決まっていない起点（空き地点・「今ここ」）は、名前でも探せるようにする。
+        // 選ぶと施設が確定し、座標もその施設のものを使う（他の経路と揃う）。
+        val searchable = origin is ManualStopOrigin.MapPoint || origin is ManualStopOrigin.CurrentLocation
+        if (searchable && onSearchPredictions != null && onFetchPrediction != null) {
+          PlaceNameSearchField(
+            onSearchPredictions = onSearchPredictions,
+            onFetchPrediction = onFetchPrediction,
+            onPicked = { selected = it },
+            heading = "地図に出ていない場所は名前で検索",
+          )
+        }
 
-      // 施設がまだ決まっていない起点（空き地点・「今ここ」）は、名前でも探せるようにする。
-      // 選ぶと施設が確定し、座標もその施設のものを使う（他の経路と揃う）。
-      val searchable = origin is ManualStopOrigin.MapPoint || origin is ManualStopOrigin.CurrentLocation
-      if (searchable && onSearchPredictions != null && onFetchPrediction != null) {
-        PlaceNameSearchField(
-          onSearchPredictions = onSearchPredictions,
-          onFetchPrediction = onFetchPrediction,
-          onPicked = { selected = it },
-          heading = "地図に出ていない場所は名前で検索",
-        )
-      }
-
-      if (isHere) {
-        Text(
-          text = if (liveStopArrival != null) {
-            "いまの立ち寄り中の場所を選び直します（到着 ${DateFormatters.shortTime(liveStopArrival)} のまま）。"
-          } else {
-            "今から立ち寄り中にします。離れると立ち寄りとして残ります。"
-          },
-          style = MaterialTheme.typography.bodySmall,
-          color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
-      } else if (hasRange) {
-        StopRangeEditor(
-          arrivalTime = arrival,
-          departureTime = departure,
-          arrivalIdx = arrivalIdx,
-          departureIdx = departureIdx,
-          lastIdx = lastIdx,
-          onRangeChange = { s, e ->
-            arrivalIdx = s
-            departureIdx = e
-          },
-        )
-      } else {
-        Text(
-          text = "この地点付近（滞在時間は軌跡から推定）",
-          style = MaterialTheme.typography.bodySmall,
-          color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
-      }
-    }
-
-    Row(
-      modifier = Modifier
-        .fillMaxWidth()
-        .padding(horizontal = SheetContentHorizontalPadding)
-        .padding(top = PathlySpacing.sm, bottom = PathlySpacing.lg),
-      horizontalArrangement = Arrangement.spacedBy(PathlySpacing.sm),
-    ) {
-      TextButton(onClick = onCancel, modifier = Modifier.weight(1f)) { Text("キャンセル") }
-      Button(
-        onClick = {
-          val picked = selected
-          // 名前欄は空で始まるので、入力があれば自分で付けた名前。候補を書き換えずにそのまま
-          // 確定したときは Google の名前と同じなので、ユーザー名としては残さない。
-          // 施設との紐付け（googlePlaceId）は名前を変えても外さない。列が分かれているので
-          // 「スタバだけど自分は休憩と呼ぶ」がそのまま表現でき、カテゴリ・住所も残る。
-          val typed = name.trim().ifBlank { null }
-          val userName = typed?.takeIf { it != googleName }
-          val googleId = picked?.googlePlaceId ?: (origin as? ManualStopOrigin.Poi)?.googlePlaceId
-          // 候補を選んだときはその施設の座標を使う（他経路と揃える）。
-          val lat = picked?.latitude ?: latitude
-          val lng = picked?.longitude ?: longitude
-          onConfirm(ManualStopInput(lat, lng, arrival, departure, userName, googleId, googleName))
-        },
-        modifier = Modifier.weight(1f),
-      ) {
-        Text(
-          when {
-            origin is ManualStopOrigin.ExistingPlace -> "この場所に追加"
-
-            isHere -> if (liveStopArrival != null) "この場所にする" else "立ち寄り中にする"
-
-            // 名前欄が空でも、施設の名前が使われるなら「名前なし」ではない。
-            googleName == null && name.isBlank() -> "名前なしで追加"
-
-            else -> "追加"
-          },
-        )
+        if (isHere) {
+          Text(
+            text = if (liveStopArrival != null) {
+              "いまの立ち寄り中の場所を選び直します（到着 ${DateFormatters.shortTime(liveStopArrival)} のまま）。"
+            } else {
+              "今から立ち寄り中にします。離れると立ち寄りとして残ります。"
+            },
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+          )
+        } else if (hasRange) {
+          StopRangeEditor(
+            arrivalTime = arrival,
+            departureTime = departure,
+            arrivalIdx = arrivalIdx,
+            departureIdx = departureIdx,
+            lastIdx = lastIdx,
+            onRangeChange = { s, e ->
+              arrivalIdx = s
+              departureIdx = e
+            },
+          )
+        } else {
+          Text(
+            text = "この地点付近（滞在時間は軌跡から推定）",
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+          )
+        }
       }
     }
   }

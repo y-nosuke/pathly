@@ -47,6 +47,7 @@ import com.pathly.presentation.common.MapInfoWindowState
 import com.pathly.presentation.common.MapMarker
 import com.pathly.presentation.common.RouteBadgeMarker
 import com.pathly.presentation.common.SheetContentHorizontalPadding
+import com.pathly.presentation.common.SheetHeader
 import com.pathly.presentation.common.rememberMarkerIconCache
 import com.pathly.presentation.common.rememberStopLabelsVisible
 import com.pathly.presentation.common.stopLabelGlyph
@@ -199,24 +200,11 @@ internal fun TrackPickerSheet(
   testTagPrefix: String = "trackOverlay",
 ) {
   FloatingSheet(state = sheetState, modifier = modifier.testTag("${testTagPrefix}Sheet")) {
-    Row(
-      modifier = Modifier
-        .fillMaxWidth()
-        .padding(start = SheetContentHorizontalPadding, end = PathlySpacing.sm),
-      verticalAlignment = Alignment.CenterVertically,
+    SheetHeader(
+      title = title,
+      subtitle = "地図に重ねる経路を選ぶ（${selected.size} / $TRACK_OVERLAY_MAX 本）",
+      hasActions = selected.isNotEmpty() || onClose != null,
     ) {
-      Column(modifier = Modifier.weight(1f)) {
-        Text(
-          text = title,
-          style = MaterialTheme.typography.titleMedium,
-          fontWeight = FontWeight.Bold,
-        )
-        Text(
-          text = "地図に重ねる経路を選ぶ（${selected.size} / $TRACK_OVERLAY_MAX 本）",
-          style = MaterialTheme.typography.bodySmall,
-          color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
-      }
       if (selected.isNotEmpty()) {
         TextButton(onClick = onClearAll) { Text("すべて外す") }
         onFitAll?.let {

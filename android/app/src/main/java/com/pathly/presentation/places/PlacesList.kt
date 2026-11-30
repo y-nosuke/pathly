@@ -100,6 +100,7 @@ import com.pathly.presentation.common.RegionMarkerChip
 import com.pathly.presentation.common.RegisteredPlaceMarkers
 import com.pathly.presentation.common.ScrollToTopButton
 import com.pathly.presentation.common.ScrollToTopButtonClearance
+import com.pathly.presentation.common.SheetContentHorizontalPadding
 import com.pathly.presentation.common.WishlistFlagButton
 import com.pathly.presentation.common.boundaryMapColorScheme
 import com.pathly.presentation.common.boundaryMapOptions
@@ -604,7 +605,10 @@ class PlaceSelection(
   val onClearAll: () -> Unit,
 )
 
-/** 選ぶモードの下の帯: 足す先、全解除・やめる・「N 件を足す」。 */
+/**
+ * 選ぶモードの下の帯: 足す先、すべて外す・やめる・「N 件を足す」。シートの下端の操作の行と同じ並び（左に小さな操作、
+ * 右寄せでやめる → 確定）と左右の余白にそろえる（→ docs/designs/ui.md の「シートの中身の型」）。
+ */
 @Composable
 private fun PlaceSelectionBar(selection: PlaceSelection, modifier: Modifier = Modifier) {
   Surface(
@@ -615,7 +619,7 @@ private fun PlaceSelectionBar(selection: PlaceSelection, modifier: Modifier = Mo
     Column(
       modifier = Modifier
         .fillMaxWidth()
-        .padding(horizontal = PathlySpacing.screenEdge, vertical = PathlySpacing.sm),
+        .padding(horizontal = SheetContentHorizontalPadding, vertical = PathlySpacing.sm),
     ) {
       Text(
         text = selection.destination,
@@ -629,9 +633,10 @@ private fun PlaceSelectionBar(selection: PlaceSelection, modifier: Modifier = Mo
           onClick = selection.onClearAll,
           enabled = selection.selectedIds.isNotEmpty(),
           modifier = Modifier.testTag("placeSelectionClearAll"),
-        ) { Text("全解除") }
+        ) { Text("すべて外す") }
         Spacer(modifier = Modifier.weight(1f))
         TextButton(onClick = selection.onCancel) { Text("やめる") }
+        Spacer(modifier = Modifier.width(PathlySpacing.sm))
         Button(
           onClick = selection.onConfirm,
           enabled = selection.selectedIds.isNotEmpty(),
