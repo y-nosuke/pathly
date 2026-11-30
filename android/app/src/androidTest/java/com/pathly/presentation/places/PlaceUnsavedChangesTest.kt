@@ -9,6 +9,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
@@ -38,7 +39,7 @@ import java.util.Date
 
 /**
  * 場所の編集で、保存していない変更があるまま閉じると聞く（→ docs/specs/places.md の「編集して保存する」）。
- * 場所詳細（戻る）と、地図のマーカーから開くシート（閉じる・戻る・入れ替わり・立ち寄りに追加）を確かめる。
+ * 場所詳細（戻る）と、地図のマーカーから開くシート（閉じる・戻る・入れ替わり・立ち寄りに追加）、登録のシート（入力したまま閉じる）を確かめる。
  */
 @RunWith(AndroidJUnit4::class)
 class PlaceUnsavedChangesTest {
@@ -50,6 +51,7 @@ class PlaceUnsavedChangesTest {
   private val newPoint = PlaceSheetTarget.NewPoint(LatLng(35.33, 139.56))
 
   private var savedNote: String? = null
+  private var registeredMemo: String? = null
 
   // ---- 場所詳細 ----
 
@@ -236,7 +238,80 @@ class PlaceUnsavedChangesTest {
     composeTestRule.runOnIdle { assertNull(target) }
   }
 
+  // ---- 登録のシート ----
+
+  @Test
+  fun `登録のシートは入力が無ければ聞かずに閉じる`() {
+    var target: PlaceSheetTarget? by mutableStateOf(newPoint)
+    setHost(target = { target }, setTarget = { target = it })
+
+    composeTestRule.onNodeWithText("やめる").performClick()
+
+    composeTestRule.onNodeWithText("登録していない入力があります").assertDoesNotExist()
+    composeTestRule.runOnIdle { assertNull(target) }
+  }
+
+  @Test
+  fun `登録のシートで入力してからやめると聞き登録で登録してから閉じる`() {
+    var target: PlaceSheetTarget? by mutableStateOf(newPoint)
+    setHost(target = { target }, setTarget = { target = it })
+    composeTestRule.onNodeWithText("メモ（任意）").performTextInput("窓際の席")
+
+    composeTestRule.onNodeWithText("やめる").performClick()
+    composeTestRule.onNodeWithText("登録していない入力があります").assertIsDisplayed()
+    composeTestRule.onNodeWithTag("unsavedSave").assertTextEquals("登録")
+    composeTestRule.onNodeWithTag("unsavedSave").performClick()
+
+    assertEquals("窓際の席", registeredMemo)
+    composeTestRule.runOnIdle { assertNull(target) }
+    composeTestRule.onNodeWithText("登録していない入力があります").assertDoesNotExist()
+  }
+
+  @Test
+  fun `登録のシートで入力してからほかの地点を押すと聞き編集を続けると元のシートに戻る`() {
+    var target: PlaceSheetTarget? by mutableStateOf(newPoint)
+    setHost(target = { target }, setTarget = { target = it })
+    composeTestRule.onNodeWithText("メモ（任意）").performTextInput("窓際の席")
+
+    composeTestRule.runOnIdle { target = existing }
+    composeTestRule.onNodeWithText("登録していない入力があります").assertIsDisplayed()
+    composeTestRule.onNodeWithTag("unsavedKeepEditing").performClick()
+
+    composeTestRule.runOnIdle { assertEquals(newPoint, target) }
+    composeTestRule.onNodeWithText("窓際の席").assertIsDisplayed()
+    assertNull(registeredMemo)
+  }
+
+  @Test
+  fun `登録のシートで登録を押したら聞かずに閉じる`() {
+    var target: PlaceSheetTarget? by mutableStateOf(newPoint)
+    setHost(target = { target }, setTarget = { target = it })
+    composeTestRule.onNodeWithText("メモ（任意）").performTextInput("窓際の席")
+
+    composeTestRule.onNodeWithTag("placeRegister").performClick()
+
+    assertEquals("窓際の席", registeredMemo)
+    composeTestRule.runOnIdle { assertNull(target) }
+    composeTestRule.onNodeWithText("登録していない入力があります").assertDoesNotExist()
+  }
+
   private fun placeEdit() = object : PlaceEditUi by PlaceEditUi.None {
+    override fun registerPlaceWithNearbyCheck(
+      latitude: Double,
+      longitude: Double,
+      name: String?,
+      wishlist: Boolean,
+      priority: Priority,
+      visited: Boolean,
+      memo: String?,
+      googlePlaceId: String?,
+      googleName: String?,
+      knownDetails: PlaceSearchResult?,
+      mainPlaceId: Long?,
+    ) {
+      registeredMemo = memo
+    }
+
     override fun observePlace(placeId: Long): Flow<PlaceListItem?> = flowOf(item())
 
     override fun savePlaceEdits(

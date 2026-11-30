@@ -21,14 +21,17 @@ fun UnsavedChangesDialog(
   onSave: () -> Unit,
   onDiscard: () -> Unit,
   onDismiss: () -> Unit,
+  // 登録前の入力を聞くとき（場所の登録のシート）は「登録」に言い換える。
+  title: String = "保存していない変更があります",
+  saveLabel: String = "保存",
 ) {
   AlertDialog(
     onDismissRequest = onDismiss,
-    title = { Text("保存していない変更があります") },
+    title = { Text(title) },
     text = { Text(message) },
     confirmButton = {
       Column(horizontalAlignment = Alignment.End) {
-        TextButton(onClick = onSave, modifier = Modifier.testTag("unsavedSave")) { Text("保存") }
+        TextButton(onClick = onSave, modifier = Modifier.testTag("unsavedSave")) { Text(saveLabel) }
         TextButton(onClick = onDiscard, modifier = Modifier.testTag("unsavedDiscard")) {
           Text("捨てる", color = MaterialTheme.colorScheme.error)
         }

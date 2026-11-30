@@ -13,13 +13,20 @@ import com.pathly.presentation.common.UnsavedChangesDialog
 
 /**
  * 場所の編集で、保存していない変更があるまま閉じようとしたときに聞く（→ docs/specs/places.md の「編集して保存する」）。
+ * 登録のシートに入力したまま閉じようとしたときも、同じように聞く（［保存］の代わりに［登録］）。
  *
  * 開いている編集部が [AttachPlaceEditor] で自分を登録し、閉じる側（シート・画面）は閉じる前に [confirmLeave] を通す。
  * 聞いている間は [UnsavedPlaceChangesDialog] がダイアログを出す。
  */
 @Stable
 internal class PlaceUnsavedChanges {
-  class Editor internal constructor(val hasChanges: () -> Boolean, val save: () -> Unit, val discard: () -> Unit)
+  class Editor internal constructor(
+    val hasChanges: () -> Boolean,
+    val save: () -> Unit,
+    val discard: () -> Unit,
+    // 登録前の場所（登録のシート）か。聞く文言と［保存］を［登録］に言い換える。
+    val isNew: Boolean,
+  )
 
   private class Request(val proceed: () -> Unit, val keep: () -> Unit)
 
@@ -28,6 +35,9 @@ internal class PlaceUnsavedChanges {
 
   /** 開いている編集部に保存していない変更があるか。 */
   val hasChanges: Boolean get() = editor?.hasChanges?.invoke() == true
+
+  /** 開いているのが登録のシートか（聞く文言を言い換える）。 */
+  val isRegister: Boolean get() = editor?.isNew == true
 
   /** 聞いている最中か。 */
   val isAsking: Boolean get() = request != null
@@ -45,7 +55,12 @@ internal class PlaceUnsavedChanges {
     request = null
   }
 
-  internal fun attach(hasChanges: () -> Boolean, save: () -> Unit, discard: () -> Unit): Editor = Editor(hasChanges, save, discard).also { editor = it }
+  internal fun attach(
+    hasChanges: () -> Boolean,
+    save: () -> Unit,
+    discard: () -> Unit,
+    isNew: Boolean = false,
+  ): Editor = Editor(hasChanges, save, discard, isNew).also { editor = it }
 
   /** [attached] を外す（入れ替わりで別の編集部が登録済みなら、そちらは残す）。 */
   internal fun detach(attached: Editor) {
@@ -101,8 +116,11 @@ internal fun AttachPlaceEditor(
 @Composable
 internal fun UnsavedPlaceChangesDialog(unsaved: PlaceUnsavedChanges) {
   if (!unsaved.isAsking) return
+  val register = unsaved.isRegister
   UnsavedChangesDialog(
-    message = "保存しないと、今の変更は場所に入りません。",
+    title = if (register) "登録していない入力があります" else "保存していない変更があります",
+    message = if (register) "登録しないと、入力した内容は残りません。" else "保存しないと、今の変更は場所に入りません。",
+    saveLabel = if (register) "登録" else "保存",
     onSave = unsaved::onSave,
     onDiscard = unsaved::onDiscard,
     onDismiss = unsaved::onKeepEditing,

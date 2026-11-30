@@ -164,6 +164,8 @@ internal fun PlacesMapLayout(
   onSheetTargetChange: ((PlaceSheetTarget?) -> Unit)? = null,
   placeEdit: PlaceEditUi = PlaceEditUi.None,
   onOpenTrack: (trackId: Long) -> Unit = {},
+  // 一覧へ切り替える前に聞けるよう、呼び出し側（[PlacesListContent]）が持つ。
+  placeUnsaved: PlaceUnsavedChanges = rememberPlaceUnsavedChanges(),
 ) {
   val context = LocalContext.current
   val scope = rememberCoroutineScope()
@@ -203,6 +205,7 @@ internal fun PlacesMapLayout(
         visible = visible,
         camera = camera,
         showMyLocation = hasLocationPermission,
+        fitKey = state.mapFitKey(),
         focus = focus,
         onFocusConsumed = onFocusConsumed,
         boundaryPlaceId = boundary?.placeId,
@@ -293,8 +296,9 @@ internal fun PlacesMapLayout(
       }
     }
 
-    // 地図で押したものの場所のシート（記録画面・場所詳細の地図と同じ統一のシート）。一覧表示の裏にいる間も置いておき、
-    // 一覧表示へ切り替えたときに保存していない変更を聞けるようにする（聞いて「編集を続ける」なら地図表示へ戻す）。
+    // 地図で押したものの場所のシート（記録画面・場所詳細の地図と同じ統一のシート）。保存していない変更は、一覧表示へ
+    // 切り替える前に [PlacesListContent] が聞く。それ以外の道で一覧表示に移ったときも聞けるよう、裏にいる間も置いておく
+    // （聞いて「編集を続ける」なら地図表示へ戻す）。
     // 削除の取り消し・登録の一言は、場所タブの下のスナックバー（[PlacesListRoute]）が出す。
     if (onSheetTargetChange != null) {
       PlaceEditHost(
@@ -309,6 +313,7 @@ internal fun PlacesMapLayout(
         infoWindow = infoWindow,
         sheetState = placeSheetState,
         onOpenTrack = onOpenTrack,
+        unsaved = placeUnsaved,
       )
     }
   }
@@ -328,6 +333,8 @@ private fun PlacesMapView(
   visible: Boolean,
   camera: ListMapCamera,
   showMyLocation: Boolean,
+  // 範囲を合わせる印（[mapFitKey]）。
+  fitKey: String,
   // 地域の見出しから地図で見るときの寄せ先。地図の読み込みを待って寄せ、寄せたら [onFocusConsumed]。
   focus: PlacesMapFocus?,
   onFocusConsumed: () -> Unit,
@@ -350,9 +357,8 @@ private fun PlacesMapView(
   // 一覧表示の裏に回ったら吹き出しを閉じる。見えない吹き出しにバックを吸われないように。
   LaunchedEffect(visible) { if (!visible) infoWindow.close() }
 
-  // 範囲を合わせるのは、地図を初めて開いたときと絞り込みの結果が変わったときだけ。詳細から戻ったときや、
-  // 一覧表示を挟んで地図に戻ったときは前に見ていた範囲のまま（[camera] は地図表示の外で持っている）。
-  val fitKey = remember(items) { placesFitKey(items) }
+  // 範囲を合わせるのは、地図を初めて開いたときと絞り込みを変えたときだけ（[fitKey]）。詳細から戻ったときや、
+  // 一覧表示を挟んで地図に戻ったとき、地図のシートで登録・削除したときは今の範囲のまま（[camera] は地図表示の外で持っている）。
   var fittedFor by camera::fittedFor
   // 範囲（bounds）で合わせるには地図の大きさが決まっている必要があるので、読み込みを待つ。
   var mapLoaded by remember { mutableStateOf(false) }
@@ -469,8 +475,19 @@ private fun placesFitUpdate(places: List<RegisteredPlace>, boundsPaddingPx: Int)
   }
 }
 
-/** 地図表示の範囲を最後に合わせたときの印（絞り込んだ場所の id を並べたもの）。 */
-internal fun placesFitKey(items: List<PlaceListItem>): String = items.map { it.place.id }.sorted().joinToString(",")
+/**
+ * 地図表示の範囲を合わせる印（絞り込みの条件と、0 件かどうか）。これが変わったときだけ、絞り込んだ場所が全部入る範囲へ合わせる。
+ * 場所の id ではなく条件にするのは、地図のシートで登録・削除しても、押した所から地図を動かさないため。
+ */
+internal fun PlacesState.mapFitKey(): String = listOf(
+  wishlistFilter.name,
+  visitedFilter.name,
+  categoryFilter.map { it.toString() }.sorted().joinToString(","),
+  regionFilter.map { it.toString() }.sorted().joinToString(","),
+  nameQuery.trim(),
+  // 0 件から場所が出てきたら（読み込み・初めての登録）合わせる。
+  visibleItems.isEmpty().toString(),
+).joinToString("|")
 
 /** 地域の見出しから地図で見るときの寄せ先。[places] はその地域の場所、[region] は Places で引いた地域の範囲（引けなければ null）。 */
 internal data class PlacesMapFocus(val places: List<RegisteredPlace>, val region: GeoBounds?)

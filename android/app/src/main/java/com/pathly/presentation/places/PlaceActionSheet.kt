@@ -18,6 +18,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -126,7 +127,7 @@ internal fun PlaceActionSheet(
   sheetState: FloatingSheetState = rememberFloatingSheetState(peekFraction = PLACE_SHEET_PEEK_FRACTION),
   // 計画の詳細から登録するときの違い（null は場所タブ・記録画面などのふつうの登録）。
   registerOptions: PlaceRegisterOptions? = null,
-  // 登録済みの場所の編集で、保存していない変更があるまま閉じるときに聞く（[PlaceEditHost] が持つ）。
+  // 登録済みの場所の編集で保存していない変更・登録のシートの入力があるまま閉じるときに聞く（[PlaceEditHost] が持つ）。
   // null なら聞かない。聞く場合の [onDismiss] は聞いてから閉じ、[closeNow] は聞かずに閉じる。
   unsaved: PlaceUnsavedChanges? = null,
   closeNow: () -> Unit = onDismiss,
@@ -162,6 +163,8 @@ internal fun PlaceActionSheet(
         onFetchPoiDetails = onFetchPoiDetails,
         onRegisterNew = onRegisterNew,
         onDismiss = onDismiss,
+        closeNow = closeNow,
+        unsaved = unsaved,
         options = registerOptions,
       )
 
@@ -173,6 +176,8 @@ internal fun PlaceActionSheet(
         onFetchPoiDetails = onFetchPoiDetails,
         onRegisterNew = onRegisterNew,
         onDismiss = onDismiss,
+        closeNow = closeNow,
+        unsaved = unsaved,
         options = registerOptions,
       )
 
@@ -184,6 +189,8 @@ internal fun PlaceActionSheet(
         onFetchPoiDetails = onFetchPoiDetails,
         onRegisterNew = onRegisterNew,
         onDismiss = onDismiss,
+        closeNow = closeNow,
+        unsaved = unsaved,
         options = registerOptions,
       )
 
@@ -265,13 +272,16 @@ private fun ColumnScope.NewPlaceEditor(
   onFetchPoiDetails: suspend (googlePlaceId: String) -> PlaceSearchResult?,
   onRegisterNew: (lat: Double, lng: Double, name: String?, wishlist: Boolean, priority: Priority, visited: Boolean, memo: String?, googlePlaceId: String?, googleName: String?) -> Unit,
   onDismiss: () -> Unit,
+  closeNow: () -> Unit,
+  unsaved: PlaceUnsavedChanges?,
   options: PlaceRegisterOptions?,
 ) {
   // 名前欄は「自分で付けた名前」専用なので、施設名を初期値には入れない（薄字の候補として見せる）。
   // 入っているかどうかで「自分で付けたのか、Google の名前なのか」が一目で分かる。
   var name by remember(latLng, googlePlaceId) { mutableStateOf("") }
   var memo by remember(latLng, googlePlaceId) { mutableStateOf("") }
-  var wishlist by remember(latLng, googlePlaceId) { mutableStateOf(options?.initialWishlist ?: false) }
+  val initialWishlist = options?.initialWishlist ?: false
+  var wishlist by remember(latLng, googlePlaceId) { mutableStateOf(initialWishlist) }
   var priority by remember(latLng, googlePlaceId) { mutableStateOf(Priority.MEDIUM) }
   // このアプリを使う前に行った場所も、登録と同時に訪問済みにできる（行きたいとは独立）。
   var visited by remember(latLng, googlePlaceId) { mutableStateOf(false) }
@@ -282,20 +292,48 @@ private fun ColumnScope.NewPlaceEditor(
     value = knownDetails ?: googlePlaceId?.let { onFetchPoiDetails(it) }
   }
 
+  val register = {
+    // 名前欄は空で始まるので、入力があれば自分で付けた名前。ただし候補を書き換えずに
+    // そのまま確定したときは Google の名前と同じなので、ユーザー名としては残さない。
+    val typed = name.trim().ifBlank { null }
+    val googleName = initialName?.trim()?.ifBlank { null }
+    val userName = typed?.takeIf { it != googleName }
+    options?.onRegister?.invoke()
+    onRegisterNew(latLng.latitude, latLng.longitude, userName, wishlist, priority, visited, memo.ifBlank { null }, googlePlaceId, googleName)
+  }
+  // 入力したまま閉じる・別の地点を押す・一覧へ切り替えるときは、登録するかを聞く（登録済みの場所の編集と同じ）。
+  // 優先度は行きたいのときだけ出るので、行きたいでなければ変えていても入力に数えない。
+  if (unsaved != null) {
+    val currentRegister by rememberUpdatedState(register)
+    DisposableEffect(unsaved, latLng, googlePlaceId) {
+      val attached = unsaved.attach(
+        hasChanges = {
+          name.isNotBlank() || memo.isNotBlank() || wishlist != initialWishlist || visited ||
+            (wishlist && priority != Priority.MEDIUM)
+        },
+        save = { currentRegister() },
+        discard = {
+          name = ""
+          memo = ""
+          wishlist = initialWishlist
+          priority = Priority.MEDIUM
+          visited = false
+        },
+        isNew = true,
+      )
+      onDispose { unsaved.detach(attached) }
+    }
+  }
+
   // 施設なら名前を見出しに。名前を持たない地点は、何をしようとしているかを出す。本文の外に置き、スクロールしても残す。
   SheetHeader(title = initialName ?: "この地点を場所として登録")
   SheetFormLayout(
     actions = {
       TextButton(onClick = onDismiss) { Text("やめる") }
       Button(onClick = {
-        // 名前欄は空で始まるので、入力があれば自分で付けた名前。ただし候補を書き換えずに
-        // そのまま確定したときは Google の名前と同じなので、ユーザー名としては残さない。
-        val typed = name.trim().ifBlank { null }
-        val googleName = initialName?.trim()?.ifBlank { null }
-        val userName = typed?.takeIf { it != googleName }
-        options?.onRegister?.invoke()
-        onRegisterNew(latLng.latitude, latLng.longitude, userName, wishlist, priority, visited, memo.ifBlank { null }, googlePlaceId, googleName)
-        onDismiss()
+        register()
+        // 登録したので聞かずに閉じる。
+        closeNow()
       }, modifier = Modifier.testTag("placeRegister")) { Text(options?.registerLabel ?: "登録") }
     },
   ) {

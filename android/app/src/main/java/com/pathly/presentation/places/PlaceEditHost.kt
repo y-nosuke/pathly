@@ -157,9 +157,9 @@ internal fun PlaceDeleteUndoEffect(placeEdit: PlaceEditUi, snackbarHostState: Sn
  * - [target] があれば場所シート（[PlaceActionSheet]）を出す。シートは**この関数を置いた位置**に重なるので、
  *   画面の Box の中で、重ね順を保ちたい位置に置く。
  * - 近くに既存の場所があるときの確認ダイアログを出す。
- * - 登録済みの場所の編集に保存していない変更があるまま閉じる・[target] が変わるときは、「保存していない変更があります」と
- *   聞いてから閉じる・入れ替える（→ docs/specs/places.md の「編集して保存する」）。［編集を続ける］なら元のシートのまま
- *   にし、[onRestoreTarget] で呼び出し側の対象を元に戻してもらう。
+ * - 登録済みの場所の編集に保存していない変更（登録のシートなら入力）があるまま閉じる・[target] が変わるときは、
+ *   「保存していない変更があります」と聞いてから閉じる・入れ替える（→ docs/specs/places.md の「編集して保存する」）。
+ *   ［編集を続ける］なら元のシートのままにし、[onRestoreTarget] で呼び出し側の対象を元に戻してもらう。
  * - [snackbarHostState] を渡すと、場所の削除（まとめる）の「取り消す」をそこに出す。削除の取り消しを
  *   別の画面に任せるとき（場所詳細は一覧に戻ってから出す）は渡さない。
  *
@@ -168,8 +168,8 @@ internal fun PlaceDeleteUndoEffect(placeEdit: PlaceEditUi, snackbarHostState: Sn
  * @param onAddStop 既存の場所を「立ち寄りに追加」する（記録中だけ）。null なら出さない。
  * @param mainPlaceId 場所詳細の地図から登録するときの、その場所（→ [PlaceEditUi.registerPlaceWithNearbyCheck]）。
  * @param registerOptions 計画の詳細から登録するときの違い（足す日・行きたいの初期・登録のボタンの文言）。
- * @param onRestoreTarget 聞いて［編集を続ける］を選んだときに、呼び出し側の対象を元（いま出ているシート）に戻す。
- *   [PlaceSheetTarget.Existing] を出す画面は必ず渡す。
+ * @param onRestoreTarget 聞いて［編集を続ける］を選んだときに、呼び出し側の対象を元（いま出ているシート）に戻す。必ず渡す。
+ * @param unsaved シートの外の操作（場所タブの一覧への切り替えなど）の前にも聞きたい画面は、自分で作って渡す。
  */
 @Composable
 internal fun PlaceEditHost(
@@ -185,11 +185,11 @@ internal fun PlaceEditHost(
   mainPlaceId: Long? = null,
   registerOptions: PlaceRegisterOptions? = null,
   onRestoreTarget: (PlaceSheetTarget) -> Unit = {},
+  unsaved: PlaceUnsavedChanges = rememberPlaceUnsavedChanges(),
 ) {
   if (snackbarHostState != null) PlaceDeleteUndoEffect(placeEdit, snackbarHostState)
 
   // いま出しているシートの対象。[target] が変わっても、保存していない変更があれば聞き終わるまでは前のシートのまま。
-  val unsaved = rememberPlaceUnsavedChanges()
   var shown by remember { mutableStateOf(target) }
   val currentOnRestoreTarget by rememberUpdatedState(onRestoreTarget)
   LaunchedEffect(target) {

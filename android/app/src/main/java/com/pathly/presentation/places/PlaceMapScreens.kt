@@ -276,6 +276,7 @@ internal fun AddPlaceContent(
       modifier = Modifier.align(Alignment.BottomCenter),
       infoWindow = infoWindow,
       sheetState = sheetState,
+      onRestoreTarget = { target = it },
     )
   }
 }

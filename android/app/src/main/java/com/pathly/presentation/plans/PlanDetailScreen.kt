@@ -763,6 +763,7 @@ private fun PlanDetailContent(
       infoWindow = infoWindow,
       sheetState = placeSheetState,
       registerOptions = registerOptions,
+      onRestoreTarget = { placeSheetTarget = it },
     )
 
     // シートの下端の操作の行（下書き・保存）が出ている間は、スナックバーをその上に出す

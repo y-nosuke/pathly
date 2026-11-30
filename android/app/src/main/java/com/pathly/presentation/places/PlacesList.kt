@@ -171,9 +171,22 @@ internal fun PlacesListContent(
   // 地図表示で押したものの場所のシート。画面は移らず、地図をそこへ寄せてシートを出す（記録画面・場所詳細の地図と同じ）。
   var placeSheetTarget by remember { mutableStateOf<PlaceSheetTarget?>(null) }
   val sheetEnabled = placeEdit != null && selection == null
+  // シートの保存していない変更（登録のシートなら入力）。一覧表示へ切り替える前に聞く（切り替えてから聞くと、
+  // 何の変更を聞かれているのか見えない）。［編集を続ける］なら地図とシートのまま。
+  val placeUnsaved = rememberPlaceUnsavedChanges()
+  val changeViewMode: (ListMapMode) -> Unit = { mode ->
+    if (mode == ListMapMode.LIST && isMap && placeSheetTarget != null) {
+      placeUnsaved.confirmLeave {
+        placeSheetTarget = null
+        onViewModeChange(mode)
+      }
+    } else {
+      onViewModeChange(mode)
+    }
+  }
   // 地図表示はタブの中の一段奥の見方として扱い、システムバックで一覧表示へ戻す（タブは離れない）。
   // 吹き出しが出ているときは、後から登録される地図側の処理が先に吹き出しを閉じる。
-  BackHandler(enabled = isMap) { onViewModeChange(ListMapMode.LIST) }
+  BackHandler(enabled = isMap) { changeViewMode(ListMapMode.LIST) }
 
   // 地図表示の範囲は、一覧表示に切り替えても捨てない。地図に戻ったら前に見ていた範囲のまま出す
   // （その間に絞り込みの結果が変わっていれば、戻ったときに合わせ直す）。
@@ -194,7 +207,7 @@ internal fun PlacesListContent(
   val showGroupOnMap: (PlaceGroup, RegionKey) -> Unit = { group, region ->
     val places = group.allItems().map { it.toRegisteredPlace() }
     // 地図を開いたとき・絞り込みの結果が変わったときの「全部入る範囲」への寄せは、この地域へ寄せるので飛ばす。
-    mapCamera.fittedFor = placesFitKey(state.visibleItems)
+    mapCamera.fittedFor = state.mapFitKey()
     onViewModeChange(ListMapMode.MAP)
     // 前の地域の境界は、引いている間も残さない（引けなかったときに別の地域の境界が残らないように）。
     boundary = null
@@ -213,7 +226,7 @@ internal fun PlacesListContent(
       regionFocusJob.value?.cancel()
       regionFocus = null
       boundary = null
-      // 場所のシートも閉じる（保存していない変更があれば、シート側が聞く）。
+      // 場所のシートも閉じる（切り替えの前に聞いている。ほかの道で切り替わったときは、シート側が聞く）。
       placeSheetTarget = null
     }
   }
@@ -239,7 +252,7 @@ internal fun PlacesListContent(
       searchOpen = searchOpen,
       onSearchOpenChange = { searchOpen = it },
     ) {
-      ListMapToggle(mode = state.viewMode, onChange = onViewModeChange)
+      ListMapToggle(mode = state.viewMode, onChange = changeViewMode)
     }
   }
 
@@ -286,7 +299,7 @@ internal fun PlacesListContent(
           // 地図表示では並びに意味が無いので、ツール行の右（表示のメニュー）は出さない。マーカーが場所そのものなので、
           // 履歴の地図のようなレイヤー［≋］（登録済みの場所の表示）も置かない。
           controls = { if (state.items.isNotEmpty()) listControls(true) {} },
-          onViewModeChange = onViewModeChange,
+          onViewModeChange = changeViewMode,
           onControlsCollapsedChange = onControlsCollapsedChange,
           onPlaceClick = { id ->
             when {
@@ -299,6 +312,7 @@ internal fun PlacesListContent(
           onSheetTargetChange = if (sheetEnabled) ({ placeSheetTarget = it }) else null,
           placeEdit = placeEdit ?: PlaceEditUi.None,
           onOpenTrack = onOpenTrack,
+          placeUnsaved = placeUnsaved,
           focus = regionFocus,
           onFocusConsumed = { regionFocus = null },
           boundary = boundary?.takeIf { boundaryAvailable },
