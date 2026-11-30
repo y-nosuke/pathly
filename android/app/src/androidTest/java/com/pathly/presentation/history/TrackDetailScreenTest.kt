@@ -11,6 +11,7 @@ import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.junit4.StateRestorationTester
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.longClick
 import androidx.compose.ui.test.onAllNodesWithContentDescription
@@ -42,6 +43,8 @@ import com.pathly.util.DateFormatters
 import io.mockk.mockk
 import io.mockk.verify
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
@@ -772,8 +775,8 @@ class TrackDetailScreenTest {
   }
 
   @Test
-  fun trackDetailScreen_unnamedTrack_renameFromMenuSavesName() {
-    val onRenameTrack = mockk<(String) -> Unit>(relaxed = true)
+  fun trackDetailScreen_unnamedTrack_renameFromMenuDecidesThenSaves() {
+    val saved = mutableListOf<String>()
     val track = createSampleTrack()
 
     composeTestRule.setContent {
@@ -782,22 +785,121 @@ class TrackDetailScreenTest {
           track = track,
           onBackClick = mockOnBackClick,
           mapContent = {},
-          onRenameTrack = onRenameTrack,
+          onRenameTrack = { name, onDone ->
+            saved += name
+            onDone(true)
+          },
         )
       }
     }
 
+    // 名前の変更が無いうちは［保存］の行を出さない。
+    composeTestRule.onNodeWithTag("trackSave").assertDoesNotExist()
     // 名前の編集は ⋮ の中（見出しを押しても開ける）。
     composeTestRule.onNodeWithContentDescription("その他の操作").performClick()
     composeTestRule.onNodeWithText("名前を付ける").performClick()
     composeTestRule.onNodeWithText("経路の名前").assertIsDisplayed()
-    // 何も入れていないうちは保存を押せない。
-    composeTestRule.onNodeWithText("保存").assertIsNotEnabled()
+    // 何も入れていないうちは決められない。
+    composeTestRule.onNodeWithText("決める").assertIsNotEnabled()
     // 欄の名札は、名前が無いときに見出しになる日付。
     composeTestRule.onNode(hasSetTextAction()).assert(hasText(DateFormatters.date(track.startTime))).performTextInput("鎌倉さんぽ")
-    composeTestRule.onNodeWithText("保存").performClick()
+    composeTestRule.onNodeWithText("決める").performClick()
 
-    verify { onRenameTrack("鎌倉さんぽ") }
+    // 決めただけではまだ入らない。見出しはすぐ決めた名前になり、シートの下端に［保存］が出る。
+    assertTrue(saved.isEmpty())
+    composeTestRule.onNodeWithText("鎌倉さんぽ").assertIsDisplayed()
+    composeTestRule.onNodeWithTag("trackSave").performClick()
+    assertEquals(listOf("鎌倉さんぽ"), saved)
+  }
+
+  @Test
+  fun trackDetailScreen_decidedNameNotSaved_backAsksAndSaveWritesThenLeaves() {
+    val saved = mutableListOf<String>()
+    var backed = false
+    val track = createSampleTrack()
+
+    composeTestRule.setContent {
+      PathlyAndroidTheme {
+        TrackDetailScreen(
+          track = track,
+          onBackClick = { backed = true },
+          mapContent = {},
+          onRenameTrack = { name, onDone ->
+            saved += name
+            onDone(true)
+          },
+        )
+      }
+    }
+
+    composeTestRule.onNodeWithContentDescription("その他の操作").performClick()
+    composeTestRule.onNodeWithText("名前を付ける").performClick()
+    composeTestRule.onNode(hasSetTextAction()).performTextInput("鎌倉さんぽ")
+    composeTestRule.onNodeWithText("決める").performClick()
+
+    // 保存していない名前があるまま戻ると聞く。［編集を続ける］なら戻らない。
+    composeTestRule.onNodeWithContentDescription("戻る").performClick()
+    composeTestRule.onNodeWithText("保存していない変更があります").assertIsDisplayed()
+    composeTestRule.onNodeWithTag("unsavedKeepEditing").performClick()
+    assertFalse(backed)
+
+    // ［保存］なら、書き終えてから戻る。
+    composeTestRule.onNodeWithContentDescription("戻る").performClick()
+    composeTestRule.onNodeWithTag("unsavedSave").performClick()
+    assertEquals(listOf("鎌倉さんぽ"), saved)
+    assertTrue(backed)
+  }
+
+  @Test
+  fun trackDetailScreen_saveAndLeaveFails_staysWithDecidedName() {
+    var backed = false
+    val track = createSampleTrack()
+
+    composeTestRule.setContent {
+      PathlyAndroidTheme {
+        TrackDetailScreen(
+          track = track,
+          onBackClick = { backed = true },
+          mapContent = {},
+          // 書けなかった。
+          onRenameTrack = { _, onDone -> onDone(false) },
+        )
+      }
+    }
+
+    composeTestRule.onNodeWithContentDescription("その他の操作").performClick()
+    composeTestRule.onNodeWithText("名前を付ける").performClick()
+    composeTestRule.onNode(hasSetTextAction()).performTextInput("鎌倉さんぽ")
+    composeTestRule.onNodeWithText("決める").performClick()
+    composeTestRule.onNodeWithContentDescription("戻る").performClick()
+    composeTestRule.onNodeWithTag("unsavedSave").performClick()
+
+    // 書けなかったら戻らず、決めた名前と［保存］が残る（もう一度保存できる）。
+    assertFalse(backed)
+    composeTestRule.onNodeWithText("鎌倉さんぽ").assertExists()
+    composeTestRule.onNodeWithTag("trackSave").assertExists()
+  }
+
+  @Test
+  fun trackDetailScreen_decidedName_survivesRecreation() {
+    val restoration = StateRestorationTester(composeTestRule)
+    val track = createSampleTrack()
+
+    restoration.setContent {
+      PathlyAndroidTheme {
+        TrackDetailScreen(track = track, onBackClick = mockOnBackClick, mapContent = {})
+      }
+    }
+
+    composeTestRule.onNodeWithContentDescription("その他の操作").performClick()
+    composeTestRule.onNodeWithText("名前を付ける").performClick()
+    composeTestRule.onNode(hasSetTextAction()).performTextInput("鎌倉さんぽ")
+    composeTestRule.onNodeWithText("決める").performClick()
+
+    // 別の経路を開いて戻る・タブを移って戻るときと同じく、画面を作り直しても決めた名前は消えない。
+    restoration.emulateSavedInstanceStateRestore()
+    composeTestRule.onNodeWithText("鎌倉さんぽ").assertExists()
+    composeTestRule.onNodeWithTag("trackSave").assertExists()
   }
 
   @Test

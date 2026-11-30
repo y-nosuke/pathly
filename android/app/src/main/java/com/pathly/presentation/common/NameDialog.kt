@@ -27,6 +27,8 @@ import androidx.compose.ui.text.style.TextOverflow
  * - [candidateName] があれば、欄が空のときに［[candidateLabel]］で欄に入れられる（少し変えたいだけのときに打ち直さずに済む）。
  *
  * @param emptyHint 空のときに何で表示するか（「空のときは日付で表示します」）。
+ * @param confirmLabel 確定のボタンの字。押すとすぐ入るなら「保存」、詳細の画面の［保存］まで待つなら「決める」
+ *   （→ docs/designs/ui-direction.md の「操作の確定のしかた」）。
  */
 @Composable
 fun NameDialog(
@@ -39,6 +41,7 @@ fun NameDialog(
   candidateName: String? = null,
   candidateLabel: String? = null,
   fieldTestTag: String = "nameField",
+  confirmLabel: String = "保存",
 ) {
   // 開いたまま対象が変わったら（立ち寄り中の場所が入れ替わったなど）、前の対象に打った字を持ち越さない。
   var text by remember(initialName) { mutableStateOf(initialName) }
@@ -63,7 +66,7 @@ fun NameDialog(
       }
     },
     confirmButton = {
-      TextButton(onClick = { onConfirm(text) }, enabled = text.trim() != initialName.trim()) { Text("保存") }
+      TextButton(onClick = { onConfirm(text) }, enabled = text.trim() != initialName.trim()) { Text(confirmLabel) }
     },
     dismissButton = {
       TextButton(onClick = onDismiss) { Text("やめる") }

@@ -398,12 +398,12 @@ internal fun PlaceDetailContent(
       modifier = Modifier.align(Alignment.TopCenter),
       leading = {
         MapBackTitle(
-          title = item.displayName,
+          title = editorState.displayName(item),
           subtitle = item.place.category?.label,
           onBack = requestBack,
           // 経路の見出しと同じく、押すと名前のダイアログ（空にすると Google の名前に戻る）。
           onTitleClick = { editorState.renameOpen = true },
-          titleClickLabel = renameLabel(item),
+          titleClickLabel = renameLabel(editorState.name(item)),
           modifier = Modifier.weight(1f),
         )
       },
@@ -478,7 +478,6 @@ internal fun PlaceDetailContent(
     PlaceEditorDialogs(
       item = item,
       state = editorState,
-      onSave = onSave,
       mergeActions = mergeActions,
       onFetchNearbyPois = placeEdit::nearbyPois,
       onSearchPredictions = placeEdit::predictPlaces,

@@ -1,14 +1,17 @@
 package com.pathly.presentation.history
 
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import com.google.android.gms.maps.model.LatLng
+import com.pathly.domain.model.GpsTrack
 import com.pathly.domain.model.SmoothingParams
 import com.pathly.domain.model.Stop
 import com.pathly.presentation.places.PlaceSheetTarget
@@ -20,7 +23,7 @@ import com.pathly.presentation.stops.ManualStopTarget
  * 地図・シート・ダイアログのそれぞれから読み書きするので、1 つにまとめて渡す。
  */
 @Stable
-internal class TrackDetailScreenState {
+internal class TrackDetailScreenState(nameEditState: MutableState<String?> = mutableStateOf(null)) {
   /** 通常モードの地図タップで開く統一の「場所シート」（未登録の空き地点/POI＝登録、登録済み＝その場で編集）。 */
   var placeSheetTarget by mutableStateOf<PlaceSheetTarget?>(null)
 
@@ -42,6 +45,22 @@ internal class TrackDetailScreenState {
 
   /** 経路の名前を編集中か（見出しタップ／チップから開く）。 */
   var renamingTrack by mutableStateOf(false)
+
+  /**
+   * 名前のダイアログで決めた、まだ保存していない経路の名前（null は保存済みのまま。空は未命名に戻す）。
+   * 名前は経路詳細の［保存］で確定する（→ docs/designs/ui-direction.md の「操作の確定のしかた」）。
+   * 別の経路を開いて戻る・タブを移って戻るときに消えないよう、保存できる状態に持つ（[rememberTrackDetailScreenState]）。
+   */
+  var nameEdit by nameEditState
+
+  /** 保存していない名前があればそれ、無ければ保存済みの名前。 */
+  fun trackName(track: GpsTrack): String = nameEdit ?: track.name.orEmpty()
+
+  /** 保存していない名前があるか（［保存］の行を出すか・戻るときに聞くか）。 */
+  fun hasNameChange(track: GpsTrack): Boolean = nameEdit?.let { it.trim() != track.name.orEmpty().trim() } == true
+
+  /** 見出しに出す経路（保存していない名前もすぐ見出しに出す）。 */
+  fun displayTrack(track: GpsTrack): GpsTrack = if (nameEdit == null) track else track.copy(name = nameEdit?.trim()?.ifEmpty { null })
 
   private var durationEditStopState by mutableStateOf<Stop?>(null)
 
@@ -151,4 +170,8 @@ internal class TrackDetailScreenState {
 }
 
 @Composable
-internal fun rememberTrackDetailScreenState(): TrackDetailScreenState = remember { TrackDetailScreenState() }
+internal fun rememberTrackDetailScreenState(): TrackDetailScreenState {
+  // 決めた名前だけは、画面を作り直しても（ほかの画面へ進んで戻る・タブを移る）残す。聞かずに捨てないため。
+  val nameEdit = rememberSaveable { mutableStateOf<String?>(null) }
+  return remember { TrackDetailScreenState(nameEdit) }
+}

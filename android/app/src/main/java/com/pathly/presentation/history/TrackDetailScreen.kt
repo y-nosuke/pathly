@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SnackbarDuration
@@ -21,14 +22,18 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalWindowInfo
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.google.android.gms.maps.model.LatLng
@@ -45,9 +50,11 @@ import com.pathly.presentation.common.MapInfoWindowState
 import com.pathly.presentation.common.MapRegisteredPlaces
 import com.pathly.presentation.common.MapRoundButton
 import com.pathly.presentation.common.SameFacilityDialog
+import com.pathly.presentation.common.SheetActionsBar
 import com.pathly.presentation.common.SheetDetent
 import com.pathly.presentation.common.SheetRestoreButtonInset
 import com.pathly.presentation.common.SwipeDismissSnackbarHost
+import com.pathly.presentation.common.UnsavedChangesDialog
 import com.pathly.presentation.common.heightOf
 import com.pathly.presentation.common.rememberFloatingSheetState
 import com.pathly.presentation.common.rememberLocationPermitted
@@ -82,7 +89,8 @@ private val tuningSheetPeekHeight = 360.dp
  * @param currentStop 記録中に開いたときの「立ち寄り中（ライブ）」。地図にだけ出す（一覧・保存には出さない）。
  * @param addStopHereTarget 記録中に開いたときの「今ここを立ち寄り」の対象（現在地）。記録中の経路では、取れるまで
  *   ボタンを押せない状態で出す。記録が終わった経路ではボタンを出さない。
- * @param onRenameTrack 経路そのものの名前（空なら未命名に戻す）。一覧のカードのメニューと同じダイアログを使う。
+ * @param onRenameTrack 経路そのものの名前を保存する（空なら未命名に戻す。書き終えたら、書けたかを添えて onDone を呼ぶ）。
+ *   名前は見出しのダイアログで決め、シートの下端の［保存］で呼ぶ（→ docs/designs/ui-direction.md の「操作の確定のしかた」）。
  * @param onToggleFavorite 経路のお気に入りの付け外し（上のバーの ⋮）。
  * @param onDeleteTrack この経路を消す（上のバーの ⋮）。確かめずに消す予定にし、取り消しはスナックバーで（呼ぶ側が画面を戻る）。
  * @param onOpenTrack 場所シートの訪問履歴から、その訪問のお出掛け（別の経路詳細）を開く。
@@ -101,7 +109,7 @@ fun TrackDetailScreen(
   unresolvedCount: Int = 0,
   message: String? = null,
   onMessageShown: () -> Unit = {},
-  onRenameTrack: (name: String) -> Unit = {},
+  onRenameTrack: (name: String, onDone: (saved: Boolean) -> Unit) -> Unit = { _, onDone -> onDone(true) },
   onToggleFavorite: () -> Unit = {},
   onDeleteTrack: () -> Unit = {},
   stopActions: TrackStopActions = TrackStopActions(),
@@ -133,6 +141,25 @@ fun TrackDetailScreen(
   // 手動追加・期間の編集で区間を選ぶ軌跡の点。記録中は点が増え続けるので、選び始めた時点の点で固定する
   // （そのまま渡すと、位置の更新で経路を読み直すたびに選んでいた区間が初めの位置へ戻る）。
   val editPoints = remember(state.manualMode, state.manualPick, state.durationEditStop) { track.smoothedPoints }
+
+  // ---- 名前は［保存］で確定する。保存していない名前があるまま戻るときは聞く ----
+  // 保存して見出しの名前が入ったら（ほかの画面で同じ名前に直したときも）、手元の名前は消す。
+  LaunchedEffect(track.name) {
+    if (state.nameEdit != null && !state.hasNameChange(track)) state.nameEdit = null
+  }
+  val hasNameChange = state.hasNameChange(track)
+  var askingLeave by remember { mutableStateOf(false) }
+  // 「保存して戻る」で書いている間。書き終えたら戻るので、その間のバックは受け流す（聞き直さない・先に抜けて書けなくしない）。
+  var savingToLeave by remember { mutableStateOf(false) }
+  val requestBack: () -> Unit = {
+    when {
+      savingToLeave -> Unit
+      hasNameChange -> askingLeave = true
+      else -> onBackClick()
+    }
+  }
+  // 先に登録するので、各モード・選択のバック（後から登録）が先に効く。画面を抜けるバックだけを受ける。
+  BackHandler(enabled = hasNameChange || savingToLeave) { requestBack() }
 
   // 削除などで stops が変わったら、消えた ID を選択から外す。空になったら選択モードを抜ける。
   LaunchedEffect(stops) {
@@ -220,12 +247,12 @@ fun TrackDetailScreen(
 
     // ---- 上: 戻る＋見出し・レイヤー・⋮（地図の画面の型 → docs/designs/ui-direction.md）----
     TrackDetailTopBar(
-      track = track,
+      track = state.displayTrack(track),
       mapPlaces = mapPlaces,
       tuningMode = state.tuningMode,
       canReanalyze = normalMode && !state.selectionMode,
       canTune = normalMode || state.tuningMode,
-      onBack = onBackClick,
+      onBack = requestBack,
       onRename = { state.renamingTrack = true },
       onToggleFavorite = onToggleFavorite,
       onDelete = onDeleteTrack,
@@ -263,6 +290,8 @@ fun TrackDetailScreen(
         onDelete = deleteWithUndo,
         onMerge = mergeWithUndo,
         liveStop = currentStop,
+        showSave = hasNameChange,
+        onSave = { onRenameTrack(state.trackName(track).trim()) {} },
       )
     }
 
@@ -350,9 +379,30 @@ fun TrackDetailScreen(
     sameFacility = sameFacility,
     placeEdit = placeEdit,
     manualStop = manualStop,
-    onRenameTrack = onRenameTrack,
     infoWindow = infoWindow,
   )
+
+  if (askingLeave) {
+    UnsavedChangesDialog(
+      message = "保存しないと、決めた名前は経路に入りません。",
+      onSave = {
+        askingLeave = false
+        savingToLeave = true
+        // 書き終えてから戻る（先に戻ると ViewModel ごと止まり、名前が入らない）。書けなかったら画面に残る
+        // （失敗はスナックバーで知らせる。決めた名前は残るので、もう一度保存できる）。
+        onRenameTrack(state.trackName(track).trim()) { saved ->
+          savingToLeave = false
+          if (saved) onBackClick()
+        }
+      },
+      onDiscard = {
+        askingLeave = false
+        state.nameEdit = null
+        onBackClick()
+      },
+      onDismiss = { askingLeave = false },
+    )
+  }
 
   // 「登録しました／登録済みです」などの一時メッセージは、削除の取り消しと同じ下部スナックバーで統一する。
   LaunchedEffect(message) {
@@ -407,6 +457,8 @@ private fun BoxScope.StopListSheet(
   onDelete: (List<Long>) -> Unit,
   onMerge: (List<Long>) -> Unit,
   liveStop: Stop?,
+  showSave: Boolean,
+  onSave: () -> Unit,
 ) {
   FloatingSheet(
     state = sheetState,
@@ -490,6 +542,10 @@ private fun BoxScope.StopListSheet(
         state.clearSelection()
       },
     )
+    // 名前を決めたら、［保存］の行を下から出す（場所詳細と同じ。変更が無いうちは一覧に場所を回す）。
+    SheetActionsBar(visible = showSave) {
+      Button(onClick = onSave, modifier = Modifier.testTag("trackSave")) { Text("保存") }
+    }
   }
 }
 
@@ -580,7 +636,6 @@ private fun TrackDetailDialogs(
   sameFacility: SameFacilityReview,
   placeEdit: PlaceEditUi,
   manualStop: ManualStopUi,
-  onRenameTrack: (String) -> Unit,
   infoWindow: MapInfoWindowState,
 ) {
   SameFacilityReviewDialog(
@@ -592,11 +647,13 @@ private fun TrackDetailDialogs(
 
   if (state.renamingTrack) {
     RenameTrackDialog(
-      initialName = track.name.orEmpty(),
+      initialName = state.trackName(track),
       defaultName = DateFormatters.date(track.startTime),
+      // 名前は経路詳細の［保存］で確定する。ダイアログは決めるだけ。
+      confirmLabel = "決める",
       onDismiss = { state.renamingTrack = false },
       onConfirm = { name ->
-        onRenameTrack(name)
+        state.nameEdit = name
         state.renamingTrack = false
       },
     )

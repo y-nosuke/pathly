@@ -26,6 +26,8 @@ import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.Saver
+import androidx.compose.runtime.saveable.listSaver
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -92,8 +94,9 @@ class PlaceEditorState internal constructor(initiallyOpenLinkPicker: Boolean) {
    */
   var awaitingLinkResult by mutableStateOf(false)
 
-  // 名前以外の編集は「保存」でまとめて確定する（何が未保存かを一目で分かるように）。保存していない値だけを持ち、
+  // 名前も含めて、編集は「保存」でまとめて確定する（何が未保存かを一目で分かるように）。保存していない値だけを持ち、
   // null は保存済みのまま。本文の外（画面）に置くので、場所詳細で別のシートが出て本文が引っ込んでも消えない。
+  private var nameEdit by mutableStateOf<String?>(null)
   private var noteEdit by mutableStateOf<String?>(null)
   private var visitedEdit by mutableStateOf<Boolean?>(null)
 
@@ -102,10 +105,20 @@ class PlaceEditorState internal constructor(initiallyOpenLinkPicker: Boolean) {
   private var priorityEdit by mutableStateOf<Priority?>(null)
   private var editedWishlistId by mutableStateOf<Long?>(null)
 
+  /** 自分で付ける名前（保存していない名前があればそれ。空は名前なし）。 */
+  fun name(item: PlaceListItem): String = nameEdit ?: item.place.name.orEmpty()
+
+  /** 見出しに出す名前。保存していない名前もすぐ見出しに出す（空なら Google の名前などに戻した姿）。 */
+  fun displayName(item: PlaceListItem): String = item.place.copy(name = name(item).trim().ifEmpty { null }).displayName
+
   fun note(item: PlaceListItem): String = noteEdit ?: item.note.orEmpty()
   fun visited(item: PlaceListItem): Boolean = visitedEdit ?: item.isManuallyVisited
   fun wishlist(item: PlaceListItem): Boolean = wishlistEdit?.takeIf { editedWishlistId == item.wishlistId } ?: item.isWishlisted
   fun priority(item: PlaceListItem): Priority = priorityEdit?.takeIf { editedWishlistId == item.wishlistId } ?: savedPriority(item)
+
+  fun setName(value: String) {
+    nameEdit = value
+  }
 
   fun setNote(value: String) {
     noteEdit = value
@@ -135,7 +148,8 @@ class PlaceEditorState internal constructor(initiallyOpenLinkPicker: Boolean) {
   /** 保存していない変更があるか（「保存」を押せるか・閉じるときに聞くか）。 */
   fun hasChanges(item: PlaceListItem): Boolean {
     val wishlist = wishlist(item)
-    return note(item).trim() != item.note.orEmpty().trim() ||
+    return name(item).trim() != item.place.name.orEmpty().trim() ||
+      note(item).trim() != item.note.orEmpty().trim() ||
       wishlist != item.isWishlisted ||
       (wishlist && priority(item) != savedPriority(item)) ||
       (item.visitCount == 0 && visited(item) != item.isManuallyVisited) ||
@@ -145,13 +159,14 @@ class PlaceEditorState internal constructor(initiallyOpenLinkPicker: Boolean) {
   /** 今の編集を [onSave] で保存する。 */
   fun save(item: PlaceListItem, onSave: PlaceSaveAction) {
     if (pendingLink != null) awaitingLinkResult = true
-    onSave(item.place.name.orEmpty(), note(item), wishlist(item), priority(item), visited(item), pendingLink)
+    onSave(name(item).trim(), note(item), wishlist(item), priority(item), visited(item), pendingLink)
     // 保存したら紐付け予定は消化済み。残すとボタンが活性のまま・予定表示が残るため確実にクリアする。
     pendingLink = null
   }
 
   /** 保存していない変更を捨てて、保存済みの値に戻す。 */
   fun discard() {
+    nameEdit = null
     noteEdit = null
     visitedEdit = null
     wishlistEdit = null
@@ -160,14 +175,34 @@ class PlaceEditorState internal constructor(initiallyOpenLinkPicker: Boolean) {
   }
 
   private fun savedPriority(item: PlaceListItem): Priority = item.priority ?: Priority.MEDIUM
+
+  companion object {
+    /**
+     * 保存していない値（名前・メモ・訪問済み・行きたい・優先度）を、画面を作り直しても残す（ほかの画面へ進んで戻る・タブを移る）。
+     * 聞かずに捨てないため。開いているダイアログと、選んだ施設（[pendingLink]）は残さない。
+     */
+    val Saver: Saver<PlaceEditorState, Any> = listSaver(
+      save = { listOf(it.nameEdit, it.noteEdit, it.visitedEdit, it.wishlistEdit, it.priorityEdit?.name, it.editedWishlistId) },
+      restore = { v ->
+        PlaceEditorState(initiallyOpenLinkPicker = false).apply {
+          nameEdit = v[0] as String?
+          noteEdit = v[1] as String?
+          visitedEdit = v[2] as Boolean?
+          wishlistEdit = v[3] as Boolean?
+          priorityEdit = (v[4] as String?)?.let(Priority::valueOf)
+          editedWishlistId = v[5] as Long?
+        }
+      },
+    )
+  }
 }
 
 /** 場所の編集の保存（名前・メモ・行きたい・優先度・訪問済み・紐付ける施設）。 */
 internal typealias PlaceSaveAction = (name: String, note: String, wishlist: Boolean, priority: Priority, visited: Boolean, link: PlaceSearchResult?) -> Unit
 
-/** [PlaceEditorState] を場所ごとに作る（別の場所に切り替わったら作り直す）。 */
+/** [PlaceEditorState] を場所ごとに作る（別の場所に切り替わったら作り直す。保存していない値は画面を作り直しても残す）。 */
 @Composable
-internal fun rememberPlaceEditorState(placeId: Long, initiallyOpenLinkPicker: Boolean = false): PlaceEditorState = remember(placeId) { PlaceEditorState(initiallyOpenLinkPicker) }
+internal fun rememberPlaceEditorState(placeId: Long, initiallyOpenLinkPicker: Boolean = false): PlaceEditorState = rememberSaveable(placeId, saver = PlaceEditorState.Saver) { PlaceEditorState(initiallyOpenLinkPicker) }
 
 /**
  * **登録済みの場所を編集する唯一の本体。**
@@ -179,7 +214,8 @@ internal fun rememberPlaceEditorState(placeId: Long, initiallyOpenLinkPicker: Bo
  * [FloatingSheet][com.pathly.presentation.common.FloatingSheet] の content に置く。並びは段（→ docs/designs/ui-direction.md）に沿う:
  * 見出しの行（[showHeader]。名前と ⋮）→ 本文（確認待ち → 主役: 行きたい・優先度・訪問済み・メモ →
  * 脇役: 業種・住所・Google マップで開く → 訪問履歴）→ 下端に固定する操作の行（閉じる・立ち寄りに追加・保存）。
- * 自分で付ける名前は、経路の名前と同じく見出しを押して開くダイアログで付け、その場で保存する（空にすると Google の名前に戻る）。
+ * 自分で付ける名前は、経路の名前と同じく見出しを押して開くダイアログで付け、ほかの欄と一緒に「保存」で確定する
+ * （ダイアログは［決める］で閉じる。空にすると Google の名前に戻る）。
  * しまうもの（Google 施設を選び直す・ほかの場所とまとめる・削除）は ⋮（[PlaceEditorMenuItems]）の中。
  * 地図・カメラ・戻る操作は画面側が持つ。
  *
@@ -211,14 +247,14 @@ internal fun ColumnScope.PlaceEditorBody(
 ) {
   val context = LocalContext.current
 
-  // 名前以外の編集は [state] に溜め、「保存」でまとめて確定する。
+  // 編集（名前も）は [state] に溜め、「保存」でまとめて確定する。
   val hasChanges = state.hasChanges(item)
 
   if (showHeader) {
     PlaceEditorHeader(
-      title = item.displayName,
+      title = state.displayName(item),
       onTitleClick = { state.renameOpen = true },
-      titleClickLabel = renameLabel(item),
+      titleClickLabel = renameLabel(state.name(item)),
     ) { close ->
       PlaceEditorMenuItems(item = item, state = state, canMerge = mergeActions != null, onDelete = onDelete, close = close)
     }
@@ -315,7 +351,6 @@ internal fun ColumnScope.PlaceEditorBody(
     PlaceEditorDialogs(
       item = item,
       state = state,
-      onSave = onSave,
       mergeActions = mergeActions,
       onFetchNearbyPois = onFetchNearbyPois,
       onSearchPredictions = onSearchPredictions,
@@ -420,13 +455,11 @@ internal fun ColumnScope.PlaceEditorMenuItems(
   )
 }
 
-/** 場所の編集部のダイアログ（施設を選ぶ・ほかの場所とまとめる・同じ施設の確認）。開閉は [state] が持つ。 */
+/** 場所の編集部のダイアログ（名前・施設を選ぶ・ほかの場所とまとめる・同じ施設の確認）。開閉は [state] が持つ。 */
 @Composable
 internal fun PlaceEditorDialogs(
   item: PlaceListItem,
   state: PlaceEditorState,
-  // 名前のダイアログの保存に使う（名前だけを変え、ほかは保存済みの値のまま渡す）。
-  onSave: (name: String, note: String, wishlist: Boolean, priority: Priority, visited: Boolean, link: PlaceSearchResult?) -> Unit,
   mergeActions: PlaceMergeActions?,
   onFetchNearbyPois: suspend (lat: Double, lng: Double) -> List<PlaceSearchResult>,
   onSearchPredictions: suspend (query: String) -> List<PlacePrediction>,
@@ -467,11 +500,13 @@ internal fun PlaceEditorDialogs(
   if (state.renameOpen) {
     PlaceNameDialog(
       place = item.place,
+      currentName = state.name(item),
+      // 名前もほかの欄と同じく「保存」で確定する。ダイアログは決めるだけ（→ docs/designs/ui-direction.md の「操作の確定のしかた」）。
+      confirmLabel = "決める",
       onDismiss = { state.renameOpen = false },
       onConfirm = { name ->
         state.renameOpen = false
-        // 保存は変わったものだけを書く（PlaceEditUseCase.saveEdits）ので、名前以外は保存済みの値を渡す。
-        onSave(name, item.note.orEmpty(), item.isWishlisted, item.priority ?: Priority.MEDIUM, item.isManuallyVisited, null)
+        state.setName(name)
       },
     )
   }
@@ -512,7 +547,7 @@ internal fun PlaceEditorDialogs(
 }
 
 /** 見出しを押したときの読み上げ（経路の見出しと同じ言い方）。 */
-internal fun renameLabel(item: PlaceListItem): String = if (item.place.name.isNullOrBlank()) "名前を付ける" else "名前を編集"
+internal fun renameLabel(name: String): String = if (name.isBlank()) "名前を付ける" else "名前を編集"
 
 /**
  * 行きたいの切り替えの下に出す「行きたいで 3 回行った（最後は 2026/10/02(金)）」。0 回なら null（出さない）。

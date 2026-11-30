@@ -73,3 +73,4 @@
 | [0055](0055-stop-marker-label-with-category-icon.md)        | 立ち寄りの印の名札に業種のアイコンを付け、引いた地図では番号だけにする                                                     | Accepted |
 | [0056](0056-button-and-dialog-conventions.md)               | ボタンは「やめる」「動詞の確定」にそろえ、ダイアログのボタンは字だけで確定を右（縦なら上）に置く                           | Accepted |
 | [0057](0057-tracking-sheet-tabs.md)                         | 記録画面の下のシートを「記録・履歴・計画」のタブで切り替え、経路と計画を重ねる入口をレイヤーからシートへ移す               | Accepted |
+| [0058](0058-names-saved-with-the-detail-screen.md)          | 名前は、その対象の詳細の中では画面の［保存］で確定し、ほかの画面からはすぐ入れる                                           | Accepted |
