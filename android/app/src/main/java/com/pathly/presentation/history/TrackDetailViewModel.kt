@@ -209,16 +209,19 @@ class TrackDetailViewModel @Inject constructor(
    * 経路そのものの名前を付ける・直す（空なら未命名に戻す）。
    *
    * 表示中のトラックは読み込み時の一度きりで持っているので、保存後は手元の値も合わせる
-   * （再読込を待たずに見出しへ反映させるため）。
+   * （再読込を待たずに見出しへ反映させるため）。[onDone] は書き終えてから、書けたか（true）を添えて呼ぶ
+   * （保存して画面を離れるとき、書き終える前に画面を閉じると ViewModel ごと止まって書けないため）。
    */
-  fun renameTrack(name: String) {
+  fun renameTrack(name: String, onDone: (saved: Boolean) -> Unit = {}) {
     val trackId = loadedTrackId.value ?: return
     viewModelScope.launch {
       try {
         gpsTrackRepository.renameTrack(trackId, name)
         _displayTrack.value = _displayTrack.value?.copy(name = name.trim().ifBlank { null })
+        onDone(true)
       } catch (e: Exception) {
         _message.value = "名前の変更に失敗しました: ${e.message}"
+        onDone(false)
       }
     }
   }

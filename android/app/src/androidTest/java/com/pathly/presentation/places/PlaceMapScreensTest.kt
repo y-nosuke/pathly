@@ -78,9 +78,9 @@ class PlaceMapScreensTest {
     assertEquals("窓際の席", savedNote)
   }
 
-  // 名前は経路と同じく見出しを押して付ける。保存は名前だけを変え、メモなどの書きかけは渡さない。
+  // 名前は経路と同じく見出しを押して付ける。ダイアログは［決める］で閉じ、ほかの欄と一緒に下端の［保存］で入る。
   @Test
-  fun `見出しを押すと名前のダイアログが開き保存で名前だけが渡る`() {
+  fun `見出しを押すと名前のダイアログが開き決めた名前は保存でほかの欄と一緒に入る`() {
     var saved: Pair<String, String>? = null
     setDetail(item(visitCount = 0), onSaveAll = { name, note -> saved = name to note })
 
@@ -92,13 +92,40 @@ class PlaceMapScreensTest {
     // 欄は空のまま、名札（ラベル）に Google の名前を出す（自分の名前が無いことが分かる）。
     composeTestRule.onNodeWithTag("placeNameField").assert(hasText("喫茶ひなた"))
     composeTestRule.onNodeWithText("空のときは Google の名前で表示します").assertIsDisplayed()
-    // まだ何も入れていないうちは保存を押せない。
-    composeTestRule.onNode(hasText("保存") and hasAnyAncestor(isDialog())).assertIsNotEnabled()
+    // まだ何も入れていないうちは決められない。
+    composeTestRule.onNode(hasText("決める") and hasAnyAncestor(isDialog())).assertIsNotEnabled()
     composeTestRule.onNodeWithText("Google の名前から書き換える").performClick()
     composeTestRule.onNodeWithTag("placeNameField").assert(hasText("喫茶ひなた")).performTextReplacement("ひなた")
-    composeTestRule.onNode(hasText("保存") and hasAnyAncestor(isDialog())).performClick()
+    composeTestRule.onNode(hasText("決める") and hasAnyAncestor(isDialog())).performClick()
 
-    assertEquals("ひなた" to "", saved)
+    // 決めただけではまだ入らない。見出しはすぐ決めた名前になる（メモの欄の入力でキーボードが出て見出しが画面の上へ
+    // 押し出されていることがあるので、出ているかではなく、見出しにあるかを見る）。
+    assertEquals(null, saved)
+    composeTestRule.onNodeWithText("ひなた").assertExists()
+    // 開き直すと、決めた名前が欄に入っている。
+    composeTestRule.onNodeWithText("ひなた").performClick()
+    composeTestRule.onNodeWithTag("placeNameField").assert(hasText("ひなた"))
+    composeTestRule.onNodeWithText("やめる").performClick()
+
+    composeTestRule.onNodeWithTag("placeSave").performClick()
+    assertEquals("ひなた" to "書きかけ", saved)
+  }
+
+  @Test
+  fun `名前だけを決めて保存せずに戻ると聞かれ捨てれば入らない`() {
+    var saved: Pair<String, String>? = null
+    var backed = false
+    setDetail(item(visitCount = 0), onBack = { backed = true }, onSaveAll = { name, note -> saved = name to note })
+
+    composeTestRule.onNodeWithText("喫茶ひなた").performClick()
+    composeTestRule.onNodeWithTag("placeNameField").performTextReplacement("ひなた")
+    composeTestRule.onNode(hasText("決める") and hasAnyAncestor(isDialog())).performClick()
+    composeTestRule.onNodeWithTag("placeSave").assertIsDisplayed().assertIsEnabled()
+
+    composeTestRule.onNodeWithContentDescription("戻る").performClick()
+    composeTestRule.onNodeWithTag("unsavedDiscard").performClick()
+    assertTrue(backed)
+    assertEquals(null, saved)
   }
 
   @Test

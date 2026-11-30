@@ -276,6 +276,7 @@ internal fun AddPlaceContent(
       modifier = Modifier.align(Alignment.BottomCenter),
       infoWindow = infoWindow,
       sheetState = sheetState,
+      onRestoreTarget = { target = it },
     )
   }
 }
@@ -336,6 +337,14 @@ internal fun PlaceDetailContent(
   val scope = rememberCoroutineScope()
   // マーカーの吹き出しをシステムバックで閉じられるようにする。
   val infoWindow = rememberMapInfoWindowState()
+  // 地図をタップして場所のシートを開いたら、その場所へアニメーションで寄せる（シートの裏に隠れないように。
+  // 記録画面・計画の詳細・場所タブの地図と同じ）。
+  LaunchedEffect(placeSheetTarget) {
+    val target = placeSheetTarget?.latLng { id ->
+      registeredPlaces.visible.firstOrNull { it.placeId == id }?.let { LatLng(it.latitude, it.longitude) }
+    } ?: return@LaunchedEffect
+    cameraPositionState.animate(CameraUpdateFactory.newLatLng(target))
+  }
 
   Box(modifier = modifier.fillMaxSize()) {
     if (mapContent != null) {
@@ -398,12 +407,12 @@ internal fun PlaceDetailContent(
       modifier = Modifier.align(Alignment.TopCenter),
       leading = {
         MapBackTitle(
-          title = item.displayName,
+          title = editorState.displayName(item),
           subtitle = item.place.category?.label,
           onBack = requestBack,
           // 経路の見出しと同じく、押すと名前のダイアログ（空にすると Google の名前に戻る）。
           onTitleClick = { editorState.renameOpen = true },
-          titleClickLabel = renameLabel(item),
+          titleClickLabel = renameLabel(editorState.name(item)),
           modifier = Modifier.weight(1f),
         )
       },
@@ -478,7 +487,6 @@ internal fun PlaceDetailContent(
     PlaceEditorDialogs(
       item = item,
       state = editorState,
-      onSave = onSave,
       mergeActions = mergeActions,
       onFetchNearbyPois = placeEdit::nearbyPois,
       onSearchPredictions = placeEdit::predictPlaces,

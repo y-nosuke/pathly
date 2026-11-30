@@ -84,6 +84,7 @@ fun PlacesListRoute(
   onAddBySearch: () -> Unit,
   onItemClick: (placeId: Long) -> Unit,
   modifier: Modifier = Modifier,
+  onOpenTrack: (trackId: Long) -> Unit = {},
 ) {
   val uiState by viewModel.uiState.collectAsStateWithLifecycle()
   val statsExpanded by viewModel.statsExpanded.collectAsStateWithLifecycle()
@@ -120,11 +121,13 @@ fun PlacesListRoute(
       onViewModeChange = viewModel::setViewMode,
       onControlsCollapsedChange = viewModel::setControlsCollapsed,
       onItemClick = { onItemClick(it.place.id) },
-      onMapPlaceClick = onItemClick,
       onToggleWishlist = viewModel::toggleWishlist,
       statsExpanded = statsExpanded,
       onStatsExpandedChange = viewModel::setStatsExpanded,
       onFetchRegion = viewModel::findRegion,
+      // 地図表示で押したものは、画面を移らずに場所のシートで開く（記録画面・場所詳細の地図と同じ）。
+      placeEdit = viewModel.placeEdit,
+      onOpenTrack = onOpenTrack,
     )
     // 右下の追加の丸を隠さないよう、その上に出す。
     SwipeDismissSnackbarHost(

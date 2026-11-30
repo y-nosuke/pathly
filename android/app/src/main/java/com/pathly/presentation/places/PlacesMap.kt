@@ -61,6 +61,7 @@ import com.google.android.gms.maps.CameraUpdate
 import com.google.android.gms.maps.CameraUpdateFactory
 import com.google.android.gms.maps.model.LatLng
 import com.google.android.gms.maps.model.LatLngBounds
+import com.google.android.gms.maps.model.PointOfInterest
 import com.google.maps.android.compose.GoogleMap
 import com.google.maps.android.compose.MapProperties
 import com.google.maps.android.compose.MapUiSettings
@@ -96,6 +97,7 @@ import com.pathly.presentation.common.ListMenuChoice
 import com.pathly.presentation.common.ListMenuSectionTitle
 import com.pathly.presentation.common.ListToolRow
 import com.pathly.presentation.common.MapControls
+import com.pathly.presentation.common.MapInfoWindowState
 import com.pathly.presentation.common.MapMarker
 import com.pathly.presentation.common.MapRoundButton
 import com.pathly.presentation.common.MapRoundButtonSize
@@ -105,14 +107,18 @@ import com.pathly.presentation.common.RegionMarkerChip
 import com.pathly.presentation.common.RegisteredPlaceMarkers
 import com.pathly.presentation.common.ScrollToTopButton
 import com.pathly.presentation.common.ScrollToTopButtonClearance
+import com.pathly.presentation.common.SheetDetent
+import com.pathly.presentation.common.SheetRestoreButtonInset
 import com.pathly.presentation.common.WishlistFlagButton
 import com.pathly.presentation.common.boundaryMapColorScheme
 import com.pathly.presentation.common.boundaryMapOptions
 import com.pathly.presentation.common.categoryChipLabel
 import com.pathly.presentation.common.choiceLabel
 import com.pathly.presentation.common.flippedChoice
+import com.pathly.presentation.common.heightOf
 import com.pathly.presentation.common.listMapSummary
 import com.pathly.presentation.common.regionChipLabel
+import com.pathly.presentation.common.rememberFloatingSheetState
 import com.pathly.presentation.common.rememberListMapCamera
 import com.pathly.presentation.common.rememberLocationPermitted
 import com.pathly.presentation.common.rememberMapInfoWindowState
@@ -152,6 +158,14 @@ internal fun PlacesMapLayout(
   mapContent: (@Composable () -> Unit)? = null,
   // 選ぶモードで選んでいる場所（マーカーに印を付ける）。
   selectedPlaceIds: Set<Long> = emptySet(),
+  // 地図で押したものの場所のシート（登録済み＝編集・施設や空き地点＝登録。記録画面・場所詳細の地図と同じ）。
+  // [onSheetTargetChange] が null（選ぶモード・テスト）なら、施設や空き地点を押しても何も出さない。
+  sheetTarget: PlaceSheetTarget? = null,
+  onSheetTargetChange: ((PlaceSheetTarget?) -> Unit)? = null,
+  placeEdit: PlaceEditUi = PlaceEditUi.None,
+  onOpenTrack: (trackId: Long) -> Unit = {},
+  // 一覧へ切り替える前に聞けるよう、呼び出し側（[PlacesListContent]）が持つ。
+  placeUnsaved: PlaceUnsavedChanges = rememberPlaceUnsavedChanges(),
 ) {
   val context = LocalContext.current
   val scope = rememberCoroutineScope()
@@ -160,6 +174,21 @@ internal fun PlacesMapLayout(
   // 位置情報の許可があるときだけ、地図に現在地を出し、右下に現在地のボタンを置く（この画面からは許可を求めない）。
   val hasLocationPermission = rememberLocationPermitted()
   val boundsPaddingPx = with(LocalDensity.current) { PlacesMapBoundsPadding.roundToPx() }
+  // マーカーの吹き出し。場所のシートを開いたら閉じる（ほかの地図と同じ）ので、シートと地図の両方から触る。
+  val infoWindow = rememberMapInfoWindowState()
+  val placeSheetState = rememberFloatingSheetState(peekFraction = PLACE_SHEET_PEEK_FRACTION)
+  val sheetOpen = visible && sheetTarget != null
+  // 地図の下の余白: シートを開いている間はシートの段（高さそのものを読むと、ドラッグのたびに地図が描き直される）、
+  // 閉じている間は右下の追加の丸の分。
+  val sheetHeight = placeSheetState.heightOf(placeSheetState.detent)
+  val mapBottomPadding = if (sheetOpen) sheetHeight else PlaceAddButtonClearance
+  // 押したところへアニメーションで寄せる（画面を移らず、シートの上に見えるように）。
+  LaunchedEffect(sheetTarget) {
+    val target = sheetTarget?.latLng { id ->
+      state.items.firstOrNull { it.place.id == id }?.let { LatLng(it.place.latitude, it.place.longitude) }
+    } ?: return@LaunchedEffect
+    camera.position.animate(CameraUpdateFactory.newLatLng(target))
+  }
 
   Box(modifier = modifier.fillMaxSize()) {
     if (state.isLoading) {
@@ -176,12 +205,16 @@ internal fun PlacesMapLayout(
         visible = visible,
         camera = camera,
         showMyLocation = hasLocationPermission,
+        fitKey = state.mapFitKey(),
         focus = focus,
         onFocusConsumed = onFocusConsumed,
         boundaryPlaceId = boundary?.placeId,
         onBoundaryAvailableChange = onBoundaryAvailableChange,
-        // 下は右下の追加・現在地の丸の分。範囲を合わせたマーカーが丸の下に隠れないように。
-        contentPadding = PaddingValues(top = overlayHeight, bottom = PlaceAddButtonClearance),
+        infoWindow = infoWindow,
+        onPoiClick = onSheetTargetChange?.let { change -> { poi -> change(PlaceSheetTarget.NewPoi(poi)) } },
+        onMapClick = onSheetTargetChange?.let { change -> { latLng -> change(PlaceSheetTarget.NewPoint(latLng)) } },
+        // 下は右下の追加・現在地の丸（シートを開いている間はシート）の分。マーカーが隠れないように。
+        contentPadding = PaddingValues(top = overlayHeight, bottom = mapBottomPadding),
         mapContent = mapContent,
       )
     }
@@ -216,45 +249,80 @@ internal fun PlacesMapLayout(
       }
 
       // 右下: 地図の操作（絞り込んだ場所をすべて見る・現在地）。下の追加の丸の上に積む。
-      MapControls(
-        bottomInset = PlaceAddButtonClearance - PathlySpacing.mapEdge,
-        // 下の追加の丸（56dp・右の余白 16dp）と縦の中心を揃える（丸ボタンは 48dp・右の余白は mapEdge）。
-        modifier = Modifier
-          .align(Alignment.BottomEnd)
-          .padding(end = PathlySpacing.screenEdge + (PlaceAddButtonSize - MapRoundButtonSize) / 2 - PathlySpacing.mapEdge),
-      ) {
-        // 地図を動かした後に、絞り込んだ場所が全部入る範囲へ戻す（開いたとき・絞り込みを変えたときと同じ寄せ方）。
-        if (state.visibleItems.isNotEmpty()) {
-          MapRoundButton(
-            icon = R.drawable.ic_fit,
-            contentDescription = "すべての場所を見る",
-            onClick = {
-              val update = placesFitUpdate(state.visibleItems.map { it.toRegisteredPlace() }, boundsPaddingPx) ?: return@MapRoundButton
-              scope.launch { camera.position.animate(update) }
-            },
-          )
-        }
-        if (hasLocationPermission) {
-          MapRoundButton(
-            icon = R.drawable.ic_my_location,
-            contentDescription = "現在地へ移動",
-            onClick = {
-              requestCurrentLatLng(context) { latLng ->
-                // 見ている縮尺は変えず、引いているときだけ寄せる。
-                val zoom = maxOf(camera.position.position.zoom, MY_LOCATION_ZOOM)
-                scope.launch { camera.position.animate(CameraUpdateFactory.newLatLngZoom(latLng, zoom)) }
-              }
-            },
-          )
+      // シートを開いている間は（追加の丸は引っ込むので）シートの上端に沿わせ、フルに広げている間は出さない（場所詳細と同じ）。
+      if (!sheetOpen || placeSheetState.detent != SheetDetent.FULL) {
+        MapControls(
+          bottomInset = when {
+            !sheetOpen -> PlaceAddButtonClearance - PathlySpacing.mapEdge
+            placeSheetState.detent == SheetDetent.HIDDEN -> SheetRestoreButtonInset
+            else -> sheetHeight
+          },
+          modifier = Modifier
+            .align(Alignment.BottomEnd)
+            .then(
+              if (sheetOpen) {
+                Modifier
+              } else {
+                // 下の追加の丸（56dp・右の余白 16dp）と縦の中心を揃える（丸ボタンは 48dp・右の余白は mapEdge）。
+                Modifier.padding(end = PathlySpacing.screenEdge + (PlaceAddButtonSize - MapRoundButtonSize) / 2 - PathlySpacing.mapEdge)
+              },
+            ),
+        ) {
+          // 地図を動かした後に、絞り込んだ場所が全部入る範囲へ戻す（開いたとき・絞り込みを変えたときと同じ寄せ方）。
+          if (state.visibleItems.isNotEmpty()) {
+            MapRoundButton(
+              icon = R.drawable.ic_fit,
+              contentDescription = "すべての場所を見る",
+              onClick = {
+                val update = placesFitUpdate(state.visibleItems.map { it.toRegisteredPlace() }, boundsPaddingPx) ?: return@MapRoundButton
+                scope.launch { camera.position.animate(update) }
+              },
+            )
+          }
+          if (hasLocationPermission) {
+            MapRoundButton(
+              icon = R.drawable.ic_my_location,
+              contentDescription = "現在地へ移動",
+              onClick = {
+                requestCurrentLatLng(context) { latLng ->
+                  // 見ている縮尺は変えず、引いているときだけ寄せる。
+                  val zoom = maxOf(camera.position.position.zoom, MY_LOCATION_ZOOM)
+                  scope.launch { camera.position.animate(CameraUpdateFactory.newLatLngZoom(latLng, zoom)) }
+                }
+              },
+            )
+          }
         }
       }
+    }
+
+    // 地図で押したものの場所のシート（記録画面・場所詳細の地図と同じ統一のシート）。保存していない変更は、一覧表示へ
+    // 切り替える前に [PlacesListContent] が聞く。それ以外の道で一覧表示に移ったときも聞けるよう、裏にいる間も置いておく
+    // （聞いて「編集を続ける」なら地図表示へ戻す）。
+    // 削除の取り消し・登録の一言は、場所タブの下のスナックバー（[PlacesListRoute]）が出す。
+    if (onSheetTargetChange != null) {
+      PlaceEditHost(
+        placeEdit = placeEdit,
+        target = sheetTarget,
+        onDismiss = { onSheetTargetChange(null) },
+        onRestoreTarget = { target ->
+          onSheetTargetChange(target)
+          if (!visible) onViewModeChange(ListMapMode.MAP)
+        },
+        modifier = Modifier.align(Alignment.BottomCenter),
+        infoWindow = infoWindow,
+        sheetState = placeSheetState,
+        onOpenTrack = onOpenTrack,
+        unsaved = placeUnsaved,
+      )
     }
   }
 }
 
 /**
  * 場所タブの地図表示の地図。一覧と同じ絞り込みの結果（[items]）だけをマーカーで出す。見た目はほかの地図の
- * 登録済みの場所と同じ（まとまり・名前のラベルも）。マーカーのタップは一覧の行と同じく場所詳細へ（[onPlaceClick]）。
+ * 登録済みの場所と同じ（まとまり・名前のラベルも）。マーカーのタップは [onPlaceClick]（場所のシート・選ぶモードでは選ぶ）、
+ * 施設・空き地点のタップは [onPoiClick]・[onMapClick]（登録のシート。null なら何もしない）。
  */
 @Composable
 private fun PlacesMapView(
@@ -265,12 +333,18 @@ private fun PlacesMapView(
   visible: Boolean,
   camera: ListMapCamera,
   showMyLocation: Boolean,
+  // 範囲を合わせる印（[mapFitKey]）。
+  fitKey: String,
   // 地域の見出しから地図で見るときの寄せ先。地図の読み込みを待って寄せ、寄せたら [onFocusConsumed]。
   focus: PlacesMapFocus?,
   onFocusConsumed: () -> Unit,
   // 境界を描く地域の Place ID（無ければ null）と、この地図で境界を描けるかの知らせ。
   boundaryPlaceId: String?,
   onBoundaryAvailableChange: (Boolean) -> Unit,
+  // マーカーの吹き出し（システムバックで閉じる・場所のシートを開いたら閉じる）。
+  infoWindow: MapInfoWindowState,
+  onPoiClick: ((PointOfInterest) -> Unit)?,
+  onMapClick: ((LatLng) -> Unit)?,
   modifier: Modifier = Modifier,
   // 地図に重ねたもの（見出し・ツール行）の分の余白。範囲合わせ・Google のロゴ・0 件の文言がその下に収まる。
   contentPadding: PaddingValues = PaddingValues(),
@@ -280,14 +354,11 @@ private fun PlacesMapView(
   val scope = rememberCoroutineScope()
   val places = remember(items) { items.map { it.toRegisteredPlace() } }
   val cameraPositionState = camera.position
-  // マーカーの吹き出しをシステムバックで閉じられるようにする。
-  val infoWindow = rememberMapInfoWindowState()
   // 一覧表示の裏に回ったら吹き出しを閉じる。見えない吹き出しにバックを吸われないように。
   LaunchedEffect(visible) { if (!visible) infoWindow.close() }
 
-  // 範囲を合わせるのは、地図を初めて開いたときと絞り込みの結果が変わったときだけ。詳細から戻ったときや、
-  // 一覧表示を挟んで地図に戻ったときは前に見ていた範囲のまま（[camera] は地図表示の外で持っている）。
-  val fitKey = remember(items) { placesFitKey(items) }
+  // 範囲を合わせるのは、地図を初めて開いたときと絞り込みを変えたときだけ（[fitKey]）。詳細から戻ったときや、
+  // 一覧表示を挟んで地図に戻ったとき、地図のシートで登録・削除したときは今の範囲のまま（[camera] は地図表示の外で持っている）。
   var fittedFor by camera::fittedFor
   // 範囲（bounds）で合わせるには地図の大きさが決まっている必要があるので、読み込みを待つ。
   var mapLoaded by remember { mutableStateOf(false) }
@@ -339,6 +410,8 @@ private fun PlacesMapView(
         ),
         contentPadding = contentPadding,
         onMapLoaded = { mapLoaded = true },
+        onPOIClick = { poi -> onPoiClick?.invoke(poi) },
+        onMapClick = { latLng -> onMapClick?.invoke(latLng) },
       ) {
         RegionBoundaries(
           placeIds = remember(boundaryPlaceId) { setOfNotNull(boundaryPlaceId) },
@@ -402,8 +475,19 @@ private fun placesFitUpdate(places: List<RegisteredPlace>, boundsPaddingPx: Int)
   }
 }
 
-/** 地図表示の範囲を最後に合わせたときの印（絞り込んだ場所の id を並べたもの）。 */
-internal fun placesFitKey(items: List<PlaceListItem>): String = items.map { it.place.id }.sorted().joinToString(",")
+/**
+ * 地図表示の範囲を合わせる印（絞り込みの条件と、0 件かどうか）。これが変わったときだけ、絞り込んだ場所が全部入る範囲へ合わせる。
+ * 場所の id ではなく条件にするのは、地図のシートで登録・削除しても、押した所から地図を動かさないため。
+ */
+internal fun PlacesState.mapFitKey(): String = listOf(
+  wishlistFilter.name,
+  visitedFilter.name,
+  categoryFilter.map { it.toString() }.sorted().joinToString(","),
+  regionFilter.map { it.toString() }.sorted().joinToString(","),
+  nameQuery.trim(),
+  // 0 件から場所が出てきたら（読み込み・初めての登録）合わせる。
+  visibleItems.isEmpty().toString(),
+).joinToString("|")
 
 /** 地域の見出しから地図で見るときの寄せ先。[places] はその地域の場所、[region] は Places で引いた地域の範囲（引けなければ null）。 */
 internal data class PlacesMapFocus(val places: List<RegisteredPlace>, val region: GeoBounds?)
