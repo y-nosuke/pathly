@@ -17,9 +17,9 @@ val Typography = Typography(
   // 画面の見出し（一覧の画面の「場所」「履歴」など）
   headlineMedium = Base.copy(fontWeight = FontWeight.Bold, fontSize = 24.sp, lineHeight = 32.sp),
   headlineSmall = Base.copy(fontWeight = FontWeight.Bold, fontSize = 22.sp, lineHeight = 30.sp),
-  // シート・詳細の見出し（施設名・経路名）
+  // 大きな数字（記録中の距離）・ほかの画面の見出し（変更の履歴）
   titleLarge = Base.copy(fontWeight = FontWeight.Bold, fontSize = 20.sp, lineHeight = 28.sp),
-  // 節の見出し・行の主な文字
+  // シート・詳細の見出し（施設名・経路名。太にして使う → SheetHeader）・節の見出し・行の主な文字
   titleMedium = Base.copy(fontWeight = FontWeight.Medium, fontSize = 16.sp, lineHeight = 24.sp, letterSpacing = 0.1.sp),
   titleSmall = Base.copy(fontWeight = FontWeight.Medium, fontSize = 14.sp, lineHeight = 20.sp, letterSpacing = 0.1.sp),
   // 本文

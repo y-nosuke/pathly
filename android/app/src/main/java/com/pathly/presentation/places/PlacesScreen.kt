@@ -370,9 +370,6 @@ internal fun PlaceFormBody(
   priority: Priority,
   onPriorityChange: (Priority) -> Unit,
   modifier: Modifier = Modifier,
-  // この場所の名前（表示名）。名前欄は空で始まるので、識別はこの見出しが担う。
-  // 施設でない地点のように名前が無いときは、操作の説明を入れる。
-  heading: String? = null,
   // 脇役の先頭に置く名前の欄（登録のシートの [PlaceNameField]）。登録済みの場所は見出しを押して開く
   // ダイアログで名前を付けるので渡さない。
   nameField: (@Composable () -> Unit)? = null,
@@ -384,14 +381,6 @@ internal fun PlaceFormBody(
   belowHeading: (@Composable () -> Unit)? = null,
 ) {
   Column(modifier = modifier) {
-    heading?.let {
-      Text(
-        text = it,
-        style = MaterialTheme.typography.titleMedium,
-        fontWeight = FontWeight.Bold,
-        modifier = Modifier.padding(bottom = PathlySpacing.md),
-      )
-    }
     belowHeading?.let {
       it()
       Spacer(modifier = Modifier.height(PathlySpacing.sm))

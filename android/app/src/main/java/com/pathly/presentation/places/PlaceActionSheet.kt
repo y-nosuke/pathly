@@ -38,6 +38,7 @@ import com.pathly.presentation.common.FloatingSheet
 import com.pathly.presentation.common.FloatingSheetState
 import com.pathly.presentation.common.SheetDetent
 import com.pathly.presentation.common.SheetFormLayout
+import com.pathly.presentation.common.SheetHeader
 import com.pathly.presentation.common.rememberFloatingSheetState
 import com.pathly.ui.theme.PathlySpacing
 import kotlinx.coroutines.flow.Flow
@@ -233,8 +234,11 @@ private fun rememberRegisterSheetMinPeekPx(extra: Dp): Float {
 /** 優先度の行（星の 48dp と上の間）。行きたいが入っているときだけ出る。 */
 private val PRIORITY_ROW_HEIGHT = 56.dp
 
-/** 登録のシートのハーフのうち、字の行でない部分（つまみの行・ボタンや欄の枠と余白・登録の行の余白）。エミュレータの実測から。 */
-private val REGISTER_SHEET_MIN_PEEK_SPACING = 216.dp
+/**
+ * 登録のシートのハーフのうち、字の行でない部分（つまみの行・見出しの行の 48dp との差・ボタンや欄の枠と余白・登録の行の余白）。
+ * エミュレータの実測から。
+ */
+private val REGISTER_SHEET_MIN_PEEK_SPACING = 236.dp
 
 /**
  * 未登録の地点/施設を場所として登録する編集部。施設（POI・検索結果）なら Google 情報
@@ -267,6 +271,8 @@ private fun ColumnScope.NewPlaceEditor(
     value = knownDetails ?: googlePlaceId?.let { onFetchPoiDetails(it) }
   }
 
+  // 施設なら名前を見出しに。名前を持たない地点は、何をしようとしているかを出す。本文の外に置き、スクロールしても残す。
+  SheetHeader(title = initialName ?: "この地点を場所として登録")
   SheetFormLayout(
     actions = {
       TextButton(onClick = onDismiss) { Text("やめる") }
@@ -283,8 +289,6 @@ private fun ColumnScope.NewPlaceEditor(
     },
   ) {
     PlaceFormBody(
-      // 施設なら名前を見出しに。名前を持たない地点は、何をしようとしているかを出す。
-      heading = initialName ?: "この地点を場所として登録",
       belowHeading = options?.belowHeading,
       nameField = { PlaceNameField(name = name, onNameChange = { name = it }, prefill = initialName) },
       category = details?.category,

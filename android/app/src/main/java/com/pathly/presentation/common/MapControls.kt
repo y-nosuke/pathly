@@ -50,7 +50,7 @@ fun MapSideActions(
   Row(
     modifier = modifier
       .fillMaxWidth()
-      .padding(horizontal = PathlySpacing.screenEdge),
+      .padding(horizontal = SheetContentHorizontalPadding),
     horizontalArrangement = Arrangement.spacedBy(PathlySpacing.sm),
     verticalAlignment = Alignment.CenterVertically,
     content = content,

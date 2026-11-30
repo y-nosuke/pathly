@@ -11,7 +11,6 @@ import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
@@ -45,6 +44,7 @@ import com.pathly.domain.model.GpsTrack
 import com.pathly.domain.model.Stop
 import com.pathly.domain.model.WishlistFlag
 import com.pathly.presentation.common.SheetContentHorizontalPadding
+import com.pathly.presentation.common.SheetTodoBanner
 import com.pathly.presentation.common.WishlistFlagButton
 import com.pathly.presentation.stops.AddStopActions
 import com.pathly.presentation.stops.CurrentStopListBadge
@@ -230,7 +230,7 @@ internal fun TrackSummaryHeader(
       .padding(bottom = PathlySpacing.sm),
     verticalArrangement = Arrangement.spacedBy(PathlySpacing.sm),
   ) {
-    Column(modifier = Modifier.padding(horizontal = PathlySpacing.screenEdge)) {
+    Column(modifier = Modifier.padding(horizontal = SheetContentHorizontalPadding)) {
       // 1 行目: 時刻の範囲と所要時間（記録中は「記録中」）。
       val endTime = track.endTime
       val timePart = if (endTime != null) {
@@ -277,11 +277,11 @@ internal fun TrackSummaryHeader(
     // 出ているときだけの「やること」。条件付きで出るものは目立たせる（→ docs/designs/ui-direction.md の段分け）。
     // 場所を取得: googlePlaceId が無い場所を Google で命名する（オフラインで解決できなかった分の手動再実行）。
     if (unresolvedCount > 0) {
-      SheetTodoBanner(text = "場所を取得（未取得 ${unresolvedCount}件）", onClick = onResolveNames)
+      SheetTodoBanner(text = "場所を取得（未取得 ${unresolvedCount}件）", onClick = onResolveNames, modifier = Modifier.padding(horizontal = SheetContentHorizontalPadding))
     }
     // 同じ施設の場所があって、まとめるか別のまま残すかを決めていない（→ adr/0037）。
     if (sameFacilityPendingCount > 0) {
-      SheetTodoBanner(text = "同じ施設の確認待ち ${sameFacilityPendingCount}件", onClick = onOpenSameFacility)
+      SheetTodoBanner(text = "同じ施設の確認待ち ${sameFacilityPendingCount}件", onClick = onOpenSameFacility, modifier = Modifier.padding(horizontal = SheetContentHorizontalPadding))
     }
 
     // 立ち寄りを手で足す（検出に頼らない）。記録画面の記録のシートと同じ名前・同じ並び。到着/出発は
@@ -295,33 +295,6 @@ internal fun TrackSummaryHeader(
         onMapPick = onManualAdd,
         mapPickEnabled = canPick,
       )
-    }
-  }
-}
-
-/** シートの中の「やること」の帯。出ているときだけ出し、押すとその操作を始める（右端に ›）。 */
-@Composable
-internal fun SheetTodoBanner(text: String, onClick: () -> Unit) {
-  Surface(
-    onClick = onClick,
-    modifier = Modifier
-      .fillMaxWidth()
-      .padding(horizontal = PathlySpacing.screenEdge)
-      .heightIn(min = 44.dp),
-    shape = MaterialTheme.shapes.small,
-    color = MaterialTheme.colorScheme.tertiaryContainer,
-    contentColor = MaterialTheme.colorScheme.onTertiaryContainer,
-  ) {
-    Row(
-      modifier = Modifier.padding(horizontal = PathlySpacing.md, vertical = PathlySpacing.sm),
-      verticalAlignment = Alignment.CenterVertically,
-    ) {
-      Text(
-        text = text,
-        style = MaterialTheme.typography.labelLarge,
-        modifier = Modifier.weight(1f),
-      )
-      Icon(painter = painterResource(R.drawable.ic_chevron_right), contentDescription = null, modifier = Modifier.size(20.dp))
     }
   }
 }
@@ -347,7 +320,7 @@ internal fun SelectionBar(
     FlowRow(
       modifier = Modifier
         .fillMaxWidth()
-        .padding(start = PathlySpacing.lg, end = PathlySpacing.sm, top = PathlySpacing.xs, bottom = PathlySpacing.xs),
+        .padding(start = SheetContentHorizontalPadding, end = PathlySpacing.sm, top = PathlySpacing.xs, bottom = PathlySpacing.xs),
       horizontalArrangement = Arrangement.spacedBy(PathlySpacing.xs),
       verticalArrangement = Arrangement.Center,
       itemVerticalAlignment = Alignment.CenterVertically,

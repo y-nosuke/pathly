@@ -1,6 +1,5 @@
 package com.pathly.presentation.places
 
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -9,13 +8,9 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.HorizontalDivider
@@ -38,9 +33,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
-import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.pathly.R
 import com.pathly.domain.model.PlaceListItem
@@ -52,8 +45,9 @@ import com.pathly.domain.model.Priority
 import com.pathly.domain.model.SameFacilityPlace
 import com.pathly.presentation.common.NearbyCandidatePickerDialog
 import com.pathly.presentation.common.SameFacilityDialog
-import com.pathly.presentation.common.SheetContentHorizontalPadding
 import com.pathly.presentation.common.SheetFormLayout
+import com.pathly.presentation.common.SheetHeader
+import com.pathly.presentation.common.SheetTodoBanner
 import com.pathly.ui.theme.PathlySpacing
 import com.pathly.util.DateFormatters
 
@@ -250,7 +244,11 @@ internal fun ColumnScope.PlaceEditorBody(
     // 同じ施設の確認待ち（場所を取得・自動の名前付けで分かったもの → adr/0037）。出ているときだけの「やること」なので先頭に。
     val sameFacility = item.sameFacility
     if (sameFacility != null && mergeActions != null) {
-      SameFacilityPendingCard(otherName = sameFacility.name, onOpen = { state.sameFacilityDialogOpen = true })
+      SheetTodoBanner(
+        text = "確認待ち: 「${sameFacility.name ?: "名前の無い場所"}」と同じ施設のようです",
+        onClick = { state.sameFacilityDialogOpen = true },
+        modifier = Modifier.testTag("placeSameFacilityPending"),
+      )
       Spacer(modifier = Modifier.height(PathlySpacing.md))
     }
 
@@ -335,28 +333,12 @@ private fun PlaceEditorHeader(
   menu: @Composable ColumnScope.(close: () -> Unit) -> Unit,
 ) {
   var menuOpen by rememberSaveable { mutableStateOf(false) }
-  Row(
-    modifier = Modifier
-      .fillMaxWidth()
-      .padding(start = SheetContentHorizontalPadding, end = PathlySpacing.xs, bottom = PathlySpacing.xs),
-    verticalAlignment = Alignment.CenterVertically,
+  SheetHeader(
+    title = title,
+    onTitleClick = onTitleClick,
+    titleClickLabel = titleClickLabel,
+    hasActions = true,
   ) {
-    // 押せる範囲は 1 行の名前でも 48dp 以上にする（右の ⋮ と同じ高さ）。
-    Box(
-      modifier = Modifier
-        .weight(1f)
-        .heightIn(min = 48.dp)
-        .clickable(onClickLabel = titleClickLabel, role = Role.Button, onClick = onTitleClick),
-      contentAlignment = Alignment.CenterStart,
-    ) {
-      Text(
-        text = title,
-        style = MaterialTheme.typography.titleMedium,
-        fontWeight = FontWeight.Bold,
-        maxLines = 2,
-        overflow = TextOverflow.Ellipsis,
-      )
-    }
     Box {
       IconButton(onClick = { menuOpen = true }) {
         Icon(painter = painterResource(R.drawable.ic_more_vert), contentDescription = "その他の操作")
@@ -531,29 +513,6 @@ internal fun PlaceEditorDialogs(
 
 /** 見出しを押したときの読み上げ（経路の見出しと同じ言い方）。 */
 internal fun renameLabel(item: PlaceListItem): String = if (item.place.name.isNullOrBlank()) "名前を付ける" else "名前を編集"
-
-/** 「◯◯と同じ施設らしい」の確認待ち。押すと選択肢のダイアログを開く。 */
-@Composable
-private fun SameFacilityPendingCard(otherName: String?, onOpen: () -> Unit) {
-  Card(
-    modifier = Modifier.fillMaxWidth(),
-    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.secondaryContainer),
-  ) {
-    Column(modifier = Modifier.padding(PathlySpacing.md)) {
-      Text(
-        text = "確認待ち: 「${otherName ?: "名前の無い場所"}」と同じ施設のようです",
-        style = MaterialTheme.typography.bodyMedium,
-        color = MaterialTheme.colorScheme.onSecondaryContainer,
-      )
-      Text(
-        text = "まとめるか、別の場所として残すかを選んでください。",
-        style = MaterialTheme.typography.bodySmall,
-        color = MaterialTheme.colorScheme.onSecondaryContainer,
-      )
-      TextButton(onClick = onOpen, modifier = Modifier.align(Alignment.End)) { Text("選ぶ") }
-    }
-  }
-}
 
 /**
  * 行きたいの切り替えの下に出す「行きたいで 3 回行った（最後は 2026/10/02(金)）」。0 回なら null（出さない）。

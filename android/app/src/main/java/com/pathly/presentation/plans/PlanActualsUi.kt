@@ -70,6 +70,7 @@ import com.pathly.presentation.common.MapLayersButton
 import com.pathly.presentation.common.MapMarker
 import com.pathly.presentation.common.MapRegisteredPlaces
 import com.pathly.presentation.common.RegisteredPlacesLayerItems
+import com.pathly.presentation.common.SheetContentHorizontalPadding
 import com.pathly.presentation.common.rememberMarkerIconCache
 import com.pathly.presentation.common.rememberStopLabelsVisible
 import com.pathly.presentation.common.stopLabelGlyph
@@ -445,7 +446,7 @@ internal fun LinkedTrackRow(
       .fillMaxWidth()
       .clickable(onClickLabel = "地図でこの経路に寄せる", onClick = onOpen)
       .heightIn(min = 48.dp)
-      .padding(start = PathlySpacing.screenEdge, end = PathlySpacing.xs)
+      .padding(start = SheetContentHorizontalPadding, end = PathlySpacing.xs)
       .testTag("planLinkedTrack:${track.id}"),
     verticalAlignment = Alignment.CenterVertically,
   ) {

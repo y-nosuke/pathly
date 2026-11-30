@@ -1,7 +1,6 @@
 package com.pathly.presentation.tracking
 
 import androidx.activity.compose.BackHandler
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -42,7 +41,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
@@ -84,7 +83,9 @@ import com.pathly.presentation.common.MapTopBarInset
 import com.pathly.presentation.common.RegisteredPlacesLayerItems
 import com.pathly.presentation.common.SheetContentHorizontalPadding
 import com.pathly.presentation.common.SheetDetent
+import com.pathly.presentation.common.SheetHeader
 import com.pathly.presentation.common.SheetRestoreButtonInset
+import com.pathly.presentation.common.SheetTodoBanner
 import com.pathly.presentation.common.heightOf
 import com.pathly.presentation.common.rememberFixedFloatingSheetState
 import com.pathly.presentation.common.rememberFloatingSheetState
@@ -94,7 +95,6 @@ import com.pathly.presentation.common.toLatLngBounds
 import com.pathly.presentation.history.RenameTrackDialog
 import com.pathly.presentation.history.SameFacilityReview
 import com.pathly.presentation.history.SameFacilityReviewDialog
-import com.pathly.presentation.history.SheetTodoBanner
 import com.pathly.presentation.history.StopNoteDialog
 import com.pathly.presentation.places.PLACE_SHEET_PEEK_FRACTION
 import com.pathly.presentation.places.PlaceEditHost
@@ -146,26 +146,37 @@ internal fun TrackingRecordSheet(
     restoreLabel = if (uiState.isTracking) "▲ 記録中・${formatDistanceKm(uiState.currentTrack?.totalDistanceMeters)}" else "▲ 記録していません",
   ) {
     if (uiState.isTracking) {
-      RecordTrackName(
-        name = uiState.currentTrack?.name,
-        onClick = onRenameTrack,
-        modifier = Modifier.padding(horizontal = SheetContentHorizontalPadding),
+      // 見出しの行は経路の名前（未命名なら「名前を付ける」）。押すと経路詳細と同じ名前のダイアログ。
+      val trackName = uiState.currentTrack?.name
+      SheetHeader(
+        title = trackName ?: "名前を付ける",
+        onTitleClick = onRenameTrack,
+        titleClickLabel = "経路の名前を編集",
+        titleColor = if (trackName != null) Color.Unspecified else MaterialTheme.colorScheme.primary,
       )
       TrackingRecordInfo(
         distanceMeters = uiState.currentTrack?.totalDistanceMeters,
         pointCount = uiState.currentTrack?.points?.size ?: uiState.locationCount,
         currentStopName = uiState.currentStop?.place?.displayName,
         onStopTracking = onStopTracking,
-        modifier = Modifier.padding(horizontal = PathlySpacing.screenEdge),
+        modifier = Modifier.padding(horizontal = SheetContentHorizontalPadding),
       )
       // 出ているときだけの「やること」（経路詳細のシートと同じ帯）。
       if (todos.unresolvedCount > 0) {
         Spacer(modifier = Modifier.height(PathlySpacing.sm))
-        SheetTodoBanner(text = "場所を取得（未取得 ${todos.unresolvedCount}件）", onClick = todos.onResolveNames)
+        SheetTodoBanner(
+          text = "場所を取得（未取得 ${todos.unresolvedCount}件）",
+          onClick = todos.onResolveNames,
+          modifier = Modifier.padding(horizontal = SheetContentHorizontalPadding),
+        )
       }
       if (todos.sameFacilityPendingCount > 0) {
         Spacer(modifier = Modifier.height(PathlySpacing.sm))
-        SheetTodoBanner(text = "同じ施設の確認待ち ${todos.sameFacilityPendingCount}件", onClick = todos.onOpenSameFacility)
+        SheetTodoBanner(
+          text = "同じ施設の確認待ち ${todos.sameFacilityPendingCount}件",
+          onClick = todos.onOpenSameFacility,
+          modifier = Modifier.padding(horizontal = SheetContentHorizontalPadding),
+        )
       }
       Spacer(modifier = Modifier.height(PathlySpacing.md))
       // 「今ここ」は近くの施設候補から選ばせる。「地図で指して追加」はモード（ON=地図タップが立ち寄り追加／OFF=場所登録）。
@@ -189,7 +200,7 @@ internal fun TrackingRecordSheet(
       Row(
         modifier = Modifier
           .fillMaxWidth()
-          .padding(horizontal = PathlySpacing.screenEdge),
+          .padding(horizontal = SheetContentHorizontalPadding),
         verticalAlignment = Alignment.CenterVertically,
       ) {
         Text(
@@ -213,39 +224,6 @@ internal data class RecordSheetTodos(
   val sameFacilityPendingCount: Int = 0,
   val onOpenSameFacility: () -> Unit = {},
 )
-
-/** 記録中の経路の名前（未命名なら「名前を付ける」）。押すと経路詳細と同じ名前のダイアログ。 */
-@Composable
-private fun RecordTrackName(
-  name: String?,
-  onClick: () -> Unit,
-  modifier: Modifier = Modifier,
-) {
-  Row(
-    modifier = modifier
-      .clip(MaterialTheme.shapes.small)
-      .clickable(onClickLabel = "経路の名前を編集", onClick = onClick)
-      .padding(horizontal = PathlySpacing.xs, vertical = PathlySpacing.xxs),
-    verticalAlignment = Alignment.CenterVertically,
-    horizontalArrangement = Arrangement.spacedBy(PathlySpacing.xs),
-  ) {
-    Text(
-      text = name ?: "名前を付ける",
-      style = MaterialTheme.typography.titleSmall,
-      fontWeight = if (name != null) FontWeight.Bold else null,
-      color = if (name != null) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.primary,
-      maxLines = 1,
-      overflow = TextOverflow.Ellipsis,
-      modifier = Modifier.weight(1f, fill = false),
-    )
-    Icon(
-      painter = painterResource(R.drawable.ic_edit),
-      contentDescription = null,
-      tint = MaterialTheme.colorScheme.onSurfaceVariant,
-      modifier = Modifier.size(16.dp),
-    )
-  }
-}
 
 /**
  * 記録中のシートの情報の段: 移動距離・地点数・立ち寄り中（いるときだけ）と、右端の停止。数字は太さで目立たせる。
@@ -303,11 +281,14 @@ private fun RecordInfoColumn(
 /** 距離を「1.82km」の形にする（小数 2 桁）。 */
 internal fun formatDistanceKm(meters: Double?): String = String.format(Locale.ROOT, "%.2fkm", (meters ?: 0.0) / 1000.0)
 
-/** 記録中でまだ立ち寄りが無いときの記録のシートの高さ（つまみ・経路の名前・情報の段と停止・脇役の操作の段・「まだ立ち寄りはありません」）。 */
-internal val RECORDING_SHEET_HEIGHT = 280.dp
+/**
+ * 記録中でまだ立ち寄りが無いときの記録のシートの高さ（つまみ・見出しの行の経路の名前・情報の段と停止・脇役の操作の段・
+ * 「まだ立ち寄りはありません」）。
+ */
+internal val RECORDING_SHEET_HEIGHT = 312.dp
 
 /** 記録中で立ち寄りがあるときの、記録のシートのハーフの高さ（上の段に加えて、新しい立ち寄りが 2 件ほど見える）。 */
-internal val RECORDING_SHEET_WITH_STOPS_HEIGHT = 376.dp
+internal val RECORDING_SHEET_WITH_STOPS_HEIGHT = 408.dp
 
 /** 記録中で立ち寄りがあるときの、記録のシートのフルの高さ（画面に対する割合）。上の区画（検索・ピル・案内の帯）は隠さない高さにとどめる。 */
 internal const val RECORDING_SHEET_FULL_FRACTION = 0.6f

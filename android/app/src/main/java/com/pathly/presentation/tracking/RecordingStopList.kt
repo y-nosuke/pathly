@@ -59,7 +59,7 @@ internal fun RecordingStopList(
       text = if (count == 0) "まだ立ち寄りはありません" else "立ち寄り ${count}件（新しい順）",
       style = MaterialTheme.typography.labelLarge,
       color = MaterialTheme.colorScheme.onSurfaceVariant,
-      modifier = Modifier.padding(horizontal = PathlySpacing.screenEdge),
+      modifier = Modifier.padding(horizontal = SheetContentHorizontalPadding),
     )
     if (count > 0) {
       // 番号は訪問順（古い順に 1, 2, …）のまま、並びだけ新しい順にする。
