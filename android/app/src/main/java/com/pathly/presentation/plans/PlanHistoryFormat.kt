@@ -11,6 +11,7 @@ import com.pathly.domain.model.PlanStatusReason
 import com.pathly.domain.model.PlanVersion
 import com.pathly.domain.model.PlanVersionDiff
 import com.pathly.domain.model.PlanVersionReason
+import com.pathly.presentation.common.LIST_SEPARATOR
 import java.time.LocalDate
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
@@ -61,7 +62,7 @@ internal fun planHistoryEntries(log: PlanHistoryLog, today: LocalDate = LocalDat
     PlanHistoryEntry.Version(
       versionId = version.id,
       at = version.createdAt,
-      title = (listOf(base) + statuses).joinToString("・"),
+      title = (listOf(base) + statuses).joinToString(LIST_SEPARATOR),
       summary = when {
         version.detail == null -> null
         diff != null -> "中身の変更なし".takeIf { changes.isEmpty() }
@@ -163,7 +164,7 @@ internal fun diffSummary(diff: PlanVersionDiff, today: LocalDate = LocalDate.now
     "行のメモ ${diff.noteChangeCount}".takeIf { diff.noteChangeCount > 0 },
     "並び".takeIf { diff.reordered },
   )
-  return parts.joinToString("・").ifEmpty { "中身の変更なし" }
+  return parts.joinToString(LIST_SEPARATOR).ifEmpty { "中身の変更なし" }
 }
 
 /** 履歴の一覧の、変わったものの種類（色を分ける）。 */
@@ -223,7 +224,7 @@ private const val CHANGE_TEXT_MAX = 12
 internal fun contentSummary(detail: PlanDetail, today: LocalDate = LocalDate.now()): String {
   val places = detail.items.count { it.isPlace }
   val memos = detail.items.size - places
-  return listOfNotNull(planDateSummary(detail.plan, today), "場所 $places", "予定 $memos".takeIf { memos > 0 }).joinToString("・")
+  return listOfNotNull(planDateSummary(detail.plan, today), "場所 ${places}件", "予定 ${memos}件".takeIf { memos > 0 }).joinToString(LIST_SEPARATOR)
 }
 
 private fun shortDate(date: LocalDate?, today: LocalDate): String = date?.let { if (it.year == today.year) "${it.monthValue}/${it.dayOfMonth}" else "${it.year}/${it.monthValue}/${it.dayOfMonth}" } ?: "日付なし"

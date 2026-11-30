@@ -35,6 +35,7 @@ import com.pathly.R
 import com.pathly.domain.model.PlanGroup
 import com.pathly.domain.model.PlanStatus
 import com.pathly.domain.model.PlanSummary
+import com.pathly.presentation.common.LIST_SEPARATOR
 import com.pathly.presentation.common.ListGroupHeader
 import com.pathly.presentation.common.ListGroupIndent
 import com.pathly.presentation.common.ListHeader
@@ -184,7 +185,7 @@ private fun PlanRow(summary: PlanSummary, onClick: () -> Unit) {
       Text(
         // 日付なしの区分の中なので「日付なし」は繰り返さない。
         text = (summary.plan.startDate?.let { planDateSummary(summary.plan) } ?: dayCountLabel(summary.plan.dayCount)) +
-          "・" + planProgressLabel(summary),
+          LIST_SEPARATOR + planProgressLabel(summary),
         style = MaterialTheme.typography.bodyMedium,
         color = MaterialTheme.colorScheme.onSurfaceVariant,
         maxLines = 1,

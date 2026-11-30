@@ -61,9 +61,11 @@ import com.pathly.domain.model.PlaceCategory
 import com.pathly.domain.model.PlaceSearchResult
 import com.pathly.domain.model.PlaceVisit
 import com.pathly.domain.model.Priority
+import com.pathly.presentation.common.LIST_SEPARATOR
 import com.pathly.presentation.common.MapMarker
 import com.pathly.presentation.common.MapPinMarker
 import com.pathly.presentation.common.SwipeDismissSnackbarHost
+import com.pathly.presentation.common.formatStay
 import com.pathly.presentation.common.heightOf
 import com.pathly.presentation.common.rememberFloatingSheetState
 import com.pathly.presentation.common.rememberMapInfoWindowState
@@ -334,7 +336,7 @@ internal fun VisitRow(
     )
     Text(
       text = "${DateFormatters.shortTime(visit.arrivalTime)}–" +
-        "${DateFormatters.shortTime(visit.departureTime)} ・滞在${visit.stayMinutes}分",
+        "${DateFormatters.shortTime(visit.departureTime)}$LIST_SEPARATOR${formatStay(visit.stayMinutes)}",
       style = MaterialTheme.typography.bodySmall,
       color = MaterialTheme.colorScheme.onSurfaceVariant,
     )
@@ -506,7 +508,7 @@ internal fun VisitedByStopsChip(visitCount: Int) {
   PlaceStatusChip(
     selected = true,
     onClick = {},
-    label = "訪問済み $visitCount 回",
+    label = "訪問済み ${visitCount}回",
     icon = R.drawable.ic_check_circle,
     color = PathlyTheme.statusColors.visited,
     enabled = false,

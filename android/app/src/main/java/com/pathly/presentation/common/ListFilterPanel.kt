@@ -170,7 +170,7 @@ fun ListFilterPanel(
     ) {
       Row(verticalAlignment = Alignment.CenterVertically) {
         Text(
-          "$resultCount 件",
+          "${resultCount}件",
           style = MaterialTheme.typography.titleSmall,
           color = MaterialTheme.colorScheme.onSurfaceVariant,
           modifier = Modifier.weight(1f),

@@ -32,6 +32,7 @@ import com.pathly.domain.model.Plan
 import com.pathly.domain.model.PlanTrackSource
 import com.pathly.domain.repository.GpsTrackRepository
 import com.pathly.domain.repository.PlanRepository
+import com.pathly.presentation.common.LIST_SEPARATOR
 import com.pathly.presentation.plans.dayCountLabel
 import com.pathly.presentation.plans.formatPlanDate
 import com.pathly.ui.theme.PathlySpacing
@@ -190,5 +191,5 @@ private fun planWhen(plan: Plan, today: LocalDate): String {
   val start = plan.startDate ?: return dayCountLabel(plan.dayCount)
   if (plan.dayCount <= 1) return "${formatPlanDate(start, today)} 日帰り"
   val day = (today.toEpochDay() - start.toEpochDay() + 1).toInt()
-  return "${formatPlanDate(start, today)}〜${formatPlanDate(plan.endDate!!, today)}・${day}日目"
+  return "${formatPlanDate(start, today)}〜${formatPlanDate(plan.endDate!!, today)}$LIST_SEPARATOR${day}日目"
 }

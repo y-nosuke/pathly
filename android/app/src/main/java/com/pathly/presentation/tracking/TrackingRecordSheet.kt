@@ -84,6 +84,7 @@ import com.pathly.presentation.common.SheetDetent
 import com.pathly.presentation.common.SheetHeader
 import com.pathly.presentation.common.SheetRestoreButtonInset
 import com.pathly.presentation.common.SheetTodoBanner
+import com.pathly.presentation.common.formatRecordingKm
 import com.pathly.presentation.common.heightOf
 import com.pathly.presentation.common.rememberFixedFloatingSheetState
 import com.pathly.presentation.common.rememberFloatingSheetState
@@ -246,7 +247,7 @@ private fun TrackingRecordInfo(
     horizontalArrangement = Arrangement.spacedBy(PathlySpacing.lg),
     verticalAlignment = Alignment.CenterVertically,
   ) {
-    RecordInfoColumn(value = formatDistanceKm(distanceMeters), label = "移動距離")
+    RecordInfoColumn(value = formatRecordingKm(distanceMeters), label = "移動距離")
     RecordInfoColumn(value = "$pointCount", label = "地点数")
     if (currentStopName != null) {
       Column(modifier = Modifier.weight(1f)) {
@@ -281,9 +282,6 @@ private fun RecordInfoColumn(
     Text(text = label, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
   }
 }
-
-/** 距離を「1.82km」の形にする（小数 2 桁）。 */
-internal fun formatDistanceKm(meters: Double?): String = String.format(Locale.ROOT, "%.2fkm", (meters ?: 0.0) / 1000.0)
 
 /**
  * 記録中でまだ立ち寄りが無いときの記録のタブの高さ（つまみ・経路の名前・情報の段と停止・脇役の操作の段・

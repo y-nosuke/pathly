@@ -84,7 +84,7 @@ internal fun GpsDebugDialog(
           itemsIndexed(points) { i, p ->
             Column(modifier = Modifier.padding(vertical = PathlySpacing.xs)) {
               Text(
-                "#$i  ${DateFormatters.time(p.timestamp)}" +
+                "#$i  ${DateFormatters.timeWithSeconds(p.timestamp)}" +
                   (if (p.isMock) "  [MOCK]" else ""),
                 style = MaterialTheme.typography.labelMedium,
                 fontWeight = FontWeight.Bold,

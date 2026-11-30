@@ -28,6 +28,8 @@ import com.pathly.domain.model.PlaceListItem
 import com.pathly.domain.model.PlaceWithDistance
 import com.pathly.domain.model.SameFacilityPlace
 import com.pathly.domain.usecase.PlaceEditUseCase
+import com.pathly.presentation.common.LIST_SEPARATOR
+import com.pathly.presentation.common.formatApproxMeters
 import com.pathly.ui.theme.PathlySpacing
 import kotlinx.coroutines.CancellationException
 import kotlin.math.roundToInt
@@ -65,7 +67,7 @@ internal fun PlaceMergePickerDialog(
       Column(verticalArrangement = Arrangement.spacedBy(PathlySpacing.sm)) {
         Text(
           "「${item.displayName}」と同じ場所を選んでください。" +
-            "${PlaceEditUseCase.MERGE_RADIUS_METERS.roundToInt()}m 以内の場所を近い順に出します。",
+            "${PlaceEditUseCase.MERGE_RADIUS_METERS.roundToInt()} m 以内の場所を近い順に出します。",
           style = MaterialTheme.typography.bodyMedium,
         )
         Text(
@@ -129,7 +131,7 @@ private fun CandidateRow(candidate: PlaceWithDistance, lostFacilityNote: String?
   ) {
     Text(candidate.place.displayName, style = MaterialTheme.typography.bodyLarge)
     Text(
-      "${distanceLabel(candidate.distanceMeters)}・${candidate.place.statusLabel}",
+      formatApproxMeters(candidate.distanceMeters) + LIST_SEPARATOR + candidate.place.statusLabel,
       style = MaterialTheme.typography.bodySmall,
       color = MaterialTheme.colorScheme.onSurfaceVariant,
     )
@@ -142,6 +144,3 @@ private fun CandidateRow(candidate: PlaceWithDistance, lostFacilityNote: String?
     }
   }
 }
-
-/** 「約 40m」。10m 未満は「10m 以内」（座標の誤差より細かく見せない）。 */
-private fun distanceLabel(meters: Double): String = if (meters < 10.0) "10m 以内" else "約 ${(meters / 10.0).roundToInt() * 10}m"

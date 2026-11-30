@@ -43,7 +43,7 @@ class HistoryStateTest {
 
   @Test
   fun `名前の検索_未命名は見出しの日付で探す`() {
-    val state = HistoryState(tracks = tracks, nameQuery = "11/07")
+    val state = HistoryState(tracks = tracks, nameQuery = "11/7")
 
     assertEquals(listOf(3L), state.visibleTracks.map { it.id })
   }
@@ -51,7 +51,7 @@ class HistoryStateTest {
   @Test
   fun `名前の検索_名前がある経路は日付では当たらない`() {
     // 名前がある経路の見出しは名前なので、日付（副題）では探さない。
-    val state = HistoryState(tracks = tracks, nameQuery = "11/08")
+    val state = HistoryState(tracks = tracks, nameQuery = "11/8")
 
     assertTrue(state.visibleTracks.isEmpty())
   }

@@ -25,6 +25,8 @@ import com.pathly.presentation.common.StatsSectionTitle
 import com.pathly.presentation.common.StatsTile
 import com.pathly.presentation.common.StatsTileRow
 import com.pathly.presentation.common.StatsTileTone
+import com.pathly.presentation.common.formatDuration
+import com.pathly.presentation.common.formatTotalKm
 import com.pathly.ui.theme.PathlySpacing
 import com.pathly.util.DateFormatters
 
@@ -42,7 +44,7 @@ internal fun HistoryStatsCardContent(
   StatsTileRow {
     StatsTile(
       icon = R.drawable.ic_route,
-      value = if (isFiltered) "${stats.count} / $totalCount 回" else "${stats.count} 回",
+      value = if (isFiltered) "${stats.count} / ${totalCount}回" else "${stats.count}回",
       label = "回数",
       tone = StatsTileTone.PRIMARY,
     )

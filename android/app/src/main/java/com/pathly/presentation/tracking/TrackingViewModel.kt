@@ -460,7 +460,7 @@ class TrackingViewModel @Inject constructor(
                   latitude = loc.latitude,
                   longitude = loc.longitude,
                   accuracy = loc.accuracy,
-                  timestamp = DateFormatters.time(java.util.Date(loc.time)),
+                  timestamp = DateFormatters.timeWithSeconds(java.util.Date(loc.time)),
                 )
               },
               locationCount = count,

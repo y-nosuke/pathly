@@ -182,7 +182,7 @@ internal fun HistoryMapLayout(
 
       val visibleTracks = state.visibleTracks
       TrackPickerSheet(
-        title = if (state.noFilter) "経路 ${visibleTracks.size} 件" else "絞り込んだ経路 ${visibleTracks.size} 件",
+        title = if (state.noFilter) "経路 ${visibleTracks.size}件" else "絞り込んだ経路 ${visibleTracks.size}件",
         listed = visibleTracks,
         selected = state.selected,
         sheetState = sheetState,

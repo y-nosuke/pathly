@@ -24,6 +24,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.pathly.domain.model.Geo
 import com.pathly.domain.model.GpsPoint
+import com.pathly.presentation.common.formatStay
 import com.pathly.ui.theme.PathlySpacing
 import com.pathly.util.DateFormatters
 import java.util.Date
@@ -100,7 +101,7 @@ fun StopRangeEditor(
   val durationMinutes = ((departureTime.time - arrivalTime.time) / 1000 / 60).toInt()
   Column(modifier = modifier, verticalArrangement = Arrangement.spacedBy(PathlySpacing.md)) {
     Text(
-      text = "滞在${durationMinutes}分（青いハイライトが滞在区間）",
+      text = "${formatStay(durationMinutes)}（青いハイライトが滞在区間）",
       style = MaterialTheme.typography.bodyMedium,
       color = MaterialTheme.colorScheme.onSurfaceVariant,
     )
@@ -183,7 +184,7 @@ private fun StepperRow(
       color = MaterialTheme.colorScheme.onSurfaceVariant,
     )
     Text(
-      text = DateFormatters.time(time),
+      text = DateFormatters.shortTime(time),
       style = MaterialTheme.typography.titleMedium,
       fontWeight = FontWeight.Medium,
       modifier = Modifier.padding(start = PathlySpacing.md),

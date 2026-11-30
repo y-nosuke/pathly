@@ -644,7 +644,7 @@ class TrackingScreenTest {
     assertEquals(VISIBLE_REGION_CHIPS + 1, regionMarkers.state.value.markers.size)
     composeTestRule.onAllNodesWithTag("regionMarkerChip").assertCountEquals(VISIBLE_REGION_CHIPS)
     composeTestRule.onNodeWithTag("regionMarkerFoldedChip").assertIsDisplayed().assertIsSelected()
-    composeTestRule.onNodeWithText("他 1 件").assertIsDisplayed()
+    composeTestRule.onNodeWithText("他 1件").assertIsDisplayed()
 
     // 縦のチップへ移ると、まとめの塗りつぶしは外れる。
     composeTestRule.onNodeWithText("地域0").performClick()
@@ -698,7 +698,7 @@ class TrackingScreenTest {
     chip("地域1").dragBy(pitch * 10)
     assertEquals(listOf("p3", "p2", "p0", "p4", "p5", "p6", "p1"), order())
     chip("地域5").assertIsDisplayed()
-    composeTestRule.onNodeWithText("他 2 件").assertIsDisplayed()
+    composeTestRule.onNodeWithText("他 2件").assertIsDisplayed()
 
     // まとめのメニューの「上に出す」で 5 つ目に出し、5 つ目だった地域はまとめの最後へ。メニューは開いたまま。
     composeTestRule.onNodeWithTag("regionMarkerFoldedChip").performClick()
@@ -862,7 +862,7 @@ class TrackingScreenTest {
     }
 
     // 立ち寄り中も数に入れ、新しい順（立ち寄り中 → 2 → 1）に並ぶ。
-    composeTestRule.onNodeWithText("立ち寄り 3件（新しい順）").assertIsDisplayed()
+    composeTestRule.onNodeWithText("立ち寄り3件（新しい順）").assertIsDisplayed()
     // ハーフでは新しい 2 件ほどしか見えないので、広げて全部を出す。
     composeTestRule.onNode(
       SemanticsMatcher("シートを広げる") { it.config.getOrNull(SemanticsActions.OnClick)?.label == "シートを広げる" },
@@ -1193,7 +1193,7 @@ class TrackingScreenTest {
     composeTestRule.onNodeWithText("計画 1").assertIsDisplayed().performClick()
     composeTestRule.onNodeWithText("今日・結び付き").assertIsDisplayed()
     composeTestRule.onNodeWithTag("planOverlayChoice:1").assertIsOn()
-    composeTestRule.onNodeWithText("今日・日帰り").assertIsDisplayed()
+    composeTestRule.onNodeWithText("今日 ・ 日帰り").assertIsDisplayed()
 
     // 外しても行は残り、自動で戻らない（計画の一覧が流れ直しても）。下の区分に二度は出さない。
     composeTestRule.onNodeWithTag("planOverlayChoice:1").performClick()

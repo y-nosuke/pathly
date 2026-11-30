@@ -161,7 +161,7 @@ fun crashReportText(report: CrashReport): String = buildString {
   append(report.detail)
 }
 
-private fun formatOccurredAt(millis: Long): String = Date(millis).let { "${DateFormatters.shortDate(it)} ${DateFormatters.time(it)}" }
+private fun formatOccurredAt(millis: Long): String = Date(millis).let { "${DateFormatters.shortDate(it)} ${DateFormatters.timeWithSeconds(it)}" }
 
 private const val CLIP_LABEL = "Pathly 異常終了の記録"
 const val CRASH_REPORT_ROW_TAG = "crash_report_row"

@@ -60,6 +60,7 @@ import com.pathly.presentation.common.ExpandableListStats
 import com.pathly.presentation.common.FilterChoiceSection
 import com.pathly.presentation.common.FilterPanelButton
 import com.pathly.presentation.common.FilterPanelCloseButton
+import com.pathly.presentation.common.LIST_SEPARATOR
 import com.pathly.presentation.common.ListDisplayMenuButton
 import com.pathly.presentation.common.ListFilterPanel
 import com.pathly.presentation.common.ListGroup
@@ -82,6 +83,9 @@ import com.pathly.presentation.common.StatsTileTone
 import com.pathly.presentation.common.categoryChipLabel
 import com.pathly.presentation.common.choiceLabel
 import com.pathly.presentation.common.flippedChoice
+import com.pathly.presentation.common.formatDuration
+import com.pathly.presentation.common.formatKm
+import com.pathly.presentation.common.formatTotalKm
 import com.pathly.presentation.common.regionChipLabel
 import com.pathly.presentation.common.rememberListMapCamera
 import com.pathly.ui.theme.PathlySpacing
@@ -112,7 +116,7 @@ internal fun ActiveTrackBanner(track: GpsTrack, onClick: () -> Unit, modifier: M
           .background(PathlyTheme.statusColors.visited, CircleShape),
       )
       Text(
-        text = "記録中 ・ ${DateFormatters.shortTime(track.startTime)} から ・ ${formatKm(track.totalDistanceMeters)}",
+        text = "記録中$LIST_SEPARATOR${DateFormatters.shortTime(track.startTime)} から$LIST_SEPARATOR${formatKm(track.totalDistanceMeters)}",
         style = MaterialTheme.typography.titleSmall,
         maxLines = 1,
         overflow = TextOverflow.Ellipsis,
@@ -158,7 +162,7 @@ internal fun TrackRow(
           parts.forEachIndexed { index, part ->
             Text(
               // 区切りは前のまとまりの後ろに付ける（折り返した行が「・」から始まらないように）。
-              text = if (index == parts.lastIndex) part else "$part ・",
+              text = if (index == parts.lastIndex) part else part + LIST_SEPARATOR.trimEnd(),
               style = MaterialTheme.typography.bodySmall,
               color = MaterialTheme.colorScheme.onSurfaceVariant,
               maxLines = 1,
@@ -205,7 +209,7 @@ internal fun TrackRow(
 internal fun trackRowSummaryParts(track: GpsTrack): List<String> {
   val time = DateFormatters.shortTime(track.startTime) + (track.endTime?.let { "–" + DateFormatters.shortTime(it) } ?: "")
   val head = if (track.hasName) "${DateFormatters.shortDate(track.startTime)} $time" else time
-  return listOf(head, formatKm(track.totalDistanceMeters), "立ち寄り ${track.stopCount}")
+  return listOf(head, formatKm(track.totalDistanceMeters), "立ち寄り${track.stopCount}件")
 }
 
 /**
@@ -213,7 +217,7 @@ internal fun trackRowSummaryParts(track: GpsTrack): List<String> {
  * 絞った数字を全体と取り違えないよう「12 / 38 回」と全体の数を添える（一致していても絞り込み中であることは出す）。
  */
 internal fun historyStatsBarItems(tracks: List<GpsTrack>, totalCount: Int, isFiltered: Boolean): List<StatsBarItem> {
-  val count = if (isFiltered) "${tracks.size} / $totalCount 回" else "${tracks.size} 回"
+  val count = if (isFiltered) "${tracks.size} / ${totalCount}回" else "${tracks.size}回"
   val distanceMeters = tracks.sumOf { it.totalDistanceMeters }
   val minutes = tracks.sumOf { durationMinutesOf(it) }
   return listOf(
@@ -224,24 +228,4 @@ internal fun historyStatsBarItems(tracks: List<GpsTrack>, totalCount: Int, isFil
 }
 
 /** 年月のまとまりの見出しの右に出す件数と距離（「5 回 ・ 32.1 km」）。距離の書き方は統計の総距離と同じ。 */
-internal fun trackGroupSummary(group: ListGroup<GpsTrack>): String = "${group.count} 回 ・ ${formatTotalKm(group.allItems().sumOf { it.totalDistanceMeters })}"
-
-/** 合計の距離。100 km 以上は小数を落として 3 桁区切り（「3,815 km」）、それより短ければ小数 1 桁（「4.3 km」）。 */
-internal fun formatTotalKm(meters: Double): String {
-  val km = meters / 1000.0
-  return if (km >= 100) String.format(Locale.ROOT, "%,d km", km.roundToLong()) else String.format(Locale.ROOT, "%.1f km", km)
-}
-
-/** 距離を小数 1 桁の km で（「1.8 km」）。 */
-internal fun formatKm(meters: Double): String = String.format(Locale.ROOT, "%.1f km", meters / 1000.0)
-
-/** 時間を「41 時間 20 分」「45 分」「3 時間」で。 */
-internal fun formatDuration(minutes: Long): String {
-  val h = minutes / 60
-  val m = minutes % 60
-  return when {
-    h == 0L -> "$m 分"
-    m == 0L -> "$h 時間"
-    else -> "$h 時間 $m 分"
-  }
-}
+internal fun trackGroupSummary(group: ListGroup<GpsTrack>): String = "${group.count}回$LIST_SEPARATOR${formatTotalKm(group.allItems().sumOf { it.totalDistanceMeters })}"

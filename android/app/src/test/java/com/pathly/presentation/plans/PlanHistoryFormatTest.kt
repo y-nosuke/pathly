@@ -47,13 +47,13 @@ class PlanHistoryFormatTest {
     val entries = planHistoryEntries(log, today)
 
     assertEquals(
-      listOf("今の版・準備中に戻った", "経路を結び付けて旅行中になった", "場所『場所20』を消したため外れた", "最初の計画"),
+      listOf("今の版 ・ 準備中に戻った", "経路を結び付けて旅行中になった", "場所『場所20』を消したため外れた", "最初の計画"),
       entries.map { it.title },
     )
     assertEquals(listOf("日数 日帰り → 2日"), (entries[0] as PlanHistoryEntry.Version).changes.map { it.text })
     assertEquals(null, (entries[0] as PlanHistoryEntry.Version).summary)
     assertEquals(listOf("− 場所20"), (entries[2] as PlanHistoryEntry.Version).changes.map { it.text })
-    assertEquals("日付なし・日帰り・場所 2", (entries[3] as PlanHistoryEntry.Version).summary)
+    assertEquals("日付なし ・ 日帰り ・ 場所 2件", (entries[3] as PlanHistoryEntry.Version).summary)
   }
 
   @Test
@@ -82,7 +82,7 @@ class PlanHistoryFormatTest {
     val before = detail(place(1, 1, 10, time = 600), place(2, 1, 20))
     val after = detail(place(3, 1, 10, time = 570), place(4, 1, 30), days = 3)
 
-    assertEquals("日数 1→3・場所 +1 −1・時刻 1", diffSummary(PlanVersionDiff.of(before, after), today))
+    assertEquals("日数 1→3 ・ 場所 +1 −1 ・ 時刻 1", diffSummary(PlanVersionDiff.of(before, after), today))
   }
 
   @Test

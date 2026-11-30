@@ -56,7 +56,7 @@ internal fun RecordingStopList(
   }
   Column(modifier = modifier.fillMaxWidth().testTag("recordingStopList")) {
     Text(
-      text = if (count == 0) "まだ立ち寄りはありません" else "立ち寄り ${count}件（新しい順）",
+      text = if (count == 0) "まだ立ち寄りはありません" else "立ち寄り${count}件（新しい順）",
       style = MaterialTheme.typography.labelLarge,
       color = MaterialTheme.colorScheme.onSurfaceVariant,
       modifier = Modifier.padding(horizontal = SheetContentHorizontalPadding),

@@ -21,6 +21,7 @@ import com.pathly.domain.model.GpsTrack
 import com.pathly.domain.model.MapPlaceFilter
 import com.pathly.domain.model.TrackGrouping
 import com.pathly.presentation.common.ListMapMode
+import com.pathly.presentation.common.formatTotalKm
 import com.pathly.presentation.tracking.OverlayTrack
 import com.pathly.ui.theme.PathlyAndroidTheme
 import io.mockk.mockk
@@ -201,7 +202,7 @@ class HistoryScreenTest {
     // Then: 行の 2 行目に時刻・距離・立ち寄りの数。上に統計の帯（回数・距離・時間のタイル）。
     assertRowSummaryDisplayed(tracks[0])
     composeTestRule.onNodeWithTag("listStatsBar").assertIsDisplayed()
-    composeTestRule.onNodeWithContentDescription("回数 1 回").assertIsDisplayed()
+    composeTestRule.onNodeWithContentDescription("回数 1回").assertIsDisplayed()
   }
 
   // 統計の帯を押すとその場で統計のカードに広がり、見出しの行で帯に戻る。いちばん長いお出掛けを押すと経路詳細へ。
@@ -220,7 +221,7 @@ class HistoryScreenTest {
     composeTestRule.onNodeWithTag("listStatsCard").assertIsDisplayed()
     composeTestRule.onNodeWithTag("listStatsBar").assertDoesNotExist()
     composeTestRule.onNodeWithText("回数").assertIsDisplayed()
-    composeTestRule.onNodeWithText("2 回").assertIsDisplayed()
+    composeTestRule.onNodeWithText("2回").assertIsDisplayed()
     composeTestRule.onNodeWithText("月ごとの距離").assertIsDisplayed()
     composeTestRule.onNodeWithTag("statsLongestTrack").assertIsDisplayed().performClick()
     verify { mockOnTrackClick(long) }
@@ -308,15 +309,15 @@ class HistoryScreenTest {
 
     // Then
     composeTestRule
-      .onNodeWithText("立ち寄り 5", substring = true)
+      .onNodeWithText("立ち寄り5件", substring = true)
       .assertIsDisplayed()
 
     composeTestRule
-      .onNodeWithText("立ち寄り 3", substring = true)
+      .onNodeWithText("立ち寄り3件", substring = true)
       .assertIsDisplayed()
 
     composeTestRule
-      .onNodeWithText("立ち寄り 0", substring = true)
+      .onNodeWithText("立ち寄り0件", substring = true)
       .assertIsDisplayed()
 
     // 各トラックにオーバーフローメニュー（その他）が1つずつ存在することを確認。
@@ -436,7 +437,7 @@ class HistoryScreenTest {
 
     // Then - トラックアイテムが表示される
     composeTestRule
-      .onNodeWithText("立ち寄り 0", substring = true)
+      .onNodeWithText("立ち寄り0件", substring = true)
       .assertIsDisplayed()
 
     // 空メッセージは表示されない
@@ -566,7 +567,7 @@ class HistoryScreenTest {
     }
 
     composeTestRule.onNodeWithTag("trackGroup:year:2026").assertIsDisplayed()
-    composeTestRule.onNodeWithText("2 回 ・ ${formatTotalKm(nov.totalDistanceMeters + oct.totalDistanceMeters)}").assertIsDisplayed()
+    composeTestRule.onNodeWithText("2回 ・ ${formatTotalKm(nov.totalDistanceMeters + oct.totalDistanceMeters)}").assertIsDisplayed()
     composeTestRule.onNodeWithText("秋の鎌倉さんぽ").assertIsDisplayed()
     composeTestRule.onAllNodesWithText("高尾山").assertCountEquals(0)
 
@@ -617,7 +618,7 @@ class HistoryScreenTest {
     composeTestRule.onNodeWithText("条件に合う記録がありません").assertIsDisplayed()
     // 検索語は検索欄の × で消すので、絞り込みの欄の軸としては数えない（「すべて外す」も押せない）。
     composeTestRule.onNodeWithText("絞り込み").performClick()
-    composeTestRule.onNodeWithText("0 件").assertIsDisplayed()
+    composeTestRule.onNodeWithText("0件").assertIsDisplayed()
     composeTestRule.onNodeWithText("すべて外す").assertIsNotEnabled()
   }
 
@@ -757,7 +758,7 @@ class HistoryScreenTest {
 
     // 地図表示: 下のシートに絞り込んだ経路の一覧。統計・表示のメニューは出さず、ツール行の右はレイヤー［≋］。
     composeTestRule.onNodeWithTag("historyMapSheet").assertIsDisplayed()
-    composeTestRule.onNodeWithText("経路 2 件").assertIsDisplayed()
+    composeTestRule.onNodeWithText("経路 2件").assertIsDisplayed()
     composeTestRule.onNodeWithText("地図に重ねる経路を選ぶ（1 / 8 本）").assertIsDisplayed()
     composeTestRule.onNodeWithTag("listDisplayMenuButton").assertDoesNotExist()
     composeTestRule.onNodeWithTag("listStatsBar").assertDoesNotExist()
@@ -795,7 +796,7 @@ class HistoryScreenTest {
       }
     }
 
-    composeTestRule.onNodeWithText("絞り込んだ経路 1 件").assertIsDisplayed()
+    composeTestRule.onNodeWithText("絞り込んだ経路 1件").assertIsDisplayed()
     composeTestRule.onNodeWithText("絞り込みの外（重ねている経路）").assertIsDisplayed()
     composeTestRule.onNodeWithText("ほかの経路").assertIsDisplayed()
   }
@@ -815,7 +816,7 @@ class HistoryScreenTest {
       }
     }
 
-    composeTestRule.onNodeWithText("絞り込み 1・1 / 2 件").assertIsDisplayed()
+    composeTestRule.onNodeWithText("絞り込み 1 ・ 1 / 2件").assertIsDisplayed()
     // たたんでも、地図に重ねるもの（レイヤー）は切り替えられる。
     composeTestRule.onNodeWithContentDescription("地図に重ねるもの").assertIsDisplayed()
     composeTestRule.onNodeWithContentDescription("ひろげる").performClick()

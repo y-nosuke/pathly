@@ -550,10 +550,10 @@ internal fun PlaceEditorDialogs(
 internal fun renameLabel(name: String): String = if (name.isBlank()) "名前を付ける" else "名前を編集"
 
 /**
- * 行きたいの切り替えの下に出す「行きたいで 3 回行った（最後は 2026/10/02(金)）」。0 回なら null（出さない）。
+ * 行きたいの切り替えの下に出す「行きたいで3回行った（最後は 10/2(金)）」。0 回なら null（出さない）。
  */
 internal fun wishlistHistoryText(item: PlaceListItem): String? {
   if (item.fulfilledWishCount <= 0) return null
   val last = item.lastFulfilledAt?.let { "（最後は ${DateFormatters.shortDate(it)}）" } ?: ""
-  return "行きたいで ${item.fulfilledWishCount} 回行った$last"
+  return "行きたいで${item.fulfilledWishCount}回行った$last"
 }

@@ -62,6 +62,7 @@ import com.pathly.domain.model.GpsPoint
 import com.pathly.domain.model.GpsTrack
 import com.pathly.domain.model.PlanTrackSource
 import com.pathly.presentation.common.ConfirmDialog
+import com.pathly.presentation.common.LIST_SEPARATOR
 import com.pathly.presentation.common.ListGroupHeader
 import com.pathly.presentation.common.ListHeader
 import com.pathly.presentation.common.MapInfoWindowState
@@ -71,10 +72,10 @@ import com.pathly.presentation.common.MapMarker
 import com.pathly.presentation.common.MapRegisteredPlaces
 import com.pathly.presentation.common.RegisteredPlacesLayerItems
 import com.pathly.presentation.common.SheetContentHorizontalPadding
+import com.pathly.presentation.common.formatKm
 import com.pathly.presentation.common.rememberMarkerIconCache
 import com.pathly.presentation.common.rememberStopLabelsVisible
 import com.pathly.presentation.common.stopLabelGlyph
-import com.pathly.presentation.history.formatKm
 import com.pathly.ui.theme.PathlyMapColors
 import com.pathly.ui.theme.PathlySpacing
 import kotlinx.coroutines.flow.StateFlow
@@ -185,7 +186,7 @@ internal fun PlanActualStops(stops: List<ActualStop>, infoWindow: MapInfoWindowS
         infoWindow = infoWindow,
         state = state,
         title = stop.place.displayName,
-        snippet = if (actual.live) "$arrival – 滞在中" else "$arrival–${CLOCK.format(stop.departureTime.toInstant().atZone(zone))}",
+        snippet = if (actual.live) "$arrival–滞在中" else "$arrival–${CLOCK.format(stop.departureTime.toInstant().atZone(zone))}",
         anchor = icon.anchor,
         zIndex = ACTUAL_STOP_Z_INDEX,
         bubbleColor = color,
@@ -225,7 +226,7 @@ internal fun ActualStopBadge(number: Int, color: Color, modifier: Modifier = Mod
 internal fun actualStopTime(actual: ActualStop, withDate: Boolean, zone: ZoneId = ZoneId.systemDefault()): String {
   val arrival = actual.stop.arrivalTime.toInstant().atZone(zone)
   val date = if (withDate) "${formatPlanDate(arrival.toLocalDate())} " else ""
-  return if (actual.live) "$date${CLOCK.format(arrival)}– 立ち寄り中" else "$date${CLOCK.format(arrival)}–${CLOCK.format(actual.stop.departureTime.toInstant().atZone(zone))}"
+  return if (actual.live) "$date${CLOCK.format(arrival)}–立ち寄り中" else "$date${CLOCK.format(arrival)}–${CLOCK.format(actual.stop.departureTime.toInstant().atZone(zone))}"
 }
 
 /** 計画の行に添える、実際に立ち寄った時刻の 1 行（番号の印・時刻）。 */
@@ -408,7 +409,7 @@ private fun TrackPickRow(
           maxLines = 1,
           overflow = TextOverflow.Ellipsis,
         )
-        listOfNotNull(trackSubtitle(track, zone), supporting).joinToString("・").takeIf { it.isNotEmpty() }?.let {
+        listOfNotNull(trackSubtitle(track, zone), supporting).joinToString(LIST_SEPARATOR).takeIf { it.isNotEmpty() }?.let {
           Text(
             text = it,
             style = MaterialTheme.typography.bodySmall,
@@ -475,7 +476,7 @@ internal fun LinkedTrackRow(
             PlanTrackSource.START -> "自動で結び付け"
             PlanTrackSource.MANUAL -> "手動で結び付け"
           },
-        ).joinToString("・"),
+        ).joinToString(LIST_SEPARATOR),
         style = MaterialTheme.typography.bodySmall,
         color = MaterialTheme.colorScheme.onSurfaceVariant,
         maxLines = 1,
@@ -533,4 +534,4 @@ internal fun trackTitle(track: GpsTrack, zone: ZoneId, today: LocalDate): String
 internal fun trackSubtitle(track: GpsTrack, zone: ZoneId, distanceMeters: Double? = track.storedDistanceMeters): String? = listOfNotNull(
   (CLOCK.format(track.startTime.toInstant().atZone(zone)) + "〜").takeIf { track.hasName },
   distanceMeters?.let(::formatKm),
-).joinToString("・").ifEmpty { null }
+).joinToString(LIST_SEPARATOR).ifEmpty { null }

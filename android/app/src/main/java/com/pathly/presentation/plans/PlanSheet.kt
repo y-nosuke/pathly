@@ -66,6 +66,7 @@ import com.pathly.domain.model.GpsTrack
 import com.pathly.domain.model.PlanDetail
 import com.pathly.domain.model.PlanItem
 import com.pathly.domain.model.PlanStatus
+import com.pathly.presentation.common.LIST_SEPARATOR
 import com.pathly.presentation.common.SheetContentHorizontalPadding
 import com.pathly.ui.theme.PathlyElevation
 import com.pathly.ui.theme.PathlyMapColors
@@ -705,7 +706,7 @@ private fun PlanItemRow(
           }
           if (visits.size > MAX_VISIT_LINES) {
             Text(
-              text = "ほか ${visits.size - MAX_VISIT_LINES} 回",
+              text = "ほか ${visits.size - MAX_VISIT_LINES}回",
               style = MaterialTheme.typography.bodySmall,
               color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
@@ -769,7 +770,7 @@ private fun ActualStopRow(actual: ActualStop, color: Color, onClick: () -> Unit)
         overflow = TextOverflow.Ellipsis,
       )
       Text(
-        text = actualStopTime(actual, withDate = false) + "・予定外",
+        text = actualStopTime(actual, withDate = false) + LIST_SEPARATOR + "予定外",
         style = MaterialTheme.typography.bodySmall,
         color = color,
         maxLines = 1,
