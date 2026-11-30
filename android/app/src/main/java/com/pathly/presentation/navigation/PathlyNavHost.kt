@@ -216,6 +216,7 @@ private fun NavGraphBuilder.placesGraph(navController: NavController) {
         onAddByMap = { navController.navigate(Routes.PLACE_ADD) },
         onAddBySearch = { navController.navigate(Routes.PLACE_SEARCH) },
         onItemClick = { placeId -> navController.navigate(Routes.placeDetail(placeId)) },
+        onOpenTrack = { trackId -> navController.navigate(Routes.trackDetail(trackId)) },
       )
     }
 

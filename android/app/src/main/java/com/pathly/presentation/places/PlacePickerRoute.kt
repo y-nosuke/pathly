@@ -51,7 +51,6 @@ fun PlacePickerRoute(
       onViewModeChange = viewModel::setViewMode,
       onControlsCollapsedChange = viewModel::setControlsCollapsed,
       onItemClick = {},
-      onMapPlaceClick = {},
       onToggleWishlist = viewModel::toggleWishlist,
       statsExpanded = statsExpanded,
       onStatsExpandedChange = viewModel::setStatsExpanded,

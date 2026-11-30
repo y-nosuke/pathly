@@ -336,6 +336,14 @@ internal fun PlaceDetailContent(
   val scope = rememberCoroutineScope()
   // マーカーの吹き出しをシステムバックで閉じられるようにする。
   val infoWindow = rememberMapInfoWindowState()
+  // 地図をタップして場所のシートを開いたら、その場所へアニメーションで寄せる（シートの裏に隠れないように。
+  // 記録画面・計画の詳細・場所タブの地図と同じ）。
+  LaunchedEffect(placeSheetTarget) {
+    val target = placeSheetTarget?.latLng { id ->
+      registeredPlaces.visible.firstOrNull { it.placeId == id }?.let { LatLng(it.latitude, it.longitude) }
+    } ?: return@LaunchedEffect
+    cameraPositionState.animate(CameraUpdateFactory.newLatLng(target))
+  }
 
   Box(modifier = modifier.fillMaxSize()) {
     if (mapContent != null) {

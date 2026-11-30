@@ -146,8 +146,6 @@ internal fun PlacesListContent(
   // 地図表示で、地図に重ねた見出し・ツール行をたたむ（true）／ひろげる（false）。
   onControlsCollapsedChange: (Boolean) -> Unit,
   onItemClick: (PlaceListItem) -> Unit,
-  // 地図表示のマーカーのタップ（場所の id）。一覧の行と同じく場所詳細へ進む。
-  onMapPlaceClick: (Long) -> Unit,
   onToggleWishlist: (PlaceListItem) -> Unit,
   // 統計の帯を統計のカードに広げているか・広げる／畳む。
   statsExpanded: Boolean,
@@ -163,8 +161,16 @@ internal fun PlacesListContent(
   boundaryAvailableInitially: Boolean = false,
   // 選ぶモード（計画の「場所を足す」）。null なら場所タブのふつうの一覧。
   selection: PlaceSelection? = null,
+  // 地図表示で押したものの場所のシート（マーカー＝編集・施設や空き地点＝登録）の操作。null なら地図で押しても
+  // シートを出さない（選ぶモード・地図を描かないテスト）。
+  placeEdit: PlaceEditUi? = null,
+  // 場所のシートの訪問の行から、その経路を開く。
+  onOpenTrack: (trackId: Long) -> Unit = {},
 ) {
   val isMap = state.viewMode == ListMapMode.MAP
+  // 地図表示で押したものの場所のシート。画面は移らず、地図をそこへ寄せてシートを出す（記録画面・場所詳細の地図と同じ）。
+  var placeSheetTarget by remember { mutableStateOf<PlaceSheetTarget?>(null) }
+  val sheetEnabled = placeEdit != null && selection == null
   // 地図表示はタブの中の一段奥の見方として扱い、システムバックで一覧表示へ戻す（タブは離れない）。
   // 吹き出しが出ているときは、後から登録される地図側の処理が先に吹き出しを閉じる。
   BackHandler(enabled = isMap) { onViewModeChange(ListMapMode.LIST) }
@@ -207,6 +213,8 @@ internal fun PlacesListContent(
       regionFocusJob.value?.cancel()
       regionFocus = null
       boundary = null
+      // 場所のシートも閉じる（保存していない変更があれば、シート側が聞く）。
+      placeSheetTarget = null
     }
   }
 
@@ -280,8 +288,17 @@ internal fun PlacesListContent(
           controls = { if (state.items.isNotEmpty()) listControls(true) {} },
           onViewModeChange = onViewModeChange,
           onControlsCollapsedChange = onControlsCollapsedChange,
-          onPlaceClick = { id -> if (selection != null) selection.onToggle(id) else onMapPlaceClick(id) },
+          onPlaceClick = { id ->
+            when {
+              selection != null -> selection.onToggle(id)
+              sheetEnabled -> placeSheetTarget = PlaceSheetTarget.Existing(id)
+            }
+          },
           selectedPlaceIds = selection?.selectedIds.orEmpty(),
+          sheetTarget = placeSheetTarget,
+          onSheetTargetChange = if (sheetEnabled) ({ placeSheetTarget = it }) else null,
+          placeEdit = placeEdit ?: PlaceEditUi.None,
+          onOpenTrack = onOpenTrack,
           focus = regionFocus,
           onFocusConsumed = { regionFocus = null },
           boundary = boundary?.takeIf { boundaryAvailable },
@@ -340,13 +357,16 @@ internal fun PlacesListContent(
 
     if (selection == null) {
       // 右下: 追加（一覧の主役）。一覧表示・地図表示で同じ位置に置き、切り替えても動かないようにする。
-      PlaceAddButton(
-        onAddBySearch = onAddBySearch,
-        onAddByMap = onAddByMap,
-        modifier = Modifier
-          .align(Alignment.BottomEnd)
-          .padding(end = PathlySpacing.screenEdge, bottom = PathlySpacing.screenEdge),
-      )
+      // 地図で場所のシートを開いている間は、シートと重なるので引っ込める。
+      if (!(isMap && placeSheetTarget != null)) {
+        PlaceAddButton(
+          onAddBySearch = onAddBySearch,
+          onAddByMap = onAddByMap,
+          modifier = Modifier
+            .align(Alignment.BottomEnd)
+            .padding(end = PathlySpacing.screenEdge, bottom = PathlySpacing.screenEdge),
+        )
+      }
     } else {
       // 選ぶモードの主役: 選んだ場所を足す（右下の追加の代わり）。
       PlaceSelectionBar(selection, modifier = Modifier.align(Alignment.BottomCenter))

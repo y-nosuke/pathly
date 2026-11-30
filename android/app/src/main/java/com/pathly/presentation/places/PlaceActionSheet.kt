@@ -68,6 +68,17 @@ sealed interface PlaceSheetTarget {
 }
 
 /**
+ * シートの対象の地点。シートを開いたら地図をここへアニメーションで寄せる（シートの裏に隠れないように。
+ * 記録画面・計画の詳細と同じ → docs/specs/map.md）。登録済みの場所は [existingLatLng] で引く。
+ */
+internal fun PlaceSheetTarget.latLng(existingLatLng: (placeId: Long) -> LatLng?): LatLng? = when (this) {
+  is PlaceSheetTarget.NewPoint -> latLng
+  is PlaceSheetTarget.NewPoi -> poi.latLng
+  is PlaceSheetTarget.NewSearchResult -> LatLng(result.latitude, result.longitude)
+  is PlaceSheetTarget.Existing -> existingLatLng(placeId)
+}
+
+/**
  * 登録のシートを計画の詳細から開いたときの違い（→ docs/specs/plans.md の「登録のシート（計画から開いたとき）」）。
  * 場所タブ・記録画面・経路詳細では渡さない（null）。
  */

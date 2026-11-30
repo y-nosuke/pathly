@@ -567,7 +567,6 @@ class PlacesListContentTest {
       onViewModeChange = { state = state.copy(viewMode = it) },
       onControlsCollapsedChange = { state = state.copy(controlsCollapsed = it) },
       onItemClick = {},
-      onMapPlaceClick = {},
       onToggleWishlist = {},
       statsExpanded = statsExpanded,
       onStatsExpandedChange = { statsExpanded = it },
