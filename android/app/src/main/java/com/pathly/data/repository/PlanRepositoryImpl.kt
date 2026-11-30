@@ -214,7 +214,8 @@ class PlanRepositoryImpl @Inject constructor(
   }
 
   override suspend fun savePlan(detail: PlanDetail, draftId: Long?, unlinkTrackIds: Set<Long>): Long {
-    val now = Date()
+    // 版・状態の変更と同じ時計（[PlanHistory.now]）で付ける。別の時計だと、版の並び（作った時刻の順）が前後しうる。
+    val now = Date.from(planHistory.now())
     val plan = detail.plan
     val entity = PlanEntity(
       id = plan.id,
