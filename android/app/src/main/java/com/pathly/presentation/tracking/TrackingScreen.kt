@@ -17,8 +17,8 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
@@ -32,6 +32,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.google.android.gms.maps.model.CameraPosition
 import com.google.android.gms.maps.model.LatLng
 import com.google.android.gms.maps.model.LatLngBounds
+import com.google.maps.android.compose.CameraMoveStartedReason
 import com.google.maps.android.compose.CameraPositionState
 import com.google.maps.android.compose.rememberCameraPositionState
 import com.pathly.domain.model.GeoBounds
@@ -205,7 +206,7 @@ fun TrackingScreen(
   var sheetTab by rememberSaveable { mutableStateOf(TrackingSheetTab.RECORD) }
   var lastIsTracking by rememberSaveable { mutableStateOf(uiState.isTracking) }
   // タブを行き来している間は、シートを前のタブの高さより下げない（タブの行が動かず、続けて押せるように）。
-  // 畳んだとき・記録を始めた／止めたときに、そのタブの本来の高さに戻す。
+  // 地図を触った（動かした・押した）とき・つまみの行を押したとき・畳んだとき・記録を始めた／止めたときに、そのタブの本来の高さに戻す。
   var sheetHeightFloor by remember { mutableStateOf(0.dp) }
   LaunchedEffect(uiState.isTracking) {
     if (lastIsTracking != uiState.isTracking) {
@@ -225,7 +226,10 @@ fun TrackingScreen(
   // 記録の状態（記録中/停止中）ごとの最後の段。最初の立ち寄り・やることの帯で高さが変わって作り直しても、同じ記録の
   // あいだは畳んだまま・広げたままにする（勝手に開いたり縮んだりしない）。記録を始めた・止めたときはハーフで開く。
   var recordSheetDetent by remember { mutableStateOf<Pair<Boolean, SheetDetent>?>(null) }
-  val sheetHeight = maxOf(trackingSheetHeight(sheetTab, uiState.isTracking, hasRecordingStops, todoCount), sheetHeightFloor)
+  val naturalSheetHeight = trackingSheetHeight(sheetTab, uiState.isTracking, hasRecordingStops, todoCount)
+  val sheetHeight = maxOf(naturalSheetHeight, sheetHeightFloor)
+  // 前のタブの高さのまま上げているか（つまみの行を押すと本来の高さに縮める）。
+  val sheetRaised = sheetHeightFloor > naturalSheetHeight
   // タブを替えるときに読む今の高さ（タブの押下は前の合成のときの値を持ったままのことがあるので、いつも最新を読む）。
   val currentSheetHeight by rememberUpdatedState(sheetHeight)
   val recordSheetState = rememberFixedFloatingSheetState(
@@ -289,6 +293,12 @@ fun TrackingScreen(
     trackOverlayViewModel.search(bounds)
   }
 
+  // 地図を指で動かし始めたら、タブを行き来する間だけ上げていたシートは本来の高さに戻す。
+  LaunchedEffect(mapCameraState) {
+    snapshotFlow { mapCameraState.isMoving && mapCameraState.cameraMoveStartedReason == CameraMoveStartedReason.GESTURE }
+      .collect { byGesture -> if (byGesture) sheetHeightFloor = 0.dp }
+  }
+
   // タブを替える。記録のタブを離れたら「地図で指して追加」のモードは抜ける。
   fun selectSheetTab(tab: TrackingSheetTab) {
     if (tab != TrackingSheetTab.RECORD) manualMode = false
@@ -324,6 +334,8 @@ fun TrackingScreen(
    * （[focusInNormal] なら、その地点へも寄せる）。
    */
   fun onMapTap(manual: ManualStopTarget, focusInNormal: Boolean = true, onNormal: () -> Unit) {
+    // 地図を使い始めたので、タブを行き来する間だけ上げていたシートは本来の高さに戻す。
+    sheetHeightFloor = 0.dp
     if (mapSearchOpen) {
       mapSearchOpen = false
       return
@@ -547,6 +559,11 @@ fun TrackingScreen(
         ),
         planOverlay = planOverlay,
         onTogglePlan = planOverlayViewModel::toggle,
+        onShrink = if (sheetRaised) {
+          { sheetHeightFloor = 0.dp }
+        } else {
+          null
+        },
         modifier = Modifier.align(Alignment.BottomCenter),
       )
     }

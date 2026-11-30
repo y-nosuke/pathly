@@ -1074,7 +1074,7 @@ class TrackingScreenTest {
   }
 
   @Test
-  fun trackingScreen_sheetTabs_keepHeightWhileSwitchingUntilCollapsed() {
+  fun trackingScreen_sheetTabs_keepHeightWhileSwitchingUntilShrunk() {
     uiStateFlow.value = TrackingState(hasLocationPermission = true, isTracking = false)
     setTrackingScreen()
     fun tabsTop() = composeTestRule.onNodeWithTag(TAB_RECORD).getBoundsInRoot().top
@@ -1089,7 +1089,18 @@ class TrackingScreenTest {
     composeTestRule.waitForIdle()
     assertEquals(listTop, tabsTop())
 
-    // 畳んで戻すと、記録のタブの本来の高さに戻る。
+    // つまみの行を押すと、記録のタブの本来の高さに縮む。
+    composeTestRule.onNode(
+      SemanticsMatcher("シートを縮める") { it.config.getOrNull(SemanticsActions.OnClick)?.label == "シートを縮める" },
+    ).performClick()
+    composeTestRule.waitForIdle()
+    assertEquals(stoppedTop, tabsTop())
+
+    // 畳んで戻しても、本来の高さに戻る。
+    composeTestRule.onNodeWithTag(TAB_PLANS).performClick()
+    composeTestRule.onNodeWithTag(TAB_RECORD).performClick()
+    composeTestRule.waitForIdle()
+    assertEquals(listTop, tabsTop())
     composeTestRule.onNodeWithContentDescription("シートを畳む").performClick()
     composeTestRule.onNodeWithText("▲ 記録していません").performClick()
     composeTestRule.waitForIdle()

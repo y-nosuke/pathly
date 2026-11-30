@@ -39,12 +39,15 @@ internal fun TrackingSheet(
   planOverlay: PlanOverlayUiState,
   onTogglePlan: (planId: Long, on: Boolean) -> Unit,
   modifier: Modifier = Modifier,
+  /** タブを行き来する間だけ前のタブの高さに上げているとき、つまみの行を押して本来の高さに縮める。 */
+  onShrink: (() -> Unit)? = null,
 ) {
   val planCount = planOverlay.shownCount
   FloatingSheet(
     state = sheetState,
     modifier = modifier.testTag("trackingRecordSheet"),
     restoreLabel = restoreLabelOf(tab, uiState, overlayState.selected.size, planCount),
+    onHandleClick = onShrink,
   ) {
     SheetTabs(
       tabs = TrackingSheetTab.entries.map { t ->

@@ -231,6 +231,8 @@ fun FloatingSheet(
   state: FloatingSheetState,
   modifier: Modifier = Modifier,
   restoreLabel: String? = null,
+  // つまみの行のタップを、ハーフ⇔フルの切り替えの代わりに受ける（高さを一時的に上げているシートを縮めるときなど）。
+  onHandleClick: (() -> Unit)? = null,
   content: @Composable ColumnScope.() -> Unit,
 ) {
   val density = LocalDensity.current
@@ -273,8 +275,9 @@ fun FloatingSheet(
         SheetDragHandle(
           onDrag = { state.dragBy(it) },
           onDragEnd = { state.settleToNearest() },
-          expanded = state.detent == SheetDetent.FULL,
-          onToggle = if (state.hasFull) state::toggleFull else null,
+          // onHandleClick を受けるときは「縮める」（広げたフルと同じ読み上げ）。
+          expanded = onHandleClick != null || state.detent == SheetDetent.FULL,
+          onToggle = onHandleClick ?: if (state.hasFull) state::toggleFull else null,
           onHide = if (state.allowHidden && restoreLabel != null) {
             { state.settleTo(SheetDetent.HIDDEN) }
           } else {
