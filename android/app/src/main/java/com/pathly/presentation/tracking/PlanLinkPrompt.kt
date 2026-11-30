@@ -179,7 +179,7 @@ internal fun PlanLinkPromptDialog(prompt: PlanLinkPrompt, onChoose: (planId: Lon
       }
     },
     confirmButton = {
-      TextButton(onClick = { onChoose(selected) }, modifier = Modifier.testTag("planLinkPromptOk")) { Text("OK") }
+      TextButton(onClick = { onChoose(selected) }, modifier = Modifier.testTag("planLinkPromptOk")) { Text("結び付ける") }
     },
     dismissButton = { TextButton(onClick = onUnlink, modifier = Modifier.testTag("planLinkPromptUnlink")) { Text("結び付けない") } },
   )

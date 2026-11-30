@@ -2,16 +2,13 @@ package com.pathly.presentation.common
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
-import androidx.compose.ui.Modifier
-import androidx.compose.ui.unit.dp
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.text.style.TextAlign
 import com.pathly.ui.theme.PathlySpacing
 
 /** 名前の無い場所を文中で呼ぶときの言い方。 */
@@ -57,24 +54,22 @@ fun SameFacilityDialog(
             color = MaterialTheme.colorScheme.onSurfaceVariant,
           )
         }
-        Button(onClick = onMerge, modifier = Modifier.fillMaxWidth()) {
-          Text("「$other」にまとめる")
-        }
         Text(
-          "立ち寄り・メモ・行きたいは「$other」に引き継ぎます。",
+          "まとめると、立ち寄り・メモ・行きたいは「$other」に引き継ぎます。",
           style = MaterialTheme.typography.bodySmall,
           color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
-        OutlinedButton(onClick = onPickAnother, modifier = Modifier.fillMaxWidth()) {
-          Text("別の施設を選び直す")
-        }
-        OutlinedButton(onClick = onKeepSeparate, modifier = Modifier.fillMaxWidth()) {
-          Text("施設情報なしで、別の場所として残す")
-        }
       }
     },
+    // 選択肢が 3 つ以上なので、字だけのボタンを右寄せで縦に積む（上から 確定 → ほかの選択肢 → あとで。
+    // → docs/designs/ui.md の「ボタンとダイアログ」）。
     confirmButton = {
-      TextButton(onClick = onDismiss) { Text("あとで") }
+      Column(horizontalAlignment = Alignment.End) {
+        TextButton(onClick = onMerge) { Text("「$other」にまとめる", textAlign = TextAlign.End) }
+        TextButton(onClick = onPickAnother) { Text("別の施設を選び直す") }
+        TextButton(onClick = onKeepSeparate) { Text("施設情報なしで、別の場所として残す", textAlign = TextAlign.End) }
+        TextButton(onClick = onDismiss) { Text("あとで") }
+      }
     },
   )
 }

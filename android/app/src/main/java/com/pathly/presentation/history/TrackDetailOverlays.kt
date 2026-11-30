@@ -117,7 +117,7 @@ internal fun CandidateOverlay(
           }
         }
       }
-      // 固定フッター: キャンセル／追加。
+      // 固定フッター: やめる／追加。
       Row(
         modifier = Modifier
           .fillMaxWidth()
@@ -125,7 +125,7 @@ internal fun CandidateOverlay(
           .padding(top = PathlySpacing.sm, bottom = PathlySpacing.lg),
         horizontalArrangement = Arrangement.spacedBy(PathlySpacing.sm),
       ) {
-        TextButton(onClick = onCancel, modifier = Modifier.weight(1f)) { Text("キャンセル") }
+        TextButton(onClick = onCancel, modifier = Modifier.weight(1f)) { Text("やめる") }
         Button(
           onClick = onConfirm,
           enabled = selectedIndices.isNotEmpty(),
@@ -169,7 +169,7 @@ internal fun ManualPickPrompt(
           style = MaterialTheme.typography.bodyMedium,
           modifier = Modifier.weight(1f),
         )
-        TextButton(onClick = onCancel) { Text("キャンセル") }
+        TextButton(onClick = onCancel) { Text("やめる") }
       }
       // 地図に出ていない施設は指しようがないので、名前から選べるようにする。選んだ施設の座標を
       // 指した地点として扱うので、そのあとの流れ（到着・出発の推定、区間の調整）は同じになる。

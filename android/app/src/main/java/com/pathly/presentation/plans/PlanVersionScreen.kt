@@ -59,6 +59,7 @@ import com.pathly.domain.model.PlanItem
 import com.pathly.domain.model.PlanRowChange
 import com.pathly.domain.model.PlanRowDiff
 import com.pathly.domain.model.PlanVersionDiff
+import com.pathly.presentation.common.ConfirmDialog
 import com.pathly.presentation.common.DefaultMapLocation
 import com.pathly.presentation.common.FloatingSheet
 import com.pathly.presentation.common.MapBackTitle
@@ -121,17 +122,16 @@ fun PlanVersionRoute(
     onEditFromVersion = { if (viewModel.hasEditsToReplace) confirmReplace = true else edit() },
   )
   if (confirmReplace) {
-    AlertDialog(
-      onDismissRequest = { confirmReplace = false },
-      title = { Text("この版で置き換えますか？") },
-      text = { Text("保存していない変更（下書き）を、この版の中身で置き換えます。置き換えた後も、↶ で戻せます。") },
-      confirmButton = {
-        TextButton(onClick = {
-          confirmReplace = false
-          edit()
-        }, modifier = Modifier.testTag("planVersionReplace")) { Text("置き換える") }
+    ConfirmDialog(
+      title = "この版で置き換えますか？",
+      text = "保存していない変更（下書き）を、この版の中身で置き換えます。置き換えた後も、↶ で戻せます。",
+      confirmLabel = "置き換える",
+      onConfirm = {
+        confirmReplace = false
+        edit()
       },
-      dismissButton = { TextButton(onClick = { confirmReplace = false }) { Text("やめる") } },
+      onDismiss = { confirmReplace = false },
+      confirmTestTag = "planVersionReplace",
     )
   }
 }

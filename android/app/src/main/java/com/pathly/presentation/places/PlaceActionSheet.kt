@@ -269,7 +269,7 @@ private fun ColumnScope.NewPlaceEditor(
 
   SheetFormLayout(
     actions = {
-      TextButton(onClick = onDismiss) { Text("キャンセル") }
+      TextButton(onClick = onDismiss) { Text("やめる") }
       Button(onClick = {
         // 名前欄は空で始まるので、入力があれば自分で付けた名前。ただし候補を書き換えずに
         // そのまま確定したときは Google の名前と同じなので、ユーザー名としては残さない。

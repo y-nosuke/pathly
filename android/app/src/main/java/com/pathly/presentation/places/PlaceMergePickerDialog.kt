@@ -103,7 +103,7 @@ internal fun PlaceMergePickerDialog(
       }
     },
     confirmButton = {
-      TextButton(onClick = onDismiss) { Text("閉じる") }
+      TextButton(onClick = onDismiss) { Text("やめる") }
     },
   )
 }

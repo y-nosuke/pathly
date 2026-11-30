@@ -42,6 +42,7 @@ import com.pathly.data.backup.BackupCounts
 import com.pathly.data.backup.BackupException
 import com.pathly.domain.model.LocationAccuracy
 import com.pathly.domain.model.ThemeMode
+import com.pathly.presentation.common.ConfirmDialog
 import com.pathly.ui.theme.PathlySpacing
 import com.pathly.util.DateFormatters
 import java.util.Date
@@ -311,21 +312,18 @@ private fun BackupSection(viewModel: SettingsViewModel) {
   }
 
   state.confirm?.let { confirm ->
-    AlertDialog(
-      onDismissRequest = viewModel::cancelImport,
-      title = { Text(if (confirm.isUndo) "読み込む前の状態に戻しますか？" else "このファイルで置き換えますか？") },
-      text = {
-        val s = confirm.summary
-        Text(
-          "今のデータ（記録・場所・設定）をすべて、このファイルの内容に置き換えます。\n\n" +
-            "・${if (confirm.isUndo) "退避" else "書き出し"}日時: ${formatDateTime(s.exportedAtMillis)}\n" +
-            countLines(s.counts) + "\n\n" +
-            "今のデータはアプリ内に退避され、「読み込む前の状態に戻す」で戻せます。" +
-            "置き換えるとアプリが再起動します。",
-        )
-      },
-      confirmButton = { TextButton(onClick = viewModel::confirmImport) { Text("置き換える") } },
-      dismissButton = { TextButton(onClick = viewModel::cancelImport) { Text("やめる") } },
+    val s = confirm.summary
+    ConfirmDialog(
+      title = if (confirm.isUndo) "読み込む前の状態に戻しますか？" else "このファイルで置き換えますか？",
+      text = "今のデータ（記録・場所・設定）をすべて、このファイルの内容に置き換えます。\n\n" +
+        "・${if (confirm.isUndo) "退避" else "書き出し"}日時: ${formatDateTime(s.exportedAtMillis)}\n" +
+        countLines(s.counts) + "\n\n" +
+        "今のデータはアプリ内に退避され、「読み込む前の状態に戻す」で戻せます。" +
+        "置き換えるとアプリが再起動します。",
+      confirmLabel = "置き換える",
+      onConfirm = viewModel::confirmImport,
+      onDismiss = viewModel::cancelImport,
+      destructive = true,
     )
   }
 
@@ -333,7 +331,7 @@ private fun BackupSection(viewModel: SettingsViewModel) {
     AlertDialog(
       onDismissRequest = viewModel::dismissMessage,
       text = { Text(backupMessageText(message)) },
-      confirmButton = { TextButton(onClick = viewModel::dismissMessage) { Text("OK") } },
+      confirmButton = { TextButton(onClick = viewModel::dismissMessage) { Text("閉じる") } },
     )
   }
 

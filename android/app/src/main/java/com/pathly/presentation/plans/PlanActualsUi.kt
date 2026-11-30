@@ -61,6 +61,7 @@ import com.pathly.R
 import com.pathly.domain.model.GpsPoint
 import com.pathly.domain.model.GpsTrack
 import com.pathly.domain.model.PlanTrackSource
+import com.pathly.presentation.common.ConfirmDialog
 import com.pathly.presentation.common.ListGroupHeader
 import com.pathly.presentation.common.ListHeader
 import com.pathly.presentation.common.MapInfoWindowState
@@ -363,18 +364,17 @@ internal fun PlanTrackPicker(
     }
   }
   reassign?.let { (track, otherTitle) ->
-    AlertDialog(
-      onDismissRequest = { reassign = null },
-      modifier = Modifier.testTag("planReassignConfirm"),
-      title = { Text("ほかの計画に結び付いています") },
-      text = { Text("この経路は「$otherTitle」に結び付いています。この計画に付け替えますか？（1 つの経路が結び付く計画は 1 つだけです）") },
-      confirmButton = {
-        TextButton(onClick = {
-          reassign = null
-          onToggle(track, true)
-        }, modifier = Modifier.testTag("planReassignOk")) { Text("付け替える") }
+    ConfirmDialog(
+      title = "ほかの計画に結び付いています",
+      text = "この経路は「$otherTitle」に結び付いています。この計画に付け替えますか？（1 つの経路が結び付く計画は 1 つだけです）",
+      confirmLabel = "付け替える",
+      onConfirm = {
+        reassign = null
+        onToggle(track, true)
       },
-      dismissButton = { TextButton(onClick = { reassign = null }) { Text("やめる") } },
+      onDismiss = { reassign = null },
+      modifier = Modifier.testTag("planReassignConfirm"),
+      confirmTestTag = "planReassignOk",
     )
   }
 }

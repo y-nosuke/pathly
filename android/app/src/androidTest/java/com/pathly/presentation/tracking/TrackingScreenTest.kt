@@ -320,7 +320,7 @@ class TrackingScreenTest {
       .onNodeWithContentDescription("記録停止")
       .performClick()
     composeTestRule
-      .onNodeWithText("停止する")
+      .onNodeWithTag("stopTrackingConfirm")
       .performClick()
 
     verify { mockViewModel.stopTracking() }
@@ -953,7 +953,7 @@ class TrackingScreenTest {
     // 未命名の経路は「名前を付ける」。押すと経路詳細と同じ名前のダイアログ。
     composeTestRule.onNodeWithText("名前を付ける").performClick()
     composeTestRule.onNodeWithText("経路の名前").assertIsDisplayed()
-    composeTestRule.onNodeWithText("キャンセル").performClick()
+    composeTestRule.onNodeWithText("やめる").performClick()
 
     // 未取得の場所があれば「場所を取得」の帯。
     composeTestRule.onNodeWithText("場所を取得（未取得 2件）").performClick()

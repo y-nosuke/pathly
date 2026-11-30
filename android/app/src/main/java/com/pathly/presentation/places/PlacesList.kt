@@ -629,7 +629,7 @@ private fun PlaceSelectionBar(selection: PlaceSelection, modifier: Modifier = Mo
           onClick = selection.onClearAll,
           enabled = selection.selectedIds.isNotEmpty(),
           modifier = Modifier.testTag("placeSelectionClearAll"),
-        ) { Text("全解除") }
+        ) { Text("すべて外す") }
         Spacer(modifier = Modifier.weight(1f))
         TextButton(onClick = selection.onCancel) { Text("やめる") }
         Button(

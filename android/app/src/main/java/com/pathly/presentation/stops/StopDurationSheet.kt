@@ -105,7 +105,7 @@ fun StopDurationSheet(
         .padding(top = PathlySpacing.sm, bottom = PathlySpacing.lg),
       horizontalArrangement = Arrangement.spacedBy(PathlySpacing.sm),
     ) {
-      TextButton(onClick = onCancel, modifier = Modifier.weight(1f)) { Text("キャンセル") }
+      TextButton(onClick = onCancel, modifier = Modifier.weight(1f)) { Text("やめる") }
       Button(
         onClick = { onConfirm(arrivalIdx, departureIdx) },
         // 到着＝出発（滞在0分）は押し間違いでしか作れないので保存させない。
