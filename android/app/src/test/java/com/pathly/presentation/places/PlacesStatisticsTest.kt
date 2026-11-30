@@ -67,10 +67,10 @@ class PlacesStatisticsTest {
   fun statsBar_addsTotalOnlyWhenFiltered() {
     val stats = PlacesStatistics(placeCount = 4, visitedCount = 3, wishedCount = 7, fulfilledCount = 2)
     assertEquals(
-      listOf("場所" to "4 か所", "訪問済み" to "3", "行けた" to "2 / 7"),
+      listOf("場所" to "4か所", "訪問済み" to "3", "行けた" to "2 / 7"),
       placesStatsBarItems(stats, totalCount = 4, isFiltered = false).map { it.label to it.value },
     )
-    assertEquals("4 / 12 か所", placesStatsBarItems(stats, totalCount = 12, isFiltered = true).first().value)
+    assertEquals("4 / 12か所", placesStatsBarItems(stats, totalCount = 12, isFiltered = true).first().value)
   }
 
   private fun item(

@@ -61,7 +61,7 @@ class ManualStopActionsTest {
 
     coVerify { useCase.addWithNearbyCheck(7L, 35.0, 139.0, arrival, departure, "新しい場所", null, any(), null, true) }
     assertNull(actions.nearbyStopPrompt.value)
-    assertEquals(listOf("立ち寄りを追加しました"), messages)
+    assertEquals(listOf("立ち寄りを足しました"), messages)
   }
 
   @Test
@@ -103,7 +103,7 @@ class ManualStopActionsTest {
 
     assertNull("確認は閉じる", actions.nearbyStopPrompt.value)
     coVerify { useCase.addForExistingPlace(7L, 5L, arrival, departure) }
-    assertEquals(listOf("立ち寄りを追加しました"), messages)
+    assertEquals(listOf("立ち寄りを足しました"), messages)
   }
 
   @Test
@@ -118,7 +118,7 @@ class ManualStopActionsTest {
 
     assertNull("確認は閉じる", actions.nearbyStopPrompt.value)
     coVerify { useCase.addAsNew(7L, 35.0, 139.0, arrival, departure, "新しい場所") }
-    assertEquals(listOf("立ち寄りを追加しました"), messages)
+    assertEquals(listOf("立ち寄りを足しました"), messages)
   }
 
   @Test
@@ -130,7 +130,7 @@ class ManualStopActionsTest {
     advanceUntilIdle()
 
     assertTrue(messages.isEmpty())
-    assertEquals(listOf("立ち寄りの追加に失敗しました: boom"), errors)
+    assertEquals(listOf("立ち寄りを足せませんでした"), errors)
   }
 
   @Test
@@ -141,6 +141,6 @@ class ManualStopActionsTest {
     advanceUntilIdle()
 
     coVerify { stopRepository.reassignStopPlace(1L, null, "手入力") }
-    assertEquals(listOf("場所の選び直しに失敗しました: boom"), errors)
+    assertEquals(listOf("場所を選び直せませんでした"), errors)
   }
 }

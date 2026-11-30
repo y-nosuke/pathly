@@ -16,6 +16,7 @@ import com.pathly.domain.repository.PlaceRepository
 import com.pathly.domain.repository.SettingsRepository
 import com.pathly.domain.repository.StopRepository
 import com.pathly.presentation.common.ListMapMode
+import com.pathly.presentation.common.failureMessage
 import com.pathly.presentation.common.toggled
 import com.pathly.presentation.tracking.TrackOverlaySelection
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -117,7 +118,7 @@ class HistoryViewModel @Inject constructor(
         _uiState.update {
           it.copy(
             isLoading = false,
-            errorMessage = "データの読み込みに失敗しました: ${e.message}",
+            errorMessage = failureMessage("データを読み込めませんでした", e),
           )
         }
       }
@@ -266,7 +267,7 @@ class HistoryViewModel @Inject constructor(
       } catch (e: Exception) {
         _uiState.update {
           it.copy(
-            errorMessage = "お気に入りの更新に失敗しました: ${e.message}",
+            errorMessage = failureMessage("お気に入りを変えられませんでした", e),
           )
         }
       }
@@ -281,7 +282,7 @@ class HistoryViewModel @Inject constructor(
       } catch (e: Exception) {
         _uiState.update {
           it.copy(
-            errorMessage = "名前の変更に失敗しました: ${e.message}",
+            errorMessage = failureMessage("名前を変えられませんでした", e),
           )
         }
       }

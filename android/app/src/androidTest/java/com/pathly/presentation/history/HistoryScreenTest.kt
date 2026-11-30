@@ -84,7 +84,7 @@ class HistoryScreenTest {
 
     // Then
     composeTestRule
-      .onNodeWithText("外出履歴")
+      .onNodeWithText("お出掛けの履歴")
       .assertIsDisplayed()
   }
 
@@ -501,11 +501,11 @@ class HistoryScreenTest {
     }
 
     composeTestRule.onNodeWithTag("listSearchBox").assertIsDisplayed()
-    composeTestRule.onNodeWithText("外出履歴").assertDoesNotExist()
+    composeTestRule.onNodeWithText("お出掛けの履歴").assertDoesNotExist()
     composeTestRule.onNodeWithContentDescription("検索を閉じる").performClick()
     verify { mockViewModel.setNameQuery("") }
     uiStateFlow.value = uiStateFlow.value.copy(nameQuery = "")
-    composeTestRule.onNodeWithText("外出履歴").assertIsDisplayed()
+    composeTestRule.onNodeWithText("お出掛けの履歴").assertIsDisplayed()
   }
 
   // 表示のメニュー: 並べ替えの軸と向きを 1 つのメニューで選ぶ。向きは軸に合わせた文言。

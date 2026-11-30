@@ -176,7 +176,7 @@ internal fun TrackRow(
       IconButton(onClick = onToggleFavorite) {
         Icon(
           painter = painterResource(if (track.isFavorite) R.drawable.ic_favorite_filled else R.drawable.ic_favorite),
-          contentDescription = if (track.isFavorite) "お気に入り解除" else "お気に入り",
+          contentDescription = if (track.isFavorite) "お気に入りから外す" else "お気に入り",
           tint = if (track.isFavorite) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
         )
       }

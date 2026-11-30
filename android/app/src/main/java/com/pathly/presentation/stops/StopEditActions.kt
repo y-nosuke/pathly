@@ -6,6 +6,7 @@ import com.pathly.domain.repository.LiveStopRepository
 import com.pathly.domain.repository.PlaceRepository
 import com.pathly.domain.repository.StopRepository
 import com.pathly.domain.usecase.PlaceEditUseCase
+import com.pathly.presentation.common.failureMessage
 import com.pathly.presentation.history.SameFacilityReview
 import com.pathly.presentation.history.TrackStopActions
 import com.pathly.presentation.places.PlaceEditActions
@@ -114,7 +115,7 @@ class StopEditActions internal constructor(
       try {
         placeEditUseCase.toggleWishlist(placeId)
       } catch (e: Exception) {
-        onError("行きたいの更新に失敗しました: ${e.message}")
+        onError(failureMessage("行きたいを変えられませんでした", e))
       }
     }
   }

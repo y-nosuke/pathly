@@ -393,7 +393,7 @@ private fun PlanDetailContent(
   }
   // 地図から足す日: 選んでいる日（「すべて」なら最後の日）。日の終わりの「＋ 足す」からは、その日。
   val addDay = day ?: plan.dayCount
-  val destinationOf: (Int) -> String = { d -> if (plan.isDayTrip) "この計画に足す" else "${dayLabel(plan, d)} に足す" }
+  val destinationOf: (Int) -> String = { d -> if (plan.isDayTrip) "この計画に足す" else "${dayLabel(plan, d)}に足す" }
   // 「＋ 足す」の「検索して足す」「地図で選ぶ」で選んだ日。登録のシートを開くときに足す日の初期にし、使ったら消す。
   var pendingAddDay by remember { mutableStateOf<Int?>(null) }
 

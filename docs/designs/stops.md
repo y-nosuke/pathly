@@ -94,7 +94,7 @@
 - **選び直し（この訪問だけ付け替え）**: `reassignStopPlace`。POI 候補を選べば施設の同一性で同定した place へ、
   名前だけ手入力なら元の座標で新しい USER 場所を作る。**他の経路・訪問は不変**
   （→ [ADR-0007](../adr/0007-reassign-stop-this-visit-only.md)）。
-  - ダイアログの中身は場所詳細の「Googleで情報を取得」と**同じ** `NearbyCandidatePickerDialog`。
+  - ダイアログの中身は場所詳細の「Google で情報を取得」と**同じ** `NearbyCandidatePickerDialog`。
     近くの候補に出ない施設のために**名前での検索**も出す（両画面とも同じ `PlaceNameSearchField`）。
     テキスト欄が2つ並ぶが役目は別で、上は**自分で付ける名前**、下は**施設の検索**。
 - **滞在期間の編集**: `updateStopDuration(stopId, arrival, departure)` が `stops` の到着・出発だけを

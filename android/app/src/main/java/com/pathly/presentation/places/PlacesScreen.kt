@@ -233,7 +233,7 @@ private fun SearchAddContent(
       verticalAlignment = Alignment.CenterVertically,
     ) {
       Text(
-        text = "検索して追加",
+        text = "検索して登録",
         style = MaterialTheme.typography.headlineSmall,
         fontWeight = FontWeight.Bold,
       )

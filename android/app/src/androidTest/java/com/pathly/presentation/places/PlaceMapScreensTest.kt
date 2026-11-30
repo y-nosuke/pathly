@@ -139,7 +139,7 @@ class PlaceMapScreensTest {
 
     composeTestRule.onNodeWithContentDescription("その他の操作").performClick()
     composeTestRule.onNodeWithTag("mapOverflowMenu").assertIsDisplayed()
-    composeTestRule.onNodeWithText("Googleで情報を取得").assertIsDisplayed()
+    composeTestRule.onNodeWithText("Google で情報を取得").assertIsDisplayed()
     composeTestRule.onNodeWithText("ほかの場所とまとめる").assertIsDisplayed()
     composeTestRule.onNodeWithText("この場所を削除").performClick()
 
@@ -222,7 +222,7 @@ class PlaceMapScreensTest {
       }
     }
 
-    composeTestRule.onNodeWithText("地図で選んで追加").assertIsDisplayed()
+    composeTestRule.onNodeWithText("地図で選んで登録").assertIsDisplayed()
     composeTestRule.onNodeWithText("地図をタップして場所を選ぶ").assertIsDisplayed()
     composeTestRule.onNodeWithContentDescription("地図に重ねるもの").assertIsDisplayed()
     // 旧来の左下の「キャンセル」（今の言葉なら「やめる」）は戻るにまとめた。

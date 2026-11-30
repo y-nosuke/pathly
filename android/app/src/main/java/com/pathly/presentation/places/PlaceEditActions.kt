@@ -12,6 +12,7 @@ import com.pathly.domain.model.SameFacilityPlace
 import com.pathly.domain.repository.PlaceSearchRepository
 import com.pathly.domain.repository.WishlistRepository
 import com.pathly.domain.usecase.PlaceEditUseCase
+import com.pathly.presentation.common.failureMessage
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -62,7 +63,7 @@ class PlaceEditActions internal constructor(
       try {
         block()
       } catch (e: Exception) {
-        onError("$failure: ${e.message}")
+        onError(failureMessage(failure, e))
       }
     }
   }
@@ -119,7 +120,7 @@ class PlaceEditActions internal constructor(
   override fun confirmNearbyLink() {
     val prompt = _nearbyRegisterPrompt.value ?: return
     _nearbyRegisterPrompt.value = null
-    launchCatching("紐付けに失敗しました") {
+    launchCatching("紐付けられませんでした") {
       placeEditUseCase.linkToExisting(prompt.nearby.placeId, prompt.wishlist, prompt.priority, prompt.visited, prompt.memo)
       onMessage("この場所に紐付けました")
       onRegistered(prompt.nearby.placeId)
@@ -200,7 +201,7 @@ class PlaceEditActions internal constructor(
    */
   override fun deletePlace(placeId: Long) {
     val name = placeNameOf(placeId)
-    launchCatching("削除に失敗しました") {
+    launchCatching("削除できませんでした") {
       wishlistRepository.deletePlace(placeId)
       _deleteUndo.update { it.deleted(name) }
     }
@@ -213,7 +214,7 @@ class PlaceEditActions internal constructor(
 
   /** 直近の削除（[isMerge] ならまとめ）を取り消して元に戻す（スナックバーの「取り消す」）。 */
   override fun undoDelete(isMerge: Boolean) {
-    launchCatching("取り消しに失敗しました") {
+    launchCatching("取り消せませんでした") {
       if (isMerge) placeEditUseCase.undoMerge() else wishlistRepository.undoLastPlaceDeletion()
     }
   }
@@ -250,7 +251,7 @@ class PlaceEditActions internal constructor(
   }
 
   private companion object {
-    const val REGISTER_FAILED = "場所の登録に失敗しました"
-    const val SAVE_FAILED = "保存に失敗しました"
+    const val REGISTER_FAILED = "場所を登録できませんでした"
+    const val SAVE_FAILED = "保存できませんでした"
   }
 }

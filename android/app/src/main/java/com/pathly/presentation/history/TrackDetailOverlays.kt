@@ -72,7 +72,7 @@ internal fun CandidateOverlay(
       // 見出しの行（スクロールしない）。つまみの行が無いので上に余白を足す。
       SheetHeader(
         title = "一覧に無い立ち寄り ${candidates.size}件",
-        subtitle = "オレンジのピンが候補です。行をタップすると地図が寄ります。追加するものを選んでください。",
+        subtitle = "オレンジのピンが候補です。行をタップすると地図が寄ります。足すものを選んでください。",
         modifier = Modifier.padding(top = PathlySpacing.sm),
       )
       // 候補リスト（このカード内でスクロール）。
@@ -114,7 +114,7 @@ internal fun CandidateOverlay(
         Button(
           onClick = onConfirm,
           enabled = selectedIndices.isNotEmpty(),
-        ) { Text("追加（${selectedIndices.size}件）") }
+        ) { Text("足す（${selectedIndices.size}件）") }
       }
     }
   }

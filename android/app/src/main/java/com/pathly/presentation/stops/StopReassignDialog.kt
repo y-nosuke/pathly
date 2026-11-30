@@ -28,7 +28,7 @@ fun StopReassignDialog(
     longitude = stop.place.longitude,
     reloadKey = stop.id,
     title = "場所を選び直す",
-    currentLabel = "現在: ${stop.place.name ?: stop.place.googleName ?: "未命名"}",
+    currentLabel = "現在: ${stop.place.name ?: stop.place.googleName ?: "名前の無い場所"}",
     description = "この訪問だけを、正しい場所に付け替えます（他の経路・訪問は変わりません）。",
     confirmLabel = "この場所に直す",
     allowCustomName = true,

@@ -24,6 +24,7 @@ import com.pathly.domain.repository.SettingsRepository
 import com.pathly.domain.repository.WishlistRepository
 import com.pathly.domain.usecase.PlaceEditUseCase
 import com.pathly.presentation.common.ListMapMode
+import com.pathly.presentation.common.failureMessage
 import com.pathly.presentation.common.toggled
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -164,7 +165,7 @@ class PlacesViewModel @Inject constructor(
         _uiState.update {
           it.copy(
             isLoading = false,
-            errorMessage = "場所の読み込みに失敗しました: ${e.message}",
+            errorMessage = failureMessage("場所を読み込めませんでした", e),
           )
         }
       }
@@ -263,7 +264,7 @@ class PlacesViewModel @Inject constructor(
       try {
         placeEditUseCase.toggleWishlist(item.place.id)
       } catch (e: Exception) {
-        _uiState.update { it.copy(errorMessage = "更新に失敗しました: ${e.message}") }
+        _uiState.update { it.copy(errorMessage = failureMessage("変えられませんでした", e)) }
       }
     }
   }
@@ -274,7 +275,7 @@ class PlacesViewModel @Inject constructor(
       try {
         wishlistRepository.renamePlace(placeId, name)
       } catch (e: Exception) {
-        _uiState.update { it.copy(errorMessage = "名前の変更に失敗しました: ${e.message}") }
+        _uiState.update { it.copy(errorMessage = failureMessage("名前を変えられませんでした", e)) }
       }
     }
   }
@@ -285,7 +286,7 @@ class PlacesViewModel @Inject constructor(
       try {
         wishlistRepository.updatePlaceNote(placeId, note)
       } catch (e: Exception) {
-        _uiState.update { it.copy(errorMessage = "更新に失敗しました: ${e.message}") }
+        _uiState.update { it.copy(errorMessage = failureMessage("変えられませんでした", e)) }
       }
     }
   }
@@ -295,7 +296,7 @@ class PlacesViewModel @Inject constructor(
       try {
         wishlistRepository.setVisited(id, visited)
       } catch (e: Exception) {
-        _uiState.update { it.copy(errorMessage = "更新に失敗しました: ${e.message}") }
+        _uiState.update { it.copy(errorMessage = failureMessage("変えられませんでした", e)) }
       }
     }
   }
@@ -342,7 +343,7 @@ class PlacesViewModel @Inject constructor(
     viewModelScope.launch {
       val result = placeSearchRepository.fetch(placeId)
       if (result == null) {
-        _uiState.update { it.copy(errorMessage = "場所の取得に失敗しました（オフライン等）") }
+        _uiState.update { it.copy(errorMessage = "場所を取得できませんでした（オフラインなど）") }
       } else {
         _uiState.update { it.copy(search = it.search.copy(result = result)) }
       }

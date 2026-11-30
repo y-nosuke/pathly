@@ -6,6 +6,7 @@ import com.pathly.domain.model.RegisteredPlace
 import com.pathly.domain.repository.LiveStopRepository
 import com.pathly.domain.repository.StopRepository
 import com.pathly.domain.usecase.AddManualStopUseCase
+import com.pathly.presentation.common.failureMessage
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -42,9 +43,9 @@ class ManualStopActions internal constructor(
     val id = trackId() ?: return
     scope.launch {
       try {
-        if (block(id)) onMessage("立ち寄りを追加しました")
+        if (block(id)) onMessage("立ち寄りを足しました")
       } catch (e: Exception) {
-        onError("立ち寄りの追加に失敗しました: ${e.message}")
+        onError(failureMessage("立ち寄りを足せませんでした", e))
       }
     }
   }
@@ -148,7 +149,7 @@ class ManualStopActions internal constructor(
       try {
         stopRepository.reassignStopPlace(stopId, chosen, customName)
       } catch (e: Exception) {
-        onError("場所の選び直しに失敗しました: ${e.message}")
+        onError(failureMessage("場所を選び直せませんでした", e))
       }
     }
   }

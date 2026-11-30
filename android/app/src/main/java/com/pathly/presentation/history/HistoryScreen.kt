@@ -131,7 +131,7 @@ fun HistoryScreen(
   var searchOpen by rememberSaveable { mutableStateOf(false) }
   val header: @Composable () -> Unit = {
     ListHeader(
-      title = "外出履歴",
+      title = "お出掛けの履歴",
       query = uiState.nameQuery,
       onQueryChange = viewModel::setNameQuery,
       searchPlaceholder = "名前・日付で検索",
