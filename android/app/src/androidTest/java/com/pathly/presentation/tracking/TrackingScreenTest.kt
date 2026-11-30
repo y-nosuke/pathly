@@ -17,6 +17,7 @@ import androidx.compose.ui.test.assertIsNotSelected
 import androidx.compose.ui.test.assertIsOff
 import androidx.compose.ui.test.assertIsOn
 import androidx.compose.ui.test.assertIsSelected
+import androidx.compose.ui.test.getBoundsInRoot
 import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasAnyDescendant
 import androidx.compose.ui.test.hasContentDescription
@@ -1070,6 +1071,29 @@ class TrackingScreenTest {
     // 記録のタブに戻る。
     composeTestRule.onNodeWithTag(TAB_RECORD).performClick()
     composeTestRule.onNodeWithText("記録していません").assertIsDisplayed()
+  }
+
+  @Test
+  fun trackingScreen_sheetTabs_keepHeightWhileSwitchingUntilCollapsed() {
+    uiStateFlow.value = TrackingState(hasLocationPermission = true, isTracking = false)
+    setTrackingScreen()
+    fun tabsTop() = composeTestRule.onNodeWithTag(TAB_RECORD).getBoundsInRoot().top
+    val stoppedTop = tabsTop()
+
+    // 履歴のタブは高い。そこから停止中の記録のタブに戻っても、下がらない（タブの行が同じ位置に留まる）。
+    composeTestRule.onNodeWithTag(TAB_TRACKS).performClick()
+    composeTestRule.waitForIdle()
+    val listTop = tabsTop()
+    assert(listTop < stoppedTop) { "履歴のタブが高くなっていない: $listTop, $stoppedTop" }
+    composeTestRule.onNodeWithTag(TAB_RECORD).performClick()
+    composeTestRule.waitForIdle()
+    assertEquals(listTop, tabsTop())
+
+    // 畳んで戻すと、記録のタブの本来の高さに戻る。
+    composeTestRule.onNodeWithContentDescription("シートを畳む").performClick()
+    composeTestRule.onNodeWithText("▲ 記録していません").performClick()
+    composeTestRule.waitForIdle()
+    assertEquals(stoppedTop, tabsTop())
   }
 
   @Test

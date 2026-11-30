@@ -30,6 +30,10 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.text
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
@@ -179,32 +183,39 @@ fun SheetTabs(
     Row(modifier = Modifier.weight(1f).fillMaxHeight().selectableGroup()) {
       tabs.forEachIndexed { index, tab ->
         val selected = index == selectedIndex
-        Column(
+        val fullLabel = if (tab.count > 0) "${tab.label} ${tab.count}" else tab.label
+        val color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
+        Row(
           modifier = Modifier
             .fillMaxHeight()
             .clip(MaterialTheme.shapes.small)
             .selectable(selected = selected, role = Role.Tab, onClick = { onSelect(index) })
+            // 読み上げとテストでは「履歴 2」の 1 つの名前にする（幅を取るための見えない字は読ませない）。
+            .semantics { text = AnnotatedString(fullLabel) }
             .padding(horizontal = PathlySpacing.sm)
             .then(tab.testTag?.let { Modifier.testTag(it) } ?: Modifier),
-          verticalArrangement = Arrangement.Center,
+          verticalAlignment = Alignment.CenterVertically,
         ) {
-          // 下線はタブの字の幅にそろえる。
-          Column(modifier = Modifier.width(IntrinsicSize.Max)) {
+          // 字の幅で隣のタブが動かないよう、名前は太字の幅、数はどのタブも 1 桁分の場所をはじめから取る
+          // （選ぶと太字になる・数が付くたびに右のタブがずれないように。3 つのタブの間隔もそろう）。
+          Column(modifier = Modifier.width(IntrinsicSize.Max).clearAndSetSemantics {}) {
             Spacer(modifier = Modifier.height(TAB_INDICATOR_HEIGHT))
-            Text(
-              text = if (tab.count > 0) "${tab.label} ${tab.count}" else tab.label,
-              style = MaterialTheme.typography.titleSmall,
-              fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
-              color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
-              maxLines = 1,
-            )
+            Box {
+              TabText(tab.label, FontWeight.Bold, Color.Transparent)
+              TabText(tab.label, if (selected) FontWeight.Bold else FontWeight.Medium, color)
+            }
             Spacer(modifier = Modifier.height(PathlySpacing.xxs))
+            // 下線はタブの名前の幅にそろえる。
             Box(
               modifier = Modifier
                 .fillMaxWidth()
                 .height(TAB_INDICATOR_HEIGHT)
                 .background(if (selected) MaterialTheme.colorScheme.primary else Color.Transparent, PathlyShapes.pill),
             )
+          }
+          Box(modifier = Modifier.clearAndSetSemantics {}) {
+            TabText(" 8", FontWeight.Bold, Color.Transparent)
+            if (tab.count > 0) TabText(" ${tab.count}", if (selected) FontWeight.Bold else FontWeight.Medium, color)
           }
         }
       }
@@ -214,3 +225,8 @@ fun SheetTabs(
 }
 
 private val TAB_INDICATOR_HEIGHT = 3.dp
+
+@Composable
+private fun TabText(text: String, fontWeight: FontWeight, color: Color) {
+  Text(text = text, style = MaterialTheme.typography.titleSmall, fontWeight = fontWeight, color = color, maxLines = 1)
+}

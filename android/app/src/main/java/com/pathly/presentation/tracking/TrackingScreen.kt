@@ -17,6 +17,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
@@ -203,10 +204,14 @@ fun TrackingScreen(
   // 下のシートのタブ（記録・履歴・計画）。記録を始めた・止めたときは記録のタブに戻す。
   var sheetTab by rememberSaveable { mutableStateOf(TrackingSheetTab.RECORD) }
   var lastIsTracking by rememberSaveable { mutableStateOf(uiState.isTracking) }
+  // タブを行き来している間は、シートを前のタブの高さより下げない（タブの行が動かず、続けて押せるように）。
+  // 畳んだとき・記録を始めた／止めたときに、そのタブの本来の高さに戻す。
+  var sheetHeightFloor by remember { mutableStateOf(0.dp) }
   LaunchedEffect(uiState.isTracking) {
     if (lastIsTracking != uiState.isTracking) {
       lastIsTracking = uiState.isTracking
       sheetTab = TrackingSheetTab.RECORD
+      sheetHeightFloor = 0.dp
     }
   }
   // 下のシート（記録のタブは、記録中は情報と脇役の操作と立ち寄りの一覧、停止中は小さな段）。ほかのシートが出ている間は下がる。
@@ -220,14 +225,18 @@ fun TrackingScreen(
   // 記録の状態（記録中/停止中）ごとの最後の段。最初の立ち寄り・やることの帯で高さが変わって作り直しても、同じ記録の
   // あいだは畳んだまま・広げたままにする（勝手に開いたり縮んだりしない）。記録を始めた・止めたときはハーフで開く。
   var recordSheetDetent by remember { mutableStateOf<Pair<Boolean, SheetDetent>?>(null) }
+  val sheetHeight = maxOf(trackingSheetHeight(sheetTab, uiState.isTracking, hasRecordingStops, todoCount), sheetHeightFloor)
+  // タブを替えるときに読む今の高さ（タブの押下は前の合成のときの値を持ったままのことがあるので、いつも最新を読む）。
+  val currentSheetHeight by rememberUpdatedState(sheetHeight)
   val recordSheetState = rememberFixedFloatingSheetState(
     initialDetent = recordSheetDetent?.takeIf { it.first == uiState.isTracking }?.second ?: SheetDetent.PEEK,
-    height = trackingSheetHeight(sheetTab, uiState.isTracking, hasRecordingStops, todoCount),
+    height = sheetHeight,
     fullFraction = trackingSheetFullFraction(sheetTab, uiState.isTracking, hasRecordingStops),
   )
   LaunchedEffect(recordSheetState, uiState.isTracking) {
     snapshotFlow { recordSheetState.detent }.collect { detent ->
       recordSheetDetent = uiState.isTracking to detent
+      if (detent == SheetDetent.HIDDEN) sheetHeightFloor = 0.dp
     }
   }
   // いま地図の下に出ているシート（地図の下の余白・右下の操作の位置を合わせる）。
@@ -284,6 +293,7 @@ fun TrackingScreen(
   fun selectSheetTab(tab: TrackingSheetTab) {
     if (tab != TrackingSheetTab.RECORD) manualMode = false
     if (tab == TrackingSheetTab.TRACKS) searchTracksInView()
+    if (tab != sheetTab) sheetHeightFloor = currentSheetHeight
     sheetTab = tab
   }
 
