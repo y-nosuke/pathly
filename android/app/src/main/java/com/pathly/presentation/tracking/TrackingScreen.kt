@@ -46,6 +46,7 @@ import com.pathly.presentation.common.CloseInfoWindowWithSheet
 import com.pathly.presentation.common.DefaultMapLocation
 import com.pathly.presentation.common.MapTopBarInset
 import com.pathly.presentation.common.SheetDetent
+import com.pathly.presentation.common.SheetLowerTo
 import com.pathly.presentation.common.SheetRestoreButtonInset
 import com.pathly.presentation.common.SwipeDismissSnackbarHost
 import com.pathly.presentation.common.heightOf
@@ -206,7 +207,7 @@ fun TrackingScreen(
   var sheetTab by rememberSaveable { mutableStateOf(TrackingSheetTab.RECORD) }
   var lastIsTracking by rememberSaveable { mutableStateOf(uiState.isTracking) }
   // タブを行き来している間は、シートを前のタブの高さより下げない（タブの行が動かず、続けて押せるように）。
-  // 地図を触った（動かした・押した）とき・つまみの行を押したとき・畳んだとき・記録を始めた／止めたときに、そのタブの本来の高さに戻す。
+  // 地図を触った（動かした・押した）とき・下へ引いた／▼ を押したとき・畳んだとき・記録を始めた／止めたときに、そのタブの本来の高さに戻す。
   var sheetHeightFloor by remember { mutableStateOf(0.dp) }
   LaunchedEffect(uiState.isTracking) {
     if (lastIsTracking != uiState.isTracking) {
@@ -228,7 +229,7 @@ fun TrackingScreen(
   var recordSheetDetent by remember { mutableStateOf<Pair<Boolean, SheetDetent>?>(null) }
   val naturalSheetHeight = trackingSheetHeight(sheetTab, uiState.isTracking, hasRecordingStops, todoCount)
   val sheetHeight = maxOf(naturalSheetHeight, sheetHeightFloor)
-  // 前のタブの高さのまま上げているか（つまみの行を押すと本来の高さに縮める）。
+  // 前のタブの高さのまま上げているか（下へ引く・▼ で本来の高さに縮める）。
   val sheetRaised = sheetHeightFloor > naturalSheetHeight
   // タブを替えるときに読む今の高さ（タブの押下は前の合成のときの値を持ったままのことがあるので、いつも最新を読む）。
   val currentSheetHeight by rememberUpdatedState(sheetHeight)
@@ -559,11 +560,7 @@ fun TrackingScreen(
         ),
         planOverlay = planOverlay,
         onTogglePlan = planOverlayViewModel::toggle,
-        onShrink = if (sheetRaised) {
-          { sheetHeightFloor = 0.dp }
-        } else {
-          null
-        },
+        lowerTo = if (sheetRaised) SheetLowerTo(naturalSheetHeight) { sheetHeightFloor = 0.dp } else null,
         modifier = Modifier.align(Alignment.BottomCenter),
       )
     }

@@ -7,6 +7,7 @@ import androidx.compose.ui.unit.Dp
 import com.pathly.domain.model.GpsTrack
 import com.pathly.presentation.common.FloatingSheet
 import com.pathly.presentation.common.FloatingSheetState
+import com.pathly.presentation.common.SheetLowerTo
 import com.pathly.presentation.common.SheetTab
 import com.pathly.presentation.common.SheetTabs
 import com.pathly.presentation.common.SheetTabsHeight
@@ -39,15 +40,15 @@ internal fun TrackingSheet(
   planOverlay: PlanOverlayUiState,
   onTogglePlan: (planId: Long, on: Boolean) -> Unit,
   modifier: Modifier = Modifier,
-  /** タブを行き来する間だけ前のタブの高さに上げているとき、つまみの行を押して本来の高さに縮める。 */
-  onShrink: (() -> Unit)? = null,
+  /** タブを行き来する間だけ前のタブの高さに上げているとき、下へ引く・▼ で縮める先（本来の高さ）。 */
+  lowerTo: SheetLowerTo? = null,
 ) {
   val planCount = planOverlay.shownCount
   FloatingSheet(
     state = sheetState,
     modifier = modifier.testTag("trackingRecordSheet"),
     restoreLabel = restoreLabelOf(tab, uiState, overlayState.selected.size, planCount),
-    onHandleClick = onShrink,
+    lowerTo = lowerTo,
   ) {
     SheetTabs(
       tabs = TrackingSheetTab.entries.map { t ->

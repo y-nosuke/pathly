@@ -33,7 +33,9 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.swipeDown
 import androidx.compose.ui.test.swipeRight
+import androidx.compose.ui.unit.dp
 import androidx.test.espresso.Espresso
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
@@ -1089,22 +1091,26 @@ class TrackingScreenTest {
     composeTestRule.waitForIdle()
     assertEquals(listTop, tabsTop())
 
-    // つまみの行を押すと、記録のタブの本来の高さに縮む。
-    composeTestRule.onNode(
-      SemanticsMatcher("シートを縮める") { it.config.getOrNull(SemanticsActions.OnClick)?.label == "シートを縮める" },
-    ).performClick()
+    // 上げている間の ▼ は、畳まずに本来の高さへ縮める。
+    composeTestRule.onNodeWithContentDescription("シートを縮める").performClick()
     composeTestRule.waitForIdle()
     assertEquals(stoppedTop, tabsTop())
+    composeTestRule.onNodeWithText("記録していません").assertIsDisplayed()
 
-    // 畳んで戻しても、本来の高さに戻る。
+    // 下へ少し引いても、本来の高さへ縮める。
     composeTestRule.onNodeWithTag(TAB_PLANS).performClick()
     composeTestRule.onNodeWithTag(TAB_RECORD).performClick()
     composeTestRule.waitForIdle()
     assertEquals(listTop, tabsTop())
-    composeTestRule.onNodeWithContentDescription("シートを畳む").performClick()
-    composeTestRule.onNodeWithText("▲ 記録していません").performClick()
+    composeTestRule.onNodeWithTag("sheetDragHandle").performTouchInput {
+      swipeDown(startY = centerY, endY = centerY + 60.dp.toPx(), durationMillis = 300)
+    }
     composeTestRule.waitForIdle()
     assertEquals(stoppedTop, tabsTop())
+
+    // 上げていなければ、▼ は今までどおり畳む。
+    composeTestRule.onNodeWithContentDescription("シートを畳む").performClick()
+    composeTestRule.onNodeWithText("▲ 記録していません").assertIsDisplayed()
   }
 
   @Test

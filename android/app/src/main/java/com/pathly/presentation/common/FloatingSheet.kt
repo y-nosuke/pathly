@@ -27,12 +27,14 @@ import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalWindowInfo
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
@@ -231,11 +233,12 @@ fun FloatingSheet(
   state: FloatingSheetState,
   modifier: Modifier = Modifier,
   restoreLabel: String? = null,
-  // つまみの行のタップを、ハーフ⇔フルの切り替えの代わりに受ける（高さを一時的に上げているシートを縮めるときなど）。
-  onHandleClick: (() -> Unit)? = null,
+  // ハーフを一時的に上げているとき、下へ引く・▼ で戻す先（畳む代わりに、まずこの高さへ縮める）。
+  lowerTo: SheetLowerTo? = null,
   content: @Composable ColumnScope.() -> Unit,
 ) {
   val density = LocalDensity.current
+  val lowerSlopPx = with(density) { LOWER_SLOP.toPx() }
   // 高さの読み取りはここ（シートの内側）だけに閉じ込める。
   val heightPx = state.currentHeightPx()
   Column(modifier = modifier, horizontalAlignment = Alignment.CenterHorizontally) {
@@ -274,21 +277,41 @@ fun FloatingSheet(
       ) {
         SheetDragHandle(
           onDrag = { state.dragBy(it) },
-          onDragEnd = { state.settleToNearest() },
-          // onHandleClick を受けるときは「縮める」（広げたフルと同じ読み上げ）。
-          expanded = onHandleClick != null || state.detent == SheetDetent.FULL,
-          onToggle = onHandleClick ?: if (state.hasFull) state::toggleFull else null,
-          onHide = if (state.allowHidden && restoreLabel != null) {
-            { state.settleTo(SheetDetent.HIDDEN) }
-          } else {
-            null
+          onDragEnd = {
+            val h = state.currentHeightPx()
+            // 上げたハーフから下へ引いたら、本来の高さへ縮める（大きく引いたら今までどおり畳む）。
+            if (lowerTo != null && state.detent == SheetDetent.PEEK && h < state.peekPx - lowerSlopPx) {
+              // 高さは rememberFixedFloatingSheetState と同じく文字の大きさの設定で伸ばす。
+              val lowPx = with(density) { lowerTo.height.toPx() } * density.fontScale.coerceAtLeast(1f)
+              if (state.allowHidden && h < lowPx * 0.55f) state.settleTo(SheetDetent.HIDDEN) else lowerTo.onLower()
+            } else {
+              state.settleToNearest()
+            }
           },
+          expanded = state.detent == SheetDetent.FULL,
+          onToggle = if (state.hasFull) state::toggleFull else null,
+          onHide = when {
+            lowerTo != null -> lowerTo.onLower
+
+            state.allowHidden && restoreLabel != null -> {
+              { state.settleTo(SheetDetent.HIDDEN) }
+            }
+
+            else -> null
+          },
+          hideLabel = if (lowerTo != null) "シートを縮める" else "シートを畳む",
         )
         content()
       }
     }
   }
 }
+
+/** [FloatingSheet] のハーフを一時的に上げているときに、下へ引く・▼ で縮める先の高さと、縮めるときに呼ぶもの。 */
+class SheetLowerTo(val height: Dp, val onLower: () -> Unit)
+
+// 上げたハーフから下へ引いたとき、これより少ししか引いていなければ元の高さに戻す（指のぶれで縮めない）。
+private val LOWER_SLOP = 24.dp
 
 /**
  * シート上部のつまみの行。縦ドラッグでシート高さを変える（中身のスクロールとは独立）。
@@ -301,15 +324,20 @@ private fun SheetDragHandle(
   expanded: Boolean,
   onToggle: (() -> Unit)?,
   onHide: (() -> Unit)?,
+  hideLabel: String = "シートを畳む",
 ) {
+  // ドラッグの受け口は 1 度だけ作るので、シートの state が作り直されても（高さが変わったとき）最新のものを呼ぶ。
+  val currentOnDrag by rememberUpdatedState(onDrag)
+  val currentOnDragEnd by rememberUpdatedState(onDragEnd)
   Box(
     modifier = Modifier
       .fillMaxWidth()
+      .testTag("sheetDragHandle")
       .pointerInput(Unit) {
         detectVerticalDragGestures(
-          onVerticalDrag = { _, dragAmount -> onDrag(dragAmount) },
-          onDragEnd = onDragEnd,
-          onDragCancel = onDragEnd,
+          onVerticalDrag = { _, dragAmount -> currentOnDrag(dragAmount) },
+          onDragEnd = { currentOnDragEnd() },
+          onDragCancel = { currentOnDragEnd() },
         )
       }
       .then(
@@ -340,7 +368,7 @@ private fun SheetDragHandle(
       ) {
         Icon(
           painter = painterResource(R.drawable.ic_expand_more),
-          contentDescription = "シートを畳む",
+          contentDescription = hideLabel,
           tint = MaterialTheme.colorScheme.onSurfaceVariant,
         )
       }
