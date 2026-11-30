@@ -1,6 +1,5 @@
 package com.pathly.presentation.places
 
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -9,13 +8,9 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.HorizontalDivider
@@ -38,9 +33,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
-import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.pathly.R
 import com.pathly.domain.model.PlaceListItem
@@ -52,7 +45,6 @@ import com.pathly.domain.model.Priority
 import com.pathly.domain.model.SameFacilityPlace
 import com.pathly.presentation.common.NearbyCandidatePickerDialog
 import com.pathly.presentation.common.SameFacilityDialog
-import com.pathly.presentation.common.SheetContentHorizontalPadding
 import com.pathly.presentation.common.SheetFormLayout
 import com.pathly.presentation.common.SheetHeader
 import com.pathly.presentation.common.SheetTodoBanner
@@ -521,8 +513,6 @@ internal fun PlaceEditorDialogs(
 
 /** 見出しを押したときの読み上げ（経路の見出しと同じ言い方）。 */
 internal fun renameLabel(item: PlaceListItem): String = if (item.place.name.isNullOrBlank()) "名前を付ける" else "名前を編集"
-
-}
 
 /**
  * 行きたいの切り替えの下に出す「行きたいで 3 回行った（最後は 2026/10/02(金)）」。0 回なら null（出さない）。
