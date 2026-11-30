@@ -198,8 +198,8 @@ class PlaceMapScreensTest {
     composeTestRule.onNodeWithText("地図で選んで追加").assertIsDisplayed()
     composeTestRule.onNodeWithText("地図をタップして場所を選ぶ").assertIsDisplayed()
     composeTestRule.onNodeWithContentDescription("地図に重ねるもの").assertIsDisplayed()
-    // 旧来の左下の「キャンセル」は戻るにまとめた。
-    composeTestRule.onNodeWithText("キャンセル").assertDoesNotExist()
+    // 旧来の左下の「キャンセル」（今の言葉なら「やめる」）は戻るにまとめた。
+    composeTestRule.onNodeWithText("やめる").assertDoesNotExist()
 
     composeTestRule.onNodeWithContentDescription("戻る").performClick()
     assertTrue(cancelled)

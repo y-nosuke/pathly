@@ -20,6 +20,7 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.test.performTouchInput
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.pathly.domain.model.GpsPoint
@@ -500,9 +501,12 @@ class TrackDetailScreenTest {
     composeTestRule.onNodeWithContentDescription("操作").performClick()
     composeTestRule.onNodeWithText("名前を編集").performClick()
     composeTestRule.onNodeWithText("場所の名前").assertIsDisplayed()
+    // 名前が変わるまでは保存を押せない（経路・場所の名前のダイアログで同じ → NameDialog）。
+    composeTestRule.onNodeWithText("保存").assertIsNotEnabled()
+    composeTestRule.onNodeWithTag("placeNameField").performTextReplacement("新名")
     composeTestRule.onNodeWithText("保存").performClick()
 
-    verify { onEdit(9L, "旧名") }
+    verify { onEdit(9L, "新名") }
   }
 
   @Test
@@ -663,9 +667,9 @@ class TrackDetailScreenTest {
       }
     }
 
-    // 長押しで選択モードに入り、全選択で2件そろえてから「まとめる」。
+    // 長押しで選択モードに入り、すべて選ぶで2件そろえてから「まとめる」。
     composeTestRule.onAllNodesWithText("動物園")[0].performTouchInput { longClick() }
-    composeTestRule.onNodeWithText("全選択").performClick()
+    composeTestRule.onNodeWithText("すべて選ぶ").performClick()
     composeTestRule.onNodeWithText("2件選択中").assertIsDisplayed()
     composeTestRule.onNodeWithText("まとめる").performClick()
 
@@ -693,7 +697,7 @@ class TrackDetailScreenTest {
     }
 
     composeTestRule.onNodeWithText("動物園").performTouchInput { longClick() }
-    composeTestRule.onNodeWithText("全選択").performClick()
+    composeTestRule.onNodeWithText("すべて選ぶ").performClick()
     composeTestRule.onNodeWithText("まとめる").assertIsNotEnabled()
   }
 

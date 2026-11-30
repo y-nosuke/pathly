@@ -71,6 +71,7 @@ import com.pathly.domain.model.RegisteredPlace
 import com.pathly.domain.model.Stop
 import com.pathly.domain.model.WishlistFlag
 import com.pathly.presentation.common.CloseInfoWindowWithSheet
+import com.pathly.presentation.common.ConfirmDialog
 import com.pathly.presentation.common.DefaultMapLocation
 import com.pathly.presentation.common.FloatingSheet
 import com.pathly.presentation.common.FloatingSheetState
@@ -91,7 +92,6 @@ import com.pathly.presentation.common.rememberFloatingSheetState
 import com.pathly.presentation.common.rememberMapInfoWindowState
 import com.pathly.presentation.common.toGeoBounds
 import com.pathly.presentation.common.toLatLngBounds
-import com.pathly.presentation.history.PlaceNameDialog
 import com.pathly.presentation.history.RenameTrackDialog
 import com.pathly.presentation.history.SameFacilityReview
 import com.pathly.presentation.history.SameFacilityReviewDialog
@@ -100,6 +100,7 @@ import com.pathly.presentation.history.StopNoteDialog
 import com.pathly.presentation.places.PLACE_SHEET_PEEK_FRACTION
 import com.pathly.presentation.places.PlaceEditHost
 import com.pathly.presentation.places.PlaceEditUi
+import com.pathly.presentation.places.PlaceNameDialog
 import com.pathly.presentation.places.PlaceSheetTarget
 import com.pathly.presentation.stops.AddStopActions
 import com.pathly.presentation.stops.LiveStopActions
@@ -152,7 +153,7 @@ internal fun InterruptedTrackDialog(
     },
     confirmButton = {
       TextButton(onClick = onResume) {
-        Text("再開する")
+        Text("再開")
       }
     },
     dismissButton = {
@@ -169,18 +170,16 @@ internal fun StopTrackingConfirmDialog(
   onConfirm: () -> Unit,
   onDismiss: () -> Unit,
 ) {
-  AlertDialog(
-    onDismissRequest = onDismiss,
-    title = { Text("記録を停止しますか？") },
-    text = { Text("記録を停止して履歴に保存します。") },
-    confirmButton = {
-      TextButton(onClick = onConfirm) {
-        Text("停止する")
-      }
-    },
-    dismissButton = {
-      TextButton(onClick = onDismiss) { Text("続ける") }
-    },
+  ConfirmDialog(
+    title = "記録を停止しますか？",
+    text = "記録を停止して履歴に保存します。",
+    confirmLabel = "停止",
+    onConfirm = onConfirm,
+    onDismiss = onDismiss,
+    destructive = true,
+    // 「やめる」だと記録をやめる（停止）と読み違えるので、続く方を書く。
+    dismissLabel = "続ける",
+    confirmTestTag = "stopTrackingConfirm",
   )
 }
 
@@ -399,7 +398,7 @@ internal fun TrackingStopDialogs(
   }
   editingStop?.let { stop ->
     PlaceNameDialog(
-      stop = stop,
+      place = stop.place,
       onDismiss = onDismissEditingStop,
       onConfirm = { name ->
         stopEdit.updatePlaceName(stop.place.id, name)

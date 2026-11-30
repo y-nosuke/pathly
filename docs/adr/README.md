@@ -71,3 +71,4 @@
 | [0053](0053-confirm-only-what-cannot-be-undone.md)          | 確認ダイアログは戻せない操作だけに出し、戻せる削除は取り消しのスナックバーで、組み立てる編集は「保存」で確定する           | Accepted |
 | [0054](0054-plan-status-and-version-history.md)             | 計画は状態を列に持ち、保存のたびの版と状態の変化を別の表に履歴として残す                                                   | Accepted |
 | [0055](0055-stop-marker-label-with-category-icon.md)        | 立ち寄りの印の名札に業種のアイコンを付け、引いた地図では番号だけにする                                                     | Accepted |
+| [0056](0056-button-and-dialog-conventions.md)               | ボタンは「やめる」「動詞の確定」にそろえ、ダイアログのボタンは字だけで確定を右（縦なら上）に置く                           | Accepted |

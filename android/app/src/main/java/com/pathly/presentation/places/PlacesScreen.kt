@@ -232,7 +232,7 @@ private fun SearchAddContent(
         style = MaterialTheme.typography.headlineSmall,
         fontWeight = FontWeight.Bold,
       )
-      TextButton(onClick = onCancel) { Text("閉じる") }
+      TextButton(onClick = onCancel) { Text("やめる") }
     }
 
     Spacer(modifier = Modifier.height(PathlySpacing.sm))

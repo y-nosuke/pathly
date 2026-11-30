@@ -256,7 +256,7 @@ fun ManualStopSheet(
         .padding(top = PathlySpacing.sm, bottom = PathlySpacing.lg),
       horizontalArrangement = Arrangement.spacedBy(PathlySpacing.sm),
     ) {
-      TextButton(onClick = onCancel, modifier = Modifier.weight(1f)) { Text("キャンセル") }
+      TextButton(onClick = onCancel, modifier = Modifier.weight(1f)) { Text("やめる") }
       Button(
         onClick = {
           val picked = selected

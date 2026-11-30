@@ -31,6 +31,7 @@ import androidx.compose.ui.unit.dp
 import com.pathly.data.crash.CrashKind
 import com.pathly.data.crash.CrashReport
 import com.pathly.data.crash.CrashReportFiles
+import com.pathly.presentation.common.ConfirmDialog
 import com.pathly.ui.theme.PathlySpacing
 import com.pathly.util.DateFormatters
 import kotlinx.coroutines.launch
@@ -85,16 +86,16 @@ fun CrashReportSection(
   opened?.let { report -> CrashReportDialog(report, onDismiss = { opened = null }) }
 
   if (confirmClear) {
-    AlertDialog(
-      onDismissRequest = { confirmClear = false },
-      text = { Text("異常終了の記録をすべて消しますか？元には戻せません。") },
-      confirmButton = {
-        TextButton(onClick = {
-          confirmClear = false
-          onClear()
-        }) { Text("消す") }
+    ConfirmDialog(
+      title = "異常終了の記録を消しますか？",
+      text = "異常終了の記録をすべて消します。元には戻せません。",
+      confirmLabel = "消す",
+      onConfirm = {
+        confirmClear = false
+        onClear()
       },
-      dismissButton = { TextButton(onClick = { confirmClear = false }) { Text("やめる") } },
+      onDismiss = { confirmClear = false },
+      destructive = true,
     )
   }
 }
