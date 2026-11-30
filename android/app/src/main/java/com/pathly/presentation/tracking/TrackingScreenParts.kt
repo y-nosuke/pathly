@@ -75,8 +75,6 @@ import com.pathly.presentation.common.ConfirmDialog
 import com.pathly.presentation.common.DefaultMapLocation
 import com.pathly.presentation.common.FloatingSheet
 import com.pathly.presentation.common.FloatingSheetState
-import com.pathly.presentation.common.MapLayerActionItem
-import com.pathly.presentation.common.MapLayerDivider
 import com.pathly.presentation.common.MapLayersButton
 import com.pathly.presentation.common.MapNoticeBanner
 import com.pathly.presentation.common.MapSideActions
@@ -183,13 +181,10 @@ internal fun StopTrackingConfirmDialog(
 }
 
 /**
- * 記録画面の上の区画。左は検索の入口、右端はレイヤー［≋］（登録済みの場所の表示・絞り込み、この範囲の経路）。
- * その下（上の下）に、今の状態（[status]）を積む。
+ * 記録画面の上の区画。左は検索の入口、右端はレイヤー［≋］（登録済みの場所の表示・絞り込み。経路と計画を重ねるのは
+ * 下のシートのタブ → adr/0057）。その下（上の下）に、今の状態（[status]）を積む。
  *
- * @param overlayEnabled 立ち寄りの追加中は、そちらのシートが優先なので「この範囲の経路」を押せなくする。
  * @param registerEnabled 立ち寄りの追加中は登録できないので、検索の入口を「地域を検索」にする（窓も地域だけを出す）。
- * @param plansActive 計画を重ねているか（レイヤーのボタンを塗る）。
- * @param planItems レイヤーの末尾の「計画を重ねる」（`close` でパネルを閉じる）。
  */
 @Composable
 internal fun TrackingTopBar(
@@ -198,14 +193,9 @@ internal fun TrackingTopBar(
   mapPlaceFilter: MapPlaceFilter,
   onToggleRegisteredPlaces: () -> Unit,
   onMapPlaceFilterChange: (MapPlaceFilter) -> Unit,
-  overlayActive: Boolean,
-  overlayEnabled: Boolean,
   registerEnabled: Boolean,
-  onToggleOverlay: () -> Unit,
   onSearch: () -> Unit,
   modifier: Modifier = Modifier,
-  plansActive: Boolean = false,
-  planItems: @Composable (close: () -> Unit) -> Unit = {},
   status: @Composable () -> Unit = {},
 ) {
   MapTopBar(
@@ -215,9 +205,9 @@ internal fun TrackingTopBar(
     },
     actions = {
       MapLayersButton(
-        active = showRegisteredPlaces || overlayActive || plansActive,
+        active = showRegisteredPlaces,
         filtered = showRegisteredPlaces && !mapPlaceFilter.isEmpty,
-      ) { close ->
+      ) {
         RegisteredPlacesLayerItems(
           show = showRegisteredPlaces,
           onToggle = onToggleRegisteredPlaces,
@@ -225,21 +215,6 @@ internal fun TrackingTopBar(
           places = registeredPlaces,
           onFilterChange = onMapPlaceFilterChange,
         )
-        MapLayerDivider()
-        // この範囲の経路: 押した時点で地図に映っている範囲で探す（地図を動かすたびには探さない）。もう一度押すと閉じる。
-        MapLayerActionItem(
-          icon = R.drawable.ic_route,
-          title = "この範囲の経路",
-          supporting = if (overlayActive) "表示中（押すと閉じる）" else "いま見えている範囲で前に通った道",
-          selected = overlayActive,
-          enabled = overlayEnabled,
-          onClick = {
-            close()
-            onToggleOverlay()
-          },
-        )
-        MapLayerDivider()
-        planItems(close)
       }
     },
     status = { status() },

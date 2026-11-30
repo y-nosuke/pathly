@@ -33,12 +33,12 @@ data class OverlayTrack(
 data class TrackFocusRequest(val trackId: Long, val nonce: Int)
 
 /**
- * 記録画面の「経路」（地図に映っている範囲の過去の経路を一覧から選んで重ねる）の状態。
- * 選んだ経路は範囲を探し直しても外すまで残る。一覧を閉じると重ねた線も消す（一覧と線をひと続きで使う）。
+ * 記録画面の下のシートの「履歴」のタブ（地図に映っている範囲の過去の経路を一覧から選んで重ねる）の状態。
+ * 選んだ経路は範囲を探し直しても、タブを替えても、外すまで残る（→ adr/0057）。
  */
 data class TrackOverlayState(
-  // 一覧のシートを出しているか（閉じると重ねた線も消す）。
-  val isSheetOpen: Boolean = false,
+  // 一度でも探したか（まだなら「0 件」ではなく、探していないことを出す）。
+  val hasSearched: Boolean = false,
   val isSearching: Boolean = false,
   // 最後に探した範囲に入る経路（新しい順）。
   val inRange: List<GpsTrack> = emptyList(),

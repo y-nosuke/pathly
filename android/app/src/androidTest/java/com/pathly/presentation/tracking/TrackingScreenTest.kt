@@ -17,6 +17,7 @@ import androidx.compose.ui.test.assertIsNotSelected
 import androidx.compose.ui.test.assertIsOff
 import androidx.compose.ui.test.assertIsOn
 import androidx.compose.ui.test.assertIsSelected
+import androidx.compose.ui.test.getBoundsInRoot
 import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasAnyDescendant
 import androidx.compose.ui.test.hasContentDescription
@@ -32,7 +33,9 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.swipeDown
 import androidx.compose.ui.test.swipeRight
+import androidx.compose.ui.unit.dp
 import androidx.test.espresso.Espresso
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
@@ -1029,27 +1032,97 @@ class TrackingScreenTest {
   }
 
   @Test
-  fun trackingScreen_layers_containRegisteredPlacesAndRoutesInRange() {
-    composeTestRule.setContent {
-      PathlyAndroidTheme {
-        TrackingScreen(
-          onRequestPermission = mockOnRequestPermission,
-          viewModel = mockViewModel,
-          trackOverlayViewModel = overlayViewModel,
-          planLinkPromptViewModel = planLinkPromptViewModel,
-          planOverlayViewModel = planOverlayViewModel,
-          mapContent = {},
-        )
-      }
-    }
+  fun trackingScreen_layers_containOnlyRegisteredPlaces() {
+    setTrackingScreen()
 
     composeTestRule.onNodeWithContentDescription("地図に重ねるもの").performClick()
     composeTestRule.onNodeWithTag("mapLayersPanel").assertIsDisplayed()
     composeTestRule.onNodeWithText("登録済みの場所").assertIsDisplayed()
-    composeTestRule.onNodeWithText("この範囲の経路").assertIsDisplayed()
+    // 経路と計画を重ねるのは下のシートのタブ（レイヤーには置かない → adr/0057）。
+    composeTestRule.onNodeWithText("この範囲の経路").assertDoesNotExist()
+    composeTestRule.onNodeWithText("計画を重ねる").assertDoesNotExist()
 
     composeTestRule.onNodeWithText("登録済みの場所").performClick()
     verify { mockViewModel.toggleShowRegisteredPlaces() }
+  }
+
+  @Test
+  fun trackingScreen_sheetTabs_switchBetweenRecordTracksAndPlans() {
+    uiStateFlow.value = TrackingState(hasLocationPermission = true, isTracking = false)
+    setTrackingScreen()
+
+    // 停止中もタブを出す。はじめは記録のタブ。
+    composeTestRule.onNodeWithTag(TAB_RECORD).assertIsSelected()
+    composeTestRule.onNodeWithText("記録していません").assertIsDisplayed()
+
+    // 履歴のタブ: この範囲の経路の一覧（探し直す）。
+    composeTestRule.onNodeWithTag(TAB_TRACKS).performClick()
+    composeTestRule.onNodeWithTag(TAB_TRACKS).assertIsSelected()
+    composeTestRule.onNodeWithText("この範囲の経路", substring = true).assertIsDisplayed()
+    composeTestRule.onNodeWithText("探し直す").assertIsDisplayed()
+    composeTestRule.onNodeWithText("記録していません").assertDoesNotExist()
+
+    // 畳むと戻すボタンは今のタブの要約。
+    composeTestRule.onNodeWithContentDescription("シートを畳む").performClick()
+    composeTestRule.onNodeWithText("▲ 履歴の経路").assertIsDisplayed().performClick()
+
+    // 計画のタブ: 計画が無ければ作る案内。
+    composeTestRule.onNodeWithTag(TAB_PLANS).performClick()
+    composeTestRule.onNodeWithText("計画がありません", substring = true).assertIsDisplayed()
+
+    // 記録のタブに戻る。
+    composeTestRule.onNodeWithTag(TAB_RECORD).performClick()
+    composeTestRule.onNodeWithText("記録していません").assertIsDisplayed()
+  }
+
+  @Test
+  fun trackingScreen_sheetTabs_keepHeightWhileSwitchingUntilShrunk() {
+    uiStateFlow.value = TrackingState(hasLocationPermission = true, isTracking = false)
+    setTrackingScreen()
+    fun tabsTop() = composeTestRule.onNodeWithTag(TAB_RECORD).getBoundsInRoot().top
+    val stoppedTop = tabsTop()
+
+    // 履歴のタブは高い。そこから停止中の記録のタブに戻っても、下がらない（タブの行が同じ位置に留まる）。
+    composeTestRule.onNodeWithTag(TAB_TRACKS).performClick()
+    composeTestRule.waitForIdle()
+    val listTop = tabsTop()
+    assert(listTop < stoppedTop) { "履歴のタブが高くなっていない: $listTop, $stoppedTop" }
+    composeTestRule.onNodeWithTag(TAB_RECORD).performClick()
+    composeTestRule.waitForIdle()
+    assertEquals(listTop, tabsTop())
+
+    // 上げている間の ▼ は、畳まずに本来の高さへ縮める。
+    composeTestRule.onNodeWithContentDescription("シートを縮める").performClick()
+    composeTestRule.waitForIdle()
+    assertEquals(stoppedTop, tabsTop())
+    composeTestRule.onNodeWithText("記録していません").assertIsDisplayed()
+
+    // 下へ少し引いても、本来の高さへ縮める。
+    composeTestRule.onNodeWithTag(TAB_PLANS).performClick()
+    composeTestRule.onNodeWithTag(TAB_RECORD).performClick()
+    composeTestRule.waitForIdle()
+    assertEquals(listTop, tabsTop())
+    composeTestRule.onNodeWithTag("sheetDragHandle").performTouchInput {
+      swipeDown(startY = centerY, endY = centerY + 60.dp.toPx(), durationMillis = 300)
+    }
+    composeTestRule.waitForIdle()
+    assertEquals(stoppedTop, tabsTop())
+
+    // 上げていなければ、▼ は今までどおり畳む。
+    composeTestRule.onNodeWithContentDescription("シートを畳む").performClick()
+    composeTestRule.onNodeWithText("▲ 記録していません").assertIsDisplayed()
+  }
+
+  @Test
+  fun trackingScreen_sheetTabs_startingRecordingReturnsToRecordTab() {
+    uiStateFlow.value = TrackingState(hasLocationPermission = true, isTracking = false)
+    setTrackingScreen()
+
+    composeTestRule.onNodeWithTag(TAB_PLANS).performClick()
+    uiStateFlow.value = uiStateFlow.value.copy(isTracking = true)
+    composeTestRule.waitForIdle()
+    composeTestRule.onNodeWithTag(TAB_RECORD).assertIsSelected()
+    composeTestRule.onNodeWithContentDescription("記録停止").assertIsDisplayed()
   }
 
   @Test
@@ -1111,53 +1184,53 @@ class TrackingScreenTest {
   private fun layersButtonState(state: String) = SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, state)
 
   @Test
-  fun trackingScreen_planLayer_todaysPlanIsShownAndStaysOffAfterHiding() {
+  fun trackingScreen_planTab_todaysPlanIsShownAndStaysOffAfterHiding() {
     addPlan(1, "鎌倉散歩", LocalDate.now())
     setTrackingScreen()
 
-    composeTestRule.waitUntil(5_000) { planOverlayViewModel.uiState.value.active }
-    composeTestRule.onNodeWithContentDescription("地図に重ねるもの").assert(layersButtonState("表示中"))
-    composeTestRule.onNodeWithContentDescription("地図に重ねるもの").performClick()
-    composeTestRule.onNodeWithText("計画を重ねる").assertIsDisplayed()
-    composeTestRule.onNodeWithTag("planOverlayRow:1").assertIsOn()
+    composeTestRule.waitUntil(5_000) { planOverlayViewModel.uiState.value.shownCount > 0 }
+    // 重ねている数はタブに添える。
+    composeTestRule.onNodeWithText("計画 1").assertIsDisplayed().performClick()
+    composeTestRule.onNodeWithText("今日・結び付き").assertIsDisplayed()
+    composeTestRule.onNodeWithTag("planOverlayChoice:1").assertIsOn()
     composeTestRule.onNodeWithText("今日・日帰り").assertIsDisplayed()
 
-    // 外しても行は残り、自動で戻らない（計画の一覧が流れ直しても）。
-    composeTestRule.onNodeWithTag("planOverlayRow:1").performClick()
-    composeTestRule.onNodeWithTag("planOverlayRow:1").assertIsOff()
+    // 外しても行は残り、自動で戻らない（計画の一覧が流れ直しても）。下の区分に二度は出さない。
+    composeTestRule.onNodeWithTag("planOverlayChoice:1").performClick()
+    composeTestRule.onNodeWithTag("planOverlayChoice:1").assertIsOff()
     plansFlow.value = plansFlow.value.toList()
     composeTestRule.waitForIdle()
-    composeTestRule.onNodeWithTag("planOverlayRow:1").assertIsOff()
-    composeTestRule.onNodeWithText("ほかの計画を選ぶ").assertIsDisplayed()
+    composeTestRule.onNodeWithTag("planOverlayChoice:1").assertIsOff()
+    composeTestRule.onNodeWithTag(TAB_PLANS).assert(hasText("計画"))
+    composeTestRule.onNodeWithText("計画 1").assertDoesNotExist()
   }
 
   @Test
-  fun trackingScreen_planLayer_chooseAnotherPlanFromPicker() {
+  fun trackingScreen_planTab_chooseAnotherPlanInTheSheet() {
     addPlan(2, "いつか鎌倉", null)
     addPlan(3, "紅葉の高尾山", LocalDate.now().plusDays(7))
     setTrackingScreen()
 
     composeTestRule.waitUntil(5_000) { planOverlayViewModel.uiState.value.choices.isNotEmpty() }
-    composeTestRule.onNodeWithContentDescription("地図に重ねるもの").assert(layersButtonState("なし"))
-    composeTestRule.onNodeWithContentDescription("地図に重ねるもの").performClick()
-    // 今日の計画が無ければ、選ぶ行だけ。
-    composeTestRule.onNodeWithText("計画を重ねる").assertDoesNotExist()
-    composeTestRule.onNodeWithText("計画を選んで重ねる").performClick()
-
-    composeTestRule.onNodeWithTag("planOverlayPicker").assertIsDisplayed()
+    composeTestRule.onNodeWithTag(TAB_PLANS).performClick()
+    // 今日の計画が無ければ、先頭の区分は出さない。ほかの計画は一覧と同じ区分で出す。
+    composeTestRule.onNodeWithText("今日・結び付き").assertDoesNotExist()
     composeTestRule.onNodeWithText("これから").assertIsDisplayed()
     composeTestRule.onNodeWithText("日付なし").assertIsDisplayed()
     composeTestRule.onNodeWithTag("planOverlayChoice:2").assertIsOff().performClick()
     composeTestRule.onNodeWithTag("planOverlayChoice:2").assertIsOn()
-    composeTestRule.onNodeWithText("閉じる").performClick()
+    composeTestRule.onNodeWithTag("planOverlayChoice:3").assertIsOff()
 
-    // 手で重ねた計画はレイヤーの行に出る。
-    composeTestRule.onNodeWithContentDescription("地図に重ねるもの").assert(layersButtonState("表示中"))
-    composeTestRule.onNodeWithContentDescription("地図に重ねるもの").performClick()
-    composeTestRule.onNodeWithTag("planOverlayRow:2").assertIsOn()
-    composeTestRule.onNodeWithTag("planOverlayRow:3").assertDoesNotExist()
+    // 手で重ねた数がタブに出る。レイヤーは塗らない（登録済みの場所だけ）。
+    composeTestRule.onNodeWithText("計画 1").assertIsDisplayed()
+    composeTestRule.onNodeWithContentDescription("地図に重ねるもの").assert(layersButtonState("なし"))
   }
 }
+
+/** 下のシートのタブ。 */
+private const val TAB_RECORD = "trackingSheetTab_RECORD"
+private const val TAB_TRACKS = "trackingSheetTab_TRACKS"
+private const val TAB_PLANS = "trackingSheetTab_PLANS"
 
 /** 記録画面の上の検索の入口（施設と地域の共通の窓を開く）。 */
 private const val SEARCH_ENTRY = "場所・地域を検索"

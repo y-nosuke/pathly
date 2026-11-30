@@ -5,6 +5,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -140,43 +141,45 @@ internal fun TrackOverlayContent(tracks: List<OverlayTrack>, infoWindow: MapInfo
 private data class OverlayStopIconKey(val colorIndex: Int, val number: Int)
 
 /**
- * 地図に映っていた範囲の経路の一覧。チェックで複数選んで地図に重ねる（同時に [TRACK_OVERLAY_MAX] 本まで）。
- * 選んでいるが範囲の外にある経路は、外せるように下にまとめて出す。
+ * 記録画面の下のシートの「履歴」のタブの中身: 地図に映っていた範囲の経路の一覧（→ docs/specs/map.md の「この範囲の経路」）。
+ * チェックで複数選んで地図に重ねる（同時に [TRACK_OVERLAY_MAX] 本まで）。選んでいるが範囲の外にある経路は、外せるように下にまとめて出す。
+ * 小見出しの右の「探し直す」（[onResearch]）で、そのときの地図の範囲で探し直す。
  */
 @Composable
-internal fun TrackOverlaySheet(
+internal fun ColumnScope.TrackOverlayTabContent(
   state: TrackOverlayState,
-  sheetState: FloatingSheetState,
   onToggle: (GpsTrack) -> Unit,
   onFocus: (GpsTrack) -> Unit,
   onClearAll: () -> Unit,
-  onClose: () -> Unit,
-  modifier: Modifier = Modifier,
+  onResearch: () -> Unit,
 ) {
-  // 畳みきれないシートにしてある（呼び出し側）。開け閉めは右上の経路のボタンと × で行う。
-  TrackPickerSheet(
-    title = if (state.isSearching) "この範囲の経路" else "この範囲の経路 ${state.inRange.size} 件",
+  SheetHeader(
+    title = if (state.isSearching || !state.hasSearched) "この範囲の経路" else "この範囲の経路 ${state.inRange.size} 件",
+    subtitle = "地図に重ねる経路を選ぶ（${state.selected.size} / $TRACK_OVERLAY_MAX 本）",
+    hasActions = true,
+  ) {
+    if (state.selected.isNotEmpty()) {
+      TextButton(onClick = onClearAll) { Text("すべて外す") }
+    }
+    TextButton(onClick = onResearch, enabled = !state.isSearching) { Text("探し直す") }
+  }
+  TrackPickerList(
     listed = state.inRange,
     selected = state.selected,
-    sheetState = sheetState,
-    emptyText = "この範囲を通った経路はありません",
+    emptyText = if (state.hasSearched) "この範囲を通った経路はありません" else "地図の準備ができたら、いま映っている範囲で探します",
     outsideLabel = "範囲の外（重ねている経路）",
     onToggle = onToggle,
     onFocus = onFocus,
-    onClearAll = onClearAll,
-    modifier = modifier,
     isLoading = state.isSearching,
     errorMessage = state.errorMessage,
-    onClose = onClose,
+    onOpen = null,
+    testTagPrefix = "trackOverlay",
   )
 }
 
 /**
- * 経路を選んで地図に重ねるシート（記録画面の「この範囲の経路」と履歴の地図表示で共有）。[listed] の経路をチェックで
- * 複数選ぶ（同時に [TRACK_OVERLAY_MAX] 本まで）。選んでいるが [listed] に無い経路は、外せるように下にまとめて出す
- * （見出しは [outsideLabel]）。
+ * 経路を選んで地図に重ねるシート（履歴の地図表示）。中身の一覧は記録画面の「履歴」のタブと共有する（[TrackPickerList]）。
  *
- * @param onClose あれば右上に × を出す（閉じられるシートのとき）。
  * @param onFitAll あれば、選んだ経路をすべて入るまで地図を寄せるボタンを出す。
  * @param onOpen あれば、行のタップでその経路を開く（選ぶのはチェックで）。無ければ行のタップで選ぶ。
  */
@@ -193,8 +196,6 @@ internal fun TrackPickerSheet(
   onClearAll: () -> Unit,
   modifier: Modifier = Modifier,
   isLoading: Boolean = false,
-  errorMessage: String? = null,
-  onClose: (() -> Unit)? = null,
   onFitAll: (() -> Unit)? = null,
   onOpen: ((GpsTrack) -> Unit)? = null,
   testTagPrefix: String = "trackOverlay",
@@ -203,7 +204,7 @@ internal fun TrackPickerSheet(
     SheetHeader(
       title = title,
       subtitle = "地図に重ねる経路を選ぶ（${selected.size} / $TRACK_OVERLAY_MAX 本）",
-      hasActions = selected.isNotEmpty() || onClose != null,
+      hasActions = selected.isNotEmpty(),
     ) {
       if (selected.isNotEmpty()) {
         TextButton(onClick = onClearAll) { Text("すべて外す") }
@@ -213,62 +214,87 @@ internal fun TrackPickerSheet(
           }
         }
       }
-      onClose?.let {
-        IconButton(onClick = it) {
-          Icon(painter = painterResource(R.drawable.ic_close), contentDescription = "閉じる")
-        }
-      }
+    }
+    TrackPickerList(
+      listed = listed,
+      selected = selected,
+      emptyText = emptyText,
+      outsideLabel = outsideLabel,
+      onToggle = onToggle,
+      onFocus = onFocus,
+      isLoading = isLoading,
+      errorMessage = null,
+      onOpen = onOpen,
+      testTagPrefix = testTagPrefix,
+    )
+  }
+}
+
+/**
+ * 経路を選ぶ一覧（[TrackPickerSheet] と記録画面の「履歴」のタブで共有）。[listed] の経路をチェックで複数選ぶ
+ * （同時に [TRACK_OVERLAY_MAX] 本まで）。選んでいるが [listed] に無い経路は、外せるように下にまとめて出す（見出しは [outsideLabel]）。
+ */
+@Composable
+private fun ColumnScope.TrackPickerList(
+  listed: List<GpsTrack>,
+  selected: List<OverlayTrack>,
+  emptyText: String,
+  outsideLabel: String,
+  onToggle: (GpsTrack) -> Unit,
+  onFocus: (GpsTrack) -> Unit,
+  isLoading: Boolean,
+  errorMessage: String?,
+  onOpen: ((GpsTrack) -> Unit)?,
+  testTagPrefix: String,
+) {
+  when {
+    isLoading -> Box(
+      modifier = Modifier
+        .fillMaxWidth()
+        .padding(PathlySpacing.xl),
+      contentAlignment = Alignment.Center,
+    ) {
+      CircularProgressIndicator(modifier = Modifier.size(32.dp))
     }
 
-    when {
-      isLoading -> Box(
+    errorMessage != null -> Text(
+      text = errorMessage,
+      modifier = Modifier.padding(horizontal = SheetContentHorizontalPadding, vertical = PathlySpacing.lg),
+      color = MaterialTheme.colorScheme.error,
+    )
+
+    else -> {
+      val outside = selected.outsideOf(listed)
+      val canSelectMore = selected.canSelectMore()
+      LazyColumn(
         modifier = Modifier
-          .fillMaxWidth()
-          .padding(PathlySpacing.xl),
-        contentAlignment = Alignment.Center,
+          .weight(1f, fill = false)
+          .testTag("${testTagPrefix}List"),
       ) {
-        CircularProgressIndicator(modifier = Modifier.size(32.dp))
-      }
-
-      errorMessage != null -> Text(
-        text = errorMessage,
-        modifier = Modifier.padding(horizontal = SheetContentHorizontalPadding, vertical = PathlySpacing.lg),
-        color = MaterialTheme.colorScheme.error,
-      )
-
-      else -> {
-        val outside = selected.outsideOf(listed)
-        val canSelectMore = selected.canSelectMore()
-        LazyColumn(
-          modifier = Modifier
-            .weight(1f, fill = false)
-            .testTag("${testTagPrefix}List"),
-        ) {
-          if (listed.isEmpty()) {
-            item {
-              Text(
-                text = emptyText,
-                modifier = Modifier.padding(horizontal = SheetContentHorizontalPadding, vertical = PathlySpacing.lg),
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-              )
-            }
+        if (listed.isEmpty()) {
+          item {
+            Text(
+              text = emptyText,
+              modifier = Modifier.padding(horizontal = SheetContentHorizontalPadding, vertical = PathlySpacing.lg),
+              color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
           }
-          items(listed, key = { it.id }) { track ->
+        }
+        items(listed, key = { it.id }) { track ->
+          TrackPickerRow(track, selected.colorIndexOf(track.id), canSelectMore, onToggle, onFocus, onOpen, testTagPrefix)
+        }
+        if (outside.isNotEmpty()) {
+          item {
+            HorizontalDivider(modifier = Modifier.padding(top = PathlySpacing.sm))
+            Text(
+              text = outsideLabel,
+              style = MaterialTheme.typography.labelMedium,
+              color = MaterialTheme.colorScheme.onSurfaceVariant,
+              modifier = Modifier.padding(start = SheetContentHorizontalPadding, top = PathlySpacing.md, bottom = PathlySpacing.xs),
+            )
+          }
+          items(outside, key = { "out-${it.id}" }) { track ->
             TrackPickerRow(track, selected.colorIndexOf(track.id), canSelectMore, onToggle, onFocus, onOpen, testTagPrefix)
-          }
-          if (outside.isNotEmpty()) {
-            item {
-              HorizontalDivider(modifier = Modifier.padding(top = PathlySpacing.sm))
-              Text(
-                text = outsideLabel,
-                style = MaterialTheme.typography.labelMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.padding(start = SheetContentHorizontalPadding, top = PathlySpacing.md, bottom = PathlySpacing.xs),
-              )
-            }
-            items(outside, key = { "out-${it.id}" }) { track ->
-              TrackPickerRow(track, selected.colorIndexOf(track.id), canSelectMore, onToggle, onFocus, onOpen, testTagPrefix)
-            }
           }
         }
       }

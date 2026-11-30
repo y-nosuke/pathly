@@ -18,6 +18,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
@@ -31,6 +32,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.google.android.gms.maps.model.CameraPosition
 import com.google.android.gms.maps.model.LatLng
 import com.google.android.gms.maps.model.LatLngBounds
+import com.google.maps.android.compose.CameraMoveStartedReason
 import com.google.maps.android.compose.CameraPositionState
 import com.google.maps.android.compose.rememberCameraPositionState
 import com.pathly.domain.model.GeoBounds
@@ -44,6 +46,7 @@ import com.pathly.presentation.common.CloseInfoWindowWithSheet
 import com.pathly.presentation.common.DefaultMapLocation
 import com.pathly.presentation.common.MapTopBarInset
 import com.pathly.presentation.common.SheetDetent
+import com.pathly.presentation.common.SheetLowerTo
 import com.pathly.presentation.common.SheetRestoreButtonInset
 import com.pathly.presentation.common.SwipeDismissSnackbarHost
 import com.pathly.presentation.common.heightOf
@@ -70,10 +73,13 @@ import com.pathly.presentation.stops.StopReassignHost
 import com.pathly.presentation.stops.isLive
 import com.pathly.ui.theme.PathlySpacing
 import com.pathly.util.DateFormatters
+import kotlinx.coroutines.flow.filterNotNull
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 
 /**
- * 記録画面。地図を全面に出し、記録の操作・場所の登録・立ち寄りの手での追加・この範囲の経路を地図の上に重ねる。
+ * 記録画面。地図を全面に出し、記録の操作・場所の登録・立ち寄りの手での追加を地図の上に重ねる。下のシートは「記録・履歴・計画」の
+ * タブで、記録中の経路・この範囲の経路・重ねる計画を切り替える（→ adr/0057）。
  * 場所の操作の UI は [PlaceEditHost]・[ManualStopHost] がつなぐ（経路詳細・場所タブと同じ）。
  *
  * @param onOpenTrack 場所シートの訪問履歴から、その訪問のお出掛け（経路詳細）を開く。
@@ -173,9 +179,6 @@ fun TrackingScreen(
   val placeSheetState = rememberFloatingSheetState(peekFraction = PLACE_SHEET_PEEK_FRACTION)
   val manualSheetState = rememberFloatingSheetState(peekFraction = 0.5f)
   val durationSheetState = rememberFloatingSheetState(peekFraction = 0.5f)
-  // 経路の一覧は畳みきれないようにする（開け閉めは経路のボタンと × で。畳んだまま閉じて線ごと消えないように）。
-  // 地図を広く見られるよう、開いたときは低めにする。
-  val overlaySheetState = rememberFloatingSheetState(peekFraction = 0.35f, allowHidden = false)
   // 地図を寄せる範囲（一覧の「この経路の全体を見る」・地域へ移動）。同じ範囲でも効くよう nonce で送る。
   var fitBounds by remember { mutableStateOf<LatLngBounds?>(null) }
   var fitNonce by remember { mutableIntStateOf(0) }
@@ -189,16 +192,6 @@ fun TrackingScreen(
     fitTo(region.bounds.toLatLngBounds())
     viewModel.regionMarkers.focus(region.placeId)
   }
-  // 「ほかの計画を選ぶ」のダイアログ。
-  var planPickerOpen by rememberSaveable { mutableStateOf(false) }
-  if (planPickerOpen) {
-    PlanOverlayPickerDialog(
-      sections = planOverlay.choices,
-      today = planOverlay.today,
-      onToggle = planOverlayViewModel::toggle,
-      onClose = { planPickerOpen = false },
-    )
-  }
   // 一覧の「この経路の全体を見る」。
   TrackFocusEffect(
     focusRequest = overlayState.focusRequest,
@@ -206,35 +199,49 @@ fun TrackingScreen(
     onFit = { fitTo(it.toLatLngBounds()) },
     onConsume = trackOverlayViewModel::consumeFocus,
   )
-  // 地図のカメラ。「この範囲の経路」を押したときに、そのとき映っている範囲を読むため画面で持つ。
+  // 地図のカメラ。「履歴」のタブを開いたときに、そのとき映っている範囲を読むため画面で持つ。
   val mapCameraState = rememberCameraPositionState {
     position = CameraPosition.fromLatLngZoom(DefaultMapLocation, 15f)
   }
-  // 場所シート・手動追加のシートが出ている間は、経路の一覧は下がる（閉じれば戻る）。
-  val showOverlaySheet = overlayState.isSheetOpen && placeSheetTarget == null && manualTarget == null && durationEditStop == null
-  // 下の記録のシート（記録中は情報と脇役の操作と立ち寄りの一覧、停止中は小さなシート）。ほかのシートが出ている間は下がる。
-  // 高さが記録中と停止中で違うので、切り替わると開いた状態で作り直す（記録を始めたらシートが開く）。
+  // 下のシートのタブ（記録・履歴・計画）。記録を始めた・止めたときは記録のタブに戻す。
+  var sheetTab by rememberSaveable { mutableStateOf(TrackingSheetTab.RECORD) }
+  var lastIsTracking by rememberSaveable { mutableStateOf(uiState.isTracking) }
+  // タブを行き来している間は、シートを前のタブの高さより下げない（タブの行が動かず、続けて押せるように）。
+  // 地図を触った（動かした・押した）とき・下へ引いた／▼ を押したとき・畳んだとき・記録を始めた／止めたときに、そのタブの本来の高さに戻す。
+  var sheetHeightFloor by remember { mutableStateOf(0.dp) }
+  LaunchedEffect(uiState.isTracking) {
+    if (lastIsTracking != uiState.isTracking) {
+      lastIsTracking = uiState.isTracking
+      sheetTab = TrackingSheetTab.RECORD
+      sheetHeightFloor = 0.dp
+    }
+  }
+  // 下のシート（記録のタブは、記録中は情報と脇役の操作と立ち寄りの一覧、停止中は小さな段）。ほかのシートが出ている間は下がる。
+  // 高さがタブ・記録中と停止中で違うので、切り替わると作り直す（記録を始めたらシートが開く）。
   // 記録中は、立ち寄りがあればハーフで新しい 2 件ほどが見える高さにし、上へ引くと一覧が広がる（停止中は広げない）。
   val showRecordSheet = uiState.hasLocationPermission && placeSheetTarget == null && manualTarget == null &&
-    durationEditStop == null && !showOverlaySheet
+    durationEditStop == null
   val hasRecordingStops = uiState.stops.isNotEmpty() || uiState.currentStop != null
   // 出ているときだけの「やること」の帯の数（その分だけハーフを高くし、立ち寄りの行を押し出さない）。
   val todoCount = (if (unresolvedCount > 0) 1 else 0) + (if (sameFacilityPending.isNotEmpty()) 1 else 0)
   // 記録の状態（記録中/停止中）ごとの最後の段。最初の立ち寄り・やることの帯で高さが変わって作り直しても、同じ記録の
   // あいだは畳んだまま・広げたままにする（勝手に開いたり縮んだりしない）。記録を始めた・止めたときはハーフで開く。
   var recordSheetDetent by remember { mutableStateOf<Pair<Boolean, SheetDetent>?>(null) }
+  val naturalSheetHeight = trackingSheetHeight(sheetTab, uiState.isTracking, hasRecordingStops, todoCount)
+  val sheetHeight = maxOf(naturalSheetHeight, sheetHeightFloor)
+  // 前のタブの高さのまま上げているか（下へ引く・▼ で本来の高さに縮める）。
+  val sheetRaised = sheetHeightFloor > naturalSheetHeight
+  // タブを替えるときに読む今の高さ（タブの押下は前の合成のときの値を持ったままのことがあるので、いつも最新を読む）。
+  val currentSheetHeight by rememberUpdatedState(sheetHeight)
   val recordSheetState = rememberFixedFloatingSheetState(
     initialDetent = recordSheetDetent?.takeIf { it.first == uiState.isTracking }?.second ?: SheetDetent.PEEK,
-    height = when {
-      !uiState.isTracking -> STOPPED_SHEET_HEIGHT
-      hasRecordingStops -> RECORDING_SHEET_WITH_STOPS_HEIGHT + RECORD_SHEET_TODO_HEIGHT * todoCount
-      else -> RECORDING_SHEET_HEIGHT + RECORD_SHEET_TODO_HEIGHT * todoCount
-    },
-    fullFraction = if (uiState.isTracking && hasRecordingStops) RECORDING_SHEET_FULL_FRACTION else null,
+    height = sheetHeight,
+    fullFraction = trackingSheetFullFraction(sheetTab, uiState.isTracking, hasRecordingStops),
   )
   LaunchedEffect(recordSheetState, uiState.isTracking) {
     snapshotFlow { recordSheetState.detent }.collect { detent ->
       recordSheetDetent = uiState.isTracking to detent
+      if (detent == SheetDetent.HIDDEN) sheetHeightFloor = 0.dp
     }
   }
   // いま地図の下に出ているシート（地図の下の余白・右下の操作の位置を合わせる）。
@@ -242,7 +249,6 @@ fun TrackingScreen(
     manualTarget != null -> manualSheetState
     durationEditStop != null -> durationSheetState
     placeSheetTarget != null -> placeSheetState
-    showOverlaySheet -> overlaySheetState
     showRecordSheet -> recordSheetState
     else -> null
   }
@@ -273,6 +279,35 @@ fun TrackingScreen(
   // （場所シートは自分でバックを受ける。）
   BackHandler(enabled = manualTarget == null && manualMode) { manualMode = false }
   BackHandler(enabled = manualTarget != null) { manualTarget = null }
+  // 履歴・計画のタブのバックは、画面を抜ける前に記録のタブに戻す。
+  BackHandler(enabled = showRecordSheet && sheetTab != TrackingSheetTab.RECORD) { sheetTab = TrackingSheetTab.RECORD }
+
+  // 「履歴」のタブ: そのとき地図に映っている範囲で探す（地図を動かすたびには探さない）。
+  fun searchTracksInView() {
+    mapCameraState.visibleGeoBounds()?.let(trackOverlayViewModel::search)
+  }
+
+  // 「履歴」のタブでまだ探していなければ（地図の準備前に開いた・画面が作り直されてタブだけ戻った）、地図の準備を待って探す。
+  LaunchedEffect(sheetTab, overlayState.hasSearched) {
+    if (sheetTab != TrackingSheetTab.TRACKS || overlayState.hasSearched) return@LaunchedEffect
+    val bounds = snapshotFlow { mapCameraState.visibleGeoBounds() }.filterNotNull().first()
+    trackOverlayViewModel.search(bounds)
+  }
+
+  // 地図を指で動かし始めたら、タブを行き来する間だけ上げていたシートは本来の高さに戻す。
+  LaunchedEffect(mapCameraState) {
+    snapshotFlow { mapCameraState.isMoving && mapCameraState.cameraMoveStartedReason == CameraMoveStartedReason.GESTURE }
+      .collect { byGesture -> if (byGesture) sheetHeightFloor = 0.dp }
+  }
+
+  // タブを替える。記録のタブを離れたら「地図で指して追加」のモードは抜ける。
+  fun selectSheetTab(tab: TrackingSheetTab) {
+    if (tab != TrackingSheetTab.RECORD) manualMode = false
+    if (tab == TrackingSheetTab.TRACKS) searchTracksInView()
+    if (tab != sheetTab) sheetHeightFloor = currentSheetHeight
+    sheetTab = tab
+  }
+
   // 滞在時間の編集中のバックは、画面を抜けるのではなく編集をやめる。
   BackHandler(enabled = durationEditStop != null) { durationEditStop = null }
   // 記録が止まったら、記録中の経路の立ち寄りの編集はやめる（記録のシートが停止中に変わる）。
@@ -300,6 +335,8 @@ fun TrackingScreen(
    * （[focusInNormal] なら、その地点へも寄せる）。
    */
   fun onMapTap(manual: ManualStopTarget, focusInNormal: Boolean = true, onNormal: () -> Unit) {
+    // 地図を使い始めたので、タブを行き来する間だけ上げていたシートは本来の高さに戻す。
+    sheetHeightFloor = 0.dp
     if (mapSearchOpen) {
       mapSearchOpen = false
       return
@@ -416,40 +453,14 @@ fun TrackingScreen(
         mapPlaceFilter = mapPlaceFilter,
         onToggleRegisteredPlaces = viewModel::toggleShowRegisteredPlaces,
         onMapPlaceFilterChange = viewModel::setMapPlaceFilter,
-        overlayActive = overlayState.isSheetOpen,
-        // 立ち寄りの追加中は経路の一覧を出せない（追加のシートが優先）ので押せなくする。検索窓は地域への移動だけになる。
-        overlayEnabled = manualTarget == null,
+        // 立ち寄りの追加中は登録できないので、検索窓は地域への移動だけになる。
         registerEnabled = manualTarget == null,
-        onToggleOverlay = {
-          // もう一度押すと閉じる（登録済みの場所のトグルと同じ）。閉じると重ねた線も消える。
-          if (overlayState.isSheetOpen) {
-            trackOverlayViewModel.closeSheet()
-          } else {
-            mapCameraState.visibleGeoBounds()?.let { bounds ->
-              placeSheetTarget = null
-              trackOverlayViewModel.search(bounds)
-              overlaySheetState.settleTo(SheetDetent.PEEK)
-            }
-          }
-        },
         onSearch = {
           mapSearchBias = mapCameraState.visibleGeoBounds()
           viewModel.startPlaceSearch()
           mapSearchOpen = true
         },
         modifier = Modifier.align(Alignment.TopCenter),
-        plansActive = planOverlay.active,
-        planItems = { close ->
-          PlanOverlayLayerItems(
-            rows = planOverlay.rows,
-            today = planOverlay.today,
-            onToggle = planOverlayViewModel::toggle,
-            onChoose = {
-              close()
-              planPickerOpen = true
-            },
-          )
-        },
       ) {
         // 今の状態のピル（記録中・現在地を取得中）を左寄せで 1 行に。
         Row(
@@ -482,11 +493,9 @@ fun TrackingScreen(
       )
     }
 
-    // 下の記録のシート。主役の開始・停止もシートの中にある（畳むと戻すボタンだけが残る → adr/0044）。
+    // 下のシート（記録・履歴・計画のタブ）。主役の開始・停止も記録のタブの中にある（畳むと戻すボタンだけが残る → adr/0044）。
     if (showRecordSheet) {
-      TrackingRecordSheet(
-        uiState = uiState,
-        sheetState = recordSheetState,
+      val recordActions = RecordTabActions(
         manualMode = manualMode,
         onToggleManualMode = { manualMode = !manualMode },
         onAddStopHere = { loc -> manualTarget = ManualStopTarget(loc.latitude, loc.longitude, ManualStopOrigin.CurrentLocation) },
@@ -535,6 +544,23 @@ fun TrackingScreen(
         wishlistFlags = remember(uiState.registeredPlaces) {
           uiState.registeredPlaces.associate { it.placeId to WishlistFlag.of(it.isWishlisted, it.fulfilledWishCount) }
         },
+      )
+      TrackingSheet(
+        tab = sheetTab,
+        onSelectTab = ::selectSheetTab,
+        sheetState = recordSheetState,
+        uiState = uiState,
+        recordActions = recordActions,
+        overlayState = overlayState,
+        trackActions = TrackTabActions(
+          onToggle = trackOverlayViewModel::toggle,
+          onFocus = trackOverlayViewModel::focus,
+          onClearAll = trackOverlayViewModel::clearAll,
+          onResearch = ::searchTracksInView,
+        ),
+        planOverlay = planOverlay,
+        onTogglePlan = planOverlayViewModel::toggle,
+        lowerTo = if (sheetRaised) SheetLowerTo(naturalSheetHeight) { sheetHeightFloor = 0.dp } else null,
         modifier = Modifier.align(Alignment.BottomCenter),
       )
     }
@@ -565,19 +591,6 @@ fun TrackingScreen(
         null
       },
     )
-
-    // この範囲の経路の一覧。閉じると重ねた線も消える。
-    if (showOverlaySheet) {
-      TrackOverlaySheet(
-        state = overlayState,
-        sheetState = overlaySheetState,
-        onToggle = trackOverlayViewModel::toggle,
-        onFocus = trackOverlayViewModel::focus,
-        onClearAll = trackOverlayViewModel::clearAll,
-        onClose = trackOverlayViewModel::closeSheet,
-        modifier = Modifier.align(Alignment.BottomCenter),
-      )
-    }
 
     // 滞在時間の編集: 地図を見ながら滞在区間を調整する（経路詳細と同じシート）。
     durationEditStop?.let { stop ->

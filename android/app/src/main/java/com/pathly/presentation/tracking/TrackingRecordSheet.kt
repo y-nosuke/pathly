@@ -4,6 +4,7 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -42,7 +43,6 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -71,8 +71,6 @@ import com.pathly.domain.model.Stop
 import com.pathly.domain.model.WishlistFlag
 import com.pathly.presentation.common.CloseInfoWindowWithSheet
 import com.pathly.presentation.common.DefaultMapLocation
-import com.pathly.presentation.common.FloatingSheet
-import com.pathly.presentation.common.FloatingSheetState
 import com.pathly.presentation.common.MapLayerActionItem
 import com.pathly.presentation.common.MapLayerDivider
 import com.pathly.presentation.common.MapLayersButton
@@ -118,99 +116,105 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import java.util.Locale
 
+/** 記録のタブの操作（[TrackingRecordContent] に渡す）。 */
+internal data class RecordTabActions(
+  val manualMode: Boolean = false,
+  val onToggleManualMode: () -> Unit = {},
+  val onAddStopHere: (LocationInfo) -> Unit = {},
+  val onStartTracking: () -> Unit = {},
+  val onStopTracking: () -> Unit = {},
+  val todos: RecordSheetTodos = RecordSheetTodos(),
+  val onRenameTrack: () -> Unit = {},
+  val rowActions: RecordingStopRowActions = RecordingStopRowActions(),
+  val wishlistFlags: Map<Long, WishlistFlag> = emptyMap(),
+)
+
 /**
- * 下の記録のシート。記録中は、経路の名前（押すと名前の編集）・距離・地点数・立ち寄り中と停止、出ているときだけの「やること」の帯
+ * 下のシートの「記録」のタブの中身。記録中は、経路の名前（押すと名前の編集）・距離・地点数・立ち寄り中と停止、出ているときだけの「やること」の帯
  * （場所を取得・同じ施設の確認待ち）、脇役の操作（今ここを立ち寄り・地図で指して追加）、このお出掛けの立ち寄りの一覧
  * （新しい順。行は経路詳細と同じ操作 → [RecordingStopList]）。ハーフでは新しい立ち寄りが 2 件ほど見え、上へ引くと広がって
- * 全部見える。停止中は「記録していません」と右端の開始の丸だけの小さなシート。主役の開始・停止はシートの中に置き、畳むと戻すボタン
- * （[restoreLabel]）だけが残る（→ adr/0044）。
+ * 全部見える。停止中は「記録していません」と右端の開始の丸だけ。主役の開始・停止はシートの中に置き、畳むと戻すボタン
+ * だけが残る（→ adr/0044）。
  */
 @Composable
-internal fun TrackingRecordSheet(
+internal fun ColumnScope.TrackingRecordContent(
   uiState: TrackingState,
-  sheetState: FloatingSheetState,
-  manualMode: Boolean,
-  onToggleManualMode: () -> Unit,
-  onAddStopHere: (LocationInfo) -> Unit,
-  onStartTracking: () -> Unit,
-  onStopTracking: () -> Unit,
-  modifier: Modifier = Modifier,
-  todos: RecordSheetTodos = RecordSheetTodos(),
-  onRenameTrack: () -> Unit = {},
-  rowActions: RecordingStopRowActions = RecordingStopRowActions(),
-  wishlistFlags: Map<Long, WishlistFlag> = emptyMap(),
+  actions: RecordTabActions,
 ) {
-  FloatingSheet(
-    state = sheetState,
-    modifier = modifier.testTag("trackingRecordSheet"),
-    restoreLabel = if (uiState.isTracking) "▲ 記録中・${formatDistanceKm(uiState.currentTrack?.totalDistanceMeters)}" else "▲ 記録していません",
-  ) {
-    if (uiState.isTracking) {
-      // 見出しの行は経路の名前（未命名なら「名前を付ける」）。押すと経路詳細と同じ名前のダイアログ。
-      val trackName = uiState.currentTrack?.name
-      SheetHeader(
-        title = trackName ?: "名前を付ける",
-        onTitleClick = onRenameTrack,
-        titleClickLabel = "経路の名前を編集",
-        titleColor = if (trackName != null) Color.Unspecified else MaterialTheme.colorScheme.primary,
-      )
-      TrackingRecordInfo(
-        distanceMeters = uiState.currentTrack?.totalDistanceMeters,
-        pointCount = uiState.currentTrack?.points?.size ?: uiState.locationCount,
-        currentStopName = uiState.currentStop?.place?.displayName,
-        onStopTracking = onStopTracking,
+  val manualMode = actions.manualMode
+  val onToggleManualMode = actions.onToggleManualMode
+  val onAddStopHere = actions.onAddStopHere
+  val onStartTracking = actions.onStartTracking
+  val onStopTracking = actions.onStopTracking
+  val todos = actions.todos
+  val onRenameTrack = actions.onRenameTrack
+  val rowActions = actions.rowActions
+  val wishlistFlags = actions.wishlistFlags
+  if (uiState.isTracking) {
+    // 見出しの行は経路の名前（未命名なら「名前を付ける」）。押すと経路詳細と同じ名前のダイアログ。
+    val trackName = uiState.currentTrack?.name
+    SheetHeader(
+      title = trackName ?: "名前を付ける",
+      onTitleClick = onRenameTrack,
+      titleClickLabel = "経路の名前を編集",
+      titleColor = if (trackName != null) Color.Unspecified else MaterialTheme.colorScheme.primary,
+    )
+    TrackingRecordInfo(
+      distanceMeters = uiState.currentTrack?.totalDistanceMeters,
+      pointCount = uiState.currentTrack?.points?.size ?: uiState.locationCount,
+      currentStopName = uiState.currentStop?.place?.displayName,
+      onStopTracking = onStopTracking,
+      modifier = Modifier.padding(horizontal = SheetContentHorizontalPadding),
+    )
+    // 出ているときだけの「やること」（経路詳細のシートと同じ帯）。
+    if (todos.unresolvedCount > 0) {
+      Spacer(modifier = Modifier.height(PathlySpacing.sm))
+      SheetTodoBanner(
+        text = "場所を取得（未取得 ${todos.unresolvedCount}件）",
+        onClick = todos.onResolveNames,
         modifier = Modifier.padding(horizontal = SheetContentHorizontalPadding),
       )
-      // 出ているときだけの「やること」（経路詳細のシートと同じ帯）。
-      if (todos.unresolvedCount > 0) {
-        Spacer(modifier = Modifier.height(PathlySpacing.sm))
-        SheetTodoBanner(
-          text = "場所を取得（未取得 ${todos.unresolvedCount}件）",
-          onClick = todos.onResolveNames,
-          modifier = Modifier.padding(horizontal = SheetContentHorizontalPadding),
-        )
-      }
-      if (todos.sameFacilityPendingCount > 0) {
-        Spacer(modifier = Modifier.height(PathlySpacing.sm))
-        SheetTodoBanner(
-          text = "同じ施設の確認待ち ${todos.sameFacilityPendingCount}件",
-          onClick = todos.onOpenSameFacility,
-          modifier = Modifier.padding(horizontal = SheetContentHorizontalPadding),
-        )
-      }
-      Spacer(modifier = Modifier.height(PathlySpacing.md))
-      // 「今ここ」は近くの施設候補から選ばせる。「地図で指して追加」はモード（ON=地図タップが立ち寄り追加／OFF=場所登録）。
-      AddStopActions(
-        onAddHere = { uiState.currentLocation?.let(onAddStopHere) },
-        // 立ち寄り中は押せない（今いる立ち寄りを変えるのは、立ち寄り中の行の ⋮ から）。
-        addHereEnabled = uiState.hasLocationPermission && uiState.currentLocation != null && uiState.currentStop == null,
-        onMapPick = onToggleManualMode,
-        mapPickActive = manualMode,
+    }
+    if (todos.sameFacilityPendingCount > 0) {
+      Spacer(modifier = Modifier.height(PathlySpacing.sm))
+      SheetTodoBanner(
+        text = "同じ施設の確認待ち ${todos.sameFacilityPendingCount}件",
+        onClick = todos.onOpenSameFacility,
+        modifier = Modifier.padding(horizontal = SheetContentHorizontalPadding),
       )
-      Spacer(modifier = Modifier.height(PathlySpacing.md))
-      RecordingStopList(
-        stops = uiState.stops,
-        currentStop = uiState.currentStop,
-        rowActions = rowActions,
-        wishlistFlags = wishlistFlags,
+    }
+    Spacer(modifier = Modifier.height(PathlySpacing.md))
+    // 「今ここ」は近くの施設候補から選ばせる。「地図で指して追加」はモード（ON=地図タップが立ち寄り追加／OFF=場所登録）。
+    AddStopActions(
+      onAddHere = { uiState.currentLocation?.let(onAddStopHere) },
+      // 立ち寄り中は押せない（今いる立ち寄りを変えるのは、立ち寄り中の行の ⋮ から）。
+      addHereEnabled = uiState.hasLocationPermission && uiState.currentLocation != null && uiState.currentStop == null,
+      onMapPick = onToggleManualMode,
+      mapPickActive = manualMode,
+    )
+    Spacer(modifier = Modifier.height(PathlySpacing.md))
+    RecordingStopList(
+      stops = uiState.stops,
+      currentStop = uiState.currentStop,
+      rowActions = rowActions,
+      wishlistFlags = wishlistFlags,
+      modifier = Modifier.weight(1f),
+    )
+  } else {
+    // 記録中の停止と同じ位置（右端）に開始の丸を置く。
+    Row(
+      modifier = Modifier
+        .fillMaxWidth()
+        .padding(horizontal = SheetContentHorizontalPadding),
+      verticalAlignment = Alignment.CenterVertically,
+    ) {
+      Text(
+        text = "記録していません",
+        style = MaterialTheme.typography.bodyMedium,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
         modifier = Modifier.weight(1f),
       )
-    } else {
-      // 記録中の停止と同じ位置（右端）に開始の丸を置く。
-      Row(
-        modifier = Modifier
-          .fillMaxWidth()
-          .padding(horizontal = SheetContentHorizontalPadding),
-        verticalAlignment = Alignment.CenterVertically,
-      ) {
-        Text(
-          text = "記録していません",
-          style = MaterialTheme.typography.bodyMedium,
-          color = MaterialTheme.colorScheme.onSurfaceVariant,
-          modifier = Modifier.weight(1f),
-        )
-        RecordStartButton(onClick = onStartTracking)
-      }
+      RecordStartButton(onClick = onStartTracking)
     }
   }
 }
@@ -282,8 +286,8 @@ private fun RecordInfoColumn(
 internal fun formatDistanceKm(meters: Double?): String = String.format(Locale.ROOT, "%.2fkm", (meters ?: 0.0) / 1000.0)
 
 /**
- * 記録中でまだ立ち寄りが無いときの記録のシートの高さ（つまみ・見出しの行の経路の名前・情報の段と停止・脇役の操作の段・
- * 「まだ立ち寄りはありません」）。
+ * 記録中でまだ立ち寄りが無いときの記録のタブの高さ（つまみ・経路の名前・情報の段と停止・脇役の操作の段・
+ * 「まだ立ち寄りはありません」）。記録のタブの高さはどれもタブの行（SheetTabsHeight）を除く（→ [trackingSheetHeight]）。
  */
 internal val RECORDING_SHEET_HEIGHT = 312.dp
 
@@ -298,3 +302,6 @@ internal val RECORD_SHEET_TODO_HEIGHT = 52.dp
 
 /** 停止中の記録のシートの高さ（つまみと「記録していません」・開始の丸）。 */
 internal val STOPPED_SHEET_HEIGHT = 128.dp
+
+/** 下のシートの履歴・計画のタブのハーフの高さ（タブの行を除く。小見出しと一覧が数行見える）。 */
+internal val TAB_LIST_SHEET_HEIGHT = 300.dp

@@ -72,3 +72,4 @@
 | [0054](0054-plan-status-and-version-history.md)             | 計画は状態を列に持ち、保存のたびの版と状態の変化を別の表に履歴として残す                                                   | Accepted |
 | [0055](0055-stop-marker-label-with-category-icon.md)        | 立ち寄りの印の名札に業種のアイコンを付け、引いた地図では番号だけにする                                                     | Accepted |
 | [0056](0056-button-and-dialog-conventions.md)               | ボタンは「やめる」「動詞の確定」にそろえ、ダイアログのボタンは字だけで確定を右（縦なら上）に置く                           | Accepted |
+| [0057](0057-tracking-sheet-tabs.md)                         | 記録画面の下のシートを「記録・履歴・計画」のタブで切り替え、経路と計画を重ねる入口をレイヤーからシートへ移す               | Accepted |
