@@ -786,14 +786,31 @@ class PlanDetailViewModelTest {
   private val completePrompt = PlanCompletePrompt(1L, "鎌倉", placeCount = 0, visitedCount = 0, unvisitedNames = emptyList())
 
   @Test
-  fun saving_asksToComplete_onlyWhenTheSaveNewlyMeetsTheCondition() = runTest(testDispatcher) {
+  fun saving_asksToComplete_whenAConditionRelatedChangeIsSaved() = runTest(testDispatcher) {
     coEvery { planRepository.savePlan(any(), any(), any(), any()) } returns 1L
-    // 保存の前は当たらず、保存の後に当たる（場所を外して、すべて行ったことになった など）。
-    coEvery { completion.check(1L, any()) } returnsMany listOf(null, completePrompt)
+    coEvery { completion.check(1L, any()) } returns completePrompt
     val vm = viewModel()
     advanceUntilIdle()
-    vm.addMemo(1, "昼食", null, null)
 
+    // 条件に関係ないもの（予定の行・名前・メモ）だけなら、当たっていても聞かない。
+    vm.addMemo(1, "昼食", null, null)
+    vm.updateTitleAndNote("鎌倉散歩", "メモ")
+    vm.save()
+    advanceUntilIdle()
+    assertEquals(null, vm.completionPrompt.value)
+
+    // 日数（条件に関係する）を変えて保存すると聞く。
+    vm.setDates(null, 2)
+    vm.save()
+    advanceUntilIdle()
+    assertEquals(completePrompt, vm.completionPrompt.value)
+
+    // 「まだ続ける」（もう聞かないに付けない）なら何も書かず、次に関係するものを変えて保存したときもまた聞く。
+    vm.answerCompletion(complete = false, stopAsking = false)
+    advanceUntilIdle()
+    assertEquals(null, vm.completionPrompt.value)
+    coVerify(exactly = 0) { completion.answer(any(), any(), any()) }
+    vm.setDates(null, 1)
     vm.save()
     advanceUntilIdle()
     assertEquals(completePrompt, vm.completionPrompt.value)
@@ -806,20 +823,21 @@ class PlanDetailViewModelTest {
   }
 
   @Test
-  fun saving_doesNotAsk_whenTheConditionWasAlreadyMet_orWhenLeaving() = runTest(testDispatcher) {
+  fun saving_doesNotAsk_whenTheConditionIsNotMet_orWhenLeaving() = runTest(testDispatcher) {
     coEvery { planRepository.savePlan(any(), any(), any(), any()) } returns 1L
-    coEvery { completion.check(1L, any()) } returns completePrompt
+    coEvery { completion.check(1L, any()) } returns null
     val vm = viewModel()
     advanceUntilIdle()
 
-    // 保存の前から当たっていた（メモを直しただけ など）。
-    vm.addMemo(1, "昼食", null, null)
+    // 関係するものを変えても、条件に当たらなければ聞かない（旅行の途中で場所が残っている・もう聞かないにした など）。
+    vm.setDates(null, 2)
     vm.save()
     advanceUntilIdle()
     assertEquals(null, vm.completionPrompt.value)
 
-    // 戻るときの［保存］では聞かない（画面を離れるため）。
-    vm.addMemo(1, "お茶", null, null)
+    // 戻るときの［保存］では、当たっていても聞かない（画面を離れるため）。
+    coEvery { completion.check(1L, any()) } returns completePrompt
+    vm.setDates(null, 1)
     vm.save(leave = true)
     advanceUntilIdle()
     assertEquals(null, vm.completionPrompt.value)

@@ -139,6 +139,19 @@ data class PlanEditState(
   /** 結び付きを変える予定がある（外す・結び付ける）。 */
   private val changesLinks: Boolean get() = unlinkTrackIds.isNotEmpty() || linkTrackIds.isNotEmpty()
 
+  /**
+   * 保存すると「完了にしますか？」の条件が変わりうるか（→ docs/specs/plans.md の「完了にするか聞く」）。
+   * 場所の行の組・日付と日数・結び付きのどれかを変えたとき（一度も保存していない計画は、いつも変わりうる）。
+   */
+  internal val changesCompletionCondition: Boolean get() {
+    val before = saved ?: return true
+    fun PlanDetail.placeIds() = items.mapNotNull { it.place?.placeId }.sorted()
+    return changesLinks ||
+      detail.plan.startDate != before.plan.startDate ||
+      detail.plan.dayCount != before.plan.dayCount ||
+      detail.placeIds() != before.placeIds()
+  }
+
   /** 保存できる（保存済みと違う・結び付きを変える。新しい計画は中身があれば）。 */
   val canSave: Boolean get() = saved?.let { !detail.sameContentAs(it) || changesLinks } ?: (draftId != null || hasUnsavedChanges)
 
@@ -192,7 +205,7 @@ class PlanDetailViewModel @Inject constructor(
   stopRepository: StopRepository,
   liveStopRepository: LiveStopRepository,
   @ComputeDispatcher computeDispatcher: CoroutineDispatcher,
-  // 保存で「完了にしますか？」の条件に当たるようになったら聞く（→ docs/specs/plans.md の「完了にするか聞く」）。
+  // 保存した後に「完了にしますか？」の条件に当たっていれば聞く（→ docs/specs/plans.md の「完了にするか聞く」）。
   private val completion: PlanCompletionUseCase,
 ) : ViewModel() {
 
@@ -513,9 +526,6 @@ class PlanDetailViewModel @Inject constructor(
     saving = true
     viewModelScope.launch {
       try {
-        // 保存の前に聞く条件に当たっていたか（当たっていなかったのに、この保存で当たるようになったときだけ聞く）。
-        val today = LocalDate.now()
-        val askedBefore = !leave && e.saved != null && completion.check(e.saved.plan.id, today) != null
         // 結び付ける・外す予定も、保存と一緒に入れる（状態は入れた後で一度だけ求め直す）。
         val planId = planRepository.savePlan(e.detail, e.draftId, e.unlinkTrackIds, e.linkTrackIds)
         // 新しい計画を保存したら、この画面はその計画を指す（アプリが裏で落とされて戻ったときに、保存した計画を開くように）。
@@ -524,7 +534,9 @@ class PlanDetailViewModel @Inject constructor(
         val saved = planRepository.loadPlan(planId) ?: return@launch
         _state.value = PlanDetailState.Loaded(PlanEditState(saved, saved, saved))
         _events.tryEmit(if (leave) PlanDetailEvent.Leave else PlanDetailEvent.Message("保存しました"))
-        if (!leave && !askedBefore) _completionPrompt.value = completion.check(planId, today)
+        // 条件に関係するもの（場所・日付と日数・結び付き）を変えた保存で、保存の後に条件に当たっていれば聞く
+        // （名前・メモ・行の時刻・並べ替えだけなら聞かない。「もう聞かない」にした計画は聞かない。画面を離れるときは聞かない）。
+        if (!leave && e.changesCompletionCondition) _completionPrompt.value = completion.check(planId, LocalDate.now())
       } catch (e: CancellationException) {
         throw e
       } catch (e: Exception) {
@@ -541,7 +553,7 @@ class PlanDetailViewModel @Inject constructor(
 
   private val _completionPrompt = MutableStateFlow<PlanCompletePrompt?>(null)
 
-  /** 保存で聞く条件に当たるようになったときの「完了にしますか？」（無ければ null）。 */
+  /** 保存した後に聞く条件に当たっていたときの「完了にしますか？」（無ければ null）。 */
   val completionPrompt: StateFlow<PlanCompletePrompt?> = _completionPrompt.asStateFlow()
 
   /** 「完了にしますか？」に答えた（［完了にする］なら [complete]。「もう聞かない」に付けていたら [stopAsking]）。 */
