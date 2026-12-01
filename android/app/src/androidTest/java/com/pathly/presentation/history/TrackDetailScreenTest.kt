@@ -775,8 +775,9 @@ class TrackDetailScreenTest {
   }
 
   @Test
-  fun trackDetailScreen_unnamedTrack_renameFromMenuDecidesThenSaves() {
+  fun trackDetailScreen_unnamedTrack_renameFromMenuDecidesThenSavesAndLeaves() {
     val saved = mutableListOf<String>()
+    var left = false
     val track = createSampleTrack()
 
     composeTestRule.setContent {
@@ -789,6 +790,7 @@ class TrackDetailScreenTest {
             saved += name
             onDone(true)
           },
+          onSaved = { left = true },
         )
       }
     }
@@ -810,6 +812,8 @@ class TrackDetailScreenTest {
     composeTestRule.onNodeWithText("鎌倉さんぽ").assertIsDisplayed()
     composeTestRule.onNodeWithTag("trackSave").performClick()
     assertEquals(listOf("鎌倉さんぽ"), saved)
+    // 書けたら画面を離れる（戻った先で「保存しました」を出すのは呼ぶ側）。
+    assertTrue(left)
   }
 
   @Test

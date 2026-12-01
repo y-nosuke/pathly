@@ -120,6 +120,8 @@ fun TrackDetailScreen(
   manualStop: ManualStopUi = ManualStopUi.None,
   onOpenTrack: (trackId: Long) -> Unit = {},
   mapContent: (@Composable () -> Unit)? = null,
+  // 保存できたら画面を離れる（開く前の画面に戻る。戻った先で「保存しました」を出すのは呼ぶ側）。
+  onSaved: () -> Unit = onBackClick,
 ) {
   val state = rememberTrackDetailScreenState()
   // 場所シートの開き具合。地図の下パディングを合わせて、選んだ地点が裏に来ないようにする。
@@ -160,6 +162,17 @@ fun TrackDetailScreen(
   }
   // 先に登録するので、各モード・選択のバック（後から登録）が先に効く。画面を抜けるバックだけを受ける。
   BackHandler(enabled = hasNameChange || savingToLeave) { requestBack() }
+  // 名前を保存し、書けたら画面を離れる（書き終えてから離れる。先に離れると ViewModel ごと止まり、名前が入らない）。
+  // 書けなかったら画面に残る（失敗はスナックバーで知らせる。決めた名前は残るので、もう一度保存できる）。
+  val saveAndLeave: () -> Unit = save@{
+    // 書いている間にもう一度押しても、二度は書かない。
+    if (savingToLeave) return@save
+    savingToLeave = true
+    onRenameTrack(state.trackName(track).trim()) { saved ->
+      savingToLeave = false
+      if (saved) onSaved()
+    }
+  }
 
   // 削除などで stops が変わったら、消えた ID を選択から外す。空になったら選択モードを抜ける。
   LaunchedEffect(stops) {
@@ -291,7 +304,7 @@ fun TrackDetailScreen(
         onMerge = mergeWithUndo,
         liveStop = currentStop,
         showSave = hasNameChange,
-        onSave = { onRenameTrack(state.trackName(track).trim()) {} },
+        onSave = saveAndLeave,
       )
     }
 
@@ -387,13 +400,7 @@ fun TrackDetailScreen(
       message = "保存しないと、決めた名前は経路に入りません。",
       onSave = {
         askingLeave = false
-        savingToLeave = true
-        // 書き終えてから戻る（先に戻ると ViewModel ごと止まり、名前が入らない）。書けなかったら画面に残る
-        // （失敗はスナックバーで知らせる。決めた名前は残るので、もう一度保存できる）。
-        onRenameTrack(state.trackName(track).trim()) { saved ->
-          savingToLeave = false
-          if (saved) onBackClick()
-        }
+        saveAndLeave()
       },
       onDiscard = {
         askingLeave = false

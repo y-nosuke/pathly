@@ -142,6 +142,8 @@ fun PlanDetailRoute(
   /** ⋮ の「変更の履歴」（保存済みの計画だけ）。 */
   onOpenHistory: () -> Unit,
   modifier: Modifier = Modifier,
+  /** 保存して画面を離れる（戻った先で「保存しました」を出すのは呼ぶ側）。 */
+  onSaved: () -> Unit = onBack,
 ) {
   val state by viewModel.state.collectAsStateWithLifecycle()
   val selectedDay by viewModel.selectedDay.collectAsStateWithLifecycle()
@@ -154,6 +156,8 @@ fun PlanDetailRoute(
         is PlanDetailEvent.Deleted -> onDeleted(event.title)
 
         PlanDetailEvent.Leave -> onBack()
+
+        PlanDetailEvent.Saved -> onSaved()
 
         is PlanDetailEvent.Failed -> scope.launch { snackbarHostState.showSnackbar(event.message) }
 

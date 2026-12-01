@@ -28,8 +28,10 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.pathly.domain.model.MapPlaceFilter
 import com.pathly.domain.model.Place
 import com.pathly.domain.model.PlaceListItem
+import com.pathly.domain.model.PlaceSearchResult
 import com.pathly.domain.model.PlaceVisit
 import com.pathly.domain.model.Priority
+import com.pathly.domain.model.SameFacilityPlace
 import com.pathly.presentation.common.MapRegisteredPlaces
 import com.pathly.ui.theme.PathlyAndroidTheme
 import org.junit.Assert.assertEquals
@@ -76,6 +78,17 @@ class PlaceMapScreensTest {
     composeTestRule.onNodeWithText("保存").assertIsEnabled().performClick()
 
     assertEquals("窓際の席", savedNote)
+  }
+
+  @Test
+  fun `保存が書けたら画面を離れる`() {
+    var left = false
+    setDetail(item(visitCount = 0), onSaved = { left = true })
+
+    composeTestRule.onNodeWithText("メモ（任意）").performTextInput("窓際の席")
+    composeTestRule.onNodeWithTag("placeSave").performClick()
+
+    assertTrue(left)
   }
 
   // 名前は経路と同じく見出しを押して付ける。ダイアログは［決める］で閉じ、ほかの欄と一緒に下端の［保存］で入る。
@@ -144,6 +157,43 @@ class PlaceMapScreensTest {
     composeTestRule.onNodeWithText("この場所を削除").performClick()
 
     assertTrue(deleted)
+  }
+
+  @Test
+  fun `施設を選んだ直後に同じ施設の場所があれば聞き、やめれば施設は付かない`() {
+    setDetail(item(visitCount = 0), sameFacilityHolder = SameFacilityPlace(2L, "みなと喫茶"))
+
+    pickFacility()
+
+    // 保存の前、選んだ直後に聞く。
+    composeTestRule.onNodeWithText("同じ施設の場所があります").assertIsDisplayed()
+    composeTestRule.onNodeWithText("「みなと喫茶」にまとめる").assertIsDisplayed()
+    composeTestRule.onNodeWithText("やめる").performClick()
+
+    // 選んだ施設は付かないので、保存するものは無い。
+    composeTestRule.onNodeWithText("同じ施設の場所があります").assertDoesNotExist()
+    composeTestRule.onNodeWithTag("placeSave").assertDoesNotExist()
+  }
+
+  @Test
+  fun `施設を選んだ直後に同じ施設の場所が無ければ保存で付ける`() {
+    var saved = false
+    setDetail(item(visitCount = 0), onSaveAll = { _, _ -> saved = true })
+
+    pickFacility()
+
+    composeTestRule.onNodeWithText("同じ施設の場所があります").assertDoesNotExist()
+    composeTestRule.onNodeWithTag("placeSave").assertIsDisplayed().performClick()
+    assertTrue(saved)
+  }
+
+  /** ⋮ の「Google で情報を取得」から、近くの候補「珈琲みなと」を選ぶ。 */
+  private fun pickFacility() {
+    composeTestRule.onNodeWithContentDescription("その他の操作").performClick()
+    composeTestRule.onNodeWithText("Google で情報を取得").performClick()
+    composeTestRule.onNodeWithText("珈琲みなと").performClick()
+    composeTestRule.onNodeWithText("この施設を選ぶ").performClick()
+    composeTestRule.waitForIdle()
   }
 
   @Test
@@ -274,8 +324,14 @@ class PlaceMapScreensTest {
     onDelete: () -> Unit = {},
     onSave: (note: String) -> Unit = {},
     onSaveAll: (name: String, note: String) -> Unit = { _, note -> onSave(note) },
+    onSaved: () -> Unit = {},
+    sameFacilityHolder: SameFacilityPlace? = null,
   ) {
     val placeEdit = object : PlaceEditUi by PlaceEditUi.None {
+      override suspend fun nearbyPois(latitude: Double, longitude: Double): List<PlaceSearchResult> = listOf(PlaceSearchResult("g-minato", "珈琲みなと", null, null, 35.0, 139.0))
+
+      override suspend fun placeHoldingFacility(googlePlaceId: String, exceptPlaceId: Long): SameFacilityPlace? = sameFacilityHolder
+
       override fun savePlaceEdits(
         item: PlaceListItem,
         name: String,
@@ -284,7 +340,11 @@ class PlaceMapScreensTest {
         priority: Priority,
         visited: Boolean,
         link: com.pathly.domain.model.PlaceSearchResult?,
-      ) = onSaveAll(name, note)
+        onSaved: (() -> Unit)?,
+      ) {
+        onSaveAll(name, note)
+        onSaved?.invoke()
+      }
     }
     composeTestRule.setContent {
       PathlyAndroidTheme {
@@ -297,6 +357,7 @@ class PlaceMapScreensTest {
           placeEdit = placeEdit,
           registeredPlaces = registeredPlaces(shown = false, onToggle = {}),
           mapContent = {},
+          onSaved = onSaved,
         )
       }
     }

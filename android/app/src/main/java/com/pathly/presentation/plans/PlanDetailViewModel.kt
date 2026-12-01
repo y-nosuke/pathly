@@ -174,8 +174,11 @@ sealed interface PlanDetailEvent {
   /** 計画を消した（一覧に戻って取り消しを出す）。 */
   data class Deleted(val title: String) : PlanDetailEvent
 
-  /** 保存・下書き・破棄を済ませて、画面を離れる。 */
+  /** 下書き・破棄を済ませて、画面を離れる。 */
   data object Leave : PlanDetailEvent
+
+  /** 保存して、画面を離れる（戻った先で「保存しました」を出す）。 */
+  data object Saved : PlanDetailEvent
 }
 
 /** 計画の詳細（→ docs/specs/plans.md の「計画の詳細」）。 */
@@ -492,8 +495,10 @@ class PlanDetailViewModel @Inject constructor(
     if (selected != null && selected >= day) selectDay(null)
   }
 
-  /** 保存して、画面を離れる（開く前の画面に戻る → docs/specs/plans.md の「保存と下書き」）。 */
+  /** 保存して、画面を離れる（開く前の画面に戻り「保存しました」を出す → docs/specs/plans.md の「保存と下書き」）。 */
   fun save() {
+    // 書いている間にもう一度押しても、二度は書かない（新しい計画が 2 つできないように）。
+    if (saving) return
     val e = edit ?: return
     // 下書きの間にほかの計画が同じ日に保存されていることがあるので、保存の前にも日付の重なりを見る。
     val plan = e.detail.plan
@@ -501,15 +506,28 @@ class PlanDetailViewModel @Inject constructor(
       _events.tryEmit(PlanDetailEvent.Failed("日付が「${other.title}」と重なるので保存できません。日付と日数を変えてください"))
       return
     }
-    io("保存できませんでした") {
-      // 結び付ける・外す予定も、保存と一緒に入れる（状態は入れた後で一度だけ求め直す）。
-      val planId = planRepository.savePlan(e.detail, e.draftId, e.unlinkTrackIds, e.linkTrackIds)
-      // この画面はその計画を指す（離れる前にアプリが裏で落とされて戻ったときに、保存した計画を開くように）。
-      savedStateHandle[ARG_PLAN_ID] = planId
-      savedStateHandle[ARG_DRAFT_ID] = 0L
-      _events.tryEmit(PlanDetailEvent.Leave)
+    saving = true
+    viewModelScope.launch {
+      try {
+        // 結び付ける・外す予定も、保存と一緒に入れる（状態は入れた後で一度だけ求め直す）。
+        val planId = planRepository.savePlan(e.detail, e.draftId, e.unlinkTrackIds, e.linkTrackIds)
+        // この画面はその計画を指す（離れる前にアプリが裏で落とされて戻ったときに、保存した計画を開くように）。
+        savedStateHandle[ARG_PLAN_ID] = planId
+        savedStateHandle[ARG_DRAFT_ID] = 0L
+        _events.tryEmit(PlanDetailEvent.Saved)
+      } catch (e: CancellationException) {
+        throw e
+      } catch (e: Exception) {
+        logger.e("Plan operation failed: 保存できませんでした", e)
+        _events.tryEmit(PlanDetailEvent.Failed("保存できませんでした"))
+        // 書けなかったら、もう一度押せる（書けたら画面を離れるので戻さない）。
+        saving = false
+      }
     }
   }
+
+  // 保存を書いている間（または書き終えて画面を離れるまで）。
+  private var saving = false
 
   /** 下書きに残す。[leave] なら済んだら画面を離れ、そうでなければ編集を続ける。 */
   fun saveDraft(leave: Boolean = false) {

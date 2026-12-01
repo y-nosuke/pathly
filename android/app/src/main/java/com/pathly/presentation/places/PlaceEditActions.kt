@@ -174,12 +174,15 @@ class PlaceEditActions internal constructor(
     priority: Priority,
     visited: Boolean,
     link: PlaceSearchResult?,
+    onSaved: (() -> Unit)?,
   ) {
     launchCatching(SAVE_FAILED) {
       placeEditUseCase.saveEdits(item, name, note, wishlist, priority, visited, link)
-      onMessage("保存しました")
+      if (onSaved != null) onSaved() else onMessage("保存しました")
     }
   }
+
+  override suspend fun placeHoldingFacility(googlePlaceId: String, exceptPlaceId: Long): SameFacilityPlace? = wishlistRepository.placeHoldingFacility(googlePlaceId, exceptPlaceId)
 
   /** 場所シートのプレビュー用: placeId から施設情報（カテゴリ等）を取得する。 */
   override suspend fun fetchPoiDetails(googlePlaceId: String): PlaceSearchResult? = wishlistRepository.fetchPlaceDetails(googlePlaceId)

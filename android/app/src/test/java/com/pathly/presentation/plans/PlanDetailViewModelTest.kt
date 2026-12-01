@@ -511,7 +511,21 @@ class PlanDetailViewModelTest {
     vm.save()
     advanceUntilIdle()
     coVerify { planRepository.savePlan(any(), any(), setOf(31L), setOf(30L)) }
-    assertEquals("保存したら画面を離れる", PlanDetailEvent.Leave, event.await())
+    assertEquals("保存したら画面を離れる", PlanDetailEvent.Saved, event.await())
+  }
+
+  @Test
+  fun pressingSaveTwice_savesOnce() = runTest(testDispatcher) {
+    coEvery { planRepository.savePlan(any(), any(), any(), any()) } returns 1L
+    val vm = viewModel()
+    advanceUntilIdle()
+    vm.addMemo(1, "昼食", null, null)
+
+    vm.save()
+    vm.save()
+    advanceUntilIdle()
+
+    coVerify(exactly = 1) { planRepository.savePlan(any(), any(), any(), any()) }
   }
 
   @Test

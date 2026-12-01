@@ -6,6 +6,7 @@ import com.pathly.domain.model.PlaceSearchResult
 import com.pathly.domain.model.PlaceVisit
 import com.pathly.domain.model.Priority
 import com.pathly.domain.model.RegisteredPlace
+import com.pathly.domain.model.SameFacilityPlace
 import kotlinx.coroutines.flow.Flow
 
 /**
@@ -79,6 +80,12 @@ interface WishlistRepository {
    * 勝手には寄せない。断ったときは相手を記録し、場所詳細の「確認待ち」から選んでもらう（→ adr/0037）。
    */
   suspend fun linkPlaceToGoogle(placeId: Long, result: PlaceSearchResult): Boolean
+
+  /**
+   * [googlePlaceId] の施設を、[exceptPlaceId] 以外の場所がもう持っていればその場所（無ければ null）。
+   * 場所の編集で施設を選んだ直後に、同じ施設の場所があるかを確かめる（→ docs/specs/places.md の「同じ施設の場所が 2 つになったとき」）。
+   */
+  suspend fun placeHoldingFacility(googlePlaceId: String, exceptPlaceId: Long): SameFacilityPlace?
 
   /** 座標の近くの POI 候補を返す（場所詳細で「Googleで情報を取得」時の候補提示に使う）。 */
   suspend fun nearbyPois(latitude: Double, longitude: Double): List<PlaceSearchResult>

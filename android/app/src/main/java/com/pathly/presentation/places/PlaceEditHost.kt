@@ -67,6 +67,10 @@ interface PlaceEditUi {
 
   fun observePlace(placeId: Long): Flow<PlaceListItem?>
   fun visitsFor(placeId: Long): Flow<List<PlaceVisit>>
+
+  /**
+   * 編集を保存する。[onSaved] があれば、書けたら「保存しました」の代わりにそれを呼ぶ（場所詳細が画面を離れるため）。
+   */
   fun savePlaceEdits(
     item: PlaceListItem,
     name: String,
@@ -75,6 +79,7 @@ interface PlaceEditUi {
     priority: Priority,
     visited: Boolean,
     link: PlaceSearchResult? = null,
+    onSaved: (() -> Unit)? = null,
   )
 
   suspend fun fetchPoiDetails(googlePlaceId: String): PlaceSearchResult?
@@ -87,6 +92,9 @@ interface PlaceEditUi {
   fun undoDelete(isMerge: Boolean = false)
 
   fun mergeIntoSameFacility(placeId: Long, placeName: String?, other: SameFacilityPlace)
+
+  /** [googlePlaceId] の施設を [exceptPlaceId] 以外の場所が持っていればその場所（施設を選んだ直後に確かめる）。 */
+  suspend fun placeHoldingFacility(googlePlaceId: String, exceptPlaceId: Long): SameFacilityPlace? = null
   suspend fun mergeCandidates(item: PlaceListItem): List<PlaceWithDistance>
   fun keepAsSeparatePlace(placeId: Long)
 
@@ -122,6 +130,7 @@ interface PlaceEditUi {
       priority: Priority,
       visited: Boolean,
       link: PlaceSearchResult?,
+      onSaved: (() -> Unit)?,
     ) = Unit
 
     override suspend fun fetchPoiDetails(googlePlaceId: String): PlaceSearchResult? = null
@@ -142,6 +151,7 @@ internal fun PlaceEditUi.mergeActions(): PlaceMergeActions = PlaceMergeActions(
   onMerge = { item, other -> mergeIntoSameFacility(item.place.id, item.displayName, other) },
   onKeepSeparate = { keepAsSeparatePlace(it.place.id) },
   onFindMergeCandidates = this::mergeCandidates,
+  onFindSameFacility = { googlePlaceId, item -> placeHoldingFacility(googlePlaceId, item.place.id) },
 )
 
 /** [placeEdit] の削除の取り消しを [snackbarHostState] に出す（[PlaceDeleteUndoEffect] のつなぎ込み）。 */
@@ -243,7 +253,10 @@ internal fun PlaceEditHost(
           mainPlaceId = mainPlaceId,
         )
       },
-      onSaveExisting = placeEdit::savePlaceEdits,
+      // 地図のシートでの保存は画面を離れないので、今までどおり「保存しました」をシートの画面に出す。
+      onSaveExisting = { item, name, note, wishlist, priority, visited, link ->
+        placeEdit.savePlaceEdits(item, name, note, wishlist, priority, visited, link)
+      },
       onDeletePlace = placeEdit::deletePlace,
       onOpenTrack = onOpenTrack,
       onFetchNearbyPois = placeEdit::nearbyPois,
