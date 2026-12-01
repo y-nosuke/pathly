@@ -511,7 +511,25 @@ class PlanDetailViewModelTest {
     vm.save()
     advanceUntilIdle()
     coVerify { planRepository.savePlan(any(), any(), setOf(31L), setOf(30L)) }
-    assertEquals("保存したら画面を離れる", PlanDetailEvent.Saved, event.await())
+    // 保存しても画面に残り、一言を出す。結び付きの予定は保存済みになって消える。
+    assertEquals(PlanDetailEvent.Message("保存しました"), event.await())
+    assertEquals(emptySet<Long>(), vm.edit.linkTrackIds)
+    assertFalse(vm.edit.hasUnsavedChanges)
+  }
+
+  @Test
+  fun savingFromTheLeaveDialog_leaves() = runTest(testDispatcher) {
+    coEvery { planRepository.savePlan(any(), any(), any(), any()) } returns 1L
+    val vm = viewModel()
+    advanceUntilIdle()
+    vm.addMemo(1, "昼食", null, null)
+
+    val event = async { vm.events.first() }
+    runCurrent()
+    vm.save(leave = true)
+    advanceUntilIdle()
+
+    assertEquals(PlanDetailEvent.Leave, event.await())
   }
 
   @Test

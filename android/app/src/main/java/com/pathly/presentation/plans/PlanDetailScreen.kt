@@ -142,8 +142,6 @@ fun PlanDetailRoute(
   /** ⋮ の「変更の履歴」（保存済みの計画だけ）。 */
   onOpenHistory: () -> Unit,
   modifier: Modifier = Modifier,
-  /** 保存して画面を離れる（戻った先で「保存しました」を出すのは呼ぶ側）。 */
-  onSaved: () -> Unit = onBack,
 ) {
   val state by viewModel.state.collectAsStateWithLifecycle()
   val selectedDay by viewModel.selectedDay.collectAsStateWithLifecycle()
@@ -156,8 +154,6 @@ fun PlanDetailRoute(
         is PlanDetailEvent.Deleted -> onDeleted(event.title)
 
         PlanDetailEvent.Leave -> onBack()
-
-        PlanDetailEvent.Saved -> onSaved()
 
         is PlanDetailEvent.Failed -> scope.launch { snackbarHostState.showSnackbar(event.message) }
 
@@ -748,7 +744,7 @@ private fun PlanDetailContent(
         PlanEditActionsBar(
           edit = edit,
           onSaveDraft = { viewModel.saveDraft() },
-          onSave = viewModel::save,
+          onSave = { viewModel.save() },
           onUndo = viewModel::undo,
           onRedo = viewModel::redo,
           modifier = Modifier.onSizeChanged { actionsBarHeight = with(density) { it.height.toDp() } },
@@ -864,7 +860,7 @@ private fun PlanDetailContent(
       isNew = edit.isNew,
       onSave = {
         dialog = null
-        viewModel.save()
+        viewModel.save(leave = true)
       },
       onSaveDraft = {
         dialog = null

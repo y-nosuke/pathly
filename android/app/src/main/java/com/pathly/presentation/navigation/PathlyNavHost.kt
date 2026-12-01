@@ -19,7 +19,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.painterResource
@@ -64,7 +63,6 @@ import com.pathly.presentation.plans.PlansViewModel
 import com.pathly.presentation.settings.SettingsScreen
 import com.pathly.presentation.tracking.TrackingScreen
 import com.pathly.presentation.tracking.TrackingViewModel
-import kotlinx.coroutines.launch
 
 /** アプリ全体のルート定義。引数つきの route は生成用のヘルパー関数を用意する。 */
 object Routes {
@@ -132,13 +130,6 @@ fun PathlyNavHost(
   // 計画の削除の「取り消す」。詳細は一覧からも記録画面からも開くので、同じくアプリ全体の器で出す。
   val planDeletionViewModel = hiltViewModel<PlanDeletionViewModel>()
   PlanDeletionSnackbarEffect(viewModel = planDeletionViewModel, snackbarHostState = snackbarHostState)
-  // 詳細（経路・場所・計画）で保存したら、開く前の画面に戻って「保存しました」を出す。戻った先は詳細を開いた
-  // どの画面でもよいので、同じくアプリ全体の器で出す。
-  val scope = rememberCoroutineScope()
-  val onSaved: (NavBackStackEntry) -> Unit = { entry ->
-    navController.leave(entry)
-    scope.launch { snackbarHostState.showSnackbar("保存しました") }
-  }
 
   Scaffold(
     modifier = modifier.fillMaxSize(),
@@ -196,9 +187,9 @@ fun PathlyNavHost(
         SettingsScreen()
       }
 
-      placesGraph(navController, onSaved = onSaved)
+      placesGraph(navController)
 
-      plansGraph(navController, onPlanDeleted = planDeletionViewModel::deleted, onSaved = onSaved)
+      plansGraph(navController, onPlanDeleted = planDeletionViewModel::deleted)
 
       composable(
         route = Routes.TRACK_DETAIL,
@@ -209,7 +200,6 @@ fun PathlyNavHost(
           trackId = trackId,
           onBack = { navController.popBackStack() },
           onOpenTrack = { id -> navController.navigate(Routes.trackDetail(id)) },
-          onSaved = { onSaved(entry) },
         )
       }
     }
@@ -217,7 +207,7 @@ fun PathlyNavHost(
 }
 
 /** 「場所」タブのネストグラフ。配下の目的地は places グラフにスコープした PlacesViewModel を共有する。 */
-private fun NavGraphBuilder.placesGraph(navController: NavController, onSaved: (NavBackStackEntry) -> Unit) {
+private fun NavGraphBuilder.placesGraph(navController: NavController) {
   navigation(startDestination = Routes.PLACES_LIST, route = Routes.PLACES_GRAPH) {
     composable(Routes.PLACES_LIST) { entry ->
       BackToStartTab(navController)
@@ -254,14 +244,13 @@ private fun NavGraphBuilder.placesGraph(navController: NavController, onSaved: (
         placeId = placeId,
         onBack = { navController.popBackStack() },
         onOpenTrack = { trackId -> navController.navigate(Routes.trackDetail(trackId)) },
-        onSaved = { onSaved(entry) },
       )
     }
   }
 }
 
 /** 「計画」タブのネストグラフ（→ docs/specs/plans.md）。 */
-private fun NavGraphBuilder.plansGraph(navController: NavController, onPlanDeleted: (title: String) -> Unit, onSaved: (NavBackStackEntry) -> Unit) {
+private fun NavGraphBuilder.plansGraph(navController: NavController, onPlanDeleted: (title: String) -> Unit) {
   navigation(startDestination = Routes.PLANS_LIST, route = Routes.PLANS_GRAPH) {
     composable(Routes.PLANS_LIST) {
       BackToStartTab(navController)
@@ -281,11 +270,10 @@ private fun NavGraphBuilder.plansGraph(navController: NavController, onPlanDelet
           defaultValue = 0L
         },
       ),
-    ) { entry ->
+    ) {
       PlanDetailRoute(
         viewModel = hiltViewModel<PlanDetailViewModel>(),
         onBack = { navController.popBackStack() },
-        onSaved = { onSaved(entry) },
         onDeleted = { title ->
           onPlanDeleted(title)
           navController.popBackStack()
@@ -336,14 +324,6 @@ private fun NavController.navigateToTab(route: String) {
 }
 
 /**
- * [entry] の画面を閉じて、開く前の画面に戻る。もう閉じていれば（保存して戻るを聞いて先に戻った後に、保存が書き終わったとき）
- * 何もしない（その下の画面まで閉じないように）。
- */
-private fun NavController.leave(entry: NavBackStackEntry) {
-  if (currentBackStackEntry?.id == entry.id) popBackStack()
-}
-
-/**
  * 記録タブ以外のタブの最初の画面で、戻るキーを「記録タブへ移る」にする。
  * 既定の戻るはこのタブの画面を保存せずに捨てるので、入り直すと絞り込みなどが初期状態に戻ってしまう。
  * タブを押したときと同じく状態を取っておく。画面の中のシートなど、後から登録された戻るの処理が先に効く。
@@ -367,8 +347,6 @@ private fun TrackDetailRoute(
   onBack: () -> Unit,
   // 場所シートの訪問履歴から、別のお出掛け（経路詳細）を開く。
   onOpenTrack: (trackId: Long) -> Unit = {},
-  // 名前を保存できたら（画面を離れて、戻った先で「保存しました」を出す）。
-  onSaved: () -> Unit = onBack,
 ) {
   val viewModel: TrackDetailViewModel = hiltViewModel()
   LaunchedEffect(trackId) { viewModel.load(trackId) }
@@ -428,6 +406,5 @@ private fun TrackDetailRoute(
     placeEdit = viewModel.placeEdit,
     manualStop = viewModel.manualStop,
     onOpenTrack = onOpenTrack,
-    onSaved = onSaved,
   )
 }

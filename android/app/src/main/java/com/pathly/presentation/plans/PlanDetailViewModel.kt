@@ -174,11 +174,8 @@ sealed interface PlanDetailEvent {
   /** 計画を消した（一覧に戻って取り消しを出す）。 */
   data class Deleted(val title: String) : PlanDetailEvent
 
-  /** 下書き・破棄を済ませて、画面を離れる。 */
+  /** 保存・下書き・破棄を済ませて、画面を離れる。 */
   data object Leave : PlanDetailEvent
-
-  /** 保存して、画面を離れる（戻った先で「保存しました」を出す）。 */
-  data object Saved : PlanDetailEvent
 }
 
 /** 計画の詳細（→ docs/specs/plans.md の「計画の詳細」）。 */
@@ -495,8 +492,11 @@ class PlanDetailViewModel @Inject constructor(
     if (selected != null && selected >= day) selectDay(null)
   }
 
-  /** 保存して、画面を離れる（開く前の画面に戻り「保存しました」を出す → docs/specs/plans.md の「保存と下書き」）。 */
-  fun save() {
+  /**
+   * 保存する。画面には残り「保存しました」を出す（→ docs/specs/plans.md の「保存と下書き」）。
+   * [leave] なら（戻るときに聞いて［保存］を選んだ）済んだら画面を離れる。
+   */
+  fun save(leave: Boolean = false) {
     // 書いている間にもう一度押しても、二度は書かない（新しい計画が 2 つできないように）。
     if (saving) return
     val e = edit ?: return
@@ -511,22 +511,24 @@ class PlanDetailViewModel @Inject constructor(
       try {
         // 結び付ける・外す予定も、保存と一緒に入れる（状態は入れた後で一度だけ求め直す）。
         val planId = planRepository.savePlan(e.detail, e.draftId, e.unlinkTrackIds, e.linkTrackIds)
-        // この画面はその計画を指す（離れる前にアプリが裏で落とされて戻ったときに、保存した計画を開くように）。
+        // 新しい計画を保存したら、この画面はその計画を指す（アプリが裏で落とされて戻ったときに、保存した計画を開くように）。
         savedStateHandle[ARG_PLAN_ID] = planId
         savedStateHandle[ARG_DRAFT_ID] = 0L
-        _events.tryEmit(PlanDetailEvent.Saved)
+        val saved = planRepository.loadPlan(planId) ?: return@launch
+        _state.value = PlanDetailState.Loaded(PlanEditState(saved, saved, saved))
+        _events.tryEmit(if (leave) PlanDetailEvent.Leave else PlanDetailEvent.Message("保存しました"))
       } catch (e: CancellationException) {
         throw e
       } catch (e: Exception) {
         logger.e("Plan operation failed: 保存できませんでした", e)
         _events.tryEmit(PlanDetailEvent.Failed("保存できませんでした"))
-        // 書けなかったら、もう一度押せる（書けたら画面を離れるので戻さない）。
+      } finally {
         saving = false
       }
     }
   }
 
-  // 保存を書いている間（または書き終えて画面を離れるまで）。
+  // 保存を書いている間。
   private var saving = false
 
   /** 下書きに残す。[leave] なら済んだら画面を離れ、そうでなければ編集を続ける。 */

@@ -174,11 +174,10 @@ class PlaceEditActions internal constructor(
     priority: Priority,
     visited: Boolean,
     link: PlaceSearchResult?,
-    onSaved: (() -> Unit)?,
   ) {
     launchCatching(SAVE_FAILED) {
       placeEditUseCase.saveEdits(item, name, note, wishlist, priority, visited, link)
-      if (onSaved != null) onSaved() else onMessage("保存しました")
+      onMessage("保存しました")
     }
   }
 

@@ -12,7 +12,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -103,8 +102,6 @@ fun PlaceDetailRoute(
   onBack: () -> Unit,
   onOpenTrack: (trackId: Long) -> Unit,
   modifier: Modifier = Modifier,
-  /** 保存できたら画面を離れる（戻った先で「保存しました」を出すのは呼ぶ側）。 */
-  onSaved: () -> Unit = onBack,
 ) {
   val uiState by viewModel.uiState.collectAsStateWithLifecycle()
 
@@ -131,7 +128,6 @@ fun PlaceDetailRoute(
       visits = visits,
       onOpenTrack = onOpenTrack,
       onBack = onBack,
-      onSaved = onSaved,
       // 保存・Google 施設の紐付け・まとめる・地図タップでの登録は場所の編集（他の画面と同じ）。
       // まとめるとこの場所は消え、一覧へ戻ってスナックバーで取り消せる（削除と同じ）。
       placeEdit = viewModel.placeEdit,
@@ -304,19 +300,14 @@ internal fun PlaceDetailContent(
   // 地図スロット。null（既定）は実マップ（GoogleMap）を描く。テストは空スロット（{}）を渡し、
   // GMS 依存の地図の描画を避けて上のバー・シートだけを確かめる（TrackDetailScreen と同じ）。
   mapContent: (@Composable () -> Unit)? = null,
-  // 保存できたら呼ぶ（画面を離れて、戻った先で「保存しました」を出す）。
-  onSaved: () -> Unit = onBack,
 ) {
   // 地図の1点タップで開く統一の「場所シート」（未登録の空き地点/POI＝登録、登録済み＝その場で編集）。
   var placeSheetTarget by remember { mutableStateOf<PlaceSheetTarget?>(null) }
   // ⋮ のメニュー・ダイアログ（上のバー）と、シートの本文の両方から触る状態。
   val editorState = rememberPlaceEditorState(item.place.id)
   val mergeActions = remember(placeEdit) { placeEdit.mergeActions() }
-  // 保存できたら画面を離れる（戻った先で「保存しました」を出す）。同じ施設の場所があるかは、施設を選んだ直後に
-  // 確かめて聞いているので、保存の後にこの画面で聞くことは無い（→ docs/specs/places.md の「編集して保存する」）。
-  val currentOnSaved by rememberUpdatedState(onSaved)
   val onSave: PlaceSaveAction = { name, note, wishlist, priority, visited, link ->
-    placeEdit.savePlaceEdits(item, name, note, wishlist, priority, visited, link, onSaved = { currentOnSaved() })
+    placeEdit.savePlaceEdits(item, name, note, wishlist, priority, visited, link)
   }
   // 保存していない変更があるまま戻るときは聞く（→ docs/specs/places.md の「編集して保存する」）。
   // 編集は [editorState] にあるので、地図のタップで別のシートが出て本文が引っ込んでも残る（聞かない）。

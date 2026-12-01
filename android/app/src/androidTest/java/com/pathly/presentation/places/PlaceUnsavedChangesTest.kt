@@ -322,7 +322,6 @@ class PlaceUnsavedChangesTest {
       priority: Priority,
       visited: Boolean,
       link: PlaceSearchResult?,
-      onSaved: (() -> Unit)?,
     ) {
       savedNote = note
     }

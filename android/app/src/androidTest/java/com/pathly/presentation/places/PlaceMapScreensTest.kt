@@ -80,17 +80,6 @@ class PlaceMapScreensTest {
     assertEquals("窓際の席", savedNote)
   }
 
-  @Test
-  fun `保存が書けたら画面を離れる`() {
-    var left = false
-    setDetail(item(visitCount = 0), onSaved = { left = true })
-
-    composeTestRule.onNodeWithText("メモ（任意）").performTextInput("窓際の席")
-    composeTestRule.onNodeWithTag("placeSave").performClick()
-
-    assertTrue(left)
-  }
-
   // 名前は経路と同じく見出しを押して付ける。ダイアログは［決める］で閉じ、ほかの欄と一緒に下端の［保存］で入る。
   @Test
   fun `見出しを押すと名前のダイアログが開き決めた名前は保存でほかの欄と一緒に入る`() {
@@ -324,7 +313,6 @@ class PlaceMapScreensTest {
     onDelete: () -> Unit = {},
     onSave: (note: String) -> Unit = {},
     onSaveAll: (name: String, note: String) -> Unit = { _, note -> onSave(note) },
-    onSaved: () -> Unit = {},
     sameFacilityHolder: SameFacilityPlace? = null,
   ) {
     val placeEdit = object : PlaceEditUi by PlaceEditUi.None {
@@ -340,11 +328,7 @@ class PlaceMapScreensTest {
         priority: Priority,
         visited: Boolean,
         link: com.pathly.domain.model.PlaceSearchResult?,
-        onSaved: (() -> Unit)?,
-      ) {
-        onSaveAll(name, note)
-        onSaved?.invoke()
-      }
+      ) = onSaveAll(name, note)
     }
     composeTestRule.setContent {
       PathlyAndroidTheme {
@@ -357,7 +341,6 @@ class PlaceMapScreensTest {
           placeEdit = placeEdit,
           registeredPlaces = registeredPlaces(shown = false, onToggle = {}),
           mapContent = {},
-          onSaved = onSaved,
         )
       }
     }

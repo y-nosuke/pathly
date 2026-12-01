@@ -68,9 +68,6 @@ interface PlaceEditUi {
   fun observePlace(placeId: Long): Flow<PlaceListItem?>
   fun visitsFor(placeId: Long): Flow<List<PlaceVisit>>
 
-  /**
-   * 編集を保存する。[onSaved] があれば、書けたら「保存しました」の代わりにそれを呼ぶ（場所詳細が画面を離れるため）。
-   */
   fun savePlaceEdits(
     item: PlaceListItem,
     name: String,
@@ -79,7 +76,6 @@ interface PlaceEditUi {
     priority: Priority,
     visited: Boolean,
     link: PlaceSearchResult? = null,
-    onSaved: (() -> Unit)? = null,
   )
 
   suspend fun fetchPoiDetails(googlePlaceId: String): PlaceSearchResult?
@@ -130,7 +126,6 @@ interface PlaceEditUi {
       priority: Priority,
       visited: Boolean,
       link: PlaceSearchResult?,
-      onSaved: (() -> Unit)?,
     ) = Unit
 
     override suspend fun fetchPoiDetails(googlePlaceId: String): PlaceSearchResult? = null
@@ -253,10 +248,7 @@ internal fun PlaceEditHost(
           mainPlaceId = mainPlaceId,
         )
       },
-      // 地図のシートでの保存は画面を離れないので、今までどおり「保存しました」をシートの画面に出す。
-      onSaveExisting = { item, name, note, wishlist, priority, visited, link ->
-        placeEdit.savePlaceEdits(item, name, note, wishlist, priority, visited, link)
-      },
+      onSaveExisting = placeEdit::savePlaceEdits,
       onDeletePlace = placeEdit::deletePlace,
       onOpenTrack = onOpenTrack,
       onFetchNearbyPois = placeEdit::nearbyPois,
