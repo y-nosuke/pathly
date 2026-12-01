@@ -3,6 +3,7 @@ package com.pathly.presentation.plans
 import androidx.lifecycle.SavedStateHandle
 import com.pathly.domain.model.GpsTrack
 import com.pathly.domain.model.Plan
+import com.pathly.domain.model.PlanCompletePrompt
 import com.pathly.domain.model.PlanDetail
 import com.pathly.domain.model.PlanHistoryLog
 import com.pathly.domain.model.PlanItem
@@ -24,6 +25,7 @@ import com.pathly.domain.repository.PlanRepository
 import com.pathly.domain.repository.StopRepository
 import com.pathly.domain.repository.WishlistRepository
 import com.pathly.domain.usecase.PlaceEditUseCase
+import com.pathly.domain.usecase.PlanCompletionUseCase
 import io.mockk.coEvery
 import io.mockk.coVerify
 import io.mockk.every
@@ -64,6 +66,9 @@ class PlanDetailViewModelTest {
   private val gpsTrackRepository = mockk<GpsTrackRepository>(relaxed = true)
   private val stopRepository = mockk<StopRepository>(relaxed = true)
   private val liveStop = MutableStateFlow<Stop?>(null)
+
+  // 「完了にしますか？」の判定（テストごとに返すものを決める。既定は聞かない）。
+  private val completion = mockk<PlanCompletionUseCase>(relaxed = true).also { coEvery { it.check(any(), any()) } returns null }
   private val liveStopRepository = mockk<LiveStopRepository>(relaxed = true).also { every { it.currentStop } returns liveStop }
 
   // 経路・立ち寄り・手の結び付き（DB の購読）。
@@ -113,6 +118,7 @@ class PlanDetailViewModelTest {
     // 線の読み込みもテストのディスパッチャーで走らせる（Dispatchers.Default だと、テストが終わった後に
     // Main へ戻ろうとして次のテストを落とす）。
     testDispatcher,
+    completion,
   )
 
   private fun registerReturns(result: PlaceEditUseCase.RegisterResult) {
@@ -567,7 +573,7 @@ class PlanDetailViewModelTest {
     coEvery { planRepository.savePlan(any(), any(), any(), any()) } returns 2L
     coEvery { planRepository.saveDraft(any(), any(), any(), any()) } returns 5L
     tracks.value = listOf(gpsTrack(30L, Date(0)))
-    val vm = PlanDetailViewModel(planRepository, SavedStateHandle(), useCase, wishlistRepository, placeSearchRepository, gpsTrackRepository, stopRepository, liveStopRepository, testDispatcher)
+    val vm = PlanDetailViewModel(planRepository, SavedStateHandle(), useCase, wishlistRepository, placeSearchRepository, gpsTrackRepository, stopRepository, liveStopRepository, testDispatcher, completion)
     backgroundScope.launch { vm.actuals.state.collect {} }
     advanceUntilIdle()
 
@@ -775,6 +781,48 @@ class PlanDetailViewModelTest {
     // 一つ戻すで、読み込む前に戻る。
     vm.undo()
     assertEquals("鎌倉", vm.edit.detail.plan.title)
+  }
+
+  private val completePrompt = PlanCompletePrompt(1L, "鎌倉", placeCount = 0, visitedCount = 0, unvisitedNames = emptyList())
+
+  @Test
+  fun saving_asksToComplete_onlyWhenTheSaveNewlyMeetsTheCondition() = runTest(testDispatcher) {
+    coEvery { planRepository.savePlan(any(), any(), any(), any()) } returns 1L
+    // 保存の前は当たらず、保存の後に当たる（場所を外して、すべて行ったことになった など）。
+    coEvery { completion.check(1L, any()) } returnsMany listOf(null, completePrompt)
+    val vm = viewModel()
+    advanceUntilIdle()
+    vm.addMemo(1, "昼食", null, null)
+
+    vm.save()
+    advanceUntilIdle()
+    assertEquals(completePrompt, vm.completionPrompt.value)
+
+    // 「もう聞かない」に付けて「まだ続ける」。
+    vm.answerCompletion(complete = false, stopAsking = true)
+    advanceUntilIdle()
+    assertEquals(null, vm.completionPrompt.value)
+    coVerify { completion.answer(1L, complete = false, stopAsking = true) }
+  }
+
+  @Test
+  fun saving_doesNotAsk_whenTheConditionWasAlreadyMet_orWhenLeaving() = runTest(testDispatcher) {
+    coEvery { planRepository.savePlan(any(), any(), any(), any()) } returns 1L
+    coEvery { completion.check(1L, any()) } returns completePrompt
+    val vm = viewModel()
+    advanceUntilIdle()
+
+    // 保存の前から当たっていた（メモを直しただけ など）。
+    vm.addMemo(1, "昼食", null, null)
+    vm.save()
+    advanceUntilIdle()
+    assertEquals(null, vm.completionPrompt.value)
+
+    // 戻るときの［保存］では聞かない（画面を離れるため）。
+    vm.addMemo(1, "お茶", null, null)
+    vm.save(leave = true)
+    advanceUntilIdle()
+    assertEquals(null, vm.completionPrompt.value)
   }
 
   private fun gpsTrack(id: Long, start: Date) = GpsTrack(id = id, startTime = start, endTime = start, isActive = false, createdAt = start, updatedAt = start)

@@ -89,6 +89,9 @@ interface PlanRepository {
   /** 手で付けた完了・中止を取り消す（自動の状態を求め直す）。 */
   suspend fun undoPlanStatus(planId: Long)
 
+  /** 「完了にしますか？」を、この計画ではもう聞かない（→ docs/specs/plans.md の「完了にするか聞く」）。 */
+  suspend fun turnOffCompletionPrompt(planId: Long)
+
   /** 経路を結び付ける（すぐ入る。記録の開始で使う。ほかの計画に結び付いていれば付け替える）。計画の詳細での結び付けは [savePlan] で入る。 */
   suspend fun linkTrack(planId: Long, trackId: Long, source: PlanTrackSource)
 

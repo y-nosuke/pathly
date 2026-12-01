@@ -178,6 +178,8 @@ class PlanRepositoryImpl @Inject constructor(
 
   override suspend fun undoPlanStatus(planId: Long) = planHistory.undoManual(planId)
 
+  override suspend fun turnOffCompletionPrompt(planId: Long) = planDao.turnOffCompletionPrompt(planId)
+
   override suspend fun loadDraft(planId: Long, draftId: Long?): StoredPlanDraft? {
     val draft = (if (draftId != null) planDao.getDraft(draftId) else null)
       ?: (if (planId != 0L) planDao.getDraftOfPlan(planId) else null)
@@ -325,10 +327,16 @@ internal fun PlanEntity.toPlan(): Plan = Plan(
   status = PlanStatus.of(status),
   statusSetManually = statusSetManually,
   statusChangedAt = statusChangedAt,
+  completionPromptOff = completionPromptOff,
 )
 
 /** 下書きから作った計画に、保存済みの計画の状態を添える（状態は下書きに入れない → adr/0054）。 */
-private fun Plan.withStatusOf(entity: PlanEntity): Plan = copy(status = PlanStatus.of(entity.status), statusSetManually = entity.statusSetManually, statusChangedAt = entity.statusChangedAt)
+private fun Plan.withStatusOf(entity: PlanEntity): Plan = copy(
+  status = PlanStatus.of(entity.status),
+  statusSetManually = entity.statusSetManually,
+  statusChangedAt = entity.statusChangedAt,
+  completionPromptOff = entity.completionPromptOff,
+)
 
 /** 表示名は場所と同じ順（自分の名前 → Google 名 → 住所 → 座標 → Place.displayName）。座標はアンカー。 */
 private fun placeName(name: String?, googleName: String?, googleAddress: String?, latitude: Double, longitude: Double): String = name ?: googleName ?: googleAddress ?: String.format(Locale.US, "%.5f, %.5f", latitude, longitude)

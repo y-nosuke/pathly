@@ -696,6 +696,25 @@ class MigrationTest {
   }
 
   @Test
+  fun migrate24To25_addsCompletionPromptOff_keepingPlans() {
+    helper.createDatabase(TEST_DB, 24).apply {
+      execSQL("INSERT INTO plans (id, title, note, startDate, dayCount, createdAt, updatedAt, status, statusSetManually, statusChangedAt) VALUES (1, '鎌倉', NULL, NULL, 1, 0, 0, 'TRAVELING', 0, 0)")
+      close()
+    }
+
+    // 足した列の DDL（既定値を含む）が Room の生成物とずれていればここで失敗する。
+    val db = helper.runMigrationsAndValidate(TEST_DB, 25, true, DatabaseMigrations.MIGRATION_24_25)
+
+    db.query("SELECT title, status, completionPromptOff FROM plans WHERE id = 1").use {
+      assertTrue(it.moveToFirst())
+      assertEquals("鎌倉", it.getString(0))
+      assertEquals("TRAVELING", it.getString(1))
+      assertEquals("今ある計画は聞く", 0, it.getInt(2))
+    }
+    db.close()
+  }
+
+  @Test
   fun migrate23To24_addsPlanStatusAndHistory_keepingPlans() {
     helper.createDatabase(TEST_DB, 23).apply {
       execSQL("INSERT INTO plans (id, title, note, startDate, dayCount, createdAt, updatedAt) VALUES (1, '鎌倉', NULL, NULL, 1, 0, 5000)")

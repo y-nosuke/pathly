@@ -634,6 +634,14 @@ object DatabaseMigrations {
     db.execSQL("CREATE INDEX IF NOT EXISTS `index_plan_status_changes_versionId` ON `plan_status_changes` (`versionId`)")
   }
 
+  /**
+   * v24 → v25: 記録を止めたときなどに「完了にしますか？」を聞くのをやめた計画の印（`plans` の completionPromptOff）を足す
+   * （→ docs/specs/plans.md の「完了にするか聞く」・#310）。今ある計画は聞く（0）。
+   */
+  val MIGRATION_24_25 = loggedMigration(24, 25) { db ->
+    db.execSQL("ALTER TABLE `plans` ADD COLUMN `completionPromptOff` INTEGER NOT NULL DEFAULT 0")
+  }
+
   val ALL_MIGRATIONS = arrayOf(
     MIGRATION_1_2,
     MIGRATION_2_3,
@@ -658,6 +666,7 @@ object DatabaseMigrations {
     MIGRATION_21_22,
     MIGRATION_22_23,
     MIGRATION_23_24,
+    MIGRATION_24_25,
     // 将来のマイグレーションをここに追加
   )
 }

@@ -64,6 +64,7 @@ import com.pathly.presentation.places.PlaceEditHost
 import com.pathly.presentation.places.PlaceEditUi
 import com.pathly.presentation.places.PlaceMessageEffect
 import com.pathly.presentation.places.PlaceSheetTarget
+import com.pathly.presentation.plans.PlanCompleteDialog
 import com.pathly.presentation.stops.LiveStopActions
 import com.pathly.presentation.stops.ManualStopHost
 import com.pathly.presentation.stops.ManualStopOrigin
@@ -155,14 +156,10 @@ fun TrackingScreen(
     )
   }
 
-  // 結び付いた計画の最後の記録を止めたとき、条件に当たれば完了にするか聞く（→ docs/specs/plans.md の「記録を止めたときに聞く」）。
+  // 結び付いた計画の最後の記録を止めたとき、条件に当たれば完了にするか聞く（→ docs/specs/plans.md の「完了にするか聞く」）。
   val planCompletePrompt by planCompletePromptViewModel.prompt.collectAsStateWithLifecycle()
   planCompletePrompt?.let { prompt ->
-    PlanCompletePromptDialog(
-      prompt = prompt,
-      onComplete = planCompletePromptViewModel::complete,
-      onDismiss = planCompletePromptViewModel::dismiss,
-    )
+    PlanCompleteDialog(prompt = prompt, onAnswer = planCompletePromptViewModel::answer)
   }
 
   // 地図の1点タップで開く統一の「場所シート」（未登録の空き地点/未登録POI/登録済みの場所）。

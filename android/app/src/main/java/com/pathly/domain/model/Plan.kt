@@ -23,6 +23,8 @@ data class Plan(
   val statusSetManually: Boolean = false,
   /** 状態が実際に変わった時刻（保存していない計画は null）。 */
   val statusChangedAt: Date? = null,
+  /** 「完了にしますか？」を聞くのをやめた（ダイアログで「もう聞かない」を選んだ）か。 */
+  val completionPromptOff: Boolean = false,
 ) {
   val isDayTrip: Boolean get() = dayCount <= 1
 

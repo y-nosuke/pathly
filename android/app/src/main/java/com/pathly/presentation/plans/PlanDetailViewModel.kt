@@ -10,6 +10,7 @@ import com.pathly.domain.model.MapRegion
 import com.pathly.domain.model.PlacePrediction
 import com.pathly.domain.model.Plan
 import com.pathly.domain.model.PlanActuals
+import com.pathly.domain.model.PlanCompletePrompt
 import com.pathly.domain.model.PlanDetail
 import com.pathly.domain.model.PlanHistoryLog
 import com.pathly.domain.model.PlanPlace
@@ -33,6 +34,7 @@ import com.pathly.domain.repository.PlanRepository
 import com.pathly.domain.repository.StopRepository
 import com.pathly.domain.repository.WishlistRepository
 import com.pathly.domain.usecase.PlaceEditUseCase
+import com.pathly.domain.usecase.PlanCompletionUseCase
 import com.pathly.presentation.places.PlaceEditActions
 import com.pathly.presentation.tracking.MapSearchMode
 import com.pathly.presentation.tracking.RegionMarkerActions
@@ -190,6 +192,8 @@ class PlanDetailViewModel @Inject constructor(
   stopRepository: StopRepository,
   liveStopRepository: LiveStopRepository,
   @ComputeDispatcher computeDispatcher: CoroutineDispatcher,
+  // 保存で「完了にしますか？」の条件に当たるようになったら聞く（→ docs/specs/plans.md の「完了にするか聞く」）。
+  private val completion: PlanCompletionUseCase,
 ) : ViewModel() {
 
   private val logger = Logger("PlanDetailViewModel")
@@ -509,6 +513,9 @@ class PlanDetailViewModel @Inject constructor(
     saving = true
     viewModelScope.launch {
       try {
+        // 保存の前に聞く条件に当たっていたか（当たっていなかったのに、この保存で当たるようになったときだけ聞く）。
+        val today = LocalDate.now()
+        val askedBefore = !leave && e.saved != null && completion.check(e.saved.plan.id, today) != null
         // 結び付ける・外す予定も、保存と一緒に入れる（状態は入れた後で一度だけ求め直す）。
         val planId = planRepository.savePlan(e.detail, e.draftId, e.unlinkTrackIds, e.linkTrackIds)
         // 新しい計画を保存したら、この画面はその計画を指す（アプリが裏で落とされて戻ったときに、保存した計画を開くように）。
@@ -517,6 +524,7 @@ class PlanDetailViewModel @Inject constructor(
         val saved = planRepository.loadPlan(planId) ?: return@launch
         _state.value = PlanDetailState.Loaded(PlanEditState(saved, saved, saved))
         _events.tryEmit(if (leave) PlanDetailEvent.Leave else PlanDetailEvent.Message("保存しました"))
+        if (!leave && !askedBefore) _completionPrompt.value = completion.check(planId, today)
       } catch (e: CancellationException) {
         throw e
       } catch (e: Exception) {
@@ -530,6 +538,19 @@ class PlanDetailViewModel @Inject constructor(
 
   // 保存を書いている間。
   private var saving = false
+
+  private val _completionPrompt = MutableStateFlow<PlanCompletePrompt?>(null)
+
+  /** 保存で聞く条件に当たるようになったときの「完了にしますか？」（無ければ null）。 */
+  val completionPrompt: StateFlow<PlanCompletePrompt?> = _completionPrompt.asStateFlow()
+
+  /** 「完了にしますか？」に答えた（［完了にする］なら [complete]。「もう聞かない」に付けていたら [stopAsking]）。 */
+  fun answerCompletion(complete: Boolean, stopAsking: Boolean) {
+    val prompt = _completionPrompt.value ?: return
+    _completionPrompt.value = null
+    if (!complete && !stopAsking) return
+    io("状態を変えられませんでした") { completion.answer(prompt.planId, complete, stopAsking) }
+  }
 
   /** 下書きに残す。[leave] なら済んだら画面を離れ、そうでなければ編集を続ける。 */
   fun saveDraft(leave: Boolean = false) {

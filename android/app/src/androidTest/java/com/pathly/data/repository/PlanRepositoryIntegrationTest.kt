@@ -222,6 +222,17 @@ class PlanRepositoryIntegrationTest {
   }
 
   @Test
+  fun turningOffTheCompletionPrompt_survivesSaving() = runTest {
+    val planId = repository.savePlan(newPlanDetail("鎌倉"), null)
+    assertFalse(repository.loadPlan(planId)!!.plan.completionPromptOff)
+
+    repository.turnOffCompletionPrompt(planId)
+    repository.savePlan(repository.loadPlan(planId)!!.withTitleAndNote("鎌倉散歩", null), null)
+
+    assertTrue("保存しても、もう聞かないのまま", repository.loadPlan(planId)!!.plan.completionPromptOff)
+  }
+
+  @Test
   fun draft_keepsTheTracksToLink() = runTest {
     val draftId = repository.saveDraft(null, newPlanDetail("鎌倉"), linkTrackIds = setOf(5L, 2L))
 

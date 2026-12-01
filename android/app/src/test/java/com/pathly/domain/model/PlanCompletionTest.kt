@@ -6,7 +6,7 @@ import org.junit.Test
 import java.time.LocalDate
 import java.util.Date
 
-/** 記録を止めたときに「完了にしますか？」と聞くか（→ docs/specs/plans.md の「記録を止めたときに聞く」）。 */
+/** 記録を止めたときに「完了にしますか？」と聞くか（→ docs/specs/plans.md の「完了にするか聞く」）。 */
 class PlanCompletionTest {
 
   private val today = LocalDate.of(2026, 11, 30)
@@ -22,7 +22,16 @@ class PlanCompletionTest {
   @Test
   fun doesNotAsk_inTheMiddleOfATrip_withPlacesLeft() {
     assertFalse(PlanCompletion.shouldAsk(traveling(today, 3), listOf(1L, 2L), setOf(1L), today))
-    assertFalse("場所の行が無くても、最後の日より前なら聞かない", PlanCompletion.shouldAsk(traveling(today, 3), emptyList(), emptySet(), today))
+  }
+
+  @Test
+  fun aPlanWithoutPlaces_countsAsAllVisited() {
+    assertTrue("最後の日より前でも聞く", PlanCompletion.shouldAsk(traveling(today, 3), emptyList(), emptySet(), today))
+  }
+
+  @Test
+  fun doesNotAsk_afterChoosingNotToBeAskedAgain() {
+    assertFalse(PlanCompletion.shouldAsk(traveling(today, 1).copy(completionPromptOff = true), emptyList(), emptySet(), today))
   }
 
   @Test

@@ -164,6 +164,9 @@ fun PlanDetailRoute(
       }
     }
   }
+  // 保存で聞く条件に当たるようになったときの「完了にしますか？」（→ docs/specs/plans.md の「完了にするか聞く」）。
+  val completionPrompt by viewModel.completionPrompt.collectAsStateWithLifecycle()
+  completionPrompt?.let { PlanCompleteDialog(prompt = it, onAnswer = viewModel::answerCompletion) }
   // 版を見る画面で「この版から編集する」を選んで戻ってきたときの一言。
   val pendingMessage by viewModel.pendingMessage.collectAsStateWithLifecycle()
   LaunchedEffect(pendingMessage) {

@@ -112,7 +112,7 @@ class TrackingScreenTest {
     mockViewModel = mockk(relaxed = true)
     overlayViewModel = TrackOverlayViewModel(mockk(relaxed = true), mockk(relaxed = true))
     planLinkPromptViewModel = PlanLinkPromptViewModel(mockk(relaxed = true), mockk(relaxed = true))
-    planCompletePromptViewModel = PlanCompletePromptViewModel(mockk(relaxed = true))
+    planCompletePromptViewModel = PlanCompletePromptViewModel(mockk(relaxed = true), mockk(relaxed = true))
     // 地図に重ねる計画。計画の一覧と中身は本物の値で返す（テストごとに足す）。
     plansFlow = MutableStateFlow(emptyList())
     planDetails = mutableMapOf()
