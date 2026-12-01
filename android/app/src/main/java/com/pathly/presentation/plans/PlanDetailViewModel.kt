@@ -599,7 +599,7 @@ class PlanDetailViewModel @Inject constructor(
     // 版を見る画面から詳細へ戻ってから出す（今は詳細の画面が無く、一言を受け取る人がいない）。
     val notes = listOfNotNull(
       "もう無い場所の行 $dropped 件は外しました".takeIf { dropped > 0 },
-      "日付の外の経路 $outside 本は結び付いたままです".takeIf { outside > 0 },
+      "日付の外の経路 ${outside}本は結び付いたままです".takeIf { outside > 0 },
     )
     _pendingMessage.value = "版を読み込みました" + if (notes.isEmpty()) "" else notes.joinToString("・", prefix = "（", postfix = "）")
     return true

@@ -242,7 +242,7 @@ internal fun AddPlaceContent(
     MapTopBar(
       modifier = Modifier.align(Alignment.TopCenter),
       leading = {
-        MapBackTitle(title = "地図で選んで追加", onBack = onCancel, modifier = Modifier.weight(1f))
+        MapBackTitle(title = "地図で選んで登録", onBack = onCancel, modifier = Modifier.weight(1f))
       },
       actions = { RegisteredPlacesLayerButton(registeredPlaces) },
       status = {

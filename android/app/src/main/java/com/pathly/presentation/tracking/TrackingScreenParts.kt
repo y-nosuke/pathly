@@ -263,33 +263,6 @@ private fun TrackingSearchEntry(
 /** 記録画面の検索の入口と窓の文言。立ち寄りの追加中（[registerEnabled] が false）は地域だけを探すので「地域を検索」。 */
 internal fun mapSearchLabel(registerEnabled: Boolean): String = if (registerEnabled) "場所・地域を検索" else "地域を検索"
 
-/** 場所を登録した直後の一時メッセージ（上の下）。2 秒で [onShown] を呼んで消す。 */
-@Composable
-internal fun PlaceRegisteredToast(
-  message: String,
-  onShown: () -> Unit,
-  modifier: Modifier = Modifier,
-) {
-  LaunchedEffect(message) {
-    delay(2000)
-    onShown()
-  }
-  Surface(
-    modifier = modifier,
-    // 文が折り返して複数行になり得るので丸（pill）にはしない（端の文字が欠ける）。
-    shape = MaterialTheme.shapes.large,
-    color = MaterialTheme.colorScheme.secondaryContainer,
-    shadowElevation = PathlyElevation.floating,
-  ) {
-    Text(
-      text = message,
-      modifier = Modifier.padding(horizontal = PathlySpacing.lg, vertical = PathlySpacing.sm),
-      style = MaterialTheme.typography.labelLarge,
-      color = MaterialTheme.colorScheme.onSecondaryContainer,
-    )
-  }
-}
-
 /** 現在地を取得中の表示（上の下）。 */
 @Composable
 internal fun LocatingPill(modifier: Modifier = Modifier) {

@@ -165,7 +165,7 @@ internal fun StopNoteDialog(
  * 同じ施設の確認待ちを 1 件ずつ聞く（経路詳細と記録画面のシートで共有 → adr/0037）。答えると一覧から外れ、次の 1 件が出る。
  * 名前は一覧の行と同じ表示名で呼ぶ（名前も施設も無い場所は座標）。
  *
- * @param onPickAnother 選び直す: その場所の編集の「Google施設を選び直す」を開く（場所詳細と同じ）。
+ * @param onPickAnother 選び直す: その場所の編集の「Google の施設を選び直す」を開く（場所詳細と同じ）。
  */
 @Composable
 internal fun SameFacilityReviewDialog(

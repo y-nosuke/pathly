@@ -167,7 +167,7 @@ fun ManualStopSheet(
         origin is ManualStopOrigin.ExistingPlace -> origin.name ?: "登録済みの場所"
         googleName != null -> googleName
         isHere -> ADD_HERE_NAME
-        else -> "立ち寄りを追加"
+        else -> "立ち寄りを足す"
       },
     )
     SheetFormLayout(
@@ -191,14 +191,14 @@ fun ManualStopSheet(
         ) {
           Text(
             when {
-              origin is ManualStopOrigin.ExistingPlace -> "この場所に追加"
+              origin is ManualStopOrigin.ExistingPlace -> "この場所に足す"
 
               isHere -> if (liveStopArrival != null) "この場所にする" else "立ち寄り中にする"
 
-              // 名前欄が空でも、施設の名前が使われるなら「名前なし」ではない。
-              googleName == null && name.isBlank() -> "名前なしで追加"
+              // 名前欄が空でも、施設の名前が使われるなら「名前を付けずに」ではない。
+              googleName == null && name.isBlank() -> "名前を付けずに足す"
 
-              else -> "追加"
+              else -> "足す"
             },
           )
         }
@@ -330,7 +330,7 @@ private fun CandidatePicker(
     else -> {
       if (candidates.isEmpty()) {
         Text(
-          text = "近くの候補は見つかりませんでした（名前を入力するか、名前なしで追加できます）。",
+          text = "近くの候補は見つかりませんでした（名前を入力するか、名前を付けずに足せます）。",
           style = MaterialTheme.typography.bodySmall,
           color = MaterialTheme.colorScheme.onSurfaceVariant,
         )

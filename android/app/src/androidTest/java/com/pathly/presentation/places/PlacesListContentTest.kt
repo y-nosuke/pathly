@@ -268,7 +268,7 @@ class PlacesListContentTest {
   @Test
   fun `一覧の先頭に統計が出て_絞り込むと数字が変わり全体の数が添えられる`() {
     setContent(PlacesState(items = listOf(plain, wished)))
-    composeTestRule.onNodeWithContentDescription("場所 2 か所").assertIsDisplayed()
+    composeTestRule.onNodeWithContentDescription("場所 2か所").assertIsDisplayed()
     composeTestRule.onNodeWithContentDescription("訪問済み 0").assertIsDisplayed()
     composeTestRule.onNodeWithContentDescription("行けた 0 / 1").assertIsDisplayed()
 
@@ -278,7 +278,7 @@ class PlacesListContentTest {
     composeTestRule.onNodeWithTag("行きたい=行きたい").performClick()
     composeTestRule.onNodeWithTag("filterPanelButton").performClick()
 
-    composeTestRule.onNodeWithContentDescription("場所 1 / 2 か所").assertIsDisplayed()
+    composeTestRule.onNodeWithContentDescription("場所 1 / 2か所").assertIsDisplayed()
     composeTestRule.onNodeWithContentDescription("行けた 0 / 1").assertIsDisplayed()
   }
 
@@ -291,7 +291,7 @@ class PlacesListContentTest {
     composeTestRule.onNodeWithTag("listStatsCard").assertIsDisplayed()
     composeTestRule.onNodeWithText("いま行きたい").assertIsDisplayed()
     composeTestRule.onNodeWithText("行きたいで行けた").assertIsDisplayed()
-    composeTestRule.onNodeWithText("0 / 1 か所").assertIsDisplayed()
+    composeTestRule.onNodeWithText("0 / 1か所").assertIsDisplayed()
     composeTestRule.onNodeWithText("業種の内訳").assertIsDisplayed()
     composeTestRule.onNodeWithText("未分類 2").assertIsDisplayed()
 
@@ -332,8 +332,8 @@ class PlacesListContentTest {
   fun `右下の追加の丸からメニューで追加の手段を選ぶ`() {
     setContent(PlacesState(items = listOf(plain, wished)))
 
-    composeTestRule.onNodeWithContentDescription("場所を追加").performClick()
-    composeTestRule.onNodeWithText("検索して追加").assertIsDisplayed()
+    composeTestRule.onNodeWithContentDescription("場所を登録").performClick()
+    composeTestRule.onNodeWithText("検索して登録").assertIsDisplayed()
     composeTestRule.onNodeWithText("地図で選ぶ").performClick()
 
     assertEquals("map", addedBy)

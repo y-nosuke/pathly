@@ -91,7 +91,7 @@ internal fun AddStopActions(
 internal const val ADD_HERE_NAME = "今ここを立ち寄り"
 
 /** 「地図で指す」のボタンの元の名前。 */
-internal const val MAP_PICK_NAME = "地図で指して追加"
+internal const val MAP_PICK_NAME = "地図で指して足す"
 
 /** 地図で指すモードの間の「やめる」のボタンの元の名前。 */
 internal const val MAP_PICK_STOP_NAME = "地図で指すのをやめる"

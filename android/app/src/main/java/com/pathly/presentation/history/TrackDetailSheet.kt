@@ -441,7 +441,7 @@ internal fun StopRow(
         }
         DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
           DropdownMenuItem(
-            text = { Text(if (note != null) "メモを編集" else "メモを追加") },
+            text = { Text(if (note != null) "メモを編集" else "メモを書く") },
             onClick = {
               menuOpen = false
               onEditNote()

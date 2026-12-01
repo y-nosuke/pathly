@@ -130,7 +130,7 @@ class PlaceEditActionsTest {
     actions.registerAtPoint()
     advanceUntilIdle()
 
-    assertEquals(listOf("場所の登録に失敗しました: boom"), errors)
+    assertEquals(listOf("場所を登録できませんでした"), errors)
   }
 
   @Test
@@ -268,7 +268,7 @@ class PlaceEditActionsTest {
     advanceUntilIdle()
 
     assertEquals(0, actions.deleteUndo.value.token)
-    assertEquals(listOf("削除に失敗しました: boom"), errors)
+    assertEquals(listOf("削除できませんでした"), errors)
   }
 
   @Test

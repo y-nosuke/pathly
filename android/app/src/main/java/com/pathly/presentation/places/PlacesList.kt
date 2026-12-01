@@ -586,11 +586,11 @@ private fun PlaceAddButton(onAddBySearch: () -> Unit, onAddByMap: () -> Unit, mo
       elevation = FloatingActionButtonDefaults.elevation(defaultElevation = PathlyElevation.floating),
       modifier = Modifier.testTag("placeAddButton"),
     ) {
-      Icon(painter = painterResource(R.drawable.ic_add), contentDescription = "場所を追加")
+      Icon(painter = painterResource(R.drawable.ic_add), contentDescription = "場所を登録")
     }
     DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
       DropdownMenuItem(
-        text = { Text("検索して追加") },
+        text = { Text("検索して登録") },
         onClick = {
           open = false
           onAddBySearch()
@@ -676,7 +676,7 @@ private fun PlaceSelectionBar(selection: PlaceSelection, modifier: Modifier = Mo
           enabled = selection.selectedIds.isNotEmpty(),
           modifier = Modifier.testTag("placeSelectionConfirm"),
         ) {
-          Text(if (selection.selectedIds.isEmpty()) "選んでください" else "${selection.selectedIds.size} 件を足す")
+          Text(if (selection.selectedIds.isEmpty()) "選んでください" else "${selection.selectedIds.size}件を足す")
         }
       }
     }

@@ -532,7 +532,7 @@ class TrackingScreenTest {
 
     // 記録中も、上の下で記録中のピルと並んで出る（記録中の操作は下のシート）。
     uiStateFlow.value = TrackingState(hasLocationPermission = true, isTracking = true)
-    composeTestRule.onNodeWithContentDescription("地図で指して追加").assertIsDisplayed()
+    composeTestRule.onNodeWithContentDescription("地図で指して足す").assertIsDisplayed()
     composeTestRule.onNodeWithTag("regionMarkerChip").assertIsDisplayed()
 
     // × で目印ごとチップが消える。
@@ -801,7 +801,7 @@ class TrackingScreenTest {
 
     // 記録中のシートに情報と脇役の操作が並ぶ。
     composeTestRule.onNodeWithContentDescription("今ここを立ち寄り").assertIsDisplayed()
-    composeTestRule.onNodeWithContentDescription("地図で指して追加").assertIsDisplayed()
+    composeTestRule.onNodeWithContentDescription("地図で指して足す").assertIsDisplayed()
 
     // 停止はシートの中にある。畳むと一緒に隠れ、戻すボタンだけが残る（地図の上に丸は無い）。
     composeTestRule.onNodeWithContentDescription("シートを畳む").performClick()

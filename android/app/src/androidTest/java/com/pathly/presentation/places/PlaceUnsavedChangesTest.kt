@@ -223,13 +223,13 @@ class PlaceUnsavedChangesTest {
   }
 
   @Test
-  fun `シートで直してから立ち寄りに追加すると聞き破棄で捨ててから追加する`() {
+  fun `シートで直してから立ち寄りに足すと聞き破棄で捨ててから追加する`() {
     var target: PlaceSheetTarget? by mutableStateOf(existing)
     var added: PlaceListItem? = null
     setHost(target = { target }, setTarget = { target = it }, onAddStop = { added = it })
     composeTestRule.onNodeWithText("メモ（任意）").performTextInput("窓際の席")
 
-    composeTestRule.onNodeWithText("立ち寄りに追加").performClick()
+    composeTestRule.onNodeWithText("立ち寄りに足す").performClick()
     assertNull(added)
     composeTestRule.onNodeWithTag("unsavedDiscard").performClick()
 

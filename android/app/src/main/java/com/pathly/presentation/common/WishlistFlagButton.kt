@@ -34,7 +34,7 @@ internal fun WishlistFlagButton(
       contentDescription = when (flag) {
         WishlistFlag.ACTIVE -> "行きたいから外す"
         WishlistFlag.FULFILLED -> "行きたいにまた入れる"
-        WishlistFlag.NONE -> "行きたいに追加"
+        WishlistFlag.NONE -> "行きたいに入れる"
       },
       // 行きたいで行った旗は、形（丸いチェック）だけだと輪郭の旗と見分けにくいので、「行った」の緑で塗る
       // （画面の「行った」の文字と同じ色。暗いテーマでは明るい緑になる）。

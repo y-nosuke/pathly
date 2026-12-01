@@ -65,7 +65,7 @@ private fun WishFulfilledRow(statistics: PlacesStatistics) {
     Column(modifier = Modifier.padding(start = PathlySpacing.md)) {
       Text(text = "行きたいで行けた", style = MaterialTheme.typography.labelMedium)
       Text(
-        text = "${statistics.fulfilledCount} / ${statistics.wishedCount} か所",
+        text = "${statistics.fulfilledCount} / ${statistics.wishedCount}か所",
         style = MaterialTheme.typography.titleMedium,
         fontWeight = FontWeight.Bold,
         color = MaterialTheme.colorScheme.onSurface,

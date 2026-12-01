@@ -28,6 +28,7 @@ import com.pathly.domain.repository.StopRepository
 import com.pathly.domain.repository.WishlistRepository
 import com.pathly.domain.usecase.AddManualStopUseCase
 import com.pathly.domain.usecase.PlaceEditUseCase
+import com.pathly.presentation.common.failureMessage
 import com.pathly.presentation.places.PlaceDeleteUndo
 import com.pathly.presentation.places.PlaceEditActions
 import com.pathly.presentation.stops.ManualStopActions
@@ -220,7 +221,7 @@ class TrackDetailViewModel @Inject constructor(
         _displayTrack.value = _displayTrack.value?.copy(name = name.trim().ifBlank { null })
         onDone(true)
       } catch (e: Exception) {
-        _message.value = "名前の変更に失敗しました: ${e.message}"
+        _message.value = failureMessage("名前を変えられませんでした", e)
         onDone(false)
       }
     }
@@ -244,7 +245,7 @@ class TrackDetailViewModel @Inject constructor(
         gpsTrackRepository.setFavorite(track.id, favorite)
         _displayTrack.value = _displayTrack.value?.copy(isFavorite = favorite)
       } catch (e: Exception) {
-        _message.value = "お気に入りの更新に失敗しました: ${e.message}"
+        _message.value = failureMessage("お気に入りを変えられませんでした", e)
       }
     }
   }

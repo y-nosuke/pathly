@@ -340,7 +340,7 @@ private fun ActualsHeader(count: Int, onLinkTracks: (() -> Unit)?) {
       verticalAlignment = Alignment.CenterVertically,
     ) {
       Text(
-        text = "実際のお出掛け $count 本",
+        text = "実際のお出掛け ${count}本",
         style = MaterialTheme.typography.titleSmall,
         fontWeight = FontWeight.Bold,
         modifier = Modifier.weight(1f),

@@ -264,7 +264,7 @@ data class PlacesStatistics(
  * 絞り込み中は、絞った数字を全体と取り違えないよう「42 / 176 か所」と全体の数を添える（履歴の帯と同じ）。
  */
 internal fun placesStatsBarItems(statistics: PlacesStatistics, totalCount: Int, isFiltered: Boolean): List<StatsBarItem> {
-  val count = if (isFiltered) "${statistics.placeCount} / $totalCount か所" else "${statistics.placeCount} か所"
+  val count = if (isFiltered) "${statistics.placeCount} / ${totalCount}か所" else "${statistics.placeCount}か所"
   return listOf(
     StatsBarItem(icon = R.drawable.ic_place, value = count, label = "場所", tone = StatsTileTone.PRIMARY),
     StatsBarItem(icon = R.drawable.ic_check_circle, value = "${statistics.visitedCount}", label = "訪問済み", tone = StatsTileTone.GREEN),

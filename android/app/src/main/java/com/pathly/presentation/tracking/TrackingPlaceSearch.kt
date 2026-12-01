@@ -402,8 +402,8 @@ private fun MapSearchCandidateRow(
 }
 
 private fun fetchFailedText(action: MapSearchAction): String = when (action) {
-  MapSearchAction.Register -> "場所の取得に失敗しました（オフライン等）"
-  MapSearchAction.MoveToRegion -> "地域の取得に失敗しました（オフライン等）"
+  MapSearchAction.Register -> "場所を取得できませんでした（オフラインなど）"
+  MapSearchAction.MoveToRegion -> "地域を取得できませんでした（オフラインなど）"
 }
 
 /**

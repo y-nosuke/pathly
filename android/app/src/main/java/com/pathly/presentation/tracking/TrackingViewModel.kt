@@ -26,6 +26,7 @@ import com.pathly.domain.repository.StopRepository
 import com.pathly.domain.repository.WishlistRepository
 import com.pathly.domain.usecase.AddManualStopUseCase
 import com.pathly.domain.usecase.PlaceEditUseCase
+import com.pathly.presentation.common.failureMessage
 import com.pathly.presentation.places.PlaceEditActions
 import com.pathly.presentation.stops.ManualStopActions
 import com.pathly.presentation.stops.StopEditActions
@@ -153,7 +154,7 @@ class TrackingViewModel @Inject constructor(
     return { place -> state.showRegisteredPlaces && (place.placeId in stopPlaceIds || filter.matches(place)) }
   }
 
-  /** 結果の一言は地図の上に少しのあいだ出す。 */
+  /** 結果の一言は下のスナックバーに出す（ほかの画面と同じ）。 */
   private fun showMessage(message: String) {
     _uiState.update { it.copy(placeRegisteredMessage = message) }
   }
@@ -205,7 +206,7 @@ class TrackingViewModel @Inject constructor(
       try {
         gpsTrackRepository.renameTrack(trackId, name)
       } catch (e: Exception) {
-        showError("名前の変更に失敗しました: ${e.message}")
+        showError(failureMessage("名前を変えられませんでした", e))
       }
     }
   }

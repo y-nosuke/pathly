@@ -188,7 +188,7 @@ internal fun PlanDatesDialog(
         val outside = days?.let { outsideTracksOf(if (dated) start else null, it) }.orEmpty()
         if (outside.isNotEmpty()) {
           Text(
-            text = "この日付の外になる経路が ${outside.size} 本あります（${outside.take(2).joinToString("、")}${if (outside.size > 2) " ほか" else ""}）",
+            text = "この日付の外になる経路が ${outside.size}本あります（${outside.take(2).joinToString("、")}${if (outside.size > 2) " ほか" else ""}）",
             style = MaterialTheme.typography.bodyMedium,
             modifier = Modifier
               .padding(top = PathlySpacing.sm)

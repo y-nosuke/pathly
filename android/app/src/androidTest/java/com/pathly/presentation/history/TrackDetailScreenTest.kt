@@ -324,7 +324,7 @@ class TrackDetailScreenTest {
 
     // 記録中は記録画面と同じ名前・同じ並び。現在地が取れるまでは「今ここ」を押せない。
     composeTestRule.onNodeWithContentDescription("今ここを立ち寄り").assertIsDisplayed().assertIsNotEnabled()
-    composeTestRule.onNodeWithContentDescription("地図で指して追加").assertIsDisplayed()
+    composeTestRule.onNodeWithContentDescription("地図で指して足す").assertIsDisplayed()
 
     target = ManualStopTarget(35.0, 139.0, ManualStopOrigin.CurrentLocation)
     composeTestRule.onNodeWithContentDescription("今ここを立ち寄り").assertIsEnabled()
@@ -345,7 +345,7 @@ class TrackDetailScreenTest {
     }
 
     composeTestRule.onNodeWithContentDescription("今ここを立ち寄り").assertDoesNotExist()
-    composeTestRule.onNodeWithContentDescription("地図で指して追加").assertIsDisplayed()
+    composeTestRule.onNodeWithContentDescription("地図で指して足す").assertIsDisplayed()
   }
 
   @Test
@@ -620,16 +620,16 @@ class TrackDetailScreenTest {
 
     // 旗は場所単位: 動物園の 2 行は塗り（外す）、売店は輪郭（追加）。
     composeTestRule.onAllNodesWithContentDescription("行きたいから外す").assertCountEquals(2)
-    composeTestRule.onAllNodesWithContentDescription("行きたいに追加").assertCountEquals(1)
+    composeTestRule.onAllNodesWithContentDescription("行きたいに入れる").assertCountEquals(1)
 
     // ワンタップで、その立ち寄りの場所の id を渡す。
-    composeTestRule.onNodeWithContentDescription("行きたいに追加").performClick()
+    composeTestRule.onNodeWithContentDescription("行きたいに入れる").performClick()
     verify { onToggle(10L) }
 
     // DB の変化（登録済みの場所の一覧が流れ直す）で、旗の見た目が変わる。
     registered = registered.map { it.copy(isWishlisted = true) }
     composeTestRule.onAllNodesWithContentDescription("行きたいから外す").assertCountEquals(3)
-    composeTestRule.onAllNodesWithContentDescription("行きたいに追加").assertCountEquals(0)
+    composeTestRule.onAllNodesWithContentDescription("行きたいに入れる").assertCountEquals(0)
   }
 
   @Test
@@ -643,9 +643,9 @@ class TrackDetailScreenTest {
       }
     }
 
-    composeTestRule.onNodeWithContentDescription("行きたいに追加").assertIsDisplayed()
+    composeTestRule.onNodeWithContentDescription("行きたいに入れる").assertIsDisplayed()
     composeTestRule.onNodeWithText("動物園").performTouchInput { longClick() }
-    composeTestRule.onAllNodesWithContentDescription("行きたいに追加").assertCountEquals(0)
+    composeTestRule.onAllNodesWithContentDescription("行きたいに入れる").assertCountEquals(0)
   }
 
   @Test
@@ -760,7 +760,7 @@ class TrackDetailScreenTest {
     }
 
     // 地図をタップできない場所（地図に POI が出ていない施設）は、名前から選んで足せる。
-    composeTestRule.onNodeWithContentDescription("地図で指して追加").performClick()
+    composeTestRule.onNodeWithContentDescription("地図で指して足す").performClick()
     composeTestRule.onNodeWithText("店名・場所名で検索").performTextInput("どうぶつ")
     composeTestRule.waitUntil(timeoutMillis = 5_000) {
       composeTestRule.onAllNodesWithText("テスト動物園").fetchSemanticsNodes().isNotEmpty()
@@ -769,7 +769,7 @@ class TrackDetailScreenTest {
 
     // 施設をタップしたときと同じ入力シートに進む（滞在区間の調整つき）。
     composeTestRule.waitUntil(timeoutMillis = 5_000) {
-      composeTestRule.onAllNodesWithText("追加").fetchSemanticsNodes().isNotEmpty()
+      composeTestRule.onAllNodesWithText("足す").fetchSemanticsNodes().isNotEmpty()
     }
     composeTestRule.onNodeWithText("スライダーで大まかに、＋/− で1点ずつ微調整できます。").assertIsDisplayed()
   }

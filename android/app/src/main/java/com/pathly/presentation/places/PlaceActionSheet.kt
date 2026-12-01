@@ -63,7 +63,7 @@ sealed interface PlaceSheetTarget {
   /** 登録済みの場所（その場で編集する）。 */
   data class Existing(
     val placeId: Long,
-    // 開いてすぐ「Google施設を選び直す」を出す（同じ施設の確認待ちで「別の施設を選び直す」を選んだとき → adr/0037）。
+    // 開いてすぐ「Google の施設を選び直す」を出す（同じ施設の確認待ちで「別の施設を選び直す」を選んだとき → adr/0037）。
     val openLinkPicker: Boolean = false,
   ) : PlaceSheetTarget
 }

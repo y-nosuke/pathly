@@ -56,7 +56,7 @@ import com.pathly.util.DateFormatters
 /**
  * 場所をほかの場所にまとめる操作。同じ施設と分かった場所への答え（→ adr/0037）と、
  * 手でまとめる「ほかの場所とまとめる」（→ docs/specs/places.md）の両方で使う。
- * 同じ施設のときの「別の施設を選び直す」は編集部の中で「Google施設を選び直す」を開くので、ここには持たない。
+ * 同じ施設のときの「別の施設を選び直す」は編集部の中で「Google の施設を選び直す」を開くので、ここには持たない。
  */
 class PlaceMergeActions(
   /** [item] を相手 [other] にまとめる（[item] は消える）。 */
@@ -267,7 +267,7 @@ internal fun ColumnScope.PlaceEditorBody(
     actions = {
       onClose?.let { TextButton(onClick = it) { Text("閉じる") } }
       // 記録中のみ「立ち寄りに追加」（この訪問を既存 place にひも付ける）。
-      onAddStop?.let { OutlinedButton(onClick = it) { Text("立ち寄りに追加") } }
+      onAddStop?.let { OutlinedButton(onClick = it) { Text("立ち寄りに足す") } }
       Button(
         onClick = { state.save(item, onSave) },
         enabled = hasChanges,
@@ -405,7 +405,7 @@ internal fun ColumnScope.PlaceEditorMenuItems(
 ) {
   // Google 施設情報の取得・紐付け。ID の無い場所（オフライン記録・手動登録）に住所・カテゴリ・正確な座標を補える。
   DropdownMenuItem(
-    text = { Text(if (item.place.googlePlaceId == null) "Googleで情報を取得" else "Google施設を選び直す") },
+    text = { Text(if (item.place.googlePlaceId == null) "Google で情報を取得" else "Google の施設を選び直す") },
     onClick = {
       close()
       state.linkPickerOpen = true
@@ -528,7 +528,7 @@ internal fun PlaceEditorDialogs(
       latitude = item.place.latitude,
       longitude = item.place.longitude,
       reloadKey = item.place.id,
-      title = "Googleで情報を取得",
+      title = "Google で情報を取得",
       currentLabel = "現在: ${item.displayName}",
       description = "登録された座標の近くの施設から選んで、この場所に施設情報（住所・カテゴリ・座標）を紐付けます。あなたが付けた名前は変わりません。",
       confirmLabel = "この施設を選ぶ",

@@ -65,7 +65,7 @@ class ManualStopSheetTest {
     composeTestRule.onNodeWithText("テスト動物園").performClick()
 
     // 選ぶと見出しが施設名になり、そのまま追加できる。
-    composeTestRule.onNodeWithText("追加").performClick()
+    composeTestRule.onNodeWithText("足す").performClick()
 
     val input = requireNotNull(confirmed)
     assertEquals("gp-zoo", input.googlePlaceId)

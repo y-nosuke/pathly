@@ -49,10 +49,10 @@
 
 ### 座標の2つの出どころ（混ぜないこと）
 
-| 呼び名             | 実体                                                 | 使う経路                                     |
-| ------------------ | ---------------------------------------------------- | -------------------------------------------- |
-| **施設の座標**     | `PlaceSearchResult.latitude/longitude`（Places API） | 自動命名・Google施設を選び直す・検索して追加 |
-| **アイコンの座標** | `PointOfInterest.latLng`（地図 SDK）                 | 地図の POI タップからの登録                  |
+| 呼び名             | 実体                                                 | 使う経路                                        |
+| ------------------ | ---------------------------------------------------- | ----------------------------------------------- |
+| **施設の座標**     | `PlaceSearchResult.latitude/longitude`（Places API） | 自動命名・Google の施設を選び直す・検索して登録 |
+| **アイコンの座標** | `PointOfInterest.latLng`（地図 SDK）                 | 地図の POI タップからの登録                     |
 
 同じ施設でも**値が違うことがある**（敷地のある神社・公園などで数十 m）。正としているのは施設の座標
 → [ADR-0011](../adr/0011-place-coordinate-source.md)。この 2 つを「POI の座標」などと呼び分けずに
@@ -75,7 +75,7 @@
 | **命名**（手動）             | rename / edit name          | ユーザーが名前を付け替える                                                                                                              | `updatePlaceName`                                |
 | **メモ**（訪問メモ）         | note / stop note            | ユーザーがその**訪問**にメモを付ける（stop 単位。空で null）                                                                            | `updateStopNote`                                 |
 | **再解析**（追加提案）       | reanalyze                   | 検出し直して「一覧に無い候補」を挙げ、選択分だけ**追加**する（非破壊・opt-in）                                                          | `detectMissingStops` / `addStops`                |
-| **手動追加**（完全手動）     | manual add                  | 検出に頼らず地図で指した地点を立ち寄りとして**追加**する（非破壊）。UI のボタンは「地図で指して追加」と、記録中だけ「今ここを立ち寄り」 | `addManualStop` / `AddManualStopUseCase`         |
+| **手動追加**（完全手動）     | manual add                  | 検出に頼らず地図で指した地点を立ち寄りとして**追加**する（非破壊）。UI のボタンは「地図で指して足す」と、記録中だけ「今ここを立ち寄り」 | `addManualStop` / `AddManualStopUseCase`         |
 | **紐付け**（Google 施設）    | link                        | 既存の場所を、選んだ Google 施設に結びつける（施設情報・座標を採用）                                                                    | `linkPlaceToGoogle`                              |
 | **付け替え**（この訪問だけ） | reassign                    | 誤検知の立ち寄りを、この訪問だけ別の場所へ移す（[ADR-0007](../adr/0007-reassign-stop-this-visit-only.md)）                              | `reassignStopPlace`                              |
 

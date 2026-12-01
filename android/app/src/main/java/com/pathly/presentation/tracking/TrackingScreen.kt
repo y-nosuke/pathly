@@ -62,6 +62,7 @@ import com.pathly.presentation.history.StopNoteDialog
 import com.pathly.presentation.places.PLACE_SHEET_PEEK_FRACTION
 import com.pathly.presentation.places.PlaceEditHost
 import com.pathly.presentation.places.PlaceEditUi
+import com.pathly.presentation.places.PlaceMessageEffect
 import com.pathly.presentation.places.PlaceSheetTarget
 import com.pathly.presentation.stops.LiveStopActions
 import com.pathly.presentation.stops.ManualStopHost
@@ -114,6 +115,8 @@ fun TrackingScreen(
   val sameFacilityPending by viewModel.stopEdit.sameFacilityPending.collectAsStateWithLifecycle()
   val sameFacilityDialogOpen by viewModel.stopEdit.sameFacilityDialogOpen.collectAsStateWithLifecycle()
   val snackbarHostState = remember { SnackbarHostState() }
+  // 結果の一言（「立ち寄りを足しました」「「名前」を登録しました」など）は、ほかの画面と同じく下のスナックバーに出す。
+  PlaceMessageEffect(uiState.placeRegisteredMessage, snackbarHostState, viewModel::clearPlaceRegisteredMessage)
 
   // 保存（確定）中はバックで抜けさせない。抜けられると「保存できていないのに終わった」ように
   // 見える。ただしこれで防げるのはバックだけで、タスクから消す・OS に落とされるのは防げない
@@ -471,10 +474,6 @@ fun TrackingScreen(
           if (isLocating) LocatingPill()
         }
         regionChips()
-        // 場所を登録した直後の一時メッセージ
-        uiState.placeRegisteredMessage?.let { msg ->
-          PlaceRegisteredToast(message = msg, onShown = viewModel::clearPlaceRegisteredMessage)
-        }
         TrackingNotices(
           uiState = uiState,
           onOpenBatterySettings = onOpenSettings,
@@ -622,7 +621,7 @@ fun TrackingScreen(
       FinalizingOverlay()
     }
 
-    // 場所の削除を取り消すスナックバー（最前面）。シート・オーバーレイの上に出す。
+    // スナックバー（結果の一言・削除の取り消し。最前面）。シート・オーバーレイの上に出す。
     SwipeDismissSnackbarHost(
       hostState = snackbarHostState,
       modifier = Modifier
