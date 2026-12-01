@@ -101,6 +101,7 @@ fun TrackingScreen(
   viewModel: TrackingViewModel = hiltViewModel(),
   trackOverlayViewModel: TrackOverlayViewModel = hiltViewModel(),
   planLinkPromptViewModel: PlanLinkPromptViewModel = hiltViewModel(),
+  planCompletePromptViewModel: PlanCompletePromptViewModel = hiltViewModel(),
   planOverlayViewModel: PlanOverlayViewModel = hiltViewModel(),
   mapContent: (@Composable () -> Unit)? = null,
 ) {
@@ -135,7 +136,11 @@ fun TrackingScreen(
     InterruptedTrackDialog(
       isLocationDisabled = uiState.isLocationDisabled,
       onResume = viewModel::resumeTracking,
-      onFinish = viewModel::finishInterruptedTracking,
+      onFinish = {
+        // 中断していた記録を終えるのも、記録を止めるのと同じ（結び付いた計画を完了にするか聞く）。
+        uiState.interruptedTrack?.id?.let(planCompletePromptViewModel::onTrackingStopped)
+        viewModel.finishInterruptedTracking()
+      },
       onOpenLocationSettings = viewModel::openLocationSettings,
     )
   }
@@ -148,6 +153,16 @@ fun TrackingScreen(
       onChoose = planLinkPromptViewModel::choose,
       onUnlink = planLinkPromptViewModel::unlink,
       onClose = planLinkPromptViewModel::close,
+    )
+  }
+
+  // 結び付いた計画の最後の記録を止めたとき、条件に当たれば完了にするか聞く（→ docs/specs/plans.md の「記録を止めたときに聞く」）。
+  val planCompletePrompt by planCompletePromptViewModel.prompt.collectAsStateWithLifecycle()
+  planCompletePrompt?.let { prompt ->
+    PlanCompletePromptDialog(
+      prompt = prompt,
+      onComplete = planCompletePromptViewModel::complete,
+      onDismiss = planCompletePromptViewModel::dismiss,
     )
   }
 
@@ -680,6 +695,7 @@ fun TrackingScreen(
     StopTrackingConfirmDialog(
       onConfirm = {
         showStopConfirm = false
+        uiState.currentTrackId?.let(planCompletePromptViewModel::onTrackingStopped)
         viewModel.stopTracking()
       },
       onDismiss = { showStopConfirm = false },

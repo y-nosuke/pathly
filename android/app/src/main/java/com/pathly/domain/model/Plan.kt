@@ -97,8 +97,10 @@ data class StoredPlanDraft(
   val draftId: Long,
   val detail: PlanDetail,
   val updatedAt: Date,
-  /** 日付の変更で「結び付きを外す」を選んだ経路（下書きから保存したときに外す）。 */
+  /** 外す予定の経路（下書きから保存したときに外す）。 */
   val unlinkTrackIds: Set<Long> = emptySet(),
+  /** 結び付ける予定の経路（下書きから保存したときに結び付ける）。 */
+  val linkTrackIds: Set<Long> = emptySet(),
 )
 
 /**

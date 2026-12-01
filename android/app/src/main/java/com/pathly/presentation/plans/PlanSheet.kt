@@ -112,7 +112,7 @@ internal class PlanSheetActions(
   val onToggleActuals: () -> Unit = {},
   /** 手の結び付きを外す。 */
   val onUnlinkTrack: (GpsTrack) -> Unit = {},
-  /** 「経路を結び付ける」（一度も保存していない計画では null）。 */
+  /** 「経路を結び付ける」（null なら見出しに「結び付ける」を出さない）。 */
   val onLinkTracks: (() -> Unit)? = null,
 )
 
@@ -195,7 +195,7 @@ internal fun ColumnScope.PlanSheetContent(
         visited = visitedSummary(detail, actuals),
         onSummaryClick = actions.onSummaryClick,
         // 結び付いた経路があるときだけ「実際も見る」を出す。
-        showActuals = showActuals.takeIf { actuals.savedLinked.isNotEmpty() },
+        showActuals = showActuals.takeIf { actuals.linked.isNotEmpty() },
         onToggleActuals = actions.onToggleActuals,
       )
     }
@@ -301,10 +301,7 @@ internal fun ColumnScope.PlanSheetContent(
     }
     if (actuals.linked.isEmpty()) {
       item(key = "actualsEmpty") {
-        EmptyDayLine(
-          // 一度も保存していない計画には、まだ結び付けられない。
-          if (actions.onLinkTracks == null) "保存すると経路を結び付けられます" else "記録を始めるときに選ぶか、経路を結び付けると出ます",
-        )
+        EmptyDayLine("記録を始めるときに選ぶか、経路を結び付けると出ます")
       }
     }
     items(actuals.linked, key = { "track:${it.track.id}" }) { linked ->

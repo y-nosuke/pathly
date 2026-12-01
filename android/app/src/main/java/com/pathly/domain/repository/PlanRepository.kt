@@ -31,17 +31,18 @@ interface PlanRepository {
 
   /**
    * 下書きに残す（[draftId] があれば上書き）。下書きの id を返す。
-   * [unlinkTrackIds] は日付の変更で「結び付きを外す」を選んだ経路（保存したときに外すので、下書きにも持つ）。
+   * [unlinkTrackIds]・[linkTrackIds] は外す・結び付ける予定の経路（保存したときに入るので、下書きにも持つ）。
    */
-  suspend fun saveDraft(draftId: Long?, detail: PlanDetail, unlinkTrackIds: Set<Long> = emptySet()): Long
+  suspend fun saveDraft(draftId: Long?, detail: PlanDetail, unlinkTrackIds: Set<Long> = emptySet(), linkTrackIds: Set<Long> = emptySet()): Long
 
   suspend fun deleteDraft(draftId: Long)
 
   /**
-   * 計画を保存する（新しければ作る）。[draftId] の下書きは消し、[unlinkTrackIds] の結び付きは外す。保存した計画の id を返す。
+   * 計画を保存する（新しければ作る）。[draftId] の下書きは消し、[linkTrackIds] の経路は手で結び付け（ほかの計画に付いていれば付け替え）、
+   * [unlinkTrackIds] の結び付きは外す。保存した計画の id を返す。
    * 中身が前の版と違えば版を残し、状態を求め直す（→ docs/specs/plans.md の「変更の履歴」）。
    */
-  suspend fun savePlan(detail: PlanDetail, draftId: Long?, unlinkTrackIds: Set<Long> = emptySet()): Long
+  suspend fun savePlan(detail: PlanDetail, draftId: Long?, unlinkTrackIds: Set<Long> = emptySet(), linkTrackIds: Set<Long> = emptySet()): Long
 
   /** 計画の版と状態の変化（→ docs/specs/plans.md の「変更の履歴」）。計画が無ければ空。 */
   suspend fun loadHistory(planId: Long): PlanHistoryLog
@@ -88,7 +89,7 @@ interface PlanRepository {
   /** 手で付けた完了・中止を取り消す（自動の状態を求め直す）。 */
   suspend fun undoPlanStatus(planId: Long)
 
-  /** 経路を結び付ける（保存を待たず、すぐ入る。ほかの計画に結び付いていれば付け替える）。 */
+  /** 経路を結び付ける（すぐ入る。記録の開始で使う。ほかの計画に結び付いていれば付け替える）。計画の詳細での結び付けは [savePlan] で入る。 */
   suspend fun linkTrack(planId: Long, trackId: Long, source: PlanTrackSource)
 
   /** 結び付きを外す。 */

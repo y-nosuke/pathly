@@ -26,6 +26,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.SelectableDates
 import androidx.compose.material3.Text
@@ -60,10 +61,14 @@ import java.time.LocalDate
 import java.time.ZoneOffset
 import java.time.temporal.ChronoUnit
 
-/** 名前とメモ（⋮ の「名前とメモ」）。 */
+/**
+ * 名前とメモ（⋮ の「名前とメモ」）。名前が「新しい計画」のままなら欄を空で開き、「新しい計画」は欄の中に薄く出す
+ * （打ち始めれば消える。空のまま決めれば「新しい計画」のまま → docs/specs/plans.md の「計画の詳細」）。
+ */
 @Composable
 internal fun PlanTitleDialog(plan: Plan, onSave: (title: String, note: String?) -> Unit, onDismiss: () -> Unit) {
-  var title by rememberSaveable { mutableStateOf(plan.title) }
+  val untitled = plan.title == NEW_PLAN_TITLE
+  var title by rememberSaveable { mutableStateOf(if (untitled) "" else plan.title) }
   var note by rememberSaveable { mutableStateOf(plan.note.orEmpty()) }
   AlertDialog(
     onDismissRequest = onDismiss,
@@ -73,7 +78,10 @@ internal fun PlanTitleDialog(plan: Plan, onSave: (title: String, note: String?) 
         OutlinedTextField(
           value = title,
           onValueChange = { title = it },
-          label = { Text("名前") },
+          // 「新しい計画」のままなら、場所の名前の欄と同じく名札に既定の名前を薄く出す（空のうちは欄の中、打てば枠の上）。
+          label = { Text(if (untitled) NEW_PLAN_TITLE else "名前") },
+          colors = if (untitled) OutlinedTextFieldDefaults.colors(unfocusedLabelColor = MaterialTheme.colorScheme.outline) else OutlinedTextFieldDefaults.colors(),
+          supportingText = if (untitled) ({ Text("空のときは「$NEW_PLAN_TITLE」のままです") }) else null,
           singleLine = true,
           modifier = Modifier
             .fillMaxWidth()
@@ -92,7 +100,7 @@ internal fun PlanTitleDialog(plan: Plan, onSave: (title: String, note: String?) 
       TextButton(onClick = {
         onSave(title, note)
         onDismiss()
-      }, enabled = title.isNotBlank()) { Text("決める") }
+      }, enabled = untitled || title.isNotBlank()) { Text("決める") }
     },
     dismissButton = { TextButton(onClick = onDismiss) { Text("やめる") } },
   )

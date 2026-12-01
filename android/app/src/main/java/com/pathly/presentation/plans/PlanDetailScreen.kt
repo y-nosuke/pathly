@@ -576,13 +576,11 @@ private fun PlanDetailContent(
               close()
               dialog = PlanDialog.Dates
             }, modifier = Modifier.testTag("planMenuDates"))
-            // 結び付きは保存を待たずに入るので、まだ作られていない（一度も保存していない）計画には出さない。
-            if (!edit.isNew) {
-              DropdownMenuItem(text = { Text("経路を結び付ける") }, onClick = {
-                close()
-                dialog = PlanDialog.Tracks
-              }, modifier = Modifier.testTag("planMenuLinkTracks"))
-            }
+            // 結び付けも「保存」で入るので、一度も保存していない計画でも選べる（保存で計画と一緒に入る）。
+            DropdownMenuItem(text = { Text("経路を結び付ける") }, onClick = {
+              close()
+              dialog = PlanDialog.Tracks
+            }, modifier = Modifier.testTag("planMenuLinkTracks"))
             // 完了・中止は保存を待たずにすぐ入る（確認もスナックバーも出さない）。手で付けたものだけ取り消せる。
             savedPlan?.let { saved ->
               PlanStatusMenuItems(
@@ -732,7 +730,7 @@ private fun PlanDetailContent(
             },
             onToggleActuals = viewModel.actuals::toggleShowTracks,
             onUnlinkTrack = { viewModel.setTrackLinked(it.id, linked = false) },
-            onLinkTracks = { dialog = PlanDialog.Tracks }.takeIf { !edit.isNew },
+            onLinkTracks = { dialog = PlanDialog.Tracks },
           ),
           actuals = actuals,
           liveDistanceMeters = liveTrack?.totalDistanceMeters,
@@ -745,7 +743,7 @@ private fun PlanDetailContent(
         )
         PlanEditActionsBar(
           edit = edit,
-          onSaveDraft = viewModel::saveDraft,
+          onSaveDraft = { viewModel.saveDraft() },
           onSave = viewModel::save,
           onUndo = viewModel::undo,
           onRedo = viewModel::redo,
@@ -810,7 +808,7 @@ private fun PlanDetailContent(
     }
 
     // 場所を選ぶ（場所タブの一覧・地図を選ぶモードで、詳細の上に全画面で重ねる）。
-    // 経路を結び付ける（全画面。押したらすぐ結び付く・外れる）。
+    // 経路を結び付ける（全画面。押したら結び付ける・外す予定になり、「保存」で入る）。
     if (dialog == PlanDialog.Tracks) {
       PlanTrackPicker(
         tracks = viewModel.actuals.allTracks,
@@ -862,7 +860,7 @@ private fun PlanDetailContent(
       isNew = edit.isNew,
       onSave = {
         dialog = null
-        viewModel.save(leave = true)
+        viewModel.save()
       },
       onSaveDraft = {
         dialog = null
@@ -952,15 +950,13 @@ internal fun ColumnScope.PlanEditActionsBar(
       }
     },
   ) {
-    // 一度も保存していない計画だけ、画面を閉じずに下書きに残せる（保存済みの計画は「保存」で足りる）。
-    if (edit.isNew) {
-      OutlinedButton(
-        onClick = onSaveDraft,
-        enabled = edit.hasUnsavedChanges,
-        modifier = Modifier.testTag("planSaveDraft"),
-      ) {
-        Text("下書き", maxLines = 1)
-      }
+    // 画面を閉じずに下書きに残す（保存済みの計画でも。「保存」は画面を閉じる）。
+    OutlinedButton(
+      onClick = onSaveDraft,
+      enabled = edit.hasUnsavedChanges,
+      modifier = Modifier.testTag("planSaveDraft"),
+    ) {
+      Text("下書き", maxLines = 1)
     }
     Button(onClick = onSave, enabled = edit.canSave, modifier = Modifier.testTag("planSave")) {
       Text("保存", maxLines = 1)

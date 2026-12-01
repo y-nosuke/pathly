@@ -60,11 +60,21 @@ class PlanEditActionsBarTest {
   }
 
   @Test
-  fun savedPlan_hasNoDraftButton() {
+  fun savedPlan_hasADraftButtonToo() {
     edit = PlanEditState(changed, saved = base, persisted = base)
     setBar()
     composeTestRule.onNodeWithTag("planSave").assertIsDisplayed().assertIsEnabled()
-    composeTestRule.onNodeWithTag("planSaveDraft").assertDoesNotExist()
+    composeTestRule.onNodeWithTag("planSaveDraft").assertIsDisplayed().assertIsEnabled()
+  }
+
+  @Test
+  fun linkingATrack_showsSave() {
+    edit = PlanEditState(base, saved = base, persisted = base, linkTrackIds = setOf(3L))
+    setBar()
+    composeTestRule.onNodeWithTag("planSave").assertIsDisplayed().assertIsEnabled()
+
+    edit = PlanEditState(base, saved = base, persisted = base, unlinkTrackIds = setOf(3L))
+    composeTestRule.onNodeWithTag("planSave").assertIsDisplayed().assertIsEnabled()
   }
 
   @Test

@@ -197,14 +197,15 @@ class PlanRepositoryImpl @Inject constructor(
       PlanDetail(content.toPlan(ownerId, createdAt, draft.updatedAt), items).normalized(),
       draft.updatedAt,
       content.unlinkTrackIds.toSet(),
+      content.linkTrackIds.toSet(),
     )
   }
 
-  override suspend fun saveDraft(draftId: Long?, detail: PlanDetail, unlinkTrackIds: Set<Long>): Long {
+  override suspend fun saveDraft(draftId: Long?, detail: PlanDetail, unlinkTrackIds: Set<Long>, linkTrackIds: Set<Long>): Long {
     val planId = detail.plan.id.takeIf { it != 0L }
     // 計画ごとに下書きは 1 つ。保存済みの計画なら、その計画の下書きを上書きする。
     val id = draftId ?: planId?.let { planDao.getDraftOfPlan(it)?.id } ?: 0L
-    val saved = planDao.upsertDraft(PlanDraftEntity(id = id, planId = planId, json = PlanDraftCodec.encode(detail.toContent().copy(unlinkTrackIds = unlinkTrackIds.sorted())), updatedAt = Date()))
+    val saved = planDao.upsertDraft(PlanDraftEntity(id = id, planId = planId, json = PlanDraftCodec.encode(detail.toContent().copy(unlinkTrackIds = unlinkTrackIds.sorted(), linkTrackIds = linkTrackIds.sorted())), updatedAt = Date()))
     logger.i("Saved plan draft $saved")
     return saved
   }
@@ -213,7 +214,7 @@ class PlanRepositoryImpl @Inject constructor(
     planDao.deleteDraft(draftId)
   }
 
-  override suspend fun savePlan(detail: PlanDetail, draftId: Long?, unlinkTrackIds: Set<Long>): Long {
+  override suspend fun savePlan(detail: PlanDetail, draftId: Long?, unlinkTrackIds: Set<Long>, linkTrackIds: Set<Long>): Long {
     // 版・状態の変更と同じ時計（[PlanHistory.now]）で付ける。別の時計だと、版の並び（作った時刻の順）が前後しうる。
     val now = Date.from(planHistory.now())
     val plan = detail.plan
@@ -241,14 +242,30 @@ class PlanRepositoryImpl @Inject constructor(
     // 版には場所のその時の名前と座標も写す（→ adr/0054）。中身が前の版と同じなら版は作らない。
     val (planId, versionId) = planDao.savePlan(entity, items, draftId, PlanVersionCodec.ifChanged(PlanVersionCodec.encode(detail)))
     logger.i("Saved plan $planId (new version: ${versionId != null})")
-    // 日付の変更で「外す」を選んだ結び付きを外す。
+    // 結び付ける予定の経路を手で結び付ける（ほかの計画に付いていれば付け替える。元の計画は後で求め直す）。
+    // 下書きの後で消された経路は結び付けられないので落とす。もうこの計画に結び付いているものは、結び付き方を変えないよう触らない
+    // （下書きの後に記録の開始で同じ計画に結び付いたときなど）。
+    val alreadyLinked = planDao.getPlanTracks(planId).mapTo(HashSet()) { it.trackId }
+    val toLink = planDao.getTrackStarts(linkTrackIds.toList()).map { it.id }.filter { it !in alreadyLinked }
+    val previousPlans = toLink.mapNotNullTo(HashSet()) { trackId ->
+      val previous = planDao.planIdOfTrack(trackId)?.takeIf { it != planId }
+      planDao.upsertPlanTrack(PlanTrackEntity(trackId = trackId, planId = planId, source = PlanTrackSource.MANUAL.name))
+      logger.i("Linked track $trackId to plan $planId (MANUAL)")
+      previous
+    }
+    // 外す予定の結び付きを外す（手で外した・日付の変更で「外す」を選んだ）。
     unlinkTrackIds.forEach {
       planDao.deletePlanTrack(planId, it)
       logger.i("Unlinked track $it from plan $planId")
     }
-    // 日付・日数・外した結び付きで状態が変わることがある。変われば、その保存でできた版にひも付ける。
-    val reason = if (unlinkTrackIds.isNotEmpty() && planDao.getPlanTracks(planId).isEmpty()) PlanStatusReason.UNLINKED else PlanStatusReason.DATES_CHANGED
+    // 日付・日数・結び付きで状態が変わることがある。変われば、その保存でできた版にひも付ける。
+    val reason = when {
+      toLink.isNotEmpty() -> PlanStatusReason.LINKED
+      unlinkTrackIds.isNotEmpty() && planDao.getPlanTracks(planId).isEmpty() -> PlanStatusReason.UNLINKED
+      else -> PlanStatusReason.DATES_CHANGED
+    }
     planHistory.recompute(planId, reason, versionId)
+    previousPlans.forEach { planHistory.recompute(it, PlanStatusReason.UNLINKED) }
     return planId
   }
 

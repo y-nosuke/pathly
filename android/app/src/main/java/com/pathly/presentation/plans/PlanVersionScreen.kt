@@ -274,7 +274,7 @@ private fun PlanVersionContent(
         selectedDay = day,
         visitedPlaceIds = actuals.visitedPlaceIds,
         visitedSummary = visitedSummary(detail, actuals),
-        showActuals = showActualTracks.takeIf { actuals.savedLinked.isNotEmpty() },
+        showActuals = showActualTracks.takeIf { actuals.linked.isNotEmpty() },
         onToggleActuals = viewModel.actuals::toggleShowTracks,
         onDayClick = { selectedDay = if (day == it) null else it },
         onItemClick = { item ->
