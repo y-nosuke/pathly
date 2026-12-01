@@ -154,7 +154,7 @@ class TrackingViewModel @Inject constructor(
     return { place -> state.showRegisteredPlaces && (place.placeId in stopPlaceIds || filter.matches(place)) }
   }
 
-  /** 結果の一言は地図の上に少しのあいだ出す。 */
+  /** 結果の一言は下のスナックバーに出す（ほかの画面と同じ）。 */
   private fun showMessage(message: String) {
     _uiState.update { it.copy(placeRegisteredMessage = message) }
   }
