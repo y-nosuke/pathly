@@ -82,6 +82,7 @@ import com.pathly.domain.model.PlanStatusRules
 import com.pathly.presentation.common.ConfirmDialog
 import com.pathly.presentation.common.DefaultMapLocation
 import com.pathly.presentation.common.FloatingSheet
+import com.pathly.presentation.common.LIST_SEPARATOR
 import com.pathly.presentation.common.MapBackTitle
 import com.pathly.presentation.common.MapControls
 import com.pathly.presentation.common.MapMarker
@@ -508,7 +509,7 @@ private fun PlanDetailContent(
         items = shownItems,
         numbers = numbers,
         infoWindow = infoWindow,
-        snippetOf = { item -> listOfNotNull(dayLabel(plan, item.dayIndex).takeIf { !plan.isDayTrip }, itemTimeLine(item)).joinToString("・").ifEmpty { null } },
+        snippetOf = { item -> listOfNotNull(dayLabel(plan, item.dayIndex).takeIf { !plan.isDayTrip }, itemTimeLine(item)).joinToString(LIST_SEPARATOR).ifEmpty { null } },
         markerZIndex = PLAN_MARKER_Z_INDEX,
       )
       // 検索で選んだ施設の青いピン（地図に施設のアイコンが無いこともあるので示す。記録画面と同じ）。

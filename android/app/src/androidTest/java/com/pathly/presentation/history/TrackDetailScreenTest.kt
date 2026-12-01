@@ -288,13 +288,13 @@ class TrackDetailScreenTest {
       }
     }
 
-    // 記録中は上のバーの下に記録中のピル（経過時間つき）と、シートの時刻の欄（「– 記録中」）の2箇所に出る。
+    // 記録中は上のバーの下に記録中のピル（経過時間つき）と、シートの時刻の欄（「–記録中」）の2箇所に出る。
     // 部分一致だと両方に当たってしまうので、ピルの文字そのものを指す。
     composeTestRule
       .onNodeWithText("記録中")
       .assertIsDisplayed()
     composeTestRule
-      .onNodeWithText("– 記録中", substring = true)
+      .onNodeWithText("–記録中", substring = true)
       .assertIsDisplayed()
   }
 
@@ -393,9 +393,9 @@ class TrackDetailScreenTest {
       .onNodeWithText("GPSデータがありません")
       .assertIsDisplayed()
 
-    // 1行スタッツの距離は 0.0km
+    // 1行スタッツの距離は 0.0 km
     composeTestRule
-      .onNodeWithText("0.0km", substring = true)
+      .onNodeWithText("0.0 km", substring = true)
       .assertIsDisplayed()
   }
 
@@ -918,7 +918,7 @@ class TrackDetailScreenTest {
 
     // 一覧のカードと同じ見せ方: 上のバーの見出しが名前、日付は副題。⋮ の中は「名前を編集」に変わる。
     composeTestRule.onNodeWithText("鎌倉さんぽ").assertIsDisplayed()
-    composeTestRule.onNodeWithText("2022年01月01日(土)").assertIsDisplayed()
+    composeTestRule.onNodeWithText("2022年1月1日(土)").assertIsDisplayed()
     composeTestRule.onNodeWithContentDescription("その他の操作").performClick()
     composeTestRule.onNodeWithText("名前を編集").assertIsDisplayed()
   }

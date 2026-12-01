@@ -61,7 +61,7 @@ class TrackOverlaySheetTest {
     var toggled: GpsTrack? = null
     show(TrackOverlayState(hasSearched = true, inRange = listOf(a)), onToggle = { toggled = it })
 
-    composeTestRule.onNodeWithText("この範囲の経路 1 件").assertIsDisplayed()
+    composeTestRule.onNodeWithText("この範囲の経路 1件").assertIsDisplayed()
     composeTestRule.onNodeWithText("海沿いの散歩").assertIsDisplayed().performClick()
     assertEquals(a, toggled)
   }

@@ -160,7 +160,7 @@ private fun ChangeLines(key: String, changes: List<HistoryChangeLine>) {
     }
     if (overflow) {
       Text(
-        text = if (expanded) "▴ たたむ" else "▾ ほか ${changes.size - HISTORY_CHANGE_LIMIT} 件",
+        text = if (expanded) "▴ たたむ" else "▾ ほか ${changes.size - HISTORY_CHANGE_LIMIT}件",
         style = MaterialTheme.typography.labelLarge,
         color = MaterialTheme.colorScheme.primary,
         modifier = Modifier

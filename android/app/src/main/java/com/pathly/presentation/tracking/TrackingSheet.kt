@@ -7,10 +7,12 @@ import androidx.compose.ui.unit.Dp
 import com.pathly.domain.model.GpsTrack
 import com.pathly.presentation.common.FloatingSheet
 import com.pathly.presentation.common.FloatingSheetState
+import com.pathly.presentation.common.LIST_SEPARATOR
 import com.pathly.presentation.common.SheetLowerTo
 import com.pathly.presentation.common.SheetTab
 import com.pathly.presentation.common.SheetTabs
 import com.pathly.presentation.common.SheetTabsHeight
+import com.pathly.presentation.common.formatRecordingKm
 
 /** 記録画面の下のシートのタブ（→ docs/specs/screens.md の「下のシートのタブ」・adr/0057）。 */
 enum class TrackingSheetTab(val label: String) {
@@ -98,7 +100,7 @@ internal data class TrackTabActions(
 /** 畳んだときの戻すボタンの文言（今のタブの要約）。 */
 internal fun restoreLabelOf(tab: TrackingSheetTab, uiState: TrackingState, trackCount: Int, planCount: Int): String = when (tab) {
   TrackingSheetTab.RECORD -> if (uiState.isTracking) {
-    "▲ 記録中・${formatDistanceKm(uiState.currentTrack?.totalDistanceMeters)}"
+    "▲ 記録中$LIST_SEPARATOR${formatRecordingKm(uiState.currentTrack?.totalDistanceMeters)}"
   } else {
     "▲ 記録していません"
   }

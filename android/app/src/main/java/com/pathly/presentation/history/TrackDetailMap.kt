@@ -32,10 +32,12 @@ import com.pathly.domain.model.Stop
 import com.pathly.domain.model.StopCandidate
 import com.pathly.domain.model.TrackSegments
 import com.pathly.presentation.common.DefaultMapLocation
+import com.pathly.presentation.common.LIST_SEPARATOR
 import com.pathly.presentation.common.MapInfoWindowState
 import com.pathly.presentation.common.MapMarker
 import com.pathly.presentation.common.MapPinMarker
 import com.pathly.presentation.common.RouteMapContent
+import com.pathly.presentation.common.formatStay
 import com.pathly.ui.theme.PathlyMapColors
 import com.pathly.util.DateFormatters
 
@@ -173,7 +175,7 @@ internal fun TrackMapView(
           infoWindow = infoWindow,
           state = candidateMarkerState,
           title = candidate.name ?: "候補（名称未取得）",
-          snippet = "${DateFormatters.shortTime(d.arrivalTime)} ・ 滞在${d.durationMinutes}分",
+          snippet = "${DateFormatters.shortTime(d.arrivalTime)}$LIST_SEPARATOR${formatStay(d.durationMinutes)}",
           bubbleColor = PathlyMapColors.Candidate,
         ) {
           MapPinMarker(bg = PathlyMapColors.Candidate, glyph = R.drawable.ic_help)

@@ -192,7 +192,7 @@ private fun ListMapCollapsedBar(
  * （「絞り込み 2・5 / 12 件」）。
  */
 internal fun listMapSummary(noun: String, activeFilterCount: Int, visibleCount: Int, totalCount: Int): String = if (activeFilterCount == 0) {
-  "$noun $totalCount 件"
+  "$noun ${totalCount}件"
 } else {
-  "絞り込み $activeFilterCount・$visibleCount / $totalCount 件"
+  "絞り込み $activeFilterCount$LIST_SEPARATOR$visibleCount / ${totalCount}件"
 }

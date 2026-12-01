@@ -44,11 +44,14 @@ import com.pathly.domain.model.GeoBounds
 import com.pathly.domain.model.GpsTrack
 import com.pathly.presentation.common.FloatingSheet
 import com.pathly.presentation.common.FloatingSheetState
+import com.pathly.presentation.common.LIST_SEPARATOR
 import com.pathly.presentation.common.MapInfoWindowState
 import com.pathly.presentation.common.MapMarker
 import com.pathly.presentation.common.RouteBadgeMarker
 import com.pathly.presentation.common.SheetContentHorizontalPadding
 import com.pathly.presentation.common.SheetHeader
+import com.pathly.presentation.common.formatKm
+import com.pathly.presentation.common.formatStay
 import com.pathly.presentation.common.rememberMarkerIconCache
 import com.pathly.presentation.common.rememberStopLabelsVisible
 import com.pathly.presentation.common.stopLabelGlyph
@@ -127,7 +130,7 @@ internal fun TrackOverlayContent(tracks: List<OverlayTrack>, infoWindow: MapInfo
             infoWindow = infoWindow,
             state = state,
             title = stop.place.displayName,
-            snippet = "${listTitleOf(overlay.track)} ・ ${DateFormatters.shortTime(stop.arrivalTime)} ・ 滞在${stop.durationMinutes}分",
+            snippet = listOf(listTitleOf(overlay.track), DateFormatters.shortTime(stop.arrivalTime), formatStay(stop.durationMinutes)).joinToString(LIST_SEPARATOR),
             anchor = icon.anchor,
             bubbleColor = color,
           )
@@ -154,7 +157,7 @@ internal fun ColumnScope.TrackOverlayTabContent(
   onResearch: () -> Unit,
 ) {
   SheetHeader(
-    title = if (state.isSearching || !state.hasSearched) "この範囲の経路" else "この範囲の経路 ${state.inRange.size} 件",
+    title = if (state.isSearching || !state.hasSearched) "この範囲の経路" else "この範囲の経路 ${state.inRange.size}件",
     subtitle = "地図に重ねる経路を選ぶ（${state.selected.size} / $TRACK_OVERLAY_MAX 本）",
     hasActions = true,
   ) {
@@ -353,7 +356,6 @@ private fun TrackPickerRow(
         maxLines = 1,
         overflow = TextOverflow.Ellipsis,
       )
-      val distanceKm = (track.totalDistanceMeters / 100).roundToInt() / 10.0
       // 未命名なら見出しが日付なので、2 行目は時刻だけにする（日付を二度出さない）。
       val start = if (track.hasName) {
         "${DateFormatters.shortDate(track.startTime)} ${DateFormatters.shortTime(track.startTime)}"
@@ -361,7 +363,7 @@ private fun TrackPickerRow(
         DateFormatters.shortTime(track.startTime)
       }
       Text(
-        text = "$start ・ ${distanceKm}km",
+        text = start + LIST_SEPARATOR + formatKm(track.totalDistanceMeters),
         style = MaterialTheme.typography.bodySmall,
         color = MaterialTheme.colorScheme.onSurfaceVariant,
       )

@@ -522,7 +522,7 @@ internal fun RouteMapContent(
       infoWindow = infoWindow,
       state = startMarkerState,
       title = "開始",
-      snippet = "記録開始地点 - ${DateFormatters.time(track.startTime)}",
+      snippet = "記録開始地点 - ${DateFormatters.shortTime(track.startTime)}",
       bubbleColor = PathlyMapColors.Start,
     ) {
       RouteBadgeMarker(bg = PathlyMapColors.Start) {
@@ -550,7 +550,7 @@ internal fun RouteMapContent(
         state = endMarkerState,
         title = if (track.isActive) "現在地" else "終了",
         snippet = track.endTime?.let {
-          "記録終了地点 - ${DateFormatters.time(it)}"
+          "記録終了地点 - ${DateFormatters.shortTime(it)}"
         } ?: "記録中の最新地点",
         bubbleColor = if (track.isActive) PathlyMapColors.Current else PathlyMapColors.End,
       ) {
@@ -612,7 +612,7 @@ internal fun RouteMapContent(
         state = stopMarkerState,
         // 吹き出しの見出しは、マーカーの下の名前と揃える。
         title = stop.place.displayName,
-        snippet = "${DateFormatters.shortTime(stop.arrivalTime)} ・ 滞在${stop.durationMinutes}分",
+        snippet = "${DateFormatters.shortTime(stop.arrivalTime)}$LIST_SEPARATOR${formatStay(stop.durationMinutes)}",
         anchor = icon.anchor,
         bubbleColor = PathlyMapColors.Stop,
         onClick = { onStopClick(stop) },
@@ -637,7 +637,7 @@ internal fun RouteMapContent(
       infoWindow = infoWindow,
       state = liveMarkerState,
       title = name ?: "立ち寄り中",
-      snippet = "%.5f, %.5f ・ 滞在%d分".format(stop.place.latitude, stop.place.longitude, stop.durationMinutes),
+      snippet = "%.5f, %.5f".format(stop.place.latitude, stop.place.longitude) + LIST_SEPARATOR + formatStay(stop.durationMinutes),
       anchor = icon.anchor,
       bubbleColor = PathlyMapColors.CurrentStop,
     )
@@ -661,7 +661,7 @@ private fun CurrentStopBadge(durationMinutes: Int) {
         .padding(horizontal = 8.dp, vertical = 2.dp),
     ) {
       Text(
-        text = "滞在${durationMinutes}分",
+        text = formatStay(durationMinutes),
         color = PathlyMapColors.OnMarker,
         fontWeight = FontWeight.Bold,
         fontSize = 11.sp,

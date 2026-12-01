@@ -62,6 +62,7 @@ import com.pathly.domain.model.PlanVersionDiff
 import com.pathly.presentation.common.ConfirmDialog
 import com.pathly.presentation.common.DefaultMapLocation
 import com.pathly.presentation.common.FloatingSheet
+import com.pathly.presentation.common.LIST_SEPARATOR
 import com.pathly.presentation.common.MapBackTitle
 import com.pathly.presentation.common.MapControls
 import com.pathly.presentation.common.MapNoticeBanner
@@ -225,7 +226,7 @@ private fun PlanVersionContent(
         items = shownItems,
         numbers = detail.placeNumbers,
         infoWindow = infoWindow,
-        snippetOf = { item -> listOfNotNull(dayLabel(plan, item.dayIndex).takeIf { !plan.isDayTrip }, itemTimeLine(item)).joinToString("・").ifEmpty { null } },
+        snippetOf = { item -> listOfNotNull(dayLabel(plan, item.dayIndex).takeIf { !plan.isDayTrip }, itemTimeLine(item)).joinToString(LIST_SEPARATOR).ifEmpty { null } },
         markerZIndex = PLAN_MARKER_Z_INDEX,
       )
     }
@@ -416,7 +417,7 @@ internal fun previousTimeNote(item: PlanItem, diff: PlanRowDiff): String? {
     (diff.previousTime?.let { "${formatClock(it)} 着" } ?: "着く時刻なし").takeIf { diff.timeChanged },
     (diff.previousStay?.let { stayLabel(it) } ?: "滞在なし").takeIf { diff.stayChanged && item.isPlace },
   )
-  return parts.joinToString("・").ifEmpty { null }
+  return parts.joinToString(LIST_SEPARATOR).ifEmpty { null }
 }
 
 /** 1 つ前の版にあって、この版で外した行（外したの赤・取り消し線・番号なし）。 */

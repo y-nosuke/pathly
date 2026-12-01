@@ -29,10 +29,12 @@ import androidx.compose.ui.unit.dp
 import com.pathly.domain.model.PlacePrediction
 import com.pathly.domain.model.PlaceSearchResult
 import com.pathly.domain.model.StopCandidate
+import com.pathly.presentation.common.LIST_SEPARATOR
 import com.pathly.presentation.common.PlaceNameSearchField
 import com.pathly.presentation.common.SheetActionsBar
 import com.pathly.presentation.common.SheetContentHorizontalPadding
 import com.pathly.presentation.common.SheetHeader
+import com.pathly.presentation.common.formatStay
 import com.pathly.ui.theme.PathlyElevation
 import com.pathly.ui.theme.PathlyShapes
 import com.pathly.ui.theme.PathlySpacing
@@ -97,8 +99,8 @@ internal fun CandidateOverlay(
                 fontWeight = FontWeight.Medium,
               )
               Text(
-                text = "${DateFormatters.time(candidate.detected.arrivalTime)} – " +
-                  "${DateFormatters.time(candidate.detected.departureTime)} ・ 滞在${candidate.detected.durationMinutes}分",
+                text = "${DateFormatters.shortTime(candidate.detected.arrivalTime)}–" +
+                  "${DateFormatters.shortTime(candidate.detected.departureTime)}$LIST_SEPARATOR${formatStay(candidate.detected.durationMinutes)}",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
               )

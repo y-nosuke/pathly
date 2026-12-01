@@ -43,9 +43,13 @@ import com.pathly.R
 import com.pathly.domain.model.GpsTrack
 import com.pathly.domain.model.Stop
 import com.pathly.domain.model.WishlistFlag
+import com.pathly.presentation.common.LIST_SEPARATOR
 import com.pathly.presentation.common.SheetContentHorizontalPadding
 import com.pathly.presentation.common.SheetTodoBanner
 import com.pathly.presentation.common.WishlistFlagButton
+import com.pathly.presentation.common.formatDuration
+import com.pathly.presentation.common.formatKm
+import com.pathly.presentation.common.formatStay
 import com.pathly.presentation.stops.AddStopActions
 import com.pathly.presentation.stops.CurrentStopListBadge
 import com.pathly.presentation.stops.LiveStopActions
@@ -234,23 +238,19 @@ internal fun TrackSummaryHeader(
       // 1 行目: 時刻の範囲と所要時間（記録中は「記録中」）。
       val endTime = track.endTime
       val timePart = if (endTime != null) {
-        val durationMinutes = ((endTime.time - track.startTime.time) / 1000 / 60).toInt()
-        val hours = durationMinutes / 60
-        val minutes = durationMinutes % 60
-        val duration = if (hours > 0) "${hours}時間${minutes}分" else "${minutes}分"
-        "${DateFormatters.shortTime(track.startTime)} – ${DateFormatters.shortTime(endTime)}　$duration"
+        val duration = formatDuration((endTime.time - track.startTime.time) / 1000 / 60)
+        "${DateFormatters.shortTime(track.startTime)}–${DateFormatters.shortTime(endTime)}$LIST_SEPARATOR$duration"
       } else {
-        "${DateFormatters.shortTime(track.startTime)} – 記録中"
+        "${DateFormatters.shortTime(track.startTime)}–記録中"
       }
       Text(text = timePart, style = MaterialTheme.typography.titleMedium)
 
       // 2 行目: 距離 ・ 地点数 ・ 立ち寄り件数。
-      val distanceKm = (track.totalDistanceMeters / 1000.0 * 100).roundToInt() / 100.0
       val stats = buildList {
-        add("${distanceKm}km")
+        add(formatKm(track.totalDistanceMeters))
         add("${track.points.size}点")
         if (stops.isNotEmpty()) add("立ち寄り${stops.size}件")
-      }.joinToString("　・　")
+      }.joinToString(LIST_SEPARATOR)
       Text(
         text = stats,
         style = MaterialTheme.typography.bodyMedium,
@@ -264,7 +264,7 @@ internal fun TrackSummaryHeader(
         val bridgedKm = (track.bridgedDistanceMeters / 1000.0 * 100).roundToInt() / 100.0
         Text(
           text = if (bridgedKm > 0.0) {
-            "記録が途切れた区間が${track.gapCount}箇所（距離のうち ${bridgedKm}km は直線で補完・地図では点線）"
+            "記録が途切れた区間が${track.gapCount}箇所（距離のうち $bridgedKm km は直線で補完・地図では点線）"
           } else {
             "記録が途切れた区間が${track.gapCount}箇所（ほぼ同じ場所で再開・地図では点線）"
           },
@@ -405,11 +405,11 @@ internal fun StopRow(
       )
       Text(
         text = if (live) {
-          "${DateFormatters.shortTime(stop.arrivalTime)} – 滞在中 ・ ${stop.durationMinutes}分"
+          "${DateFormatters.shortTime(stop.arrivalTime)}–滞在中$LIST_SEPARATOR${formatDuration(stop.durationMinutes)}"
         } else {
           "${DateFormatters.shortTime(stop.arrivalTime)}" +
-            " – ${DateFormatters.shortTime(stop.departureTime)}" +
-            " ・ 滞在${stop.durationMinutes}分"
+            "–${DateFormatters.shortTime(stop.departureTime)}" +
+            LIST_SEPARATOR + formatStay(stop.durationMinutes)
         },
         style = MaterialTheme.typography.bodyMedium,
         color = MaterialTheme.colorScheme.onSurfaceVariant,

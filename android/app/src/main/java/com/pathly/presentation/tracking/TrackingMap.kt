@@ -89,6 +89,7 @@ import com.pathly.domain.model.PlanItem
 import com.pathly.domain.model.RegisteredPlace
 import com.pathly.domain.model.Stop
 import com.pathly.presentation.common.CloseInfoWindowWithSheet
+import com.pathly.presentation.common.LIST_SEPARATOR
 import com.pathly.presentation.common.MapControls
 import com.pathly.presentation.common.MapInfoWindowState
 import com.pathly.presentation.common.MapMarker
@@ -448,7 +449,7 @@ private fun planOverlaySnippet(plan: Plan, item: PlanItem): String = listOfNotNu
   plan.title,
   "${item.dayIndex}日目".takeIf { !plan.isDayTrip },
   item.plannedTime?.let(::formatClock),
-).joinToString("・")
+).joinToString(LIST_SEPARATOR)
 
 /** 重ねた計画の番号は、登録済みの場所（0）より手前、立ち寄りの印（既定の 1）より奥。 */
 private const val PLAN_OVERLAY_MARKER_Z_INDEX = 0.5f

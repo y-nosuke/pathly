@@ -72,8 +72,8 @@ class HistoryGroupingTest {
   fun groupSummary_countsAndSumsDistanceOfEveryTrackInside() {
     val year = groupTracksByMonth(tracks, newestFirst = true, zone = zone).first()
 
-    assertEquals("2 回 ・ 7.0 km", trackGroupSummary(year.children.first()))
-    assertEquals("4 回 ・ 11.0 km", trackGroupSummary(year))
+    assertEquals("2回 ・ 7.0 km", trackGroupSummary(year.children.first()))
+    assertEquals("4回 ・ 11.0 km", trackGroupSummary(year))
   }
 
   private fun HistoryState.describeRows(): List<String> = listRows.map { row ->

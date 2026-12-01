@@ -431,7 +431,7 @@ private fun FoldedRegionChip(
         verticalAlignment = Alignment.CenterVertically,
       ) {
         Text(
-          text = "他 ${markers.size} 件",
+          text = "他 ${markers.size}件",
           style = MaterialTheme.typography.labelLarge,
           fontWeight = FontWeight.Medium,
         )

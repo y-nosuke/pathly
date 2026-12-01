@@ -83,7 +83,7 @@ class PlacesListContentTest {
     // 絞り込みの欄で「行きたい」を選び、行きたいの場所だけにする。
     composeTestRule.onNodeWithTag("filterPanelButton").performClick()
     composeTestRule.onNodeWithTag("行きたい=行きたい").performClick()
-    composeTestRule.onNodeWithText("1 件").assertIsDisplayed()
+    composeTestRule.onNodeWithText("1件").assertIsDisplayed()
     composeTestRule.onNodeWithTag("filterPanelButton").performClick()
     composeTestRule.onNodeWithText("場所1").assertDoesNotExist()
 
@@ -148,7 +148,7 @@ class PlacesListContentTest {
     composeTestRule.onNodeWithContentDescription("たたむ").performClick()
 
     composeTestRule.onNodeWithTag("filterPanelButton").assertDoesNotExist()
-    composeTestRule.onNodeWithText("場所 2 件").assertIsDisplayed()
+    composeTestRule.onNodeWithText("場所 2件").assertIsDisplayed()
     // 一覧へ戻る切り替えは、たたんでも残る。
     composeTestRule.onNodeWithContentDescription("一覧で見る").assertIsDisplayed()
 
@@ -168,7 +168,7 @@ class PlacesListContentTest {
       ),
     )
 
-    composeTestRule.onNodeWithText("絞り込み 1・1 / 2 件").assertIsDisplayed()
+    composeTestRule.onNodeWithText("絞り込み 1 ・ 1 / 2件").assertIsDisplayed()
   }
 
   @Test
@@ -216,7 +216,7 @@ class PlacesListContentTest {
 
     composeTestRule.onNodeWithText("すべて外す").performClick()
 
-    composeTestRule.onNodeWithText("2 件").assertIsDisplayed()
+    composeTestRule.onNodeWithText("2件").assertIsDisplayed()
     composeTestRule.onNodeWithTag("filterPanelButton").performClick()
     composeTestRule.onNodeWithText("場所1").assertIsDisplayed()
     composeTestRule.onNodeWithText("場所2").assertIsDisplayed()
@@ -257,7 +257,7 @@ class PlacesListContentTest {
     composeTestRule.onNodeWithContentDescription("行きたいの絞り込みを外す").assertDoesNotExist()
     composeTestRule.onNodeWithText("初期状態に戻す").assertIsEnabled().performClick()
     composeTestRule.onNodeWithText("登録順 ・ 新しい順").assertIsDisplayed()
-    composeTestRule.onNodeWithText("2 件").assertIsDisplayed()
+    composeTestRule.onNodeWithText("2件").assertIsDisplayed()
     composeTestRule.onNodeWithText("初期状態に戻す").assertIsNotEnabled()
 
     // 閉じると、効いている条件のチップの行に戻る（初期状態なので何も出ない）。

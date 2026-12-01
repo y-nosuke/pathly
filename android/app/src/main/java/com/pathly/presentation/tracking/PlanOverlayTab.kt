@@ -26,6 +26,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.pathly.domain.model.Plan
 import com.pathly.domain.model.PlanStatus
+import com.pathly.presentation.common.LIST_SEPARATOR
 import com.pathly.presentation.common.SheetContentHorizontalPadding
 import com.pathly.presentation.common.SheetHeader
 import com.pathly.presentation.plans.planDateSummary
@@ -46,7 +47,7 @@ internal fun ColumnScope.PlanOverlayTabContent(
   today: LocalDate,
   onToggle: (planId: Long, on: Boolean) -> Unit,
 ) {
-  SheetHeader(title = "重ねる計画", subtitle = "地図に重ねる計画を選ぶ（${rows.count { it.shown }} 件）")
+  SheetHeader(title = "重ねる計画", subtitle = "地図に重ねる計画を選ぶ（${rows.count { it.shown }}件）")
   val autoRows = rows.filter { it.isAuto }
   val autoIds = autoRows.mapTo(HashSet()) { it.plan.id }
   // 先頭に出した計画は、下の区分には二度出さない。
@@ -88,7 +89,7 @@ internal fun ColumnScope.PlanOverlayTabContent(
         item(key = "plan:${plan.id}") {
           PlanChoiceRow(
             plan = plan,
-            supporting = planDateSummary(plan, today) + if (plan.status == PlanStatus.CANCELLED) "・中止" else "",
+            supporting = planDateSummary(plan, today) + if (plan.status == PlanStatus.CANCELLED) "${LIST_SEPARATOR}中止" else "",
             shown = choice.shown,
             // 手で重ねた計画は全部の日を日ごとの色で出す。行の印は 1 日目の色。
             dotColor = planDayColor(1),
@@ -100,9 +101,9 @@ internal fun ColumnScope.PlanOverlayTabContent(
   }
 }
 
-/** 自動で重なる計画の行の 2 行目: 今日の計画は「2日目・今日」「今日・日帰り」、記録中の経路が結び付いた計画は「記録中の経路と結び付き」。 */
+/** 自動で重なる計画の行の 2 行目: 今日の計画は「2日目 ・ 今日」「今日 ・ 日帰り」、記録中の経路が結び付いた計画は「記録中の経路と結び付き」。 */
 private fun autoRowSupporting(row: PlanOverlayRow): String = when {
-  row.day != null -> if (row.plan.isDayTrip) "今日・日帰り" else "${row.day}日目・今日"
+  row.day != null -> if (row.plan.isDayTrip) "今日${LIST_SEPARATOR}日帰り" else "${row.day}日目${LIST_SEPARATOR}今日"
   else -> "記録中の経路と結び付き"
 }
 

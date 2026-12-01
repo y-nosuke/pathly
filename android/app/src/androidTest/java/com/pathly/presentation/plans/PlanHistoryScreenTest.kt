@@ -70,7 +70,7 @@ class PlanHistoryScreenTest {
 
     composeTestRule.onNodeWithText("＋ 場所5").assertIsDisplayed()
     composeTestRule.onNodeWithText("＋ 場所6").assertDoesNotExist()
-    composeTestRule.onNodeWithTag("planHistoryMore:version:2").assertTextEquals("▾ ほか 2 件").performClick()
+    composeTestRule.onNodeWithTag("planHistoryMore:version:2").assertTextEquals("▾ ほか 2件").performClick()
     composeTestRule.onNodeWithText("＋ 場所7").assertIsDisplayed()
     composeTestRule.onNodeWithTag("planHistoryMore:version:2").assertTextEquals("▴ たたむ").performClick()
     composeTestRule.onNodeWithText("＋ 場所6").assertDoesNotExist()
