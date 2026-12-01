@@ -83,6 +83,7 @@ class TrackingScreenTest {
   private lateinit var mockViewModel: TrackingViewModel
   private lateinit var overlayViewModel: TrackOverlayViewModel
   private lateinit var planLinkPromptViewModel: PlanLinkPromptViewModel
+  private lateinit var planCompletePromptViewModel: PlanCompletePromptViewModel
   private lateinit var planOverlayViewModel: PlanOverlayViewModel
   private lateinit var plansFlow: MutableStateFlow<List<PlanSummary>>
   private lateinit var planDetails: MutableMap<Long, PlanDetail>
@@ -111,6 +112,7 @@ class TrackingScreenTest {
     mockViewModel = mockk(relaxed = true)
     overlayViewModel = TrackOverlayViewModel(mockk(relaxed = true), mockk(relaxed = true))
     planLinkPromptViewModel = PlanLinkPromptViewModel(mockk(relaxed = true), mockk(relaxed = true))
+    planCompletePromptViewModel = PlanCompletePromptViewModel(mockk(relaxed = true))
     // 地図に重ねる計画。計画の一覧と中身は本物の値で返す（テストごとに足す）。
     plansFlow = MutableStateFlow(emptyList())
     planDetails = mutableMapOf()
@@ -170,6 +172,7 @@ class TrackingScreenTest {
           viewModel = mockViewModel,
           trackOverlayViewModel = overlayViewModel,
           planLinkPromptViewModel = planLinkPromptViewModel,
+          planCompletePromptViewModel = planCompletePromptViewModel,
           planOverlayViewModel = planOverlayViewModel,
           mapContent = {},
         )
@@ -201,6 +204,7 @@ class TrackingScreenTest {
           viewModel = mockViewModel,
           trackOverlayViewModel = overlayViewModel,
           planLinkPromptViewModel = planLinkPromptViewModel,
+          planCompletePromptViewModel = planCompletePromptViewModel,
           planOverlayViewModel = planOverlayViewModel,
           mapContent = {},
         )
@@ -225,6 +229,7 @@ class TrackingScreenTest {
           viewModel = mockViewModel,
           trackOverlayViewModel = overlayViewModel,
           planLinkPromptViewModel = planLinkPromptViewModel,
+          planCompletePromptViewModel = planCompletePromptViewModel,
           planOverlayViewModel = planOverlayViewModel,
           mapContent = {},
         )
@@ -253,6 +258,7 @@ class TrackingScreenTest {
           viewModel = mockViewModel,
           trackOverlayViewModel = overlayViewModel,
           planLinkPromptViewModel = planLinkPromptViewModel,
+          planCompletePromptViewModel = planCompletePromptViewModel,
           planOverlayViewModel = planOverlayViewModel,
           mapContent = {},
         )
@@ -277,6 +283,7 @@ class TrackingScreenTest {
           viewModel = mockViewModel,
           trackOverlayViewModel = overlayViewModel,
           planLinkPromptViewModel = planLinkPromptViewModel,
+          planCompletePromptViewModel = planCompletePromptViewModel,
           planOverlayViewModel = planOverlayViewModel,
           mapContent = {},
         )
@@ -312,6 +319,7 @@ class TrackingScreenTest {
           viewModel = mockViewModel,
           trackOverlayViewModel = overlayViewModel,
           planLinkPromptViewModel = planLinkPromptViewModel,
+          planCompletePromptViewModel = planCompletePromptViewModel,
           planOverlayViewModel = planOverlayViewModel,
           mapContent = {},
         )
@@ -345,6 +353,7 @@ class TrackingScreenTest {
           viewModel = mockViewModel,
           trackOverlayViewModel = overlayViewModel,
           planLinkPromptViewModel = planLinkPromptViewModel,
+          planCompletePromptViewModel = planCompletePromptViewModel,
           planOverlayViewModel = planOverlayViewModel,
           mapContent = {},
         )
@@ -370,6 +379,7 @@ class TrackingScreenTest {
           viewModel = mockViewModel,
           trackOverlayViewModel = overlayViewModel,
           planLinkPromptViewModel = planLinkPromptViewModel,
+          planCompletePromptViewModel = planCompletePromptViewModel,
           planOverlayViewModel = planOverlayViewModel,
           mapContent = {},
         )
@@ -404,6 +414,7 @@ class TrackingScreenTest {
           viewModel = mockViewModel,
           trackOverlayViewModel = overlayViewModel,
           planLinkPromptViewModel = planLinkPromptViewModel,
+          planCompletePromptViewModel = planCompletePromptViewModel,
           planOverlayViewModel = planOverlayViewModel,
           mapContent = {},
         )
@@ -448,6 +459,7 @@ class TrackingScreenTest {
           viewModel = mockViewModel,
           trackOverlayViewModel = overlayViewModel,
           planLinkPromptViewModel = planLinkPromptViewModel,
+          planCompletePromptViewModel = planCompletePromptViewModel,
           planOverlayViewModel = planOverlayViewModel,
           mapContent = {},
         )
@@ -488,6 +500,7 @@ class TrackingScreenTest {
           viewModel = mockViewModel,
           trackOverlayViewModel = overlayViewModel,
           planLinkPromptViewModel = planLinkPromptViewModel,
+          planCompletePromptViewModel = planCompletePromptViewModel,
           planOverlayViewModel = planOverlayViewModel,
           mapContent = {},
         )
@@ -758,6 +771,7 @@ class TrackingScreenTest {
           viewModel = mockViewModel,
           trackOverlayViewModel = overlayViewModel,
           planLinkPromptViewModel = planLinkPromptViewModel,
+          planCompletePromptViewModel = planCompletePromptViewModel,
           planOverlayViewModel = planOverlayViewModel,
           mapContent = {},
         )
@@ -793,6 +807,7 @@ class TrackingScreenTest {
           viewModel = mockViewModel,
           trackOverlayViewModel = overlayViewModel,
           planLinkPromptViewModel = planLinkPromptViewModel,
+          planCompletePromptViewModel = planCompletePromptViewModel,
           planOverlayViewModel = planOverlayViewModel,
           mapContent = {},
         )
@@ -820,6 +835,7 @@ class TrackingScreenTest {
           viewModel = mockViewModel,
           trackOverlayViewModel = overlayViewModel,
           planLinkPromptViewModel = planLinkPromptViewModel,
+          planCompletePromptViewModel = planCompletePromptViewModel,
           planOverlayViewModel = planOverlayViewModel,
           mapContent = {},
         )
@@ -855,6 +871,7 @@ class TrackingScreenTest {
           viewModel = mockViewModel,
           trackOverlayViewModel = overlayViewModel,
           planLinkPromptViewModel = planLinkPromptViewModel,
+          planCompletePromptViewModel = planCompletePromptViewModel,
           planOverlayViewModel = planOverlayViewModel,
           mapContent = {},
         )
@@ -888,6 +905,7 @@ class TrackingScreenTest {
           viewModel = mockViewModel,
           trackOverlayViewModel = overlayViewModel,
           planLinkPromptViewModel = planLinkPromptViewModel,
+          planCompletePromptViewModel = planCompletePromptViewModel,
           planOverlayViewModel = planOverlayViewModel,
           mapContent = {},
         )
@@ -913,6 +931,7 @@ class TrackingScreenTest {
           viewModel = mockViewModel,
           trackOverlayViewModel = overlayViewModel,
           planLinkPromptViewModel = planLinkPromptViewModel,
+          planCompletePromptViewModel = planCompletePromptViewModel,
           planOverlayViewModel = planOverlayViewModel,
           mapContent = {},
         )
@@ -947,6 +966,7 @@ class TrackingScreenTest {
           viewModel = mockViewModel,
           trackOverlayViewModel = overlayViewModel,
           planLinkPromptViewModel = planLinkPromptViewModel,
+          planCompletePromptViewModel = planCompletePromptViewModel,
           planOverlayViewModel = planOverlayViewModel,
           mapContent = {},
         )
@@ -993,6 +1013,7 @@ class TrackingScreenTest {
           viewModel = mockViewModel,
           trackOverlayViewModel = overlayViewModel,
           planLinkPromptViewModel = planLinkPromptViewModel,
+          planCompletePromptViewModel = planCompletePromptViewModel,
           planOverlayViewModel = planOverlayViewModel,
           mapContent = {},
         )
@@ -1137,6 +1158,7 @@ class TrackingScreenTest {
           viewModel = mockViewModel,
           trackOverlayViewModel = overlayViewModel,
           planLinkPromptViewModel = planLinkPromptViewModel,
+          planCompletePromptViewModel = planCompletePromptViewModel,
           planOverlayViewModel = planOverlayViewModel,
           mapContent = {},
         )
@@ -1173,6 +1195,7 @@ class TrackingScreenTest {
           viewModel = mockViewModel,
           trackOverlayViewModel = overlayViewModel,
           planLinkPromptViewModel = planLinkPromptViewModel,
+          planCompletePromptViewModel = planCompletePromptViewModel,
           planOverlayViewModel = planOverlayViewModel,
           mapContent = {},
         )

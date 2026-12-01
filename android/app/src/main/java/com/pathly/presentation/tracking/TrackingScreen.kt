@@ -145,13 +145,12 @@ fun TrackingScreen(
     )
   }
 
-  // 記録を始めたとき、今日の計画があれば最初の計画に結び付けて、それでよいかを聞く（→ docs/specs/plans.md の「記録の開始で聞く」）。
+  // 記録を始めたとき、今日の計画があれば結び付けるかを聞く（→ docs/specs/plans.md の「記録の開始で聞く」）。
   val planLinkPrompt by planLinkPromptViewModel.prompt.collectAsStateWithLifecycle()
   planLinkPrompt?.let { prompt ->
     PlanLinkPromptDialog(
       prompt = prompt,
       onChoose = planLinkPromptViewModel::choose,
-      onUnlink = planLinkPromptViewModel::unlink,
       onClose = planLinkPromptViewModel::close,
     )
   }
