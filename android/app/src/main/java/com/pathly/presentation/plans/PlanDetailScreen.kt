@@ -586,7 +586,7 @@ private fun PlanDetailContent(
               close()
               dialog = PlanDialog.Tracks
             }, modifier = Modifier.testTag("planMenuLinkTracks"))
-            // 完了・中止は保存を待たずにすぐ入る（確認もスナックバーも出さない）。手で付けたものだけ取り消せる。
+            // 完了・中止は保存を待たずにすぐ入る（確認もスナックバーも出さない）。完了・中止は取り消せる。
             savedPlan?.let { saved ->
               PlanStatusMenuItems(
                 plan = saved,
@@ -967,7 +967,7 @@ internal fun ColumnScope.PlanEditActionsBar(
       }
     },
   ) {
-    // 画面を閉じずに下書きに残す（保存済みの計画でも。「保存」は画面を閉じる）。
+    // 保存はせずに下書きに残す（保存済みの計画でも）。
     OutlinedButton(
       onClick = onSaveDraft,
       enabled = edit.hasUnsavedChanges,
