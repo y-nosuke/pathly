@@ -30,18 +30,21 @@ fun gitVersionCode(): Int = git("rev-list", "--count", "HEAD")?.toIntOrNull() ?:
  * - タグが無い: `0.0.0+dev.abc1234`
  */
 fun gitVersionName(): String {
-  val described = git("describe", "--tags", "--match", "v[0-9]*.[0-9]*.[0-9]*", "--long", "--always")
-    ?: return "0.0.0+dev"
+  val described =
+    git("describe", "--tags", "--match", "v[0-9]*.[0-9]*.[0-9]*", "--long", "--always")
+      ?: return "0.0.0+dev"
   // `v1.0.0-rc.1` のようなプレリリースのタグも受ける（`-` 区切りなので git describe の末尾と分けて読む）
-  val match = Regex("""^v(\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?)-(\d+)-g([0-9a-f]+)$""").matchEntire(described)
-    ?: return "0.0.0+dev.$described"
+  val match =
+    Regex("""^v(\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?)-(\d+)-g([0-9a-f]+)$""").matchEntire(described)
+      ?: return "0.0.0+dev.$described"
   val (version, distance, hash) = match.destructured
   return if (distance == "0") version else "$version+dev.$distance.$hash"
 }
 
 android {
   namespace = "com.pathly"
-  compileSdk = 37
+  // Compose 1.13 以降は 37.1 以上でのコンパイルが必要。targetSdk は 37 のまま。
+  compileSdk { version = release(37) { minorApiLevel = 1 } }
 
   defaultConfig {
     applicationId = "com.pathly"

@@ -40,8 +40,8 @@ Claude Code がこのリポジトリで作業するときの前提と約束。**
 
 - AGP・Gradle・Kotlin（AGP 内蔵）・KSP。版は `android/gradle/libs.versions.toml` と `gradle-wrapper.properties` が正。
 - Kotlin の版は `libs.versions.toml` の `kotlin`（`kotlin.plugin.compose` が引く KGP）で決まる。上げるときは KSP・Hilt の追随を `./gradlew build` と instrumented test で確かめる。
-- minSdk 34 / compileSdk・targetSdk 37。ビルド用の JDK は 25（`gradle-daemon-jvm.properties`）、アプリのバイトコードは 17。
-- 依存の更新は Dependabot が月 1 回 PR を作る。中身を見てからマージする（[development/branch-and-pr.md](docs/development/branch-and-pr.md)）。
+- minSdk 34 / compileSdk 37.1 / targetSdk 37。ビルド用の JDK は 25（`gradle-daemon-jvm.properties`）、アプリのバイトコードは 17。
+- 依存の更新は Dependabot が月 1 回 PR を作る。中身を見てからマージする。CI が落ちたら、直しはその Dependabot のブランチにコミットする（別の PR にしない。[development/branch-and-pr.md](docs/development/branch-and-pr.md)）。
 
 ### 進め方
 
