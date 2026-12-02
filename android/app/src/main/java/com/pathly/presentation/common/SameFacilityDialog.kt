@@ -26,6 +26,7 @@ private const val UNNAMED_PLACE = "名前の無い場所"
  * @param placeName この場所の表示名（無ければ null）。
  * @param otherName 相手の表示名（無ければ null）。
  * @param remaining このあとに残っている確認待ちの件数（経路詳細でまとめて聞くとき）。0 なら出さない。
+ * @param dismissLabel 何も決めずに閉じるボタンの字。施設を選んだ直後に聞くときは「やめる」（選ぶのをやめる）。
  */
 @Composable
 fun SameFacilityDialog(
@@ -36,6 +37,7 @@ fun SameFacilityDialog(
   onKeepSeparate: () -> Unit,
   onDismiss: () -> Unit,
   remaining: Int = 0,
+  dismissLabel: String = "あとで",
 ) {
   val other = otherName ?: UNNAMED_PLACE
   AlertDialog(
@@ -68,7 +70,7 @@ fun SameFacilityDialog(
         TextButton(onClick = onMerge) { Text("「$other」にまとめる", textAlign = TextAlign.End) }
         TextButton(onClick = onPickAnother) { Text("別の施設を選び直す") }
         TextButton(onClick = onKeepSeparate) { Text("施設情報なしで、別の場所として残す", textAlign = TextAlign.End) }
-        TextButton(onClick = onDismiss) { Text("あとで") }
+        TextButton(onClick = onDismiss) { Text(dismissLabel) }
       }
     },
   )

@@ -26,6 +26,7 @@ import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.Saver
 import androidx.compose.runtime.saveable.listSaver
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -52,6 +53,7 @@ import com.pathly.presentation.common.SheetHeader
 import com.pathly.presentation.common.SheetTodoBanner
 import com.pathly.ui.theme.PathlySpacing
 import com.pathly.util.DateFormatters
+import kotlinx.coroutines.launch
 
 /**
  * 場所をほかの場所にまとめる操作。同じ施設と分かった場所への答え（→ adr/0037）と、
@@ -65,6 +67,8 @@ class PlaceMergeActions(
   val onKeepSeparate: (item: PlaceListItem) -> Unit,
   /** 手でまとめる相手の候補（[item] の近くのほかの場所、近い順）。 */
   val onFindMergeCandidates: suspend (item: PlaceListItem) -> List<PlaceWithDistance>,
+  /** [googlePlaceId] の施設をほかの場所（[item] 以外）がもう持っていればその場所。施設を選んだ直後に確かめる。 */
+  val onFindSameFacility: suspend (googlePlaceId: String, item: PlaceListItem) -> SameFacilityPlace? = { _, _ -> null },
 )
 
 /**
@@ -84,6 +88,12 @@ class PlaceEditorState internal constructor(initiallyOpenLinkPicker: Boolean) {
 
   /** 同じ施設の確認ダイアログの開閉。 */
   var sameFacilityDialogOpen by mutableStateOf(false)
+
+  /**
+   * 施設を選んだ直後に、その施設をもう持っている場所が見つかった（選んだ施設はまだ溜めない）。
+   * まとめる・選び直す・別のまま残す・やめるを聞く（→ docs/specs/places.md の「同じ施設の場所が 2 つになったとき」）。
+   */
+  var pickedSameFacility by mutableStateOf<SameFacilityPlace?>(null)
 
   /** 「Googleで情報を取得」で選んだ施設。即保存せず、ここに溜めて「保存」で確定する。 */
   var pendingLink by mutableStateOf<PlaceSearchResult?>(null)
@@ -465,7 +475,9 @@ internal fun PlaceEditorDialogs(
   onSearchPredictions: suspend (query: String) -> List<PlacePrediction>,
   onFetchPrediction: suspend (placeId: String) -> PlaceSearchResult?,
 ) {
-  // 施設を選んで保存したあと、同じ施設の相手が見つかったらその場で確認を出す。
+  val scope = rememberCoroutineScope()
+  // 施設を選んで保存したあと、同じ施設の相手が見つかったらその場で確認を出す
+  // （選んだ直後にも確かめるので、ふつうは起きない。確かめた後に別の所で同じ施設が付いたときの受け皿）。
   LaunchedEffect(item.sameFacility, item.place.googlePlaceId) {
     if (!state.awaitingLinkResult) return@LaunchedEffect
     if (item.sameFacility != null) {
@@ -494,6 +506,30 @@ internal fun PlaceEditorDialogs(
         mergeActions.onKeepSeparate(item)
       },
       onDismiss = { state.sameFacilityDialogOpen = false },
+    )
+  }
+
+  // 施設を選んだ直後に、同じ施設の場所が見つかったとき（保存の前に聞く。選んだ施設はまだ溜めていない）。
+  val picked = state.pickedSameFacility
+  if (picked != null && mergeActions != null) {
+    SameFacilityDialog(
+      placeName = state.displayName(item),
+      otherName = picked.name,
+      onMerge = {
+        state.pickedSameFacility = null
+        mergeActions.onMerge(item, picked)
+      },
+      onPickAnother = {
+        state.pickedSameFacility = null
+        state.linkPickerOpen = true
+      },
+      onKeepSeparate = {
+        state.pickedSameFacility = null
+        mergeActions.onKeepSeparate(item)
+      },
+      // 選ぶのをやめる（施設は付けない。ほかの編集はそのまま）。
+      onDismiss = { state.pickedSameFacility = null },
+      dismissLabel = "やめる",
     )
   }
 
@@ -535,9 +571,14 @@ internal fun PlaceEditorDialogs(
       allowCustomName = false,
       onFetchCandidates = onFetchNearbyPois,
       onConfirm = { chosen, _ ->
-        // 即保存せず、「保存」で確定するため溜めるだけ。
-        state.pendingLink = chosen
         state.linkPickerOpen = false
+        // 選んだ直後に、同じ施設をほかの場所がもう持っていないか確かめる（保存の後ではなく、ここで聞く）。
+        // 持っていなければ、即保存せず「保存」で確定するため溜めるだけ。
+        scope.launch {
+          // 確かめられなかったら、選んだ施設を溜める（保存で断られれば、今までどおり「確認待ち」に残る）。
+          val holder = chosen?.let { runCatching { mergeActions?.onFindSameFacility?.invoke(it.googlePlaceId, item) }.getOrNull() }
+          if (holder != null) state.pickedSameFacility = holder else state.pendingLink = chosen
+        }
       },
       onDismiss = { state.linkPickerOpen = false },
       onSearchPredictions = onSearchPredictions,

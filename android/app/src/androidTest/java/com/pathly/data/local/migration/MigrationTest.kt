@@ -696,6 +696,35 @@ class MigrationTest {
   }
 
   @Test
+  fun migrate24To25_addsCompletionPromptOff_dropsStatusSetManually_keepingPlans() {
+    helper.createDatabase(TEST_DB, 24).apply {
+      execSQL("INSERT INTO plans (id, title, note, startDate, dayCount, createdAt, updatedAt, status, statusSetManually, statusChangedAt) VALUES (1, '鎌倉', NULL, NULL, 1, 0, 0, 'TRAVELING', 0, 0)")
+      // 自動で付いた完了（statusSetManually = 0）は、そのまま完了として残る。
+      execSQL("INSERT INTO plans (id, title, note, startDate, dayCount, createdAt, updatedAt, status, statusSetManually, statusChangedAt) VALUES (2, '箱根', NULL, NULL, 1, 0, 0, 'DONE', 0, 7000)")
+      close()
+    }
+
+    // 足した列・消した列の DDL（既定値を含む）が Room の生成物とずれていればここで失敗する。
+    val db = helper.runMigrationsAndValidate(TEST_DB, 25, true, DatabaseMigrations.MIGRATION_24_25)
+
+    db.query("SELECT title, status, completionPromptOff FROM plans WHERE id = 1").use {
+      assertTrue(it.moveToFirst())
+      assertEquals("鎌倉", it.getString(0))
+      assertEquals("TRAVELING", it.getString(1))
+      assertEquals("今ある計画は聞く", 0, it.getInt(2))
+    }
+    db.query("SELECT status, statusChangedAt FROM plans WHERE id = 2").use {
+      assertTrue(it.moveToFirst())
+      assertEquals("自動で付いた完了は完了のまま", "DONE", it.getString(0))
+      assertEquals(7000L, it.getLong(1))
+    }
+    db.query("SELECT * FROM plans LIMIT 0").use {
+      assertEquals("手で付けたかの列は消える", -1, it.getColumnIndex("statusSetManually"))
+    }
+    db.close()
+  }
+
+  @Test
   fun migrate23To24_addsPlanStatusAndHistory_keepingPlans() {
     helper.createDatabase(TEST_DB, 23).apply {
       execSQL("INSERT INTO plans (id, title, note, startDate, dayCount, createdAt, updatedAt) VALUES (1, '鎌倉', NULL, NULL, 1, 0, 5000)")

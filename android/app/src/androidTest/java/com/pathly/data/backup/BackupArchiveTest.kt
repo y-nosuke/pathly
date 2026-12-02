@@ -152,7 +152,7 @@ class BackupArchiveTest {
     val trackId = db.gpsTrackDao().insertTrack(GpsTrackEntity(startTime = Date(0), endTime = Date(1), isActive = false))
     planDao.upsertPlanTrack(PlanTrackEntity(trackId = trackId, planId = planId, source = "START"))
     // 状態と変更の履歴（v24）。
-    planDao.updateStatus(planId, "CANCELLED", manual = true, changedAt = Date(5))
+    planDao.updateStatus(planId, "CANCELLED", changedAt = Date(5))
     val versionId = planDao.insertVersion(PlanVersionEntity(planId = planId, createdAt = Date(3), json = "{\"v\":1}"))
     val change = PlanStatusChangeEntity(planId = planId, changedAt = Date(5), status = "CANCELLED", reason = "MANUAL", versionId = versionId)
     planDao.insertStatusChange(change)
@@ -184,7 +184,6 @@ class BackupArchiveTest {
     assertEquals(listOf("{\"draft\":2}"), restored.observeDrafts().first().filter { it.planId == null }.map { it.json })
     assertEquals("結び付いた経路も戻る", listOf(PlanTrackEntity(trackId = trackId, planId = planId, source = "START")), restored.getPlanTracks(planId))
     assertEquals("状態も戻る", "CANCELLED", plan.status)
-    assertTrue(plan.statusSetManually)
     assertEquals(listOf("{\"v\":1}"), restored.getVersions(planId).map { it.json })
     assertEquals("状態の変化も戻る", listOf("CANCELLED" to versionId), restored.getStatusChanges(planId).map { it.status to it.versionId })
   }

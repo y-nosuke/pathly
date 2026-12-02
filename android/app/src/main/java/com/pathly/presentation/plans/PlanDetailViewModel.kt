@@ -10,11 +10,12 @@ import com.pathly.domain.model.MapRegion
 import com.pathly.domain.model.PlacePrediction
 import com.pathly.domain.model.Plan
 import com.pathly.domain.model.PlanActuals
+import com.pathly.domain.model.PlanCompletePrompt
+import com.pathly.domain.model.PlanCompletion
 import com.pathly.domain.model.PlanDetail
 import com.pathly.domain.model.PlanHistoryLog
 import com.pathly.domain.model.PlanPlace
 import com.pathly.domain.model.PlanStatus
-import com.pathly.domain.model.PlanTrackSource
 import com.pathly.domain.model.newPlanDetail
 import com.pathly.domain.model.normalized
 import com.pathly.domain.model.sameContentAs
@@ -34,6 +35,7 @@ import com.pathly.domain.repository.PlanRepository
 import com.pathly.domain.repository.StopRepository
 import com.pathly.domain.repository.WishlistRepository
 import com.pathly.domain.usecase.PlaceEditUseCase
+import com.pathly.domain.usecase.PlanCompletionUseCase
 import com.pathly.presentation.places.PlaceEditActions
 import com.pathly.presentation.tracking.MapSearchMode
 import com.pathly.presentation.tracking.RegionMarkerActions
@@ -49,6 +51,7 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flatMapLatest
@@ -64,9 +67,16 @@ import javax.inject.Inject
 
 /**
  * 一つ戻す・進めるで戻す先（→ docs/specs/plans.md の「一つ戻す・進める」）。
- * 計画の中身と、日付の変更で「結び付きを外す」を選んだ経路（どちらも保存まで入らない編集）。
+ * 計画の中身と、外す・結び付ける予定の経路（どれも保存まで入らない編集）。
  */
-data class PlanEditSnapshot(val detail: PlanDetail, val unlinkTrackIds: Set<Long>)
+data class PlanEditSnapshot(val detail: PlanDetail, val unlinkTrackIds: Set<Long>, val linkTrackIds: Set<Long> = emptySet()) {
+  /** [trackId] を結び付ける（[linked]）・外すことにした中身。外す予定・結び付ける予定を打ち消すだけのこともある。 */
+  internal fun withTrackLinked(trackId: Long, linked: Boolean): PlanEditSnapshot = if (linked) {
+    if (trackId in unlinkTrackIds) copy(unlinkTrackIds = unlinkTrackIds - trackId) else copy(linkTrackIds = linkTrackIds + trackId)
+  } else {
+    if (trackId in linkTrackIds) copy(linkTrackIds = linkTrackIds - trackId) else copy(unlinkTrackIds = unlinkTrackIds + trackId)
+  }
+}
 
 /**
  * 計画の詳細で編集している中身（→ docs/specs/plans.md の「保存と下書き」）。
@@ -84,11 +94,15 @@ data class PlanEditState(
   val draftId: Long? = null,
   val draftUpdatedAt: Date? = null,
   /**
-   * 日付の変更で「結び付きを外す」を選んだ経路（見た目では外し、「保存」で実際に外す）。結び付きの変更も編集に数える。
+   * 外す予定の経路（手で外した・日付の変更で「結び付きを外す」を選んだ）。見た目では外し、「保存」で実際に外す。結び付きの変更も編集に数える。
    */
   val unlinkTrackIds: Set<Long> = emptySet(),
   /** 最後に書いた（下書きに残した）ときの [unlinkTrackIds]。 */
   val persistedUnlinkTrackIds: Set<Long> = emptySet(),
+  /** 結び付ける予定の経路（見た目では結び付け、「保存」で実際に結び付ける）。 */
+  val linkTrackIds: Set<Long> = emptySet(),
+  /** 最後に書いた（下書きに残した）ときの [linkTrackIds]。 */
+  val persistedLinkTrackIds: Set<Long> = emptySet(),
   /** 一つ戻すで戻る先（古い順。最後が直前の操作の前）。保存・下書きを捨てるで空になる。 */
   val undoStack: List<PlanEditSnapshot> = emptyList(),
   /** 一つ進めるで進む先（最後が直前に戻した操作の後）。新しい操作で空になる。 */
@@ -99,14 +113,14 @@ data class PlanEditState(
   val canUndo: Boolean get() = undoStack.isNotEmpty()
   val canRedo: Boolean get() = redoStack.isNotEmpty()
 
-  internal val snapshot: PlanEditSnapshot get() = PlanEditSnapshot(detail, unlinkTrackIds)
+  internal val snapshot: PlanEditSnapshot get() = PlanEditSnapshot(detail, unlinkTrackIds, linkTrackIds)
+
+  private fun restored(to: PlanEditSnapshot): PlanEditState = copy(detail = to.detail, unlinkTrackIds = to.unlinkTrackIds, linkTrackIds = to.linkTrackIds)
 
   /** [next] の中身にする。中身が変わったら、今の中身を一つ戻すの先に積み、進めるの先は捨てる（変わらなければ数えない）。 */
   internal fun edited(next: PlanEditSnapshot): PlanEditState {
-    if (next.detail.sameContentAs(detail) && next.unlinkTrackIds == unlinkTrackIds) return this
-    return copy(
-      detail = next.detail,
-      unlinkTrackIds = next.unlinkTrackIds,
+    if (next.detail.sameContentAs(detail) && next.unlinkTrackIds == unlinkTrackIds && next.linkTrackIds == linkTrackIds) return this
+    return restored(next).copy(
       undoStack = (undoStack + snapshot).takeLast(UNDO_LIMIT),
       redoStack = emptyList(),
     )
@@ -115,23 +129,26 @@ data class PlanEditState(
   /** 一つ戻す（戻す先が無ければそのまま）。 */
   internal fun undone(): PlanEditState {
     val back = undoStack.lastOrNull() ?: return this
-    return copy(detail = back.detail, unlinkTrackIds = back.unlinkTrackIds, undoStack = undoStack.dropLast(1), redoStack = redoStack + snapshot)
+    return restored(back).copy(undoStack = undoStack.dropLast(1), redoStack = redoStack + snapshot)
   }
 
   /** 一つ進める（進む先が無ければそのまま）。 */
   internal fun redone(): PlanEditState {
     val forward = redoStack.lastOrNull() ?: return this
-    return copy(detail = forward.detail, unlinkTrackIds = forward.unlinkTrackIds, undoStack = undoStack + snapshot, redoStack = redoStack.dropLast(1))
+    return restored(forward).copy(undoStack = undoStack + snapshot, redoStack = redoStack.dropLast(1))
   }
 
-  /** 保存できる（保存済みと違う・外す経路がある。新しい計画は中身があれば）。 */
-  val canSave: Boolean get() = saved?.let { !detail.sameContentAs(it) || unlinkTrackIds.isNotEmpty() } ?: (draftId != null || !detail.sameContentAs(persisted))
+  /** 結び付きを変える予定がある（外す・結び付ける）。 */
+  private val changesLinks: Boolean get() = unlinkTrackIds.isNotEmpty() || linkTrackIds.isNotEmpty()
 
-  /** 戻るときに聞く（最後に書いた中身・外す経路から変えた）。 */
-  val hasUnsavedChanges: Boolean get() = !detail.sameContentAs(persisted) || unlinkTrackIds != persistedUnlinkTrackIds
+  /** 保存できる（保存済みと違う・結び付きを変える。新しい計画は中身があれば）。 */
+  val canSave: Boolean get() = saved?.let { !detail.sameContentAs(it) || changesLinks } ?: (draftId != null || hasUnsavedChanges)
 
-  /** シートの下端の操作の行（戻す・進める・下書き・保存）を出す。押せるもの（保存・新しい計画の下書き・戻す・進める）があるときだけ。 */
-  val showsEditActions: Boolean get() = canSave || (isNew && hasUnsavedChanges) || canUndo || canRedo
+  /** 戻るときに聞く（最後に書いた中身・結び付きの予定から変えた）。 */
+  val hasUnsavedChanges: Boolean get() = !detail.sameContentAs(persisted) || unlinkTrackIds != persistedUnlinkTrackIds || linkTrackIds != persistedLinkTrackIds
+
+  /** シートの下端の操作の行（戻す・進める・下書き・保存）を出す。押せるもの（保存・下書き・戻す・進める）があるときだけ。 */
+  val showsEditActions: Boolean get() = canSave || hasUnsavedChanges || canUndo || canRedo
 
   companion object {
     /** 一つ戻すで戻れる数（古いものから捨てる）。 */
@@ -177,6 +194,8 @@ class PlanDetailViewModel @Inject constructor(
   stopRepository: StopRepository,
   liveStopRepository: LiveStopRepository,
   @ComputeDispatcher computeDispatcher: CoroutineDispatcher,
+  // 保存した後に「完了にしますか？」の条件に当たっていれば聞く（→ docs/specs/plans.md の「完了にするか聞く」）。
+  private val completion: PlanCompletionUseCase,
 ) : ViewModel() {
 
   private val logger = Logger("PlanDetailViewModel")
@@ -193,11 +212,11 @@ class PlanDetailViewModel @Inject constructor(
 
   /**
    * 計画と実績: 結び付いた経路・行った場所・記録中の経路・重ねる線（→ docs/specs/plans.md の「計画と実績」）。
-   * 結び付きは保存済みの計画のもの。
+   * 結び付きは保存済みの計画のものに、保存までの予定（外す・結び付ける）を重ねる。
    */
   internal val actuals = PlanDetailActuals(
     savedPlanId = _state.map { (it as? PlanDetailState.Loaded)?.edit?.saved?.plan?.id ?: 0L },
-    hiddenTrackIds = _state.map { (it as? PlanDetailState.Loaded)?.edit?.unlinkTrackIds ?: emptySet() },
+    pendingLinks = _state.map { s -> (s as? PlanDetailState.Loaded)?.edit?.let { PendingLinks(it.linkTrackIds, it.unlinkTrackIds) } ?: PendingLinks() },
     planRepository = planRepository,
     gpsTrackRepository = gpsTrackRepository,
     stopRepository = stopRepository,
@@ -294,7 +313,17 @@ class PlanDetailViewModel @Inject constructor(
       _state.value = when {
         draft != null -> {
           PlanDetailState.Loaded(
-            PlanEditState(draft.detail, saved, draft.detail, draft.draftId, draft.updatedAt, draft.unlinkTrackIds, draft.unlinkTrackIds),
+            PlanEditState(
+              draft.detail,
+              saved,
+              draft.detail,
+              draft.draftId,
+              draft.updatedAt,
+              unlinkTrackIds = draft.unlinkTrackIds,
+              persistedUnlinkTrackIds = draft.unlinkTrackIds,
+              linkTrackIds = draft.linkTrackIds,
+              persistedLinkTrackIds = draft.linkTrackIds,
+            ),
           )
         }
 
@@ -356,6 +385,24 @@ class PlanDetailViewModel @Inject constructor(
     .flatMapLatest { id -> if (id == 0L) flowOf(null) else planRepository.observePlan(id) }
     .stateIn(viewModelScope, SharingStarted.Eagerly, null)
 
+  /**
+   * 詳細の上の帯に出す、当たっている完了の条件の一言（→ docs/specs/plans.md の「完了にするか聞く」）。
+   * 保存済みの中身と結び付きで見る（編集中の予定は入れない）。完了の候補でない・どれにも当たらなければ null。
+   * 「もう聞かない」にした計画にも出す（割り込まないので）。
+   */
+  @OptIn(ExperimentalCoroutinesApi::class)
+  val completionBanner: StateFlow<String?> = combine(
+    savedPlan,
+    _state.map { (it as? PlanDetailState.Loaded)?.edit?.saved?.items }.distinctUntilChanged(),
+    savedPlan.map { it?.id ?: 0L }.distinctUntilChanged().flatMapLatest { id ->
+      if (id == 0L) flowOf(emptySet()) else planRepository.observePlanTracks(id).map { links -> links.mapTo(HashSet()) { it.trackId } }
+    },
+    planRepository.observeTrackStarts(),
+    planRepository.observeTrackVisits(),
+  ) { plan, items, linked, starts, visits ->
+    if (plan == null || items == null) null else PlanCompletion.check(PlanDetail(plan, items), linked, starts, visits, LocalDate.now())?.message
+  }.stateIn(viewModelScope, SharingStarted.Eagerly, null)
+
   /** 手で完了・中止にする（保存を待たず、すぐ入る。確認もスナックバーも出さない → docs/specs/plans.md の「手で完了・中止にする」）。 */
   fun setStatus(status: PlanStatus) {
     val planId = edit?.saved?.plan?.id ?: return
@@ -381,18 +428,17 @@ class PlanDetailViewModel @Inject constructor(
     return PlanActuals.overlappingPlan(plan.copy(startDate = startDate, dayCount = dayCount), datedPlans.value)
   }
 
-  /** [startDate] と [dayCount] にしたとき、日付の外になる結び付いた経路（保存済みの計画だけ。日付なしなら無い）。 */
+  /** [startDate] と [dayCount] にしたとき、日付の外になる結び付いた経路（今結び付いて見えているもの。日付なしなら無い）。 */
   fun tracksOutside(startDate: LocalDate?, dayCount: Int): List<GpsTrack> {
-    val plan = edit?.takeIf { !it.isNew }?.detail?.plan ?: return emptyList()
+    val plan = edit?.detail?.plan ?: return emptyList()
     val range = PlanActuals.rangeMillis(plan.copy(startDate = startDate, dayCount = dayCount)) ?: return emptyList()
-    // 外す予定で隠したものも含めて求める（日付を選び直したら、外すかを選び直すため）。
-    return actuals.state.value.savedLinked.map { it.track }.filter { it.startTime.time !in range }
+    return actuals.state.value.linked.map { it.track }.filter { it.startTime.time !in range }
   }
 
   fun setDates(startDate: LocalDate?, dayCount: Int, unlinkOutside: Boolean = false) {
-    val unlink = if (unlinkOutside) tracksOutside(startDate, dayCount).mapTo(HashSet()) { it.id } else emptySet()
+    val outside = if (unlinkOutside) tracksOutside(startDate, dayCount).map { it.id } else emptyList()
     // 日付と「結び付きを外す」は 1 つの操作（一つ戻すで一緒に戻る）。
-    editSnapshot { PlanEditSnapshot(it.detail.withDates(startDate, dayCount), unlink) }
+    editSnapshot { s -> outside.fold(s.copy(detail = s.detail.withDates(startDate, dayCount))) { acc, id -> acc.withTrackLinked(id, linked = false) } }
     // 選んでいた日が無くなったら「すべて」に戻す。
     val day = selectedDay.value
     if (day != null && day > dayCount) selectDay(null)
@@ -470,8 +516,13 @@ class PlanDetailViewModel @Inject constructor(
     if (selected != null && selected >= day) selectDay(null)
   }
 
-  /** 保存する。[leave] なら済んだら画面を離れる。 */
+  /**
+   * 保存する。画面には残り「保存しました」を出す（→ docs/specs/plans.md の「保存と下書き」）。
+   * [leave] なら（戻るときに聞いて［保存］を選んだ）済んだら画面を離れる。
+   */
   fun save(leave: Boolean = false) {
+    // 書いている間にもう一度押しても、二度は書かない（新しい計画が 2 つできないように）。
+    if (saving) return
     val e = edit ?: return
     // 下書きの間にほかの計画が同じ日に保存されていることがあるので、保存の前にも日付の重なりを見る。
     val plan = e.detail.plan
@@ -479,26 +530,60 @@ class PlanDetailViewModel @Inject constructor(
       _events.tryEmit(PlanDetailEvent.Failed("日付が「${other.title}」と重なるので保存できません。日付と日数を変えてください"))
       return
     }
-    io("保存できませんでした") {
-      // 日付の変更で「外す」を選んだ結び付きも、保存と一緒に外す（状態は外した後で一度だけ求め直す）。
-      val planId = planRepository.savePlan(e.detail, e.draftId, e.unlinkTrackIds)
-      // 新しい計画を保存したら、この画面はその計画を指す（アプリが裏で落とされて戻ったときに、保存した計画を開くように）。
-      savedStateHandle[ARG_PLAN_ID] = planId
-      savedStateHandle[ARG_DRAFT_ID] = 0L
-      val saved = planRepository.loadPlan(planId) ?: return@io
-      _state.value = PlanDetailState.Loaded(PlanEditState(saved, saved, saved))
-      if (leave) _events.tryEmit(PlanDetailEvent.Leave) else _events.tryEmit(PlanDetailEvent.Message("保存しました"))
+    saving = true
+    viewModelScope.launch {
+      try {
+        // 保存の前の完了の条件（保存の後と比べて、新しく当たったものがあれば聞く → docs/specs/plans.md の「完了にするか聞く」）。
+        val today = LocalDate.now()
+        val before = if (leave) null else completion.before(e.saved?.plan?.id ?: 0L, today)
+        // 結び付ける・外す予定も、保存と一緒に入れる（状態は入れた後で一度だけ求め直す）。
+        val planId = planRepository.savePlan(e.detail, e.draftId, e.unlinkTrackIds, e.linkTrackIds)
+        // 新しい計画を保存したら、この画面はその計画を指す（アプリが裏で落とされて戻ったときに、保存した計画を開くように）。
+        savedStateHandle[ARG_PLAN_ID] = planId
+        savedStateHandle[ARG_DRAFT_ID] = 0L
+        val saved = planRepository.loadPlan(planId) ?: return@launch
+        _state.value = PlanDetailState.Loaded(PlanEditState(saved, saved, saved))
+        _events.tryEmit(if (leave) PlanDetailEvent.Leave else PlanDetailEvent.Message("保存しました"))
+        // 条件を一つずつ比べ、この保存で新しく当たったものがあれば聞く（「もう聞かない」にした計画・画面を離れるときは聞かない）。
+        if (!leave) _completionPrompt.value = completion.checkOnSave(planId, before, today)
+      } catch (e: CancellationException) {
+        throw e
+      } catch (e: Exception) {
+        logger.e("Plan operation failed: 保存できませんでした", e)
+        _events.tryEmit(PlanDetailEvent.Failed("保存できませんでした"))
+      } finally {
+        saving = false
+      }
     }
+  }
+
+  // 保存を書いている間。
+  private var saving = false
+
+  private val _completionPrompt = MutableStateFlow<PlanCompletePrompt?>(null)
+
+  /** 保存で完了の条件に新しく当たったときの「完了にしますか？」（無ければ null）。 */
+  val completionPrompt: StateFlow<PlanCompletePrompt?> = _completionPrompt.asStateFlow()
+
+  /** 「完了にしますか？」に答えた（［完了にする］なら [complete]。「もう聞かない」に付けていたら [stopAsking]）。 */
+  fun answerCompletion(complete: Boolean, stopAsking: Boolean) {
+    val prompt = _completionPrompt.value ?: return
+    _completionPrompt.value = null
+    if (!complete && !stopAsking) return
+    io("状態を変えられませんでした") { completion.answer(prompt.planId, complete, stopAsking) }
   }
 
   /** 下書きに残す。[leave] なら済んだら画面を離れ、そうでなければ編集を続ける。 */
   fun saveDraft(leave: Boolean = false) {
     val e = edit ?: return
     io("下書きに残せませんでした") {
-      val draftId = planRepository.saveDraft(e.draftId, e.detail, e.unlinkTrackIds)
+      val draftId = planRepository.saveDraft(e.draftId, e.detail, e.unlinkTrackIds, e.linkTrackIds)
       savedStateHandle[ARG_DRAFT_ID] = draftId
       // 書いている間に続けた編集は残す（detail は今のまま、persisted だけ書いた中身にする）。
-      _state.update { s -> if (s is PlanDetailState.Loaded) s.copy(edit = s.edit.copy(persisted = e.detail, persistedUnlinkTrackIds = e.unlinkTrackIds, draftId = draftId, draftUpdatedAt = Date())) else s }
+      _state.update { s ->
+        if (s !is PlanDetailState.Loaded) return@update s
+        s.copy(edit = s.edit.copy(persisted = e.detail, persistedUnlinkTrackIds = e.unlinkTrackIds, persistedLinkTrackIds = e.linkTrackIds, draftId = draftId, draftUpdatedAt = Date()))
+      }
       _events.tryEmit(if (leave) PlanDetailEvent.Leave else PlanDetailEvent.Message("下書きに残しました"))
     }
   }
@@ -519,27 +604,13 @@ class PlanDetailViewModel @Inject constructor(
   }
 
   /**
-   * 経路を手で結び付ける・外す（保存を待たず、すぐ入る → docs/specs/plans.md の「計画と実績」）。
-   * 一度も保存していない計画には結び付けられない（計画がまだ無いため。画面は入口を出さない）。
+   * 経路を手で結び付ける・外す（「保存」まで入らない。1 回が一つ戻すの 1 つ → docs/specs/plans.md の「計画と実績」）。
+   * 外す予定の経路を結び付け直す・結び付ける予定の経路を外すのは、予定を打ち消すだけ（結び付き方も変えない）。
    */
   fun setTrackLinked(trackId: Long, linked: Boolean) {
-    val planId = edit?.saved?.plan?.id ?: return
-    // 外す予定で隠していた経路を結び付け直したら、外す予定からも外す（保存で外れないように）。
-    // 外す予定で隠していた経路は、外す予定から外すだけ（結び付きは残っているので書き直さない。結び付き方も変えない）。
-    // 結び付けは一つ戻すの対象外なので、戻す・進めるの先からも外す（戻す・進めるで隠れ直して、保存で外れないように）。
-    // 今の中身では外す予定でなくても、控えには入っていることがある（外すを選んで ↶ で戻してから結び付けたとき）。
-    val hidden = linked && edit?.unlinkTrackIds?.contains(trackId) == true
-    if (linked) {
-      _state.update { s ->
-        if (s !is PlanDetailState.Loaded) return@update s
-        fun List<PlanEditSnapshot>.relinked() = map { if (trackId in it.unlinkTrackIds) it.copy(unlinkTrackIds = it.unlinkTrackIds - trackId) else it }
-        s.copy(edit = s.edit.copy(unlinkTrackIds = s.edit.unlinkTrackIds - trackId, undoStack = s.edit.undoStack.relinked(), redoStack = s.edit.redoStack.relinked()))
-      }
-    }
-    if (hidden) return
-    io(if (linked) "経路を結び付けられませんでした" else "結び付きを外せませんでした") {
-      if (linked) planRepository.linkTrack(planId, trackId, PlanTrackSource.MANUAL) else planRepository.unlinkTrack(planId, trackId)
-    }
+    // 今の見た目と同じなら何もしない（もう結び付いている経路を結び付け直して、結び付き方を手に変えないように）。
+    if ((trackId in actuals.state.value.linkedTrackIds) == linked) return
+    editSnapshot { it.withTrackLinked(trackId, linked) }
   }
 
   // ---- 変更の履歴（→ docs/specs/plans.md の「変更の履歴」） ----

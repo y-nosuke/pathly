@@ -64,6 +64,7 @@ import com.pathly.presentation.places.PlaceEditHost
 import com.pathly.presentation.places.PlaceEditUi
 import com.pathly.presentation.places.PlaceMessageEffect
 import com.pathly.presentation.places.PlaceSheetTarget
+import com.pathly.presentation.plans.PlanCompleteDialog
 import com.pathly.presentation.stops.LiveStopActions
 import com.pathly.presentation.stops.ManualStopHost
 import com.pathly.presentation.stops.ManualStopOrigin
@@ -101,6 +102,7 @@ fun TrackingScreen(
   viewModel: TrackingViewModel = hiltViewModel(),
   trackOverlayViewModel: TrackOverlayViewModel = hiltViewModel(),
   planLinkPromptViewModel: PlanLinkPromptViewModel = hiltViewModel(),
+  planCompletePromptViewModel: PlanCompletePromptViewModel = hiltViewModel(),
   planOverlayViewModel: PlanOverlayViewModel = hiltViewModel(),
   mapContent: (@Composable () -> Unit)? = null,
 ) {
@@ -135,20 +137,29 @@ fun TrackingScreen(
     InterruptedTrackDialog(
       isLocationDisabled = uiState.isLocationDisabled,
       onResume = viewModel::resumeTracking,
-      onFinish = viewModel::finishInterruptedTracking,
+      onFinish = {
+        // 中断していた記録を終えるのも、記録を止めるのと同じ（結び付いた計画を完了にするか聞く）。
+        uiState.interruptedTrack?.id?.let(planCompletePromptViewModel::onTrackingStopped)
+        viewModel.finishInterruptedTracking()
+      },
       onOpenLocationSettings = viewModel::openLocationSettings,
     )
   }
 
-  // 記録を始めたとき、今日の計画があれば最初の計画に結び付けて、それでよいかを聞く（→ docs/specs/plans.md の「記録の開始で聞く」）。
+  // 記録を始めたとき、今日の計画があれば結び付けるかを聞く（→ docs/specs/plans.md の「記録の開始で聞く」）。
   val planLinkPrompt by planLinkPromptViewModel.prompt.collectAsStateWithLifecycle()
   planLinkPrompt?.let { prompt ->
     PlanLinkPromptDialog(
       prompt = prompt,
       onChoose = planLinkPromptViewModel::choose,
-      onUnlink = planLinkPromptViewModel::unlink,
       onClose = planLinkPromptViewModel::close,
     )
+  }
+
+  // 結び付いた計画の最後の記録を止めたとき、条件に当たれば完了にするか聞く（→ docs/specs/plans.md の「完了にするか聞く」）。
+  val planCompletePrompt by planCompletePromptViewModel.prompt.collectAsStateWithLifecycle()
+  planCompletePrompt?.let { prompt ->
+    PlanCompleteDialog(prompt = prompt, onAnswer = planCompletePromptViewModel::answer)
   }
 
   // 地図の1点タップで開く統一の「場所シート」（未登録の空き地点/未登録POI/登録済みの場所）。
@@ -680,6 +691,7 @@ fun TrackingScreen(
     StopTrackingConfirmDialog(
       onConfirm = {
         showStopConfirm = false
+        uiState.currentTrackId?.let(planCompletePromptViewModel::onTrackingStopped)
         viewModel.stopTracking()
       },
       onDismiss = { showStopConfirm = false },

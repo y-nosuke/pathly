@@ -133,6 +133,11 @@ class WishlistRepositoryImpl @Inject constructor(
     return PlaceRegistration(placeId, alreadyExisted)
   }
 
+  override suspend fun placeHoldingFacility(googlePlaceId: String, exceptPlaceId: Long): SameFacilityPlace? {
+    val holder = googlePlaceDao.getPlaceIdByGoogleId(googlePlaceId)?.takeIf { it != exceptPlaceId } ?: return null
+    return SameFacilityPlace(holder, getPlace(holder)?.displayName)
+  }
+
   override suspend fun linkPlaceToGoogle(placeId: Long, result: PlaceSearchResult): Boolean {
     // 同じ施設を他の place が持っていたら紐付けない。ここで通すと「この施設の place はどれか」の
     // 答えがブレる（→ adr/0025）。まとめるかどうかはユーザーの判断なので、勝手には寄せない。

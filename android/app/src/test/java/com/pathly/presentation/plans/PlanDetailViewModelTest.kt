@@ -3,6 +3,8 @@ package com.pathly.presentation.plans
 import androidx.lifecycle.SavedStateHandle
 import com.pathly.domain.model.GpsTrack
 import com.pathly.domain.model.Plan
+import com.pathly.domain.model.PlanCompletePrompt
+import com.pathly.domain.model.PlanCompletionCheck
 import com.pathly.domain.model.PlanDetail
 import com.pathly.domain.model.PlanHistoryLog
 import com.pathly.domain.model.PlanItem
@@ -24,13 +26,17 @@ import com.pathly.domain.repository.PlanRepository
 import com.pathly.domain.repository.StopRepository
 import com.pathly.domain.repository.WishlistRepository
 import com.pathly.domain.usecase.PlaceEditUseCase
+import com.pathly.domain.usecase.PlanCompletionUseCase
 import io.mockk.coEvery
 import io.mockk.coVerify
+import io.mockk.coVerifyOrder
 import io.mockk.every
 import io.mockk.mockk
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
@@ -62,6 +68,12 @@ class PlanDetailViewModelTest {
   private val gpsTrackRepository = mockk<GpsTrackRepository>(relaxed = true)
   private val stopRepository = mockk<StopRepository>(relaxed = true)
   private val liveStop = MutableStateFlow<Stop?>(null)
+
+  // 「完了にしますか？」の判定（テストごとに返すものを決める。既定は聞かない）。
+  private val completion = mockk<PlanCompletionUseCase>(relaxed = true).also {
+    coEvery { it.before(any(), any()) } returns null
+    coEvery { it.checkOnSave(any(), any(), any()) } returns null
+  }
   private val liveStopRepository = mockk<LiveStopRepository>(relaxed = true).also { every { it.currentStop } returns liveStop }
 
   // 経路・立ち寄り・手の結び付き（DB の購読）。
@@ -111,6 +123,7 @@ class PlanDetailViewModelTest {
     // 線の読み込みもテストのディスパッチャーで走らせる（Dispatchers.Default だと、テストが終わった後に
     // Main へ戻ろうとして次のテストを落とす）。
     testDispatcher,
+    completion,
   )
 
   private fun registerReturns(result: PlaceEditUseCase.RegisterResult) {
@@ -316,9 +329,9 @@ class PlanDetailViewModelTest {
     vm.setDates(day.plusDays(7), 1, unlinkOutside = true)
     advanceUntilIdle()
     coVerify(exactly = 0) { planRepository.unlinkTrack(any(), any()) }
-    // 保存の前から見た目では外れる。日付を選び直すときは、隠したものも含めて聞く。
+    // 保存の前から見た目では外れる。外す予定にしたものは、もう聞かない（見えている結び付きだけを聞く）。
     assertEquals(emptyList<Long>(), vm.actuals.state.value.linked.map { it.track.id })
-    assertEquals(listOf(20L), vm.tracksOutside(day.plusDays(7), 1).map { it.id })
+    assertEquals(emptyList<Long>(), vm.tracksOutside(day.plusDays(7), 1).map { it.id })
 
     vm.save()
     advanceUntilIdle()
@@ -369,13 +382,14 @@ class PlanDetailViewModelTest {
     advanceUntilIdle()
     assertEquals(0, vm.actuals.state.value.linked.size)
 
-    // 日付を戻せば、外す予定も無くなって見える。
-    vm.setDates(day, 1)
+    // 一つ戻せば、外す予定も無くなって見える。
+    vm.undo()
     advanceUntilIdle()
     assertEquals(listOf(20L), vm.actuals.state.value.linked.map { it.track.id })
 
     // 外す予定のものを結び付け直したら、保存しても外さない。
     vm.setDates(day.plusDays(7), 1, unlinkOutside = true)
+    advanceUntilIdle()
     vm.setTrackLinked(20L, linked = true)
     vm.save()
     advanceUntilIdle()
@@ -455,7 +469,7 @@ class PlanDetailViewModelTest {
   @Test
   fun statusActions_writeAtOnce_andUndoingACancelThatWouldOverlap_isRefused() = runTest(testDispatcher) {
     val day = LocalDate.of(2026, 11, 30)
-    val cancelled = Plan(1L, "鎌倉", null, day, 3, Date(0), Date(0), status = PlanStatus.CANCELLED, statusSetManually = true)
+    val cancelled = Plan(1L, "鎌倉", null, day, 3, Date(0), Date(0), status = PlanStatus.CANCELLED)
     coEvery { planRepository.loadPlan(1L) } returns PlanDetail(cancelled, emptyList())
     val vm = viewModel()
     backgroundScope.launch { vm.savedPlan.collect {} }
@@ -483,16 +497,119 @@ class PlanDetailViewModelTest {
   }
 
   @Test
-  fun setTrackLinked_writesByHand() = runTest(testDispatcher) {
+  fun setTrackLinked_waitsForSave_andShowsAtOnce() = runTest(testDispatcher) {
+    coEvery { planRepository.savePlan(any(), any(), any(), any()) } returns 1L
+    tracks.value = listOf(gpsTrack(30L, Date(0)), gpsTrack(31L, Date(0)))
+    links.value = listOf(PlanTrackLink(31L, 1L, PlanTrackSource.START))
     val vm = viewModel()
+    backgroundScope.launch { vm.actuals.state.collect {} }
     advanceUntilIdle()
 
     vm.setTrackLinked(30L, linked = true)
+    advanceUntilIdle()
     vm.setTrackLinked(31L, linked = false)
     advanceUntilIdle()
 
-    coVerify { planRepository.linkTrack(1L, 30L, PlanTrackSource.MANUAL) }
-    coVerify { planRepository.unlinkTrack(1L, 31L) }
+    // 保存までは書かない。見た目には入る（結び付ける予定は手の結び付き）。
+    coVerify(exactly = 0) { planRepository.linkTrack(any(), any(), any()) }
+    coVerify(exactly = 0) { planRepository.unlinkTrack(any(), any()) }
+    assertEquals(listOf(30L to PlanTrackSource.MANUAL), vm.actuals.state.value.linked.map { it.track.id to it.source })
+    assertTrue("保存を押せる", vm.edit.canSave)
+    assertTrue("戻るときに聞く", vm.edit.hasUnsavedChanges)
+
+    val event = async { vm.events.first() }
+    runCurrent()
+    vm.save()
+    advanceUntilIdle()
+    coVerify { planRepository.savePlan(any(), any(), setOf(31L), setOf(30L)) }
+    // 保存しても画面に残り、一言を出す。結び付きの予定は保存済みになって消える。
+    assertEquals(PlanDetailEvent.Message("保存しました"), event.await())
+    assertEquals(emptySet<Long>(), vm.edit.linkTrackIds)
+    assertFalse(vm.edit.hasUnsavedChanges)
+  }
+
+  @Test
+  fun savingFromTheLeaveDialog_leaves() = runTest(testDispatcher) {
+    coEvery { planRepository.savePlan(any(), any(), any(), any()) } returns 1L
+    val vm = viewModel()
+    advanceUntilIdle()
+    vm.addMemo(1, "昼食", null, null)
+
+    val event = async { vm.events.first() }
+    runCurrent()
+    vm.save(leave = true)
+    advanceUntilIdle()
+
+    assertEquals(PlanDetailEvent.Leave, event.await())
+  }
+
+  @Test
+  fun pressingSaveTwice_savesOnce() = runTest(testDispatcher) {
+    coEvery { planRepository.savePlan(any(), any(), any(), any()) } returns 1L
+    val vm = viewModel()
+    advanceUntilIdle()
+    vm.addMemo(1, "昼食", null, null)
+
+    vm.save()
+    vm.save()
+    advanceUntilIdle()
+
+    coVerify(exactly = 1) { planRepository.savePlan(any(), any(), any(), any()) }
+  }
+
+  @Test
+  fun linkingAnAlreadyLinkedTrack_changesNothing() = runTest(testDispatcher) {
+    tracks.value = listOf(gpsTrack(20L, Date(0)))
+    links.value = listOf(PlanTrackLink(20L, 1L, PlanTrackSource.START))
+    val vm = viewModel()
+    backgroundScope.launch { vm.actuals.state.collect {} }
+    advanceUntilIdle()
+
+    vm.setTrackLinked(20L, linked = true)
+    vm.setTrackLinked(21L, linked = false)
+
+    assertEquals(emptySet<Long>(), vm.edit.linkTrackIds)
+    assertEquals(emptySet<Long>(), vm.edit.unlinkTrackIds)
+    assertFalse(vm.edit.canUndo)
+  }
+
+  @Test
+  fun aNewPlan_canLinkTracks_andTheyAreSavedWithThePlan() = runTest(testDispatcher) {
+    coEvery { planRepository.savePlan(any(), any(), any(), any()) } returns 2L
+    coEvery { planRepository.saveDraft(any(), any(), any(), any()) } returns 5L
+    tracks.value = listOf(gpsTrack(30L, Date(0)))
+    val vm = PlanDetailViewModel(planRepository, SavedStateHandle(), useCase, wishlistRepository, placeSearchRepository, gpsTrackRepository, stopRepository, liveStopRepository, testDispatcher, completion)
+    backgroundScope.launch { vm.actuals.state.collect {} }
+    advanceUntilIdle()
+
+    vm.setTrackLinked(30L, linked = true)
+    advanceUntilIdle()
+    assertEquals(listOf(30L), vm.actuals.state.value.linked.map { it.track.id })
+    assertTrue(vm.edit.canSave)
+
+    // 下書きにも残る。
+    vm.saveDraft()
+    advanceUntilIdle()
+    coVerify { planRepository.saveDraft(null, any(), emptySet(), setOf(30L)) }
+    assertFalse(vm.edit.hasUnsavedChanges)
+
+    vm.save()
+    advanceUntilIdle()
+    coVerify { planRepository.savePlan(any(), 5L, emptySet(), setOf(30L)) }
+  }
+
+  @Test
+  fun linksInADraft_areRestored() = runTest(testDispatcher) {
+    val saved = PlanDetail(Plan(1L, "鎌倉", null, null, 1, Date(0), Date(0)), emptyList())
+    coEvery { planRepository.loadDraft(1L, any()) } returns StoredPlanDraft(5L, saved, Date(0), unlinkTrackIds = emptySet(), linkTrackIds = setOf(30L))
+    tracks.value = listOf(gpsTrack(30L, Date(0)))
+    val vm = viewModel()
+    backgroundScope.launch { vm.actuals.state.collect {} }
+    advanceUntilIdle()
+
+    assertEquals(listOf(30L), vm.actuals.state.value.linked.map { it.track.id })
+    assertTrue("下書きから開いたら保存できる", vm.edit.canSave)
+    assertFalse("下書きと同じなら戻るときに聞かない", vm.edit.hasUnsavedChanges)
   }
 
   private val PlanDetailViewModel.edit: PlanEditState get() = (state.value as PlanDetailState.Loaded).edit
@@ -546,7 +663,7 @@ class PlanDetailViewModelTest {
   }
 
   @Test
-  fun datesAndTheUnlinkChoice_areUndoneTogether_andRelinkingIsNotUndone() = runTest(testDispatcher) {
+  fun datesAndTheUnlinkChoice_areUndoneTogether_andRelinkingIsUndoneToo() = runTest(testDispatcher) {
     val day = LocalDate.of(2026, 11, 30)
     coEvery { planRepository.loadPlan(1L) } returns PlanDetail(Plan(1L, "鎌倉", null, day, 1, Date(0), Date(0)), emptyList())
     tracks.value = listOf(gpsTrack(20L, Date.from(day.atTime(10, 0).atZone(ZoneId.systemDefault()).toInstant())))
@@ -561,17 +678,20 @@ class PlanDetailViewModelTest {
     assertEquals(day, vm.edit.detail.plan.startDate)
     assertEquals(emptySet<Long>(), vm.edit.unlinkTrackIds)
 
-    // 進めてから結び付け直すと、戻しても進めても隠れ直さない（結び付けは一つ戻すの対象外）。
+    // 進めてから結び付け直すのも 1 つの操作（戻すと外す予定に戻る）。
     vm.redo()
+    advanceUntilIdle()
     vm.setTrackLinked(20L, linked = true)
+    assertEquals(emptySet<Long>(), vm.edit.unlinkTrackIds)
     vm.undo()
+    assertEquals(setOf(20L), vm.edit.unlinkTrackIds)
     vm.redo()
     assertEquals(day.plusDays(7), vm.edit.detail.plan.startDate)
     assertEquals(emptySet<Long>(), vm.edit.unlinkTrackIds)
   }
 
   @Test
-  fun relinkingAfterUndoingTheUnlinkChoice_keepsTheTrackOnRedo() = runTest(testDispatcher) {
+  fun relinkingAfterUndoingTheUnlinkChoice_isNothing_soRedoStillWorks() = runTest(testDispatcher) {
     val day = LocalDate.of(2026, 11, 30)
     coEvery { planRepository.loadPlan(1L) } returns PlanDetail(Plan(1L, "鎌倉", null, day, 1, Date(0), Date(0)), emptyList())
     tracks.value = listOf(gpsTrack(20L, Date.from(day.atTime(10, 0).atZone(ZoneId.systemDefault()).toInstant())))
@@ -582,30 +702,32 @@ class PlanDetailViewModelTest {
 
     vm.setDates(day.plusDays(7), 1, unlinkOutside = true)
     vm.undo()
-    vm.setTrackLinked(20L, linked = true)
     advanceUntilIdle()
+    // 戻した後はもう結び付いて見えているので、結び付けても何も変わらない（進める先も残る）。
+    vm.setTrackLinked(20L, linked = true)
+    assertTrue(vm.edit.canRedo)
     vm.redo()
 
     assertEquals(day.plusDays(7), vm.edit.detail.plan.startDate)
-    assertEquals(emptySet<Long>(), vm.edit.unlinkTrackIds)
+    assertEquals(setOf(20L), vm.edit.unlinkTrackIds)
   }
 
   @Test
-  fun saving_clearsTheHistory_butSavingADraftKeepsIt() = runTest(testDispatcher) {
-    coEvery { planRepository.saveDraft(any(), any(), any()) } returns 5L
-    coEvery { planRepository.savePlan(any(), any(), any()) } returns 1L
+  fun savingADraft_keepsTheHistory_andSavedPlansCanSaveDrafts() = runTest(testDispatcher) {
+    coEvery { planRepository.saveDraft(any(), any(), any(), any()) } returns 5L
     val vm = viewModel()
     advanceUntilIdle()
+    assertFalse("保存済みの計画でも、変えるまでは行を出さない", vm.edit.showsEditActions)
 
     vm.addMemo(1, "昼食", null, null)
+    assertTrue(vm.edit.showsEditActions)
+    val events = events(vm)
+    runCurrent()
     vm.saveDraft()
     advanceUntilIdle()
     assertTrue(vm.edit.canUndo)
-
-    vm.save()
-    advanceUntilIdle()
-    assertFalse(vm.edit.canUndo)
-    assertFalse(vm.edit.canRedo)
+    assertEquals("下書きでは画面を離れない", listOf<PlanDetailEvent>(PlanDetailEvent.Message("下書きに残しました")), events)
+    coVerify { planRepository.saveDraft(any(), any(), emptySet(), emptySet()) }
   }
 
   @Test
@@ -664,6 +786,95 @@ class PlanDetailViewModelTest {
     // 一つ戻すで、読み込む前に戻る。
     vm.undo()
     assertEquals("鎌倉", vm.edit.detail.plan.title)
+  }
+
+  private val completePrompt = PlanCompletePrompt(1L, "鎌倉", placeCount = 0, visitedCount = 0, unvisitedNames = emptyList())
+
+  @Test
+  fun saving_comparesTheConditionsBeforeAndAfter_andAsksWhenANewOneIsMet() = runTest(testDispatcher) {
+    coEvery { planRepository.savePlan(any(), any(), any(), any()) } returns 1L
+    val before = PlanCompletionCheck(allVisited = false, lastDay = null, today = LocalDate.now())
+    coEvery { completion.before(1L, any()) } returns before
+    coEvery { completion.checkOnSave(1L, before, any()) } returns completePrompt
+    val vm = viewModel()
+    advanceUntilIdle()
+
+    // 保存の前の条件を取ってから保存し、前と比べて新しく当たれば聞く（比べ方は PlanCompletionTest）。
+    vm.updateTitleAndNote("鎌倉散歩", "メモ")
+    vm.save()
+    advanceUntilIdle()
+    assertEquals(completePrompt, vm.completionPrompt.value)
+    coVerifyOrder {
+      completion.before(1L, any())
+      planRepository.savePlan(any(), any(), any(), any())
+      completion.checkOnSave(1L, before, any())
+    }
+
+    // 「まだ続ける」（もう聞かないに付けない）なら何も書かない。
+    vm.answerCompletion(complete = false, stopAsking = false)
+    advanceUntilIdle()
+    assertEquals(null, vm.completionPrompt.value)
+    coVerify(exactly = 0) { completion.answer(any(), any(), any()) }
+
+    // 「もう聞かない」に付けて「まだ続ける」。
+    vm.updateTitleAndNote("鎌倉", null)
+    vm.save()
+    advanceUntilIdle()
+    vm.answerCompletion(complete = false, stopAsking = true)
+    advanceUntilIdle()
+    assertEquals(null, vm.completionPrompt.value)
+    coVerify { completion.answer(1L, complete = false, stopAsking = true) }
+  }
+
+  @Test
+  fun saving_doesNotAsk_whenNothingNewIsMet_orWhenLeaving() = runTest(testDispatcher) {
+    coEvery { planRepository.savePlan(any(), any(), any(), any()) } returns 1L
+    val vm = viewModel()
+    advanceUntilIdle()
+
+    // 新しく当たった条件が無ければ聞かない。
+    vm.setDates(null, 2)
+    vm.save()
+    advanceUntilIdle()
+    assertEquals(null, vm.completionPrompt.value)
+
+    // 戻るときの［保存］では確かめない（画面を離れるため）。
+    coEvery { completion.checkOnSave(1L, any(), any()) } returns completePrompt
+    vm.setDates(null, 1)
+    vm.save(leave = true)
+    advanceUntilIdle()
+    assertEquals(null, vm.completionPrompt.value)
+    coVerify(exactly = 1) { completion.checkOnSave(any(), any(), any()) }
+  }
+
+  @Test
+  fun completionBanner_showsTheMetCondition_ofTheSavedTravelingPlan() = runTest(testDispatcher) {
+    val place = PlanPlace(5L, "鶴岡八幡宮", 35.0, 139.0)
+    val item = PlanItem(10L, 1L, 1, 0, place, null, null, null, null)
+    val traveling = Plan(1L, "鎌倉", null, LocalDate.now().plusDays(2), 3, Date(0), Date(0), status = PlanStatus.TRAVELING)
+    coEvery { planRepository.loadPlan(1L) } returns PlanDetail(traveling, listOf(item))
+    savedPlanFlow.value = traveling
+    links.value = listOf(PlanTrackLink(trackId = 7L, planId = 1L, source = PlanTrackSource.START))
+    trackStarts.value = listOf(TrackStart(7L, Date(), isActive = false))
+    val vm = viewModel()
+    backgroundScope.launch { vm.completionBanner.collect {} }
+    advanceUntilIdle()
+    assertEquals("旅行の途中で場所が残っていれば出さない", null, vm.completionBanner.value)
+
+    visits.value = listOf(TrackVisit(7L, 5L))
+    advanceUntilIdle()
+    assertEquals("計画した場所にすべて行きました", vm.completionBanner.value)
+
+    // 記録中は出さない。
+    trackStarts.value = listOf(TrackStart(7L, Date(), isActive = true))
+    advanceUntilIdle()
+    assertEquals(null, vm.completionBanner.value)
+
+    // 完了にしたら出さない。
+    trackStarts.value = listOf(TrackStart(7L, Date(), isActive = false))
+    savedPlanFlow.value = traveling.copy(status = PlanStatus.DONE)
+    advanceUntilIdle()
+    assertEquals(null, vm.completionBanner.value)
   }
 
   private fun gpsTrack(id: Long, start: Date) = GpsTrack(id = id, startTime = start, endTime = start, isActive = false, createdAt = start, updatedAt = start)

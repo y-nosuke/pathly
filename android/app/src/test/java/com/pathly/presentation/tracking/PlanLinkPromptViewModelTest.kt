@@ -50,7 +50,7 @@ class PlanLinkPromptViewModelTest {
   private fun plan(id: Long, start: LocalDate, days: Int = 1) = Plan(id, "計画$id", null, start, days, Date(0), Date(0))
 
   @Test
-  fun linksTheFirstPlan_afterTheTrackIsCreated_andAsks() = runTest(testDispatcher) {
+  fun asksAfterTheTrackIsCreated_andLinksOnlyTheChosenPlan() = runTest(testDispatcher) {
     coEvery { planRepository.plansOn(today) } returns listOf(plan(2, today), plan(1, today.minusDays(1), days = 3))
     val vm = PlanLinkPromptViewModel(planRepository, gpsTrackRepository)
 
@@ -64,14 +64,16 @@ class PlanLinkPromptViewModelTest {
     val prompt = vm.prompt.value!!
     assertEquals(40L, prompt.trackId)
     assertEquals("開始日の早い順", listOf(1L, 2L), prompt.plans.map { it.id })
-    assertEquals("最初の計画を選んだ状態", 1L, prompt.linkedPlanId)
-    coVerify { planRepository.linkTrack(1L, 40L, PlanTrackSource.START) }
+    assertEquals("最初の計画を選んだ状態", 1L, prompt.initialPlanId)
+    // 聞いている間はまだ結び付けない。
+    coVerify(exactly = 0) { planRepository.linkTrack(any(), any(), any()) }
 
-    // 選び直すと付け替える。
+    // 選び直して「結び付ける」と、選んだ計画にだけ結び付く。
     vm.choose(2L)
     advanceUntilIdle()
     assertNull(vm.prompt.value)
-    coVerify { planRepository.linkTrack(2L, 40L, PlanTrackSource.START) }
+    coVerify(exactly = 1) { planRepository.linkTrack(2L, 40L, PlanTrackSource.START) }
+    coVerify(exactly = 0) { planRepository.linkTrack(1L, any(), any()) }
   }
 
   @Test
@@ -93,23 +95,19 @@ class PlanLinkPromptViewModelTest {
   }
 
   @Test
-  fun unlink_removesTheFirstLink_andCloseKeepsIt() = runTest(testDispatcher) {
+  fun closing_doesNotLink() = runTest(testDispatcher) {
     coEvery { planRepository.plansOn(today) } returns listOf(plan(1, today))
     activeTrack.value = GpsTrack(id = 40L, startTime = Date(0), endTime = null, isActive = true, createdAt = Date(0), updatedAt = Date(0))
     val vm = PlanLinkPromptViewModel(planRepository, gpsTrackRepository)
     vm.onTrackingStarted(today, startedAtMillis = 0L)
     advanceUntilIdle()
 
+    // 「結び付けない」・外を押して閉じたとき。
     vm.close()
     advanceUntilIdle()
     assertNull(vm.prompt.value)
+    coVerify(exactly = 0) { planRepository.linkTrack(any(), any(), any()) }
     coVerify(exactly = 0) { planRepository.unlinkTrack(any(), any()) }
-
-    vm.onTrackingStarted(today, startedAtMillis = 0L)
-    advanceUntilIdle()
-    vm.unlink()
-    advanceUntilIdle()
-    coVerify { planRepository.unlinkTrack(1L, 40L) }
   }
 
   @Test
@@ -129,7 +127,7 @@ class PlanLinkPromptViewModelTest {
   }
 
   @Test
-  fun choosingTheSamePlan_doesNotWriteAgain() = runTest(testDispatcher) {
+  fun choosingTheFirstPlan_linksItOnce() = runTest(testDispatcher) {
     coEvery { planRepository.plansOn(today) } returns listOf(plan(1, today))
     activeTrack.value = GpsTrack(id = 40L, startTime = Date(0), endTime = null, isActive = true, createdAt = Date(0), updatedAt = Date(0))
     val vm = PlanLinkPromptViewModel(planRepository, gpsTrackRepository)

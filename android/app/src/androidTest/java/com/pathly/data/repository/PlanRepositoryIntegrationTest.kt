@@ -222,6 +222,58 @@ class PlanRepositoryIntegrationTest {
   }
 
   @Test
+  fun turningOffTheCompletionPrompt_survivesSaving() = runTest {
+    val planId = repository.savePlan(newPlanDetail("鎌倉"), null)
+    assertFalse(repository.loadPlan(planId)!!.plan.completionPromptOff)
+
+    repository.turnOffCompletionPrompt(planId)
+    repository.savePlan(repository.loadPlan(planId)!!.withTitleAndNote("鎌倉散歩", null), null)
+
+    assertTrue("保存しても、もう聞かないのまま", repository.loadPlan(planId)!!.plan.completionPromptOff)
+  }
+
+  @Test
+  fun draft_keepsTheTracksToLink() = runTest {
+    val draftId = repository.saveDraft(null, newPlanDetail("鎌倉"), linkTrackIds = setOf(5L, 2L))
+
+    val loaded = repository.loadDraft(0L, draftId)!!
+    assertEquals(setOf(2L, 5L), loaded.linkTrackIds)
+    assertEquals(emptySet<Long>(), loaded.unlinkTrackIds)
+  }
+
+  @Test
+  fun savePlan_linksByHand_movesFromAnotherPlan_andUnlinks() = runTest {
+    val other = repository.savePlan(newPlanDetail("江ノ島"), null)
+    val moved = insertTrack(LocalDate.of(2026, 11, 1))
+    val fresh = insertTrack(LocalDate.of(2026, 11, 2))
+    val dropped = insertTrack(LocalDate.of(2026, 11, 3))
+    repository.linkTrack(other, moved, PlanTrackSource.START)
+    val planId = repository.savePlan(newPlanDetail("鎌倉"), null)
+    repository.linkTrack(planId, dropped, PlanTrackSource.START)
+
+    // 新しい計画を保存するときにも結び付けられる。
+    val created = repository.savePlan(newPlanDetail("新しい"), null, linkTrackIds = setOf(fresh))
+    assertEquals(listOf(PlanTrackLink(fresh, created, PlanTrackSource.MANUAL)), repository.observePlanTracks(created).first())
+
+    repository.savePlan(repository.loadPlan(planId)!!, null, unlinkTrackIds = setOf(dropped), linkTrackIds = setOf(moved))
+
+    assertEquals("付け替えた経路は手の結び付き", listOf(PlanTrackLink(moved, planId, PlanTrackSource.MANUAL)), repository.observePlanTracks(planId).first())
+    assertTrue("元の計画からは外れる", repository.observePlanTracks(other).first().isEmpty())
+  }
+
+  @Test
+  fun savePlan_skipsDeletedTracks_andKeepsHowAnExistingLinkWasMade() = runTest {
+    val planId = repository.savePlan(newPlanDetail("鎌倉"), null)
+    val started = insertTrack(LocalDate.of(2026, 11, 1))
+    repository.linkTrack(planId, started, PlanTrackSource.START)
+
+    // 下書きの後で消された経路（無い id）と、もう記録の開始で結び付いた経路を結び付ける。
+    repository.savePlan(repository.loadPlan(planId)!!, null, linkTrackIds = setOf(started, 9_999L))
+
+    assertEquals(listOf(PlanTrackLink(started, planId, PlanTrackSource.START)), repository.observePlanTracks(planId).first())
+  }
+
+  @Test
   fun stayingAtAPlace_onTheRecordingTrack_alreadyCountsAsVisited() = runTest {
     val a = insertPlace(name = "A")
     val day = LocalDate.now()

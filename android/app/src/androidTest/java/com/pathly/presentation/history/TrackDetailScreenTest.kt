@@ -810,6 +810,8 @@ class TrackDetailScreenTest {
     composeTestRule.onNodeWithText("鎌倉さんぽ").assertIsDisplayed()
     composeTestRule.onNodeWithTag("trackSave").performClick()
     assertEquals(listOf("鎌倉さんぽ"), saved)
+    // 画面に残り、「保存しました」を出す。
+    composeTestRule.onNodeWithText("保存しました").assertIsDisplayed()
   }
 
   @Test

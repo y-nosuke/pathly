@@ -61,19 +61,25 @@ data class PlanActualsState(
   val visitedPlaceIds: Set<Long> = emptySet(),
   /** 結び付いた経路のうち記録中のもの。 */
   val recordingTrackId: Long? = null,
-  /** 保存済みの結び付きのすべて（外す予定で見た目から隠したものも含む。日付の外になる経路を求めるのに使う）。 */
-  val savedLinked: List<LinkedTrack> = emptyList(),
+)
+
+/** 保存までの結び付きの予定（→ docs/specs/plans.md の「結び付いた経路」）。見た目には保存の前から入れる。 */
+data class PendingLinks(
+  /** 結び付ける予定の経路（手で結び付けた）。 */
+  val link: Set<Long> = emptySet(),
+  /** 外す予定の経路（手で外した・日付の変更で「外す」を選んだ）。 */
+  val unlink: Set<Long> = emptySet(),
 )
 
 /**
- * 計画の詳細の「計画と実績」の組み立て。結び付きは保存済みの計画のもの（一度も保存していない計画には無い）。
+ * 計画の詳細の「計画と実績」の組み立て。保存済みの計画の結び付きに、保存までの予定を重ねる。
  */
 @OptIn(ExperimentalCoroutinesApi::class)
 internal class PlanDetailActuals(
   /** 保存済みの計画の id（一度も保存していなければ 0）。 */
   savedPlanId: Flow<Long>,
-  /** 日付の変更で「外す」を選んだ経路（保存まで見た目から隠す。実際に外すのは保存のとき）。 */
-  hiddenTrackIds: Flow<Set<Long>>,
+  /** 保存までの結び付きの予定（実際に結び付ける・外すのは保存のとき）。 */
+  pendingLinks: Flow<PendingLinks>,
   private val planRepository: PlanRepository,
   private val gpsTrackRepository: GpsTrackRepository,
   private val stopRepository: StopRepository,
@@ -101,20 +107,21 @@ internal class PlanDetailActuals(
     planRepository.observeTrackStarts(),
     planRepository.observeTrackVisits(),
     gpsTrackRepository.getAllTracks(),
-    hiddenTrackIds,
-  ) { links, starts, visits, tracks, hidden ->
+    pendingLinks,
+  ) { links, starts, visits, tracks, pending ->
     val byId = tracks.associateBy { it.id }
-    val saved = links.mapNotNull { link -> byId[link.trackId]?.let { LinkedTrack(it, link.source) } }
+    // 予定は保存の前から見た目に入れる（シートの一覧・線・立ち寄りの印・「行った」）。結び付ける予定は手の結び付き。
+    val savedIds = links.mapTo(HashSet()) { it.trackId }
+    val shownLinks = links.filter { it.trackId !in pending.unlink } +
+      (pending.link - savedIds).map { PlanTrackLink(trackId = it, planId = 0L, source = PlanTrackSource.MANUAL) }
+    val shown = shownLinks.mapNotNull { link -> byId[link.trackId]?.let { LinkedTrack(it, link.source) } }
       .sortedByDescending { it.track.startTime }
-    // 外す予定のものは、保存の前から見た目では外す（シートの一覧・線・立ち寄りの印・「行った」）。
-    val shown = saved.filter { it.track.id !in hidden }
-    val linked = links.mapTo(LinkedHashSet()) { it.trackId } - hidden
+    val linked = shownLinks.mapTo(LinkedHashSet()) { it.trackId }
     PlanActualsState(
       linked = shown,
       linkedTrackIds = linked,
       visitedPlaceIds = PlanActuals.visitedPlaceIds(linked, visits),
       recordingTrackId = PlanActuals.recordingTrackId(linked, starts),
-      savedLinked = saved,
     )
   }.stateIn(scope, SharingStarted.Eagerly, PlanActualsState())
 

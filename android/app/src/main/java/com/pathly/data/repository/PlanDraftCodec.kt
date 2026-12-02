@@ -15,8 +15,10 @@ internal object PlanDraftCodec {
     val startDate: Long?,
     val dayCount: Int,
     val items: List<Item>,
-    /** 日付の変更で「結び付きを外す」を選んだ経路（保存したときに外す → docs/specs/plans.md の「結び付いた経路」）。 */
+    /** 外す予定の経路（保存したときに外す → docs/specs/plans.md の「結び付いた経路」）。 */
     val unlinkTrackIds: List<Long> = emptyList(),
+    /** 結び付ける予定の経路（保存したときに結び付ける）。 */
+    val linkTrackIds: List<Long> = emptyList(),
   )
 
   data class Item(
@@ -54,6 +56,7 @@ internal object PlanDraftCodec {
       },
     )
     if (content.unlinkTrackIds.isNotEmpty()) put("unlink", JSONArray().apply { content.unlinkTrackIds.forEach { put(it) } })
+    if (content.linkTrackIds.isNotEmpty()) put("link", JSONArray().apply { content.linkTrackIds.forEach { put(it) } })
   }.toString()
 
   /** 読めなければ null（壊れた・知らない形の下書きは無いものとして扱う）。 */
@@ -61,6 +64,7 @@ internal object PlanDraftCodec {
     val o = JSONObject(json)
     val items = o.optJSONArray("items") ?: JSONArray()
     val unlink = o.optJSONArray("unlink") ?: JSONArray()
+    val link = o.optJSONArray("link") ?: JSONArray()
     Content(
       title = o.getString("title"),
       note = o.optStringOrNull("note"),
@@ -78,6 +82,7 @@ internal object PlanDraftCodec {
         )
       },
       unlinkTrackIds = (0 until unlink.length()).map { unlink.getLong(it) },
+      linkTrackIds = (0 until link.length()).map { link.getLong(it) },
     )
   }.getOrNull()
 

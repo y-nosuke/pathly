@@ -291,7 +291,12 @@ fun TrackDetailScreen(
         onMerge = mergeWithUndo,
         liveStop = currentStop,
         showSave = hasNameChange,
-        onSave = { onRenameTrack(state.trackName(track).trim()) {} },
+        // 保存しても画面に残り、書けたら「保存しました」を出す（計画・場所の詳細と同じ。書けなかったら失敗を知らせる）。
+        onSave = {
+          onRenameTrack(state.trackName(track).trim()) { saved ->
+            if (saved) scope.launch { snackbarHostState.showSnackbar("保存しました", duration = SnackbarDuration.Short) }
+          }
+        },
       )
     }
 

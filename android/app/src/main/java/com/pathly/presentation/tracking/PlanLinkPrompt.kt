@@ -50,12 +50,16 @@ import kotlinx.coroutines.withTimeoutOrNull
 import java.time.LocalDate
 import javax.inject.Inject
 
-/** 記録の開始で聞く中身: 始めた経路と、今日が日付に入る計画と、もう結び付けた計画（最初の計画）。 */
-data class PlanLinkPrompt(val trackId: Long, val plans: List<Plan>, val today: LocalDate, val linkedPlanId: Long)
+/** 記録の開始で聞く中身: 始めた経路と、今日が日付に入る計画（最初に選んでおく計画は先頭）。 */
+data class PlanLinkPrompt(val trackId: Long, val plans: List<Plan>, val today: LocalDate) {
+  /** 初めに選んでおく計画（開始日の早い順の先頭）。 */
+  val initialPlanId: Long get() = plans.first().id
+}
 
 /**
- * 記録を始めたとき、今日が日付に入る保存済みの計画があれば、最初の計画に結び付けたうえで、それでよいかを聞く
- * （→ docs/specs/plans.md の「記録の開始で聞く」）。記録はすぐ始まり、聞くのはその後。選び直す・外すのは利用者。
+ * 記録を始めたとき、今日が日付に入る保存済みの計画があれば、結び付けるかを聞く
+ * （→ docs/specs/plans.md の「記録の開始で聞く」）。記録はすぐ始まり、聞くのはその後。
+ * 結び付けるのは「結び付ける」を押したときだけ（「結び付けない」・外を押して閉じたときは結び付けない）。
  */
 @HiltViewModel
 class PlanLinkPromptViewModel @Inject constructor(
@@ -85,9 +89,7 @@ class PlanLinkPromptViewModel @Inject constructor(
             .first()
         } ?: return@launch
         val sorted = plans.sortedWith(compareBy({ it.startDate }, { it.dayCount }, { it.id }))
-        // 最初の計画にもう結び付けておく（聞くのに答えなくても、結び付いた状態になる）。
-        planRepository.linkTrack(sorted.first().id, trackId, PlanTrackSource.START)
-        _prompt.value = PlanLinkPrompt(trackId, sorted, today, linkedPlanId = sorted.first().id)
+        _prompt.value = PlanLinkPrompt(trackId, sorted, today)
       } catch (e: CancellationException) {
         throw e
       } catch (e: Exception) {
@@ -96,22 +98,14 @@ class PlanLinkPromptViewModel @Inject constructor(
     }
   }
 
-  /** 選んだ計画にする（最初の計画のままなら何もしない）。 */
+  /** 選んだ計画に結び付ける。 */
   fun choose(planId: Long) {
     val prompt = _prompt.value ?: return
     _prompt.value = null
-    if (planId == prompt.linkedPlanId) return
-    write("Failed to relink track to plan") { planRepository.linkTrack(planId, prompt.trackId, PlanTrackSource.START) }
+    write("Failed to link track to plan") { planRepository.linkTrack(planId, prompt.trackId, PlanTrackSource.START) }
   }
 
-  /** 結び付けない（もう結び付けた計画から外す）。 */
-  fun unlink() {
-    val prompt = _prompt.value ?: return
-    _prompt.value = null
-    write("Failed to unlink track from plan") { planRepository.unlinkTrack(prompt.linkedPlanId, prompt.trackId) }
-  }
-
-  /** 閉じる（結び付けたまま）。 */
+  /** 結び付けずに閉じる（「結び付けない」・外を押して閉じた）。 */
   fun close() {
     _prompt.value = null
   }
@@ -137,20 +131,20 @@ class PlanLinkPromptViewModel @Inject constructor(
 }
 
 /**
- * 「今日の計画に結び付けました」。最初の計画を選んだ状態（もう結び付いている）で出し、選び直して「OK」、外すなら「結び付けない」。
- * 外を押して閉じても、結び付けたまま。
+ * 「今日の計画に結び付けますか？」。最初の計画を選んだ状態で出し、選び直して「結び付ける」で結び付ける。
+ * 「結び付けない」・外を押して閉じたときは結び付けない。
  */
 @Composable
-internal fun PlanLinkPromptDialog(prompt: PlanLinkPrompt, onChoose: (planId: Long) -> Unit, onUnlink: () -> Unit, onClose: () -> Unit) {
-  var selected by rememberSaveable(prompt.trackId) { mutableLongStateOf(prompt.linkedPlanId) }
+internal fun PlanLinkPromptDialog(prompt: PlanLinkPrompt, onChoose: (planId: Long) -> Unit, onClose: () -> Unit) {
+  var selected by rememberSaveable(prompt.trackId) { mutableLongStateOf(prompt.initialPlanId) }
   AlertDialog(
     onDismissRequest = onClose,
     modifier = Modifier.testTag("planLinkPrompt"),
-    title = { Text("今日の計画に結び付けました") },
+    title = { Text("今日の計画に結び付けますか？") },
     text = {
       Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
         Text(
-          text = "この記録を計画の実績にします。別の計画にするときは選び直してください。後から計画の詳細でも変えられます。",
+          text = "結び付けると、この記録を計画の実績にします。計画がいくつかあるときは選んでください。後から計画の詳細でも変えられます。",
           style = MaterialTheme.typography.bodyMedium,
           color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
@@ -182,7 +176,7 @@ internal fun PlanLinkPromptDialog(prompt: PlanLinkPrompt, onChoose: (planId: Lon
     confirmButton = {
       TextButton(onClick = { onChoose(selected) }, modifier = Modifier.testTag("planLinkPromptOk")) { Text("結び付ける") }
     },
-    dismissButton = { TextButton(onClick = onUnlink, modifier = Modifier.testTag("planLinkPromptUnlink")) { Text("結び付けない") } },
+    dismissButton = { TextButton(onClick = onClose, modifier = Modifier.testTag("planLinkPromptUnlink")) { Text("結び付けない") } },
   )
 }
 

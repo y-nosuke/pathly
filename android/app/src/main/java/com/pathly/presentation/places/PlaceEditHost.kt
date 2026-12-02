@@ -67,6 +67,7 @@ interface PlaceEditUi {
 
   fun observePlace(placeId: Long): Flow<PlaceListItem?>
   fun visitsFor(placeId: Long): Flow<List<PlaceVisit>>
+
   fun savePlaceEdits(
     item: PlaceListItem,
     name: String,
@@ -87,6 +88,9 @@ interface PlaceEditUi {
   fun undoDelete(isMerge: Boolean = false)
 
   fun mergeIntoSameFacility(placeId: Long, placeName: String?, other: SameFacilityPlace)
+
+  /** [googlePlaceId] の施設を [exceptPlaceId] 以外の場所が持っていればその場所（施設を選んだ直後に確かめる）。 */
+  suspend fun placeHoldingFacility(googlePlaceId: String, exceptPlaceId: Long): SameFacilityPlace? = null
   suspend fun mergeCandidates(item: PlaceListItem): List<PlaceWithDistance>
   fun keepAsSeparatePlace(placeId: Long)
 
@@ -142,6 +146,7 @@ internal fun PlaceEditUi.mergeActions(): PlaceMergeActions = PlaceMergeActions(
   onMerge = { item, other -> mergeIntoSameFacility(item.place.id, item.displayName, other) },
   onKeepSeparate = { keepAsSeparatePlace(it.place.id) },
   onFindMergeCandidates = this::mergeCandidates,
+  onFindSameFacility = { googlePlaceId, item -> placeHoldingFacility(googlePlaceId, item.place.id) },
 )
 
 /** [placeEdit] の削除の取り消しを [snackbarHostState] に出す（[PlaceDeleteUndoEffect] のつなぎ込み）。 */

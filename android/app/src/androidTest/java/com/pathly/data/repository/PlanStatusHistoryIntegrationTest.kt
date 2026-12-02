@@ -26,7 +26,6 @@ import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.runTest
 import org.junit.After
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
@@ -67,48 +66,46 @@ class PlanStatusHistoryIntegrationTest {
   }
 
   @Test
-  fun linking_makesItTraveling_andTheDayPassing_makesItDone_atTheNextMidnight() = runTest {
+  fun linking_makesItTraveling_andTheDayPassing_keepsItTraveling_inTheOverdueGroup() = runTest {
     val planId = plans.savePlan(newPlanDetail("京都").withDates(today.minusDays(1), 2), null)
     assertEquals("保存した計画は準備中", PlanStatus.PLANNING, statusOf(planId))
-    assertEquals("最後の日が今日なら、これから", PlanGroup.UPCOMING, summaryOf(planId).plan.groupOn(today))
+    assertEquals("最後の日が今日なら、これから", PlanGroup.UPCOMING, summaryOf(planId).groupOn(today))
 
     val track = insertTrack(today.minusDays(1))
     plans.linkTrack(planId, track, PlanTrackSource.START)
     assertEquals(PlanStatus.TRAVELING, statusOf(planId))
-    assertEquals(PlanGroup.TRAVELING, summaryOf(planId).plan.groupOn(today))
+    assertEquals(PlanGroup.TRAVELING, summaryOf(planId).groupOn(today))
 
-    // 最後の日が過ぎても何も起きないので、開いたとき（読むとき）に気付く。時刻は最後の日の翌日 0:00。
+    // 最後の日が過ぎても完了にはしない（条件に当たれば聞く → adr/0060）。一覧では「日付が過ぎた」に入る。
     setNow(today.plusDays(3), 9)
     plans.loadPlan(planId)
-    assertEquals(PlanStatus.DONE, statusOf(planId))
-    val done = database.planDao().getStatusChanges(planId).last()
-    assertEquals(PlanStatusReason.DAY_PASSED.name, done.reason)
-    assertEquals(Date.from(today.plusDays(1).atStartOfDay(zone).toInstant()), done.changedAt)
-    assertEquals(listOf("TRAVELING" to "LINKED", "DONE" to "DAY_PASSED"), changes(planId))
+    assertEquals(PlanStatus.TRAVELING, statusOf(planId))
+    assertEquals(PlanGroup.OVERDUE, summaryOf(planId).groupOn(today.plusDays(3)))
+    assertEquals(listOf("TRAVELING" to "LINKED"), changes(planId))
   }
 
   @Test
-  fun recordingKeepsItTraveling_untilStopped_evenAfterTheLastDay() = runTest {
+  fun stoppingTheRecording_doesNotChangeTheStatus() = runTest {
     val planId = plans.savePlan(newPlanDetail("日帰り").withDates(today.minusDays(1), 1), null)
     val track = insertTrack(today.minusDays(1), active = true)
     plans.linkTrack(planId, track, PlanTrackSource.START)
-    assertEquals("記録中は最後の日が過ぎても旅行中", PlanStatus.TRAVELING, statusOf(planId))
-    plans.refreshStatuses()
     assertEquals(PlanStatus.TRAVELING, statusOf(planId))
 
     tracks.finishTrack(track, Date.from(history.now()))
 
-    assertEquals(PlanStatus.DONE, statusOf(planId))
-    assertEquals(PlanStatusReason.RECORDING_STOPPED.name, database.planDao().getStatusChanges(planId).last().reason)
+    assertEquals("止めても旅行中のまま（完了にするかは聞く）", PlanStatus.TRAVELING, statusOf(planId))
+    assertEquals(listOf("TRAVELING" to "LINKED"), changes(planId))
   }
 
   @Test
-  fun undatedPlan_usesTheLastLinkedTrackDay_andUnlinkingOrDeletingTheTrack_returnsToPlanning() = runTest {
+  fun undatedPlan_isTravelingWhileLinked_andUnlinkingOrDeletingTheTrack_returnsToPlanning() = runTest {
     val planId = plans.savePlan(newPlanDetail("日付なし"), null)
     val past = insertTrack(today.minusDays(5))
     plans.linkTrack(planId, past, PlanTrackSource.MANUAL)
-    assertEquals("経路が始まった日が過ぎていれば、結び付けてすぐ完了", PlanStatus.DONE, statusOf(planId))
+    assertEquals("経路が始まった日が過ぎていても旅行中", PlanStatus.TRAVELING, statusOf(planId))
     assertEquals(today.minusDays(5), summaryOf(planId).lastDay)
+    assertEquals("日帰りの最後の日は経路の日", today.minusDays(5), summaryOf(planId).tripLastDay)
+    assertEquals(PlanGroup.OVERDUE, summaryOf(planId).groupOn(today))
 
     plans.unlinkTrack(planId, past)
     assertEquals(PlanStatus.PLANNING, statusOf(planId))
@@ -120,7 +117,7 @@ class PlanStatusHistoryIntegrationTest {
     tracks.deleteTrack(tracks.getTrackById(now)!!)
     assertEquals(PlanStatus.PLANNING, statusOf(planId))
     assertEquals(
-      listOf("DONE" to "LINKED", "PLANNING" to "UNLINKED", "TRAVELING" to "LINKED", "PLANNING" to "TRACK_DELETED"),
+      listOf("TRAVELING" to "LINKED", "PLANNING" to "UNLINKED", "TRAVELING" to "LINKED", "PLANNING" to "TRACK_DELETED"),
       changes(planId),
     )
   }
@@ -143,20 +140,18 @@ class PlanStatusHistoryIntegrationTest {
     val planId = plans.savePlan(newPlanDetail("鎌倉").withDates(today, 1), null)
     plans.setPlanStatus(planId, PlanStatus.DONE)
     assertEquals(PlanStatus.DONE, statusOf(planId))
-    assertTrue(database.planDao().getPlan(planId)!!.statusSetManually)
     assertTrue("完了の計画は記録の開始の候補にしない", plans.plansOn(today).isEmpty())
 
-    // 手で付けた状態は自動では変えない。
+    // 完了・中止は自動では変えない。
     plans.linkTrack(planId, insertTrack(today), PlanTrackSource.MANUAL)
     assertEquals(PlanStatus.DONE, statusOf(planId))
 
     plans.undoPlanStatus(planId)
     assertEquals("取り消すと自動の状態を求め直す", PlanStatus.TRAVELING, statusOf(planId))
-    assertFalse(database.planDao().getPlan(planId)!!.statusSetManually)
 
     plans.setPlanStatus(planId, PlanStatus.CANCELLED)
     assertTrue(plans.plansOn(today).isEmpty())
-    assertEquals(PlanGroup.FINISHED, summaryOf(planId).plan.groupOn(today))
+    assertEquals(PlanGroup.FINISHED, summaryOf(planId).groupOn(today))
     assertEquals(
       listOf("DONE" to "MANUAL", "TRAVELING" to "UNDO", "CANCELLED" to "MANUAL"),
       changes(planId),
@@ -164,15 +159,15 @@ class PlanStatusHistoryIntegrationTest {
   }
 
   @Test
-  fun automaticDone_cannotBeUndone() = runTest {
+  fun doneOfAPastTrip_canBeUndone_backToTraveling() = runTest {
     val planId = plans.savePlan(newPlanDetail("日付なし"), null)
     plans.linkTrack(planId, insertTrack(today.minusDays(2)), PlanTrackSource.MANUAL)
-    assertEquals(PlanStatus.DONE, statusOf(planId))
+    plans.setPlanStatus(planId, PlanStatus.DONE)
 
     plans.undoPlanStatus(planId)
 
-    assertEquals(PlanStatus.DONE, statusOf(planId))
-    assertEquals(1, changes(planId).size)
+    assertEquals(PlanStatus.TRAVELING, statusOf(planId))
+    assertEquals(listOf("TRAVELING" to "LINKED", "DONE" to "MANUAL", "TRAVELING" to "UNDO"), changes(planId))
   }
 
   @Test
@@ -221,17 +216,15 @@ class PlanStatusHistoryIntegrationTest {
   }
 
   @Test
-  fun savingLongerDates_returnsToTraveling_andTheChangeIsTiedToThatVersion() = runTest {
-    val planId = plans.savePlan(newPlanDetail("京都").withDates(today.minusDays(2), 1), null)
-    plans.linkTrack(planId, insertTrack(today.minusDays(2)), PlanTrackSource.START)
-    assertEquals(PlanStatus.DONE, statusOf(planId))
+  fun savingDates_doesNotChangeTheStatus() = runTest {
+    val planId = plans.savePlan(newPlanDetail("京都").withDates(today, 3), null)
+    plans.linkTrack(planId, insertTrack(today), PlanTrackSource.START)
 
-    plans.savePlan(plans.loadPlan(planId)!!.withDates(today.minusDays(2), 4), null)
+    // 最後の日を過去にしても旅行中のまま（完了にするかは聞く）。
+    plans.savePlan(plans.loadPlan(planId)!!.withDates(today.minusDays(2), 1), null)
 
     assertEquals(PlanStatus.TRAVELING, statusOf(planId))
-    val change = database.planDao().getStatusChanges(planId).last()
-    assertEquals(PlanStatusReason.DATES_CHANGED.name, change.reason)
-    assertEquals(database.planDao().getVersions(planId).last().id, change.versionId)
+    assertEquals(listOf("TRAVELING" to "LINKED"), changes(planId))
   }
 
   @Test
