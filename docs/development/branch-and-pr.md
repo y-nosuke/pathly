@@ -122,4 +122,8 @@ main は **ruleset `main`** 1 つで守る（古い Branch protection rule は�
 - **自動マージはしない。** CI が通っても、中身を見てからマージする。とくに次は連動して確かめる:
   - Kotlin（`kotlin`）を上げる → KSP・Hilt が追随しているか、`./gradlew build` と instrumented test で確かめる
   - `compileSdk` / `targetSdk` が上がる更新 → behavior changes を読み、実機で記録を確かめる
+- **CI（GitHub Actions）が落ちたら、その Dependabot のブランチに直しをコミットする。** 直しのためだけの
+  PR を別に作らない（更新とそれに要る直しを 1 つの PR に収める）。コミットのタイトルは `<種類>(<範囲>): <日本語の要約>` の規則に従う。
+  - Dependabot は、人のコミットが乗ったブランチを自動では rebase しない。main が進んで衝突したら、
+    手で main を取り込んで直す。
 - 見送る更新は、PR に理由を書いて閉じる（Dependabot はその版をもう提案しない）。
