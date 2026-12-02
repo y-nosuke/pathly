@@ -2,7 +2,6 @@ package com.pathly.domain.model
 
 import java.time.LocalDate
 import java.time.ZoneId
-import java.util.Date
 
 /** 計画の状態（→ docs/specs/plans.md の「計画の状態」・adr/0054）。名前は DB の `plans.status` に入る。 */
 enum class PlanStatus(val label: String) {
@@ -12,7 +11,7 @@ enum class PlanStatus(val label: String) {
   /** 経路が結び付いて、旅行の途中。 */
   TRAVELING("旅行中"),
 
-  /** 行った（自動、または手で）。 */
+  /** 行った（手で。条件に当たれば聞く → adr/0060）。 */
   DONE("完了"),
 
   /** 行く予定だったが行かなかった（手で）。 */
@@ -42,19 +41,16 @@ enum class PlanStatusReason {
   /** 結び付いた経路を消した。 */
   TRACK_DELETED,
 
-  /** 結び付いた経路の記録を止めた。 */
+  /** 結び付いた経路の記録を止めた（adr/0060 より前の版で残った履歴を出すためだけに持つ。今は書かない）。 */
   RECORDING_STOPPED,
 
-  /**
-   * 結び付いた経路の記録を再開した。今のアプリでは、再開できるのは止まりきっていない（isActive のままの）経路だけで
-   * 状態は旅行中のまま変わらないので、書くことはない（ADR-0054 の表に合わせて名前だけ持つ）。
-   */
+  /** 結び付いた経路の記録を再開した（ADR-0054 の表に合わせて名前だけ持つ。書くことはない）。 */
   RECORDING_RESUMED,
 
-  /** 保存で日付・日数が変わった。 */
+  /** 保存で日付・日数が変わった（adr/0060 より前の版で残った履歴を出すためだけに持つ。今は書かない）。 */
   DATES_CHANGED,
 
-  /** 最後の日が過ぎた（アプリを開いたとき・計画を読むときに気付く）。 */
+  /** 最後の日が過ぎて自動で完了になった（adr/0060 より前の版で残った履歴を出すためだけに持つ。今は書かない）。 */
   DAY_PASSED,
   ;
 
@@ -72,27 +68,26 @@ enum class PlanVersionReason {
   PLACE_MERGED,
 }
 
-/** 状態の決まり（→ docs/specs/plans.md の「状態の移り方」）。 */
+/** 状態の決まり（→ docs/specs/plans.md の「状態の移り方」・adr/0060）。 */
 object PlanStatusRules {
 
   /**
-   * 最後の日。日付ありなら計画の最後の日、日付なしなら結び付いた経路が始まった日のうち最後の日（経路も無ければ null）。
+   * 「終わった」の並びに使う最後の日。日付ありなら計画の最後の日、日付なしなら結び付いた経路が始まった日のうち最後の日
+   * （経路も無ければ null）。
    */
   fun lastDay(plan: Plan, linked: List<TrackStart>, zone: ZoneId = ZoneId.systemDefault()): LocalDate? = plan.endDate ?: linked.maxOfOrNull { it.startTime.toInstant().atZone(zone).toLocalDate() }
 
   /**
-   * 手で完了・中止にしていない計画の自動の状態。次の順に当てはめて最初に当たったもの:
-   * 経路が無い → 準備中、記録中の経路がある → 旅行中、最後の日が今日以降 → 旅行中、それ以外 → 完了。
+   * 旅行の最後の日（完了の条件と、一覧の「日付が過ぎた」に使う）。日付ありなら計画の最後の日、日付なしなら
+   * 結び付いた経路が始まったいちばん早い日を 1 日目として数えた最後の日（経路も無ければ null）。
    */
-  fun autoStatus(plan: Plan, linked: List<TrackStart>, today: LocalDate, zone: ZoneId = ZoneId.systemDefault()): PlanStatus = when {
-    linked.isEmpty() -> PlanStatus.PLANNING
-    linked.any { it.isActive } -> PlanStatus.TRAVELING
-    !lastDay(plan, linked, zone)!!.isBefore(today) -> PlanStatus.TRAVELING
-    else -> PlanStatus.DONE
-  }
+  fun tripLastDay(plan: Plan, linked: List<TrackStart>, zone: ZoneId = ZoneId.systemDefault()): LocalDate? = plan.endDate ?: linked.minOfOrNull { it.startTime.toInstant().atZone(zone).toLocalDate() }?.plusDays((plan.dayCount - 1).toLong())
 
-  /** 最後の日が過ぎた時刻（最後の日の翌日の 0:00）。 */
-  fun dayPassedAt(lastDay: LocalDate, zone: ZoneId = ZoneId.systemDefault()): Date = Date.from(lastDay.plusDays(1).atStartOfDay(zone).toInstant())
+  /**
+   * 完了・中止にしていない計画の自動の状態: 経路が無ければ準備中、あれば旅行中。
+   * 完了は自動では付けない（条件に当たれば聞く → [PlanCompletion]）。日付や時間の経過では変わらない。
+   */
+  fun autoStatus(hasLinkedTracks: Boolean): PlanStatus = if (hasLinkedTracks) PlanStatus.TRAVELING else PlanStatus.PLANNING
 
   /** 日付が過ぎたのに経路が無い計画（準備中のまま、一覧の「日付が過ぎた」と詳細の帯で知らせる）。 */
   fun isOverdue(plan: Plan, today: LocalDate): Boolean = plan.status == PlanStatus.PLANNING && plan.endDate?.isBefore(today) == true
@@ -100,6 +95,6 @@ object PlanStatusRules {
   /** 手で「完了にする」「中止にする」を出すか（準備中・旅行中のとき）。 */
   fun canFinishManually(plan: Plan): Boolean = plan.status == PlanStatus.PLANNING || plan.status == PlanStatus.TRAVELING
 
-  /** 「完了を取り消す」「中止を取り消す」を出すか（手で付けた完了・中止だけ。自動の完了は取り消せない）。 */
-  fun canUndoManually(plan: Plan): Boolean = plan.statusSetManually && (plan.status == PlanStatus.DONE || plan.status == PlanStatus.CANCELLED)
+  /** 「完了を取り消す」「中止を取り消す」を出すか（完了・中止はどれも手で付けたもの）。 */
+  fun canUndoManually(plan: Plan): Boolean = plan.status == PlanStatus.DONE || plan.status == PlanStatus.CANCELLED
 }

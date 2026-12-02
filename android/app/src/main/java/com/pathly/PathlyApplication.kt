@@ -16,7 +16,6 @@ import com.pathly.data.work.PlaceNameCatchUpWorker
 import com.pathly.data.work.PlaceRegionCatchUpWorker
 import com.pathly.domain.model.TrackSmoother
 import com.pathly.domain.repository.GpsTrackRepository
-import com.pathly.domain.repository.PlanRepository
 import com.pathly.util.Logger
 import dagger.hilt.android.HiltAndroidApp
 import kotlinx.coroutines.CoroutineScope
@@ -52,9 +51,6 @@ class PathlyApplication :
 
   @Inject
   lateinit var crashReportStore: CrashReportStore
-
-  @Inject
-  lateinit var planRepository: PlanRepository
 
   /** WorkManager から Hilt でワーカーを組み立てるための設定。 */
   override val workManagerConfiguration: Configuration
@@ -95,11 +91,6 @@ class PathlyApplication :
         .map { it > 0 }
         .distinctUntilChanged()
         .collect { hasUnresolved -> if (hasUnresolved) PlaceRegionCatchUpWorker.enqueue(this@PathlyApplication) }
-    }
-
-    // 計画の最後の日が過ぎたかを確かめる（最後の日が終わっても何も操作は起きないので、開いたときに → adr/0054）。
-    appScope.launch {
-      runCatching { planRepository.refreshStatuses() }.onFailure { logger.e("Failed to refresh plan statuses", it) }
     }
 
     // 保存済みのデータに対する一度きりの修復。距離を埋めてから補正点を作り直す順にする

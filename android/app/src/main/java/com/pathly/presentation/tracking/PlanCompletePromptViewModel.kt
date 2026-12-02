@@ -34,7 +34,7 @@ class PlanCompletePromptViewModel @Inject constructor(
 
   /**
    * [trackId] の記録を止めた。確定（立ち寄りの検出）を終えて経路が閉じるのを待ち、結び付いた計画が聞く条件に当たれば聞く
-   * （閉じたときに計画の状態も求め直されるので、最後の日の後に止めて自動で完了になった計画は聞かない）。
+   * （完了は自動では付かないので、最後の日の後に止めても聞く → adr/0060）。
    */
   fun onTrackingStopped(trackId: Long, today: () -> LocalDate = LocalDate::now) {
     viewModelScope.launch {
@@ -43,7 +43,7 @@ class PlanCompletePromptViewModel @Inject constructor(
         withTimeoutOrNull(FINISH_WAIT_MILLIS) {
           planRepository.observeTrackStarts().first { starts -> starts.none { it.trackId == trackId && it.isActive } }
         } ?: return@launch
-        _prompt.value = completion.check(planId, today()) ?: return@launch
+        _prompt.value = completion.checkOnStop(planId, today()) ?: return@launch
       } catch (e: CancellationException) {
         throw e
       } catch (e: Exception) {

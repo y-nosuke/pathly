@@ -80,13 +80,10 @@ interface PlanRepository {
 
   // ---- 計画の状態（→ docs/specs/plans.md の「計画の状態」） ----
 
-  /** すべての計画の状態を求め直す（アプリを開いたとき。最後の日が過ぎたことに気付くため）。 */
-  suspend fun refreshStatuses()
-
   /** 手で完了・中止にする（保存を待たず、すぐ入る）。 */
   suspend fun setPlanStatus(planId: Long, status: PlanStatus)
 
-  /** 手で付けた完了・中止を取り消す（自動の状態を求め直す）。 */
+  /** 完了・中止を取り消す（自動の状態を求め直す）。 */
   suspend fun undoPlanStatus(planId: Long)
 
   /** 「完了にしますか？」を、この計画ではもう聞かない（→ docs/specs/plans.md の「完了にするか聞く」）。 */

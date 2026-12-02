@@ -42,7 +42,7 @@ class PlanCompletePromptViewModelTest {
     Dispatchers.setMain(testDispatcher)
     every { planRepository.observeTrackPlans() } returns trackPlans
     every { planRepository.observeTrackStarts() } returns starts
-    coEvery { completion.check(1L, today) } returns prompt
+    coEvery { completion.checkOnStop(1L, today) } returns prompt
   }
 
   @After
@@ -70,7 +70,7 @@ class PlanCompletePromptViewModelTest {
 
   @Test
   fun doesNotAsk_whenTheConditionIsNotMet() = runTest(testDispatcher) {
-    coEvery { completion.check(1L, today) } returns null
+    coEvery { completion.checkOnStop(1L, today) } returns null
     starts.value = listOf(TrackStart(40L, Date(0), isActive = false))
     val vm = PlanCompletePromptViewModel(planRepository, completion)
 
@@ -90,7 +90,7 @@ class PlanCompletePromptViewModelTest {
     advanceUntilIdle()
 
     assertNull(vm.prompt.value)
-    coVerify(exactly = 0) { completion.check(any(), any()) }
+    coVerify(exactly = 0) { completion.checkOnStop(any(), any()) }
   }
 
   @Test

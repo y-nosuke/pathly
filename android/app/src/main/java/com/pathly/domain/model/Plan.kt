@@ -19,8 +19,6 @@ data class Plan(
   val updatedAt: Date,
   /** 状態（→ docs/specs/plans.md の「計画の状態」）。一度も保存していない計画は準備中。 */
   val status: PlanStatus = PlanStatus.PLANNING,
-  /** 手で付けた完了・中止か（手で付けたものだけ取り消せ、自動では変えない）。 */
-  val statusSetManually: Boolean = false,
   /** 状態が実際に変わった時刻（保存していない計画は null）。 */
   val statusChangedAt: Date? = null,
   /** 「完了にしますか？」を聞くのをやめた（ダイアログで「もう聞かない」を選んだ）か。 */
@@ -34,9 +32,13 @@ data class Plan(
   /** 最後の日の日付。日付なしなら null。 */
   val endDate: LocalDate? get() = dateOf(dayCount)
 
-  /** 一覧のどの区分に入るか（[today] は端末の今日）。状態と日付で決める。 */
-  fun groupOn(today: LocalDate): PlanGroup = when (status) {
-    PlanStatus.TRAVELING -> PlanGroup.TRAVELING
+  /**
+   * 一覧のどの区分に入るか（[today] は端末の今日）。状態と日付で決める。[tripLastDay] は旅行の最後の日
+   * （[PlanStatusRules.tripLastDay]。日付なしの計画は結び付いた経路から求める）。
+   */
+  fun groupOn(today: LocalDate, tripLastDay: LocalDate? = endDate): PlanGroup = when (status) {
+    // 最後の日が過ぎた旅行中は、完了にするかを決めてもらうものなので「日付が過ぎた」に入れる（→ adr/0060）。
+    PlanStatus.TRAVELING -> if (tripLastDay?.isBefore(today) == true) PlanGroup.OVERDUE else PlanGroup.TRAVELING
 
     PlanStatus.DONE, PlanStatus.CANCELLED -> PlanGroup.FINISHED
 
@@ -53,7 +55,7 @@ enum class PlanGroup(val label: String) {
   /** 旅行中。 */
   TRAVELING("旅行中"),
 
-  /** 準備中で、最後の日が過ぎた（経路が無い）。 */
+  /** 最後の日が過ぎた（準備中で経路が無い・旅行中で完了にしていない）。 */
   OVERDUE("日付が過ぎた"),
 
   /** 準備中で、最後の日が今日以降。 */
@@ -87,8 +89,13 @@ data class PlanSummary(
    * どちらも無ければ状態が変わった日（→ specs/plans.md の「計画の一覧」）。
    */
   val lastDay: LocalDate? = null,
+  /** 旅行の最後の日（[PlanStatusRules.tripLastDay]。一覧の区分に使う）。 */
+  val tripLastDay: LocalDate? = plan.endDate,
 ) {
   val hasDraft: Boolean get() = draftId != null
+
+  /** 一覧のどの区分に入るか（→ [Plan.groupOn]）。 */
+  fun groupOn(today: LocalDate): PlanGroup = plan.groupOn(today, tripLastDay)
 
   /** 一覧の中で見分ける鍵（保存済みは計画の id、新しい計画の下書きは下書きの id）。 */
   val key: String get() = if (plan.id != 0L) "plan:${plan.id}" else "draft:$draftId"

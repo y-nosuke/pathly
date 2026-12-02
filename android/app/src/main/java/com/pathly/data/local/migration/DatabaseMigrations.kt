@@ -635,11 +635,15 @@ object DatabaseMigrations {
   }
 
   /**
-   * v24 → v25: 記録を止めたときなどに「完了にしますか？」を聞くのをやめた計画の印（`plans` の completionPromptOff）を足す
-   * （→ docs/specs/plans.md の「完了にするか聞く」・#310）。今ある計画は聞く（0）。
+   * v24 → v25（→ adr/0060・#310）:
+   * - 「完了にしますか？」を聞くのをやめた計画の印（`plans` の completionPromptOff）を足す。今ある計画は聞く（0）。
+   * - 完了を自動では付けなくなり、完了・中止はどれも手で付けたものになるので、手で付けたかの列（statusSetManually）を消す。
+   *   今まで自動で付いた完了は、そのまま完了として残す（手で付けた完了と同じになり、取り消せる）。
+   *   SQLite 3.35 から `DROP COLUMN` が使える（minSdk 34 は 3.39 以上）。この列には索引も制約も無い。
    */
   val MIGRATION_24_25 = loggedMigration(24, 25) { db ->
     db.execSQL("ALTER TABLE `plans` ADD COLUMN `completionPromptOff` INTEGER NOT NULL DEFAULT 0")
+    db.execSQL("ALTER TABLE `plans` DROP COLUMN `statusSetManually`")
   }
 
   val ALL_MIGRATIONS = arrayOf(

@@ -4,6 +4,7 @@ import androidx.lifecycle.SavedStateHandle
 import com.pathly.domain.model.GpsTrack
 import com.pathly.domain.model.Plan
 import com.pathly.domain.model.PlanCompletePrompt
+import com.pathly.domain.model.PlanCompletionCheck
 import com.pathly.domain.model.PlanDetail
 import com.pathly.domain.model.PlanHistoryLog
 import com.pathly.domain.model.PlanItem
@@ -28,6 +29,7 @@ import com.pathly.domain.usecase.PlaceEditUseCase
 import com.pathly.domain.usecase.PlanCompletionUseCase
 import io.mockk.coEvery
 import io.mockk.coVerify
+import io.mockk.coVerifyOrder
 import io.mockk.every
 import io.mockk.mockk
 import kotlinx.coroutines.Dispatchers
@@ -68,7 +70,10 @@ class PlanDetailViewModelTest {
   private val liveStop = MutableStateFlow<Stop?>(null)
 
   // 「完了にしますか？」の判定（テストごとに返すものを決める。既定は聞かない）。
-  private val completion = mockk<PlanCompletionUseCase>(relaxed = true).also { coEvery { it.check(any(), any()) } returns null }
+  private val completion = mockk<PlanCompletionUseCase>(relaxed = true).also {
+    coEvery { it.before(any(), any()) } returns null
+    coEvery { it.checkOnSave(any(), any(), any()) } returns null
+  }
   private val liveStopRepository = mockk<LiveStopRepository>(relaxed = true).also { every { it.currentStop } returns liveStop }
 
   // 経路・立ち寄り・手の結び付き（DB の購読）。
@@ -464,7 +469,7 @@ class PlanDetailViewModelTest {
   @Test
   fun statusActions_writeAtOnce_andUndoingACancelThatWouldOverlap_isRefused() = runTest(testDispatcher) {
     val day = LocalDate.of(2026, 11, 30)
-    val cancelled = Plan(1L, "鎌倉", null, day, 3, Date(0), Date(0), status = PlanStatus.CANCELLED, statusSetManually = true)
+    val cancelled = Plan(1L, "鎌倉", null, day, 3, Date(0), Date(0), status = PlanStatus.CANCELLED)
     coEvery { planRepository.loadPlan(1L) } returns PlanDetail(cancelled, emptyList())
     val vm = viewModel()
     backgroundScope.launch { vm.savedPlan.collect {} }
@@ -786,36 +791,35 @@ class PlanDetailViewModelTest {
   private val completePrompt = PlanCompletePrompt(1L, "鎌倉", placeCount = 0, visitedCount = 0, unvisitedNames = emptyList())
 
   @Test
-  fun saving_asksToComplete_whenAConditionRelatedChangeIsSaved() = runTest(testDispatcher) {
+  fun saving_comparesTheConditionsBeforeAndAfter_andAsksWhenANewOneIsMet() = runTest(testDispatcher) {
     coEvery { planRepository.savePlan(any(), any(), any(), any()) } returns 1L
-    coEvery { completion.check(1L, any()) } returns completePrompt
+    val before = PlanCompletionCheck(allVisited = false, lastDay = null, today = LocalDate.now())
+    coEvery { completion.before(1L, any()) } returns before
+    coEvery { completion.checkOnSave(1L, before, any()) } returns completePrompt
     val vm = viewModel()
     advanceUntilIdle()
 
-    // 条件に関係ないもの（予定の行・名前・メモ）だけなら、当たっていても聞かない。
-    vm.addMemo(1, "昼食", null, null)
+    // 保存の前の条件を取ってから保存し、前と比べて新しく当たれば聞く（比べ方は PlanCompletionTest）。
     vm.updateTitleAndNote("鎌倉散歩", "メモ")
     vm.save()
     advanceUntilIdle()
-    assertEquals(null, vm.completionPrompt.value)
-
-    // 日数（条件に関係する）を変えて保存すると聞く。
-    vm.setDates(null, 2)
-    vm.save()
-    advanceUntilIdle()
     assertEquals(completePrompt, vm.completionPrompt.value)
+    coVerifyOrder {
+      completion.before(1L, any())
+      planRepository.savePlan(any(), any(), any(), any())
+      completion.checkOnSave(1L, before, any())
+    }
 
-    // 「まだ続ける」（もう聞かないに付けない）なら何も書かず、次に関係するものを変えて保存したときもまた聞く。
+    // 「まだ続ける」（もう聞かないに付けない）なら何も書かない。
     vm.answerCompletion(complete = false, stopAsking = false)
     advanceUntilIdle()
     assertEquals(null, vm.completionPrompt.value)
     coVerify(exactly = 0) { completion.answer(any(), any(), any()) }
-    vm.setDates(null, 1)
-    vm.save()
-    advanceUntilIdle()
-    assertEquals(completePrompt, vm.completionPrompt.value)
 
     // 「もう聞かない」に付けて「まだ続ける」。
+    vm.updateTitleAndNote("鎌倉", null)
+    vm.save()
+    advanceUntilIdle()
     vm.answerCompletion(complete = false, stopAsking = true)
     advanceUntilIdle()
     assertEquals(null, vm.completionPrompt.value)
@@ -823,24 +827,54 @@ class PlanDetailViewModelTest {
   }
 
   @Test
-  fun saving_doesNotAsk_whenTheConditionIsNotMet_orWhenLeaving() = runTest(testDispatcher) {
+  fun saving_doesNotAsk_whenNothingNewIsMet_orWhenLeaving() = runTest(testDispatcher) {
     coEvery { planRepository.savePlan(any(), any(), any(), any()) } returns 1L
-    coEvery { completion.check(1L, any()) } returns null
     val vm = viewModel()
     advanceUntilIdle()
 
-    // 関係するものを変えても、条件に当たらなければ聞かない（旅行の途中で場所が残っている・もう聞かないにした など）。
+    // 新しく当たった条件が無ければ聞かない。
     vm.setDates(null, 2)
     vm.save()
     advanceUntilIdle()
     assertEquals(null, vm.completionPrompt.value)
 
-    // 戻るときの［保存］では、当たっていても聞かない（画面を離れるため）。
-    coEvery { completion.check(1L, any()) } returns completePrompt
+    // 戻るときの［保存］では確かめない（画面を離れるため）。
+    coEvery { completion.checkOnSave(1L, any(), any()) } returns completePrompt
     vm.setDates(null, 1)
     vm.save(leave = true)
     advanceUntilIdle()
     assertEquals(null, vm.completionPrompt.value)
+    coVerify(exactly = 1) { completion.checkOnSave(any(), any(), any()) }
+  }
+
+  @Test
+  fun completionBanner_showsTheMetCondition_ofTheSavedTravelingPlan() = runTest(testDispatcher) {
+    val place = PlanPlace(5L, "鶴岡八幡宮", 35.0, 139.0)
+    val item = PlanItem(10L, 1L, 1, 0, place, null, null, null, null)
+    val traveling = Plan(1L, "鎌倉", null, LocalDate.now().plusDays(2), 3, Date(0), Date(0), status = PlanStatus.TRAVELING)
+    coEvery { planRepository.loadPlan(1L) } returns PlanDetail(traveling, listOf(item))
+    savedPlanFlow.value = traveling
+    links.value = listOf(PlanTrackLink(trackId = 7L, planId = 1L, source = PlanTrackSource.START))
+    trackStarts.value = listOf(TrackStart(7L, Date(), isActive = false))
+    val vm = viewModel()
+    backgroundScope.launch { vm.completionBanner.collect {} }
+    advanceUntilIdle()
+    assertEquals("旅行の途中で場所が残っていれば出さない", null, vm.completionBanner.value)
+
+    visits.value = listOf(TrackVisit(7L, 5L))
+    advanceUntilIdle()
+    assertEquals("計画した場所にすべて行きました", vm.completionBanner.value)
+
+    // 記録中は出さない。
+    trackStarts.value = listOf(TrackStart(7L, Date(), isActive = true))
+    advanceUntilIdle()
+    assertEquals(null, vm.completionBanner.value)
+
+    // 完了にしたら出さない。
+    trackStarts.value = listOf(TrackStart(7L, Date(), isActive = false))
+    savedPlanFlow.value = traveling.copy(status = PlanStatus.DONE)
+    advanceUntilIdle()
+    assertEquals(null, vm.completionBanner.value)
   }
 
   private fun gpsTrack(id: Long, start: Date) = GpsTrack(id = id, startTime = start, endTime = start, isActive = false, createdAt = start, updatedAt = start)

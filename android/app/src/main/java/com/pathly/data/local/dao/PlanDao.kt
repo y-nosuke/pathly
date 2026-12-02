@@ -76,8 +76,8 @@ abstract class PlanDao {
 
   // ---- 状態と変更の履歴（→ adr/0054） ----
 
-  @Query("UPDATE plans SET status = :status, statusSetManually = :manual, statusChangedAt = :changedAt WHERE id = :planId")
-  abstract suspend fun updateStatus(planId: Long, status: String, manual: Boolean, changedAt: Date)
+  @Query("UPDATE plans SET status = :status, statusChangedAt = :changedAt WHERE id = :planId")
+  abstract suspend fun updateStatus(planId: Long, status: String, changedAt: Date)
 
   /** 「完了にしますか？」を、この計画ではもう聞かない。 */
   @Query("UPDATE plans SET completionPromptOff = 1 WHERE id = :planId")
@@ -215,7 +215,6 @@ abstract class PlanDao {
         if (current != null) {
           plan.copy(
             status = current.status,
-            statusSetManually = current.statusSetManually,
             statusChangedAt = current.statusChangedAt,
             completionPromptOff = current.completionPromptOff,
           )

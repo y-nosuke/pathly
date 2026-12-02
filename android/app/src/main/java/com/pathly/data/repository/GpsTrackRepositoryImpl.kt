@@ -165,9 +165,7 @@ class GpsTrackRepositoryImpl @Inject constructor(
       logger.e("Repository operation failed", e)
       throw e
     }
-    // 経路はもう閉じたので、状態の求め直しが失敗しても閉じたこと自体は失敗にしない。
-    runCatching { planHistory.recomputeForTrack(trackId, PlanStatusReason.RECORDING_STOPPED) }
-      .onFailure { logger.e("Failed to recompute plan status after finishing track $trackId", it) }
+    // 記録を止めても計画の状態は変わらない（完了は自動では付けず、止めたときに聞く → adr/0060）。
   }
 
   override suspend fun renameTrack(trackId: Long, name: String?) {

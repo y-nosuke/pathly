@@ -261,6 +261,8 @@ private fun PlanDetailContent(
   val savedPlan by viewModel.savedPlan.collectAsStateWithLifecycle()
   // 日付が過ぎたのに経路が無い（保存済みの日付で見る。帯で完了・中止を選んでもらう）。
   val overdue = savedPlan?.let { PlanStatusRules.isOverdue(it, LocalDate.now()) } == true
+  // 旅行中で完了の条件に当たっている（当たっている条件の一言。帯で完了にするかを選んでもらう）。
+  val completionBanner by viewModel.completionBanner.collectAsStateWithLifecycle()
 
   // 新しく登録する場所（地図のタップ・POI・検索で選んだ施設）。出している間は計画のシートを下げて登録のシートを出す。
   var placeSheetTarget by remember { mutableStateOf<PlaceSheetTarget?>(null) }
@@ -640,6 +642,18 @@ private fun PlanDetailContent(
               actions = {
                 TextButton(onClick = { viewModel.setStatus(PlanStatus.DONE) }, modifier = Modifier.testTag("planOverdueDone")) { Text("完了にする") }
                 TextButton(onClick = { viewModel.setStatus(PlanStatus.CANCELLED) }, modifier = Modifier.testTag("planOverdueCancel")) { Text("中止にする") }
+              },
+            )
+          }
+          completionBanner?.let { reason ->
+            MapNoticeBanner(
+              text = "$reason。\n完了にしますか？",
+              icon = R.drawable.ic_check_circle,
+              onClick = null,
+              modifier = Modifier.testTag("planCompletionBanner"),
+              maxLines = 2,
+              actions = {
+                TextButton(onClick = { viewModel.setStatus(PlanStatus.DONE) }, modifier = Modifier.testTag("planCompletionBannerDone")) { Text("完了にする") }
               },
             )
           }
