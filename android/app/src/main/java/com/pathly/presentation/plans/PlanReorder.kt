@@ -4,6 +4,10 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import com.pathly.domain.model.PlanDetail
+import com.pathly.util.Logger
+
+/** 並べ替えの記録（開発版だけ。行の id と並びの番号だけを出す）。 */
+internal val reorderLogger = Logger("PlanReorder")
 
 /** シートの並びの 1 つ。日の見出し（日帰りでは出さない）か行。 */
 internal sealed interface PlanSlotKey {
@@ -95,6 +99,7 @@ internal class PlanReorderState {
   }
 
   fun start(itemId: Long) {
+    reorderLogger.d("start item=$itemId at=${slots.indexOfFirst { it == PlanSlotKey.Row(itemId) }} held=$dragging")
     if (dragging == null) dragging = itemId
   }
 
@@ -109,6 +114,7 @@ internal class PlanReorderState {
 
   /** 離した。並びが変わったなら保存の形（[orderOf]）を返す。 */
   fun drop(original: List<PlanSlotKey>): List<Pair<Long, Int>>? {
+    reorderLogger.d("drop held=$dragging at=${slots.indexOfFirst { it == PlanSlotKey.Row(dragging ?: -1) }} changed=${slots != original}")
     if (dragging == null) return null
     dragging = null
     return if (slots == original) null else orderOf(slots)
@@ -117,6 +123,7 @@ internal class PlanReorderState {
   /** 掴んだ行が離す前に消えた（計画から外れた）。保存はせず、計画の並びに戻す。 */
   fun cancel(itemId: Long, original: List<PlanSlotKey>) {
     if (dragging != itemId) return
+    reorderLogger.d("cancel item=$itemId (row left the plan while held)")
     dragging = null
     slots = original
   }

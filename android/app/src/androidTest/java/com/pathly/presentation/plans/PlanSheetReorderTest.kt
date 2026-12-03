@@ -87,7 +87,7 @@ class PlanSheetReorderTest {
     composeTestRule.onNodeWithTag("planItemMovingTo:1", useUnmergedTree = true).assertDoesNotExist()
     val grabbedY = centerYInRoot(21)
 
-    // 2日目の見出しと 1日目の「＋ 足す」を越える分（それぞれ 40dp ほど）上へ。
+    // 1日目の「＋ 足す」を添えた 2日目の見出し（80dp ほど）を越える分だけ上へ。
     val moveDp = 100f
     handle(21).performTouchInput {
       repeat(10) { moveBy(Offset(0f, -moveDp / 10f * density)) }
