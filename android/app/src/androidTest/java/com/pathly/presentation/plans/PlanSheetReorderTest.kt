@@ -10,6 +10,7 @@ import androidx.compose.ui.test.getBoundsInRoot
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.swipeLeft
 import androidx.compose.ui.unit.dp
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.pathly.domain.model.PlanDetail
@@ -36,6 +37,7 @@ class PlanSheetReorderTest {
   val composeTestRule = createComposeRule()
 
   private val reorders = mutableListOf<List<Pair<Long, Int>>>()
+  private val removed = mutableListOf<Long>()
 
   private val actions = PlanSheetActions(
     onPickPlaces = {},
@@ -49,7 +51,7 @@ class PlanSheetReorderTest {
     onEdit = {},
     onMoveToDay = {},
     onOpenPlace = {},
-    onRemove = {},
+    onRemove = { removed += it.id },
     onReorder = { reorders += it },
   )
 
@@ -104,5 +106,34 @@ class PlanSheetReorderTest {
 
     assertEquals(1, reorders.size)
     assertEquals(listOf(11L to 1, 12L to 1, 13L to 1, 21L to 1, 22L to 2, 23L to 2, 31L to 3, 32L to 3, 33L to 3), reorders.single())
+  }
+
+  @Test
+  fun afterADrop_bothRowsCanStillBeSwipedAndGrabbed() {
+    setSheet(threeDays())
+    val density = composeTestRule.density.density
+    // 12 を掴んで 13 と入れ替え、そのまま横にも揺らしてから離す（掴んでいる間は左払いが指を受け取らない）。
+    handle(12).performTouchInput {
+      down(center)
+      repeat(12) { moveBy(Offset(0f, 5f * density)) }
+      repeat(4) { moveBy(Offset(-10f * density, 0f)) }
+      up()
+    }
+    composeTestRule.waitForIdle()
+    assertEquals(listOf(11L to 1, 13L to 1, 12L to 1, 21L to 2, 22L to 2, 23L to 2, 31L to 3, 32L to 3, 33L to 3), reorders.single())
+
+    // 離した後も、押し出された行（13）を取っ手で掴める（#326）。上へ運んで 11 と入れ替える。
+    handle(13).performTouchInput {
+      down(center)
+      repeat(12) { moveBy(Offset(0f, -5f * density)) }
+      up()
+    }
+    composeTestRule.waitForIdle()
+    assertEquals(listOf(13L to 1, 11L to 1, 12L to 1, 21L to 2, 22L to 2, 23L to 2, 31L to 3, 32L to 3, 33L to 3), reorders.last())
+
+    // 左払いもそのまま効く。
+    composeTestRule.onNodeWithTag("planItem:12", useUnmergedTree = true).performTouchInput { swipeLeft() }
+    composeTestRule.waitForIdle()
+    assertEquals(listOf(12L), removed)
   }
 }

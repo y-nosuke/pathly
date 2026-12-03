@@ -270,6 +270,7 @@ internal fun ColumnScope.PlanSheetContent(
               color = planDayColor(day),
               lifted = lifted,
               movingToDay = day.takeIf { lifted && originalDay != null && it != originalDay },
+              swipeEnabled = !reorderable.isAnyItemDragging,
               canMoveDay = !plan.isDayTrip,
               actions = actions,
               modifier = Modifier.graphicsLayer {
@@ -620,6 +621,8 @@ private fun PlanItemRow(
   lifted: Boolean,
   /** 掴んで元と違う日に入っている間の、移す先の日（それ以外は null）。 */
   movingToDay: Int?,
+  /** 左払いで外せるか（どれかの行を掴んでいる間は false）。 */
+  swipeEnabled: Boolean,
   canMoveDay: Boolean,
   actions: PlanSheetActions,
   handleModifier: Modifier,
@@ -638,7 +641,9 @@ private fun PlanItemRow(
   SwipeToDismissBox(
     state = dismissState,
     enableDismissFromStartToEnd = false,
-    enableDismissFromEndToStart = !lifted,
+    // 掴んでいる間（どの行でも）は左払いの指の受け取りを止める。払える向き（止まる位置）のほうは変えない: 左払いが指を受け取っている
+    // 最中に止まる位置が変わると、左払いが「動きの途中」のまま残り、次に触れた指を真っ先に取って取っ手で掴めなくなる（#326）。
+    gesturesEnabled = swipeEnabled,
     backgroundContent = { SwipeRemoveBackground() },
     modifier = modifier.fillMaxWidth(),
   ) {
