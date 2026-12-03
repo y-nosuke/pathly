@@ -387,7 +387,7 @@ private fun PlanDetailContent(
     val target = scrollToDay ?: return@LaunchedEffect
     scrollToDay = null
     val info = sheetListState.layoutInfo
-    if (info.visibleItemsInfo.any { it.key == addEntryKey(target) && it.offset + it.size <= info.viewportEndOffset }) return@LaunchedEffect
+    if (info.visibleItemsInfo.any { it.key == addEntryKey(target, plan.dayCount) && it.offset + it.size <= info.viewportEndOffset }) return@LaunchedEffect
     val index = if (plan.isDayTrip) sheetListState.layoutInfo.totalItemsCount - 1 else headerIndexOf(detail, target)
     index?.takeIf { it >= 0 }?.let { sheetListState.animateScrollToItem(it) }
   }
@@ -1011,9 +1011,9 @@ private fun ItemOrClose(detail: PlanDetail, itemId: Long, onMissing: () -> Unit,
 /** シートの一覧の中の、[day] 日目の見出しの位置（先頭の要約の次から数える）。 */
 private fun headerIndexOf(detail: PlanDetail, day: Int): Int? {
   if (day !in 1..detail.plan.dayCount) return null
-  // 要約（1）＋ それより前の日ごとに、見出し（1）＋ 行の数（行が無ければ空の案内 1）。
+  // 要約（1）＋ それより前の日ごとに、見出し（前の日の「＋ 足す」を添えて 1）＋ 行の数。予定外の立ち寄りは数えない。
   var index = 1
-  for (d in 1 until day) index += 1 + detail.itemsOn(d).size.coerceAtLeast(1)
+  for (d in 1 until day) index += 1 + detail.itemsOn(d).size
   return index
 }
 

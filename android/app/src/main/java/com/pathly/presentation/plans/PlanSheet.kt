@@ -169,7 +169,7 @@ internal fun ColumnScope.PlanSheetContent(
       pixelAmountProvider = { with(density) { AutoScrollSpeedPerSecond.toPx() } / 10f * acceleration.factor() },
     ),
   ) { from, to ->
-    // 一覧は、一番上に見えている行の key で位置を保つ。間に「＋ 足す」の行などが挟まった見出しと入れ替えると、その行が一番上のとき
+    // 一覧は、一番上に見えている行の key で位置を保つ。間に予定外の立ち寄りの行が挟まった相手と入れ替えると、その行が一番上のとき
     // 掴んだ行がその上（画面の外）へ押し出されて指から外れる（ライブラリは隣り合う行どうしのときだけ手当てする）。位置は番号のまま留める。
     listState.requestScrollToItem(listState.firstVisibleItemIndex, listState.firstVisibleItemScrollOffset)
     reorder.move(from.key, to.key)
@@ -188,6 +188,9 @@ internal fun ColumnScope.PlanSheetContent(
       .fillMaxWidth()
       .testTag("planSheetList"),
     contentPadding = PaddingValues(bottom = PathlySpacing.xl),
+    // 掴んでいる間は指で一覧を送らない（送るのは端での送りだけ）。指を止めると取っ手が動きを受け取らない間があり、一覧が
+    // 掴んだ所からの指の移動をまとめて 1 回の送りにして、掴んだ行を画面の外へ飛ばしていた（#288）。
+    userScrollEnabled = !reorderable.isAnyItemDragging,
   ) {
     item(key = "summary") {
       PlanSummaryHeader(
@@ -202,14 +205,26 @@ internal fun ColumnScope.PlanSheetContent(
     items(rendered, key = { it.key }) { entry ->
       when (entry) {
         // 日の見出しも入れ替えの相手にする（越えれば別の日へ）。いちばん上の見出しより上へは出さない。
+        // 前の日の「＋ 足す」は見出しと 1 つの行にする（行が見出しを越える＝隣どうしの入れ替え。間に挟まると、ライブラリの思う位置より
+        // 1 つ先へ入り、一覧の上端では画面の外へ出て掴みが切れる。#288）。
         is SheetEntry.Header -> ReorderableItem(reorderable, key = entry.key, enabled = entry.day != firstDay) {
-          DayHeader(
-            label = dayLabel(plan, entry.day),
-            color = planDayColor(entry.day),
-            selected = entry.day == selectedDay,
-            onClick = { actions.onDayClick(entry.day) },
-            onRemove = { actions.onRemoveDay(entry.day) },
-          )
+          Column {
+            entry.addBefore?.let { previous ->
+              AddToDayRow(
+                day = previous,
+                label = "${dayLabel(plan, previous)}に足す",
+                color = planDayColor(previous),
+                actions = actions,
+              )
+            }
+            DayHeader(
+              label = dayLabel(plan, entry.day),
+              color = planDayColor(entry.day),
+              selected = entry.day == selectedDay,
+              onClick = { actions.onDayClick(entry.day) },
+              onRemove = { actions.onRemoveDay(entry.day) },
+            )
+          }
         }
 
         is SheetEntry.Add -> Box(modifier = Modifier.animateItem()) {
@@ -356,7 +371,8 @@ private fun ActualsHeader(count: Int, onLinkTracks: (() -> Unit)?) {
 private sealed interface SheetEntry {
   val key: String
 
-  data class Header(val day: Int) : SheetEntry {
+  /** 日の見出し。[addBefore] は上に添える前の日の「＋ 足す」（いちばん上の見出しでは null）。 */
+  data class Header(val day: Int, val addBefore: Int? = null) : SheetEntry {
     override val key: String get() = PlanSlotKey.Day(day).key
   }
 
@@ -364,9 +380,9 @@ private sealed interface SheetEntry {
     override val key: String get() = PlanSlotKey.Row(itemId).key
   }
 
-  /** 日の終わりの「＋ 足す」（行の無い日はこれだけ。掴んだ行をその日へ落とせることも分かる）。 */
+  /** 最後の日（日帰りは全部）の終わりの「＋ 足す」。ほかの日のものは次の日の見出しに添える（[Header.addBefore]）。 */
   data class Add(val day: Int) : SheetEntry {
-    override val key: String get() = addEntryKey(day)
+    override val key: String get() = addEntryKey(day, dayCount = day)
   }
 
   /** 計画に無い（予定外の）実際の立ち寄り。並べ替えでは掴めない（見出しと行の間に挟むだけ）。 */
@@ -380,12 +396,13 @@ private sealed interface SheetEntry {
   }
 }
 
-/** 日の終わりの「＋ 足す」の一覧の鍵（足した後に、見えているかを確かめるため）。 */
-internal fun addEntryKey(day: Int): String = "add:$day"
+/** [day] 日目の「＋ 足す」が入っている一覧の行の鍵（足した後に、見えているかを確かめるため）。最後の日のほかは次の日の見出し。 */
+internal fun addEntryKey(day: Int, dayCount: Int): String = if (day < dayCount) PlanSlotKey.Day(day + 1).key else "add:$day"
 
 /**
  * 並びに、予定外の実際の立ち寄り（[merged]）と、日の終わりの「＋ 足す」を挟む。
- * 「＋」は日の最後の行・立ち寄りの後ろに置く（見出しの無い日帰りは、全部の後ろに 1 つ）。
+ * 「＋」は日の最後の行・立ち寄りの後ろに置く。最後の日のほかは次の日の見出しに添え（[SheetEntry.Header.addBefore]）、
+ * 最後の日（見出しの無い日帰りは全部）の後ろには 1 つ置く。
  */
 private fun renderedEntries(slots: List<PlanSlotKey>, merged: MergedActuals = MergedActuals()): List<SheetEntry> = buildList {
   fun addActuals(key: String) = merged.unplannedAfter[key].orEmpty().forEach { add(SheetEntry.Actual(it)) }
@@ -395,9 +412,8 @@ private fun renderedEntries(slots: List<PlanSlotKey>, merged: MergedActuals = Me
   slots.forEachIndexed { i, slot ->
     when (slot) {
       is PlanSlotKey.Day -> {
-        if (i > 0) add(SheetEntry.Add(day))
+        add(SheetEntry.Header(slot.day, addBefore = day.takeIf { i > 0 }))
         day = slot.day
-        add(SheetEntry.Header(slot.day))
         addActuals(MergedActuals.dayStartKey(slot.day))
       }
 
