@@ -76,6 +76,14 @@ class TrackDeletionQueue @Inject constructor(
     _hiddenIds.update { it - trackId }
   }
 
+  /**
+   * 待っている削除があれば、取り消されなかったものとして今消す。画面を閉じたとき（記録タブで戻る・タスクから消す）に使う。
+   * スナックバーは画面と一緒に消えるので、記録中でアプリが残っていても、開き直したときに前の「取り消す」を出し直さない。
+   */
+  fun commitPending() {
+    _pending.value?.let { commit(it.track.id) }
+  }
+
   /** 待っている削除を本当に行う。 */
   fun commit(trackId: Long) {
     val pending = _pending.value?.takeIf { it.track.id == trackId } ?: return

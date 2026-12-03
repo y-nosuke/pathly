@@ -209,6 +209,24 @@ class HistoryViewModelTest {
     assertEquals(setOf(2L), deletionQueue.hiddenIds.value)
   }
 
+  // 画面を閉じたら、待っている削除は取り消されなかったものとして今消す（開き直してもスナックバーを出し直さない）。
+  @Test
+  fun `commitPending_待っている削除を確定し_無ければ何もしない`() = runTest {
+    val track = createTrack(id = 1, isActive = false, endTime = Date())
+    coEvery { mockRepository.deleteTrack(any()) } returns Unit
+
+    deletionQueue.commitPending()
+    testDispatcher.scheduler.advanceUntilIdle()
+    coVerify(exactly = 0) { mockRepository.deleteTrack(any()) }
+
+    deletionQueue.request(track)
+    deletionQueue.commitPending()
+    testDispatcher.scheduler.advanceUntilIdle()
+
+    coVerify(exactly = 1) { mockRepository.deleteTrack(track) }
+    assertNull(deletionQueue.pending.value)
+  }
+
   @Test
   fun `お気に入り絞り込み_お気に入りのみが残る`() = runTest {
     // Given

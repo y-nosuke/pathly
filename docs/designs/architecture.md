@@ -190,7 +190,7 @@ Navigation-Compose（`presentation/navigation/`）でボトムナビ4タブ＋�
 - **`TrackingViewModel` は Activity スコープ**で作って NavHost に渡す。ナビのエントリにスコープすると別のインスタンスになり、
   権限の許可の結果が画面に届かない。
 - **タブの切り替えは状態を保つ**（`popUpTo(start){ saveState = true }`・`launchSingleTop`・`restoreState`）。
-- **遷移アニメーションは付けない**（瞬時に切り替える）。**システムの戻るは標準のまま**（どのタブでも戻る → 記録タブ、記録タブで戻る → 終了）。
+- **遷移アニメーションは付けない**（瞬時に切り替える）。**システムの戻るは標準のまま**（どのタブでも戻る → 記録タブ、記録タブで戻る → 終了）。記録タブで戻るときは `finish()` で画面を閉じる（Android 12 からの既定は画面を裏に回すだけで、開き直すと前の状態が出るため → #312）。閉じたとき（`isFinishing`）は、記録中にサービスが生かしておくアプリ全体のもの（`PlaceListOptionsHub`・`TrackDeletionQueue` の削除待ち）を `MainActivity.onDestroy` で片付ける。
   「直前のタブに戻る」は標準から外れるので採らない（ユーザーと合意）。
 
 ---

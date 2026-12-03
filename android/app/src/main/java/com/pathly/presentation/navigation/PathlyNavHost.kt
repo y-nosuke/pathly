@@ -1,6 +1,8 @@
 package com.pathly.presentation.navigation
 
+import android.widget.Toast
 import androidx.activity.compose.BackHandler
+import androidx.activity.compose.LocalActivity
 import androidx.annotation.DrawableRes
 import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
@@ -165,6 +167,7 @@ fun PathlyNavHost(
       popExitTransition = { ExitTransition.None },
     ) {
       composable(Routes.TRACKING) {
+        CloseAppOnBack(isTracking = { trackingViewModel.uiState.value.isTracking })
         TrackingScreen(
           onRequestPermission = onRequestPermission,
           onOpenTrack = { trackId -> navController.navigate(Routes.trackDetail(trackId)) },
@@ -331,6 +334,25 @@ private fun NavController.navigateToTab(route: String) {
 @Composable
 private fun BackToStartTab(navController: NavController) {
   BackHandler { navController.navigateToTab(Routes.TRACKING) }
+}
+
+/**
+ * 記録タブ（起点）の画面で、戻るキーを「画面を閉じる」にする（→ docs/specs/screens.md の冒頭）。
+ * Android 12 からは既定の戻るでは画面が裏に回るだけで終わらず、開き直すと絞り込みなどが前のまま出るため。
+ * 記録はサービスなので閉じても続く。止まったと思わないよう、記録中は短く知らせる。
+ * 画面の中のシートなど、後から登録された戻るの処理が先に効く。
+ */
+@Composable
+private fun CloseAppOnBack(isTracking: () -> Boolean) {
+  val activity = LocalActivity.current
+  BackHandler {
+    if (activity == null) return@BackHandler
+    if (isTracking()) {
+      // 画面を閉じた後も出るよう、アプリの Context で出す。
+      Toast.makeText(activity.applicationContext, "記録は続けています", Toast.LENGTH_SHORT).show()
+    }
+    activity.finish()
+  }
 }
 
 /** places グラフのエントリにスコープした共有 PlacesViewModel を取得する。 */
