@@ -33,6 +33,11 @@ class PlaceListOptionsHub @Inject constructor() {
   fun publish(options: PlaceListOptions) {
     _options.value = options
   }
+
+  /** 画面を閉じたとき（記録タブで戻る・タスクから消す）に、開き直すと初期状態になるよう忘れる。 */
+  fun clear() {
+    _options.value = null
+  }
 }
 
 internal val PlacesState.listOptions: PlaceListOptions

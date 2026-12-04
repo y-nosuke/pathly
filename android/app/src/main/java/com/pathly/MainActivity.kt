@@ -23,7 +23,9 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.lifecycleScope
 import com.pathly.domain.model.ThemeMode
 import com.pathly.domain.repository.SettingsRepository
+import com.pathly.presentation.history.TrackDeletionQueue
 import com.pathly.presentation.navigation.PathlyNavHost
+import com.pathly.presentation.places.PlaceListOptionsHub
 import com.pathly.presentation.tracking.TrackingViewModel
 import com.pathly.ui.theme.PathlyAndroidTheme
 import com.pathly.ui.theme.PathlyBuildColors
@@ -42,6 +44,11 @@ class MainActivity : ComponentActivity() {
 
   // 画面の色（壁紙の色を使うか）は全画面にかかるので、テーマを置く Activity で読む。
   @Inject lateinit var settingsRepository: SettingsRepository
+
+  // アプリ全体で持つ画面の状態。画面を閉じたら初期状態に戻す（onDestroy）。
+  @Inject lateinit var placeListOptionsHub: PlaceListOptionsHub
+
+  @Inject lateinit var trackDeletionQueue: TrackDeletionQueue
 
   private val locationPermissionLauncher = registerForActivityResult(
     ActivityResultContracts.RequestMultiplePermissions(),
@@ -111,6 +118,19 @@ class MainActivity : ComponentActivity() {
         }
       }
     }
+  }
+
+  /**
+   * 画面を閉じたとき（記録タブで戻る・タスクから消す）は、開き直すと初期状態になるようにする（→ docs/specs/screens.md の冒頭）。
+   * ViewModel は画面と一緒に消えるが、記録中はサービスがアプリを生かしておくので、シングルトンに置いた状態は残ってしまう。
+   * 明暗の切り替えなどで作り直すとき（isFinishing でない）は、画面の続きなので残す。
+   */
+  override fun onDestroy() {
+    if (isFinishing) {
+      placeListOptionsHub.clear()
+      trackDeletionQueue.commitPending()
+    }
+    super.onDestroy()
   }
 }
 
