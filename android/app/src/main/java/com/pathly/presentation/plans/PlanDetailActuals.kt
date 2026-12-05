@@ -45,7 +45,7 @@ data class LinkedTrack(
  */
 data class ActualStop(val stop: Stop, val onRecording: Boolean, val live: Boolean, val number: Int = 0, val date: LocalDate? = null)
 
-/** 日ごとに、着いた時刻の順に番号を振る（→ docs/specs/plans.md の「重ねて見る」）。 */
+/** 日ごとに、着いた時刻の順に番号を振る（→ docs/specs/plans.md の「実際も見る」）。 */
 internal fun List<ActualStop>.numberedByDay(zone: ZoneId = ZoneId.systemDefault()): List<ActualStop> = map { it.copy(date = it.stop.arrivalTime.toInstant().atZone(zone).toLocalDate()) }
   .groupBy { it.date }
   .values

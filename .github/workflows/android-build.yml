@@ -25,6 +25,11 @@ jobs:
         with:
           fetch-depth: 0
 
+      # 仕様（docs/specs）の見出しを指すテスト・コードのコメントが切れていないか（docs/designs/testing.md の「仕様とテストの対応」）
+      - name: Check spec references
+        working-directory: .
+        run: node scripts/spec-test-map.mjs
+
       - name: Set up JDK 25
         uses: actions/setup-java@v6
         with:

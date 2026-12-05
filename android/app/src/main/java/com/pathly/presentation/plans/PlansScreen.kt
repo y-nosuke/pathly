@@ -179,7 +179,7 @@ private fun PlanRow(summary: PlanSummary, onClick: () -> Unit) {
         // 中止は「終わった」の区分に完了とまとめるので、名前の横に印を出す（→ docs/specs/plans.md の「計画の一覧」）。
         if (summary.plan.status == PlanStatus.CANCELLED) CancelledMark(modifier = Modifier.padding(start = PathlySpacing.sm))
         if (summary.hasDraft) DraftMark(modifier = Modifier.padding(start = PathlySpacing.sm))
-        // 記録中の経路が結び付いている（→ docs/specs/plans.md の「重ねて見る」）。
+        // 記録中の経路が結び付いている（→ docs/specs/plans.md の「実際も見る」）。
         if (summary.isRecording) RecordingMark(modifier = Modifier.padding(start = PathlySpacing.sm))
       }
       Text(
