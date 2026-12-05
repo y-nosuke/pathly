@@ -6,6 +6,7 @@
 # lint・release 版・APK の組み立ては CI の build（必須チェック）に任せる（docs/designs/testing.md の「CI と push 前のゲート」）。
 # ログが WATCH_STALL_MIN 分（既定 10）増えなければ止まったとみなし、gradle を止めて終了コード 124 で終える。
 # それ以外は gradle の終了コードのまま。
+# 引数なしのときは、先に scripts/spec-test-map.mjs で仕様を指すコメントの切れを見る（切れていれば終了コード 1）。
 # 別の worktree で run-build.sh・run-instrumented.sh が走っていれば、終わるまで待ってから始める
 # （LOCK_WAIT_MIN 分（既定 60）待っても順番が来なければ終了コード 123）。
 set -u
@@ -21,7 +22,15 @@ stall_handler() {
 
 PRE_PUSH_TASKS="spotlessCheck testDebugUnitTest compileDebugAndroidTestKotlin"
 # shellcheck disable=SC2086
-[ $# -eq 0 ] && set -- $PRE_PUSH_TASKS
+if [ $# -eq 0 ]; then
+  set -- $PRE_PUSH_TASKS
+  # 仕様（docs/specs）の見出しを指すコメントが切れていないか（数秒。CI の build でも見る）
+  spec_map="$(git rev-parse --show-toplevel)/scripts/spec-test-map.mjs"
+  node "$spec_map" > /dev/null || {
+    node "$spec_map" | sed -n '/指し先が/,$p'
+    exit 1
+  }
+fi
 acquire_check_lock "run-build $*"
 start_gradle "$@"
 watch_gradle
