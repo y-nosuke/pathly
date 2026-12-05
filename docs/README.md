@@ -53,11 +53,12 @@
 
 ### 開発の進め方 — 作業の手順と約束ごと
 
-| ファイル                                                       | 内容                                       |
-| -------------------------------------------------------------- | ------------------------------------------ |
-| [development/branch-and-pr.md](development/branch-and-pr.md)   | ブランチ名・コミットメッセージ・PR・マージ |
-| [development/issues-and-adr.md](development/issues-and-adr.md) | Issue・ADR・ドキュメントの住み分け         |
-| [development/parallel.md](development/parallel.md)             | Issue を並行して進めるときの決まり         |
+| ファイル                                                       | 内容                                              |
+| -------------------------------------------------------------- | ------------------------------------------------- |
+| [development/branch-and-pr.md](development/branch-and-pr.md)   | ブランチ名・コミットメッセージ・PR・マージ        |
+| [development/issues-and-adr.md](development/issues-and-adr.md) | Issue・ADR・ドキュメントの住み分け                |
+| [development/parallel.md](development/parallel.md)             | Issue を並行して進めるときの決まり                |
+| [development/ai-practice.md](development/ai-practice.md)       | pathly での AI 駆動開発の今の姿と学び（話題ごと） |
 
 ### 決定（Why this way）
 

@@ -76,3 +76,4 @@
 | [0058](0058-names-saved-with-the-detail-screen.md)          | 名前は、その対象の詳細の中では画面の［保存］で確定し、ほかの画面からはすぐ入れる                                           | Accepted |
 | [0059](0059-plan-track-links-saved-with-the-plan.md)        | 計画の詳細での経路の結び付け・外しも、計画の［保存］で確定する（一つ戻す・下書きにも入る）                                 | Accepted |
 | [0060](0060-plans-are-completed-by-hand-when-asked.md)      | 完了は自動で付けず、記録を止めたとき・保存で新しく条件に当たったときに聞き、詳細に帯を出す                                 | Accepted |
+| [0061](0061-claude-md-keeps-only-always-needed-rules.md)    | CLAUDE.md には「どの作業でも守らないと事故になるもの」だけを置き、詳細はリンク先とスキルに任せる                           | Accepted |

@@ -62,6 +62,7 @@ app/src/main/java/com/pathly/
 │   ├── settings/      # SharedPreferences（記録間隔・位置の取り方・地図の表示）
 │   ├── tracking/      # 記録サービスの制御と端末の状態（TrackingController）
 │   ├── work/          # WorkManager のジョブ（名前解決のキャッチアップ）
+│   ├── crash/         # 異常終了の記録（端末内に残す・設定で見る）
 │   └── backup/        # データの書き出し・読み込み
 ├── domain/            # ドメイン層
 │   ├── model/         # ドメインモデル
