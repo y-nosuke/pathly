@@ -49,7 +49,7 @@ internal fun rememberSearchPick(
 /**
  * 検索で選んだ施設の地図の印（地図に施設のアイコンが無いこともあるので示す）。
  * 未登録なら青い「＋」のピン（これから登録するもの）、登録済みならその場所の丸い印（レイヤーの「登録済みの場所」と同じ見た目・
- * その場所の位置）。登録済みかを引き終わるまでは出さない。
+ * その場所の位置。ほかの印に紛れないよう手前に出し、名前の吹き出しも出す）。登録済みかを引き終わるまでは出さない。
  */
 @Composable
 @GoogleMapComposable
@@ -62,7 +62,7 @@ internal fun SearchPickMarker(
   if (!pick.checked) return
   val registered = pick.place
   if (registered != null) {
-    RegisteredPlaceSingleMarker(registered, icons, infoWindow)
+    RegisteredPlaceSingleMarker(registered, icons, infoWindow, highlighted = true)
     return
   }
   val position = remember(result.latitude, result.longitude) { LatLng(result.latitude, result.longitude) }
