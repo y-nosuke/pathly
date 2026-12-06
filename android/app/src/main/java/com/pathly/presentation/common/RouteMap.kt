@@ -388,16 +388,18 @@ internal fun RegisteredPlaceMarker(bg: Color, @DrawableRes glyph: Int, wishlistF
 
 /**
  * [badge] の右上へ「行きたい」の小さな旗を重ねる。1 件のマーカーとまとまりで共用。
- * いま行きたい＝橙の丸に塗りの旗、行きたいで行ったことがある＝緑の丸に、輪郭の旗と丸いチェック
+ * いま行きたい＝紅の丸に塗りの旗、行きたいで行ったことがある＝緑の丸に、輪郭の旗と丸いチェック
  * （一覧の旗 [WishlistFlagButton] と同じ 3 通り。色で「いま」を目立たせる → adr/0036）、それ以外＝旗なし。
  *
  * 業種をグリフに使うようになって、旗をグリフで示せなくなったため別の場所へ逃がした。
  * 余白を左右対称に取り、下端をバッジの下端に揃えているのは、**マーカーの基準点（下端中央）を
  * ずらさない**ため。ここを崩すとピンが指す座標が実際の場所からずれる。
  *
- * 旗は丸のフチに半分かぶせ、余白を最小（4dp）にしている。マーカーは画像の矩形でタップを拾う
+ * 旗は丸のフチに半分かぶせ、余白を最小（4〜5dp）にしている。マーカーは画像の矩形でタップを拾う
  * （形で当たり判定を切り抜く API は無い）ので、透明な余白が広いと丸の外側のタップまで
  * マーカーに取られるため。
+ *
+ * いま行きたいの旗は、引いた地図でも拾えるよう一回り大きくする（20dp。行きたいで行ったの旗は 16dp → adr/0063）。
  */
 @Composable
 private fun WithWishlistFlag(flag: WishlistFlag, badge: @Composable () -> Unit) {
@@ -405,13 +407,15 @@ private fun WithWishlistFlag(flag: WishlistFlag, badge: @Composable () -> Unit) 
     badge()
     return
   }
+  val active = flag == WishlistFlag.ACTIVE
+  val inset = if (active) 5.dp else 4.dp
   Box(contentAlignment = Alignment.TopEnd) {
-    Box(modifier = Modifier.padding(start = 4.dp, end = 4.dp, top = 4.dp)) {
+    Box(modifier = Modifier.padding(start = inset, end = inset, top = inset)) {
       badge()
     }
     Box(
       modifier = Modifier
-        .size(16.dp)
+        .size(if (active) 20.dp else 16.dp)
         .background(if (flag == WishlistFlag.ACTIVE) PathlyMapColors.Wishlist else PathlyMapColors.PlaceVisited, CircleShape)
         .border(1.5.dp, PathlyMapColors.OnMarker, CircleShape),
       contentAlignment = Alignment.Center,
@@ -422,8 +426,8 @@ private fun WithWishlistFlag(flag: WishlistFlag, badge: @Composable () -> Unit) 
         ),
         contentDescription = null,
         tint = PathlyMapColors.OnMarker,
-        // 輪郭の旗は細いので、塗りの旗より一回り大きくして潰れないようにする。
-        modifier = Modifier.size(if (flag == WishlistFlag.ACTIVE) 9.dp else 11.dp),
+        // 輪郭の旗は細いので、丸に対して大きめにして潰れないようにする。
+        modifier = Modifier.size(if (active) 12.dp else 11.dp),
       )
     }
   }
