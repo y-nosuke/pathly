@@ -46,7 +46,10 @@
 ## worktree
 
 - Claude Desktop では、Issue を 2 つ以上頼まれたら、頼まれたセッション（親）が Issue ごとに**子のセッションを worktree 付きで立て**、
-  子が作業する（[start-issue](../../.claude/skills/start-issue/SKILL.md) の 2）。親は受付、作業・確認・承認は子のチャットで行う。
+  子が作業する（[start-issue](../../.claude/skills/start-issue/SKILL.md) の 2）。子はまず仕様をユーザーと決め、触る画面・層・
+  DB を変えるかを Issue のコメントに残して報告し、待つ。親はその報告から上の「並べ方の決まり」でどれを並べ・どの順にするかを
+  計画してユーザーの OK を取り、子に「進めて」と送る。並べ方を子の報告の後に決めるのは、どこを触るかは仕様を決めて初めて
+  はっきりするため。仕様の相談・作業・確認・承認は子のチャットで行い、親は並べ方だけを受け持つ。
   1 つだけなら子は立てず、頼まれたセッションが `EnterWorktree` で worktree を切って作業する。本体はいつも main のままにしておき、
   途中で別の Issue を頼まれたら、そちらを子のセッションに出す。
   worktree は `.claude/worktrees/` に作られる（`.git/info/exclude` で git の対象外）。

@@ -87,9 +87,16 @@ PR の中のコミットは、それぞれの中身に合った種類で分け�
 - **マージコミットでマージする。squash / rebase マージはリポジトリの設定で無効にしている。**
   versionCode は main のコミット数から決まるため、squash するとブランチ上でビルドした版より
   マージ後の main の版が小さくなりうる（[release.md](../designs/release.md)）。
-- **Issue の完了の条件が全部満たせた PR は、出したときに自動マージ（マージコミット）にする**。必須チェック（`build` と
-  `instrumented-test`）が通ると GitHub がマージする。1 つでも満たせない項目が残る PR は自動マージにせず、
-  扱いを決めてから手でマージする（[issues-and-adr.md](issues-and-adr.md)）。Dependabot の PR は自動マージにしない（下の節）。
+- **PR が受け持つ完了の条件が全部満たせたら、出したときに自動マージ（マージコミット）にする**。必須チェック（`build` と
+  `instrumented-test`）が通ると GitHub がマージする。受け持つ項目は、Issue を 1 本で閉じる PR なら完了の条件の全部、
+  何本かの PR に分けたなら、その PR に割り当てた項目（`Refs` の PR でも、割り当てた項目が全部満たせれば自動マージにする）。
+  マージした後でないと確かめられない `（マージ後）` の項目は、受け持つ項目に数えない。その項目が残るなら PR は `Refs` にし、
+  Issue は次に別の Issue に着手するときに一緒に確かめて閉じる（[issues-and-adr.md](issues-and-adr.md)）。
+  1 つでも満たせない項目が残る PR は自動マージにせず、扱いを決めてから手でマージする（[issues-and-adr.md](issues-and-adr.md)）。
+  Dependabot の PR は自動マージにしない（下の節）。
+- Claude Desktop では、自動マージにした `Closes` の PR は、マージされたらセッションをアーカイブする設定（`auto_archive_on_close`）にする。
+  マージに気づいて後片付けを頼む手間をなくすため。`Refs` の PR は Issue の作業が続くのでアーカイブしない
+  （[start-issue](../../.claude/skills/start-issue/SKILL.md) の 9・10）。
 - マージしたブランチは GitHub 上で自動で消える。手元は `git branch -d <ブランチ>` と `git fetch --prune` で消す。
 
 ### main の守り
