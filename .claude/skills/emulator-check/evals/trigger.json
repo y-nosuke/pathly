@@ -1,0 +1,82 @@
+[
+  {
+    "query": "エミュレータで画面を見て確かめて",
+    "should_trigger": true
+  },
+  {
+    "query": "instrumented test を回して",
+    "should_trigger": true
+  },
+  {
+    "query": "PlanListScreenTest だけ回して",
+    "should_trigger": true
+  },
+  {
+    "query": "DB を変えたので、データ層のテストをエミュレータで回して",
+    "should_trigger": true
+  },
+  {
+    "query": "リリース版を作って、エミュレータで R8 で壊れていないか触って",
+    "should_trigger": true
+  },
+  {
+    "query": "地域の名前が長いときにチップがはみ出さないか、スクリーンショットで見て",
+    "should_trigger": true
+  },
+  {
+    "query": "エミュレータが固まってテストが進まない",
+    "should_trigger": true
+  },
+  {
+    "query": "CI の instrumented-test が落ちた。どのクラスか手元で回して確かめて",
+    "should_trigger": true
+  },
+  {
+    "query": "スマホに入れる前に、自分で画面を触って確かめて",
+    "should_trigger": true
+  },
+  {
+    "query": "push 前の確認を回して",
+    "should_trigger": true
+  },
+  {
+    "query": "スマホに入れて",
+    "should_trigger": false
+  },
+  {
+    "query": "スマホで確かめたいので開発版を入れてほしい",
+    "should_trigger": false
+  },
+  {
+    "query": "動作確認の手順を教えて。スマホで触ってみる",
+    "should_trigger": false
+  },
+  {
+    "query": "リリースして",
+    "should_trigger": false
+  },
+  {
+    "query": "スマホのアプリを更新して",
+    "should_trigger": false
+  },
+  {
+    "query": "PlanRepository のユニットテストが落ちている理由を調べて",
+    "should_trigger": false
+  },
+  {
+    "query": "計画の画面の形を、作る前に文字の図で見せて",
+    "should_trigger": false
+  },
+  {
+    "query": "仕様とテストの対応の決まり（designs/testing.md）を教えて",
+    "should_trigger": false
+  },
+  {
+    "query": "地図のタップの instrumented test を 1 本足して",
+    "should_trigger": false
+  },
+  {
+    "query": "#300 をやって",
+    "should_trigger": false
+  }
+]

@@ -1,0 +1,82 @@
+[
+  {
+    "query": "スマホに入れて",
+    "should_trigger": true
+  },
+  {
+    "query": "コミットしてスマホに入れてください",
+    "should_trigger": true
+  },
+  {
+    "query": "今のブランチの開発版をスマホに入れて、動作確認の手順を教えて",
+    "should_trigger": true
+  },
+  {
+    "query": "スマホで確かめたいので開発版を入れてほしい",
+    "should_trigger": true
+  },
+  {
+    "query": "外出中なんだけど、今の変更をスマホで試したい",
+    "should_trigger": true
+  },
+  {
+    "query": "動作確認の手順を教えて。スマホで触ってみる",
+    "should_trigger": true
+  },
+  {
+    "query": "スマホに開発版を入れようとしたら adb で見つからないみたい",
+    "should_trigger": true
+  },
+  {
+    "query": "#326 の直しをスマホで試したいので入れて",
+    "should_trigger": true
+  },
+  {
+    "query": "スマホの開発版を最新のコミットに入れ替えて",
+    "should_trigger": true
+  },
+  {
+    "query": "さっき直したドラッグの動き、実機で確かめたい",
+    "should_trigger": true
+  },
+  {
+    "query": "スマホのアプリを更新して",
+    "should_trigger": false
+  },
+  {
+    "query": "v0.6.0 を出してスマホにも入れて",
+    "should_trigger": false
+  },
+  {
+    "query": "エミュレータで画面を見て、はみ出していないか確かめて",
+    "should_trigger": false
+  },
+  {
+    "query": "instrumented test を回して",
+    "should_trigger": false
+  },
+  {
+    "query": "スマホの画面の幅でレイアウトが崩れないか、エミュレータで見て",
+    "should_trigger": false
+  },
+  {
+    "query": "リリース版を入れる前に、R8 で壊れていないか確かめて",
+    "should_trigger": false
+  },
+  {
+    "query": "スマホのリリース版のデータを書き出す方法を教えて",
+    "should_trigger": false
+  },
+  {
+    "query": "スマホで地図が真っ白になる不具合を Issue にして",
+    "should_trigger": false
+  },
+  {
+    "query": "スマホに入っている開発版の「異常終了の記録」を読んで、落ちた原因を調べて",
+    "should_trigger": false
+  },
+  {
+    "query": "#12 をやって",
+    "should_trigger": false
+  }
+]
