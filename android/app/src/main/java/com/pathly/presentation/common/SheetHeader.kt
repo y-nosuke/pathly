@@ -46,7 +46,7 @@ import com.pathly.ui.theme.PathlySpacing
  * シートの見出しの行（つまみの行のすぐ下。本文の外に置き、スクロールしない → docs/designs/ui.md の「シートの中身の型」）。
  *
  * 見出しは titleMedium の太（2 行まで）、[subtitle] はその下の薄字。[onTitleClick] があれば見出しを押せるようにし（名前を変える）、
- * 右に小さな鉛筆を添える。[actions] は右端に置く補助の操作（すべて外す・すべて見る・閉じる・⋮）。アイコンのボタンは端から 4dp まで
+ * 右に小さな鉛筆を添える。[badge] は見出しのすぐ右に添える印。[actions] は右端に置く補助の操作（すべて外す・すべて見る・閉じる・⋮）。アイコンのボタンは端から 4dp まで
  * 寄せ、文字だけの見出しは本文と同じ 20dp でそろえる。上のバーに見出しがある画面（詳細）のシートには置かない。
  */
 @Composable
@@ -60,6 +60,8 @@ fun SheetHeader(
   titleColor: Color = Color.Unspecified,
   /** 右端の操作があるか。あれば右の余白をアイコンのボタンに合わせて詰める。 */
   hasActions: Boolean = false,
+  /** 見出しのすぐ右に添える小さな印（場所のシートの「登録済み」「未登録」）。 */
+  badge: (@Composable () -> Unit)? = null,
   actions: @Composable RowScope.() -> Unit = {},
 ) {
   Row(
@@ -107,6 +109,8 @@ fun SheetHeader(
             modifier = Modifier.size(16.dp),
           )
         }
+        // 名前が長くても見えるよう、見出しの字が先に省略される（字の weight は fill = false）。
+        badge?.invoke()
       }
       subtitle?.let {
         Text(

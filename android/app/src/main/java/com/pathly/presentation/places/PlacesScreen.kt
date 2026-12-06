@@ -53,7 +53,6 @@ import com.google.android.gms.maps.model.CameraPosition
 import com.google.android.gms.maps.model.LatLng
 import com.google.maps.android.compose.GoogleMap
 import com.google.maps.android.compose.MapUiSettings
-import com.google.maps.android.compose.MarkerState
 import com.google.maps.android.compose.rememberCameraPositionState
 import com.pathly.R
 import com.pathly.domain.model.Place
@@ -61,16 +60,14 @@ import com.pathly.domain.model.PlaceCategory
 import com.pathly.domain.model.PlaceSearchResult
 import com.pathly.domain.model.PlaceVisit
 import com.pathly.domain.model.Priority
+import com.pathly.domain.model.RegisteredPlace
 import com.pathly.presentation.common.LIST_SEPARATOR
-import com.pathly.presentation.common.MapMarker
-import com.pathly.presentation.common.MapPinMarker
 import com.pathly.presentation.common.SwipeDismissSnackbarHost
 import com.pathly.presentation.common.formatStay
 import com.pathly.presentation.common.heightOf
 import com.pathly.presentation.common.rememberFloatingSheetState
 import com.pathly.presentation.common.rememberMapInfoWindowState
 import com.pathly.presentation.common.tintedColors
-import com.pathly.ui.theme.PathlyMapColors
 import com.pathly.ui.theme.PathlySpacing
 import com.pathly.ui.theme.PathlyTheme
 import com.pathly.util.DateFormatters
@@ -177,6 +174,8 @@ fun SearchAddRoute(
       )
       onDone()
     },
+    placeEdit = viewModel.placeEdit,
+    registeredPlaces = remember(uiState.items) { uiState.items.map { it.toRegisteredPlace() } },
   )
 }
 
@@ -208,6 +207,8 @@ private fun SearchAddContent(
   onBackToPredictions: () -> Unit,
   onCancel: () -> Unit,
   onRegister: (lat: Double, lng: Double, name: String?, wishlist: Boolean, priority: Priority, visited: Boolean, memo: String?, googlePlaceId: String?, googleName: String?) -> Unit,
+  placeEdit: PlaceEditUi,
+  registeredPlaces: List<RegisteredPlace>,
   modifier: Modifier = Modifier,
 ) {
   val result = search.result
@@ -217,6 +218,8 @@ private fun SearchAddContent(
       result = result,
       onBack = onBackToPredictions,
       onRegister = onRegister,
+      placeEdit = placeEdit,
+      registeredPlaces = registeredPlaces,
       modifier = modifier,
     )
     return
@@ -257,6 +260,10 @@ private fun SearchResultForm(
   result: PlaceSearchResult,
   onBack: () -> Unit,
   onRegister: (lat: Double, lng: Double, name: String?, wishlist: Boolean, priority: Priority, visited: Boolean, memo: String?, googlePlaceId: String?, googleName: String?) -> Unit,
+  // 選んだ施設が登録済みなら、その場所の編集をこの画面のシートで開く（地図の画面の場所シートと同じ）。
+  placeEdit: PlaceEditUi,
+  // 全部の登録済みの場所（選んだ施設が登録済みのとき、その場所の印を出すため）。
+  registeredPlaces: List<RegisteredPlace>,
   modifier: Modifier = Modifier,
 ) {
   val position = LatLng(result.latitude, result.longitude)
@@ -266,6 +273,7 @@ private fun SearchResultForm(
   val sheetState = rememberFloatingSheetState(peekFraction = PLACE_SHEET_PEEK_FRACTION)
   // マーカーの吹き出しをシステムバックで閉じられるようにする。
   val infoWindow = rememberMapInfoWindowState()
+  val pick = rememberSearchPick(result, registeredPlaces, placeEdit::registeredPlaceFor)
 
   Box(modifier = modifier.fillMaxSize()) {
     // 検索で選んだ場所を地図で示す（どこか視覚的に分かるように）。
@@ -280,19 +288,8 @@ private fun SearchResultForm(
         myLocationButtonEnabled = false,
       ),
     ) {
-      // 検索結果のプレビュー。まだ登録していない＝これから決めるものなのでピン。
-      val markerState = remember(position) { MarkerState(position = position) }
-      MapMarker(
-        "search-result",
-        position.latitude,
-        position.longitude,
-        infoWindow = infoWindow,
-        state = markerState,
-        title = result.name,
-        bubbleColor = PathlyMapColors.Picked,
-      ) {
-        MapPinMarker(bg = PathlyMapColors.Picked, glyph = R.drawable.ic_add)
-      }
+      // 検索結果のプレビュー。未登録＝これから決めるものなのでピン、登録済みならその場所の丸い印。
+      SearchPickMarker(result, pick, infoWindow)
     }
 
     FilledTonalIconButton(
@@ -310,7 +307,16 @@ private fun SearchResultForm(
       target = PlaceSheetTarget.NewSearchResult(result),
       onDismiss = onBack,
       onFetchPoiDetails = { null },
+      onFindRegistered = placeEdit::registeredPlaceFor,
       onRegisterNew = onRegister,
+      onObservePlace = placeEdit::observePlace,
+      onObserveVisits = placeEdit::visitsFor,
+      onSaveExisting = placeEdit::savePlaceEdits,
+      onDeletePlace = placeEdit::deletePlace,
+      onFetchNearbyPois = placeEdit::nearbyPois,
+      onSearchPredictions = placeEdit::predictPlaces,
+      onFetchPrediction = placeEdit::fetchPlaceResult,
+      mergeActions = placeEdit.mergeActions(),
       modifier = Modifier.align(Alignment.BottomCenter),
       sheetState = sheetState,
     )

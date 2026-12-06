@@ -1,6 +1,7 @@
 package com.pathly.presentation.places
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -9,6 +10,7 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -22,6 +24,7 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
@@ -35,6 +38,7 @@ import com.pathly.domain.model.PlacePrediction
 import com.pathly.domain.model.PlaceSearchResult
 import com.pathly.domain.model.PlaceVisit
 import com.pathly.domain.model.Priority
+import com.pathly.domain.model.SameFacilityPlace
 import com.pathly.presentation.common.FloatingSheet
 import com.pathly.presentation.common.FloatingSheetState
 import com.pathly.presentation.common.SheetDetent
@@ -88,6 +92,11 @@ internal class PlaceRegisterOptions(
   val initialWishlist: Boolean,
   /** 登録のボタンの文言（「登録して 2日目に足す」）。 */
   val registerLabel: String,
+  /**
+   * 施設が登録済みのときのボタンの文言（「2日目に足す」）。押すと新しい場所は作らず、その場所を足す。
+   * null なら登録済みの施設は押せない（場所タブ・記録画面などと同じ）。
+   */
+  val addExistingLabel: String? = null,
   /** 見出しの下に足す欄（計画の「足す日」）。 */
   val belowHeading: (@Composable () -> Unit)? = null,
   /** [belowHeading] の高さ。登録のシートのハーフの最低の高さに足す（メモの欄まで見えるように）。 */
@@ -105,6 +114,8 @@ internal fun PlaceActionSheet(
   // 新規登録（空き地点/POI/検索結果）を確定する。近接確認（表示ON=新規/OFF=確認）は呼び出し側に委ねる。
   onRegisterNew: (lat: Double, lng: Double, name: String?, wishlist: Boolean, priority: Priority, visited: Boolean, memo: String?, googlePlaceId: String?, googleName: String?) -> Unit,
   modifier: Modifier = Modifier,
+  // 施設（POI・検索結果）を既に持っている場所。あれば登録のシートでなくその場所の編集を開く（下の Existing 用の引数を使う）。
+  onFindRegistered: suspend (googlePlaceId: String) -> SameFacilityPlace? = { null },
   // 以下は [PlaceSheetTarget.Existing] を渡す画面だけが必要（新規登録専用の画面は既定のままでよい）。
   // 編集中に保存しても最新値を保てるよう、単一 place はリアクティブに購読する。
   onObservePlace: (placeId: Long) -> Flow<PlaceListItem?> = { emptyFlow() },
@@ -135,10 +146,30 @@ internal fun PlaceActionSheet(
   // 非モーダルなのでバックは自分で受ける（モーダルのときは自動で閉じていた）。
   BackHandler { onDismiss() }
 
+  // 施設（POI・検索結果）が登録済みなら、登録のシートでなくその場所の編集を開く（同じ施設は 2 つ作らない → adr/0025）。
+  // 計画から開いたときだけは登録のシートのまま、その場所を足す（[PlaceRegisterOptions.addExistingLabel]）。
+  val facilityId = when (target) {
+    is PlaceSheetTarget.NewPoi -> target.poi.placeId
+    is PlaceSheetTarget.NewSearchResult -> target.result.googlePlaceId
+    else -> null
+  }
+  val lookup by produceState(
+    if (facilityId == null) RegisteredLookup.NotRegistered else RegisteredLookup.Checking,
+    facilityId,
+  ) {
+    if (facilityId != null) {
+      // 引けなかったら登録のシートを出す（登録しても同じ施設の場所は作られない → adr/0025）。
+      val found = runCatching { onFindRegistered(facilityId) }.getOrNull()
+      value = found?.let { RegisteredLookup.Registered(it) } ?: RegisteredLookup.NotRegistered
+    }
+  }
+  val registered = (lookup as? RegisteredLookup.Registered)?.place
+  val editExisting = registered?.takeIf { registerOptions?.addExistingLabel == null }
+
   // 登録のシートだけ、ハーフをメモの欄まで見える高さ以上にする（横向き・文字が大きい設定では 4 割に収まらない）。
   // 場所詳細などと同じ state を使い回すので、登録でなくなったら・閉じたら元の高さに戻す。
   // 下の開き直しより先に置く（開き直す先のハーフを先に決める）。
-  val isNew = target !is PlaceSheetTarget.Existing
+  val isNew = target !is PlaceSheetTarget.Existing && editExisting == null
   // 計画から開くと行きたいが初めから入っていて優先度の行が出るので、その分も足す。
   val registerExtra = (registerOptions?.belowHeadingHeight ?: 0.dp) +
     (if (registerOptions?.initialWishlist == true) PRIORITY_ROW_HEIGHT else 0.dp)
@@ -154,48 +185,15 @@ internal fun PlaceActionSheet(
   // 畳んでいる間は地図が全面に見える。入力内容は保持したままなので、ここから戻せる。
   // 本文はシートの中でスクロールし、登録・保存は下端に固定する（各編集部の SheetFormLayout）。
   FloatingSheet(state = sheetState, modifier = modifier, restoreLabel = "▲ 入力に戻る") {
-    when (target) {
-      is PlaceSheetTarget.NewPoint -> NewPlaceEditor(
-        latLng = target.latLng,
-        googlePlaceId = null,
-        initialName = null,
-        knownDetails = null,
-        onFetchPoiDetails = onFetchPoiDetails,
-        onRegisterNew = onRegisterNew,
-        onDismiss = onDismiss,
-        closeNow = closeNow,
-        unsaved = unsaved,
-        options = registerOptions,
-      )
-
-      is PlaceSheetTarget.NewPoi -> NewPlaceEditor(
-        latLng = target.poi.latLng,
-        googlePlaceId = target.poi.placeId,
-        initialName = target.poi.name,
-        knownDetails = null,
-        onFetchPoiDetails = onFetchPoiDetails,
-        onRegisterNew = onRegisterNew,
-        onDismiss = onDismiss,
-        closeNow = closeNow,
-        unsaved = unsaved,
-        options = registerOptions,
-      )
-
-      is PlaceSheetTarget.NewSearchResult -> NewPlaceEditor(
-        latLng = LatLng(target.result.latitude, target.result.longitude),
-        googlePlaceId = target.result.googlePlaceId,
-        initialName = target.result.name,
-        knownDetails = target.result,
-        onFetchPoiDetails = onFetchPoiDetails,
-        onRegisterNew = onRegisterNew,
-        onDismiss = onDismiss,
-        closeNow = closeNow,
-        unsaved = unsaved,
-        options = registerOptions,
-      )
-
-      is PlaceSheetTarget.Existing -> ExistingPlaceEditor(
-        placeId = target.placeId,
+    // 編集する場所（登録済みの場所を押した・登録済みの施設を選んだ）と、施設の選び直しを開いておくか。
+    val existing = when {
+      target is PlaceSheetTarget.Existing -> target.placeId to target.openLinkPicker
+      editExisting != null -> editExisting.placeId to false
+      else -> null
+    }
+    when {
+      existing != null -> ExistingPlaceEditor(
+        placeId = existing.first,
         onObservePlace = onObservePlace,
         onObserveVisits = onObserveVisits,
         onSaveExisting = onSaveExisting,
@@ -206,10 +204,58 @@ internal fun PlaceActionSheet(
         onFetchPrediction = onFetchPrediction,
         onAddStop = onAddStop,
         mergeActions = mergeActions,
-        openLinkPicker = target.openLinkPicker,
+        openLinkPicker = existing.second,
         onDismiss = onDismiss,
         closeNow = closeNow,
         unsaved = unsaved,
+      )
+
+      // 登録済みかを引いている間（端末の中を引くだけなのですぐ終わる）。登録のシートを出してから入れ替えないように待つ。
+      lookup == RegisteredLookup.Checking -> Box(
+        modifier = Modifier.fillMaxWidth().padding(PathlySpacing.xxl),
+        contentAlignment = Alignment.Center,
+      ) { CircularProgressIndicator() }
+
+      target is PlaceSheetTarget.NewPoint -> NewPlaceEditor(
+        latLng = target.latLng,
+        googlePlaceId = null,
+        initialName = null,
+        knownDetails = null,
+        registered = null,
+        onFetchPoiDetails = onFetchPoiDetails,
+        onRegisterNew = onRegisterNew,
+        onDismiss = onDismiss,
+        closeNow = closeNow,
+        unsaved = unsaved,
+        options = registerOptions,
+      )
+
+      target is PlaceSheetTarget.NewPoi -> NewPlaceEditor(
+        latLng = target.poi.latLng,
+        googlePlaceId = target.poi.placeId,
+        initialName = target.poi.name,
+        knownDetails = null,
+        registered = registered,
+        onFetchPoiDetails = onFetchPoiDetails,
+        onRegisterNew = onRegisterNew,
+        onDismiss = onDismiss,
+        closeNow = closeNow,
+        unsaved = unsaved,
+        options = registerOptions,
+      )
+
+      target is PlaceSheetTarget.NewSearchResult -> NewPlaceEditor(
+        latLng = LatLng(target.result.latitude, target.result.longitude),
+        googlePlaceId = target.result.googlePlaceId,
+        initialName = target.result.name,
+        knownDetails = target.result,
+        registered = registered,
+        onFetchPoiDetails = onFetchPoiDetails,
+        onRegisterNew = onRegisterNew,
+        onDismiss = onDismiss,
+        closeNow = closeNow,
+        unsaved = unsaved,
+        options = registerOptions,
       )
     }
   }
@@ -261,7 +307,8 @@ private val REGISTER_SHEET_MIN_PEEK_SPACING = 236.dp
 /**
  * 未登録の地点/施設を場所として登録する編集部。施設（POI・検索結果）なら Google 情報
  * （カテゴリ/住所）をプレビューする。[knownDetails] があれば取得済みとしてそれを使い、
- * 無ければ [googlePlaceId] から引く。
+ * 無ければ [googlePlaceId] から引く。[registered] は施設を持つ場所が既にあるとき（計画から開いたときだけ来る）で、
+ * 登録のボタンはその場所を足すボタン（[PlaceRegisterOptions.addExistingLabel]）になる。
  */
 @Composable
 private fun ColumnScope.NewPlaceEditor(
@@ -269,6 +316,7 @@ private fun ColumnScope.NewPlaceEditor(
   googlePlaceId: String?,
   initialName: String?,
   knownDetails: PlaceSearchResult?,
+  registered: SameFacilityPlace?,
   onFetchPoiDetails: suspend (googlePlaceId: String) -> PlaceSearchResult?,
   onRegisterNew: (lat: Double, lng: Double, name: String?, wishlist: Boolean, priority: Priority, visited: Boolean, memo: String?, googlePlaceId: String?, googleName: String?) -> Unit,
   onDismiss: () -> Unit,
@@ -291,6 +339,8 @@ private fun ColumnScope.NewPlaceEditor(
   val details by produceState(knownDetails, latLng, googlePlaceId) {
     value = knownDetails ?: googlePlaceId?.let { onFetchPoiDetails(it) }
   }
+  // 計画から開いたときは、登録済みの施設ならその場所を足す（新しい場所は作らず、登録の処理がその場所を返す）。
+  val addExistingLabel = options?.addExistingLabel?.takeIf { registered != null }
 
   val register = {
     // 名前欄は空で始まるので、入力があれば自分で付けた名前。ただし候補を書き換えずに
@@ -326,7 +376,11 @@ private fun ColumnScope.NewPlaceEditor(
   }
 
   // 施設なら名前を見出しに。名前を持たない地点は、何をしようとしているかを出す。本文の外に置き、スクロールしても残す。
-  SheetHeader(title = initialName ?: "この地点を場所として登録")
+  SheetHeader(
+    title = initialName ?: "この地点を場所として登録",
+    // 計画から登録済みの施設を開いたときだけ「登録済み」（その場所を足す）。ふつうは「未登録」。
+    badge = { PlaceRegistrationChip(registered = registered != null) },
+  )
   SheetFormLayout(
     actions = {
       TextButton(onClick = onDismiss) { Text("やめる") }
@@ -334,7 +388,7 @@ private fun ColumnScope.NewPlaceEditor(
         register()
         // 登録したので聞かずに閉じる。
         closeNow()
-      }, modifier = Modifier.testTag("placeRegister")) { Text(options?.registerLabel ?: "登録") }
+      }, modifier = Modifier.testTag("placeRegister")) { Text(addExistingLabel ?: options?.registerLabel ?: "登録") }
     },
   ) {
     PlaceFormBody(
@@ -355,6 +409,41 @@ private fun ColumnScope.NewPlaceEditor(
       visitedContent = { VisitedToggle(visited) { visited = it } },
     )
   }
+}
+
+/**
+ * 地図の場所のシートの見出しに添える「登録済み」「未登録」の印。登録のシートと編集のシートを、ぱっと見で見分けるため。
+ * 押せるものではないので、ボタンに見えないよう小さく平らにする（登録済み＝塗り、未登録＝枠だけ）。
+ */
+@Composable
+internal fun PlaceRegistrationChip(registered: Boolean, modifier: Modifier = Modifier) {
+  val colors = MaterialTheme.colorScheme
+  Surface(
+    shape = MaterialTheme.shapes.small,
+    color = if (registered) colors.secondaryContainer else Color.Transparent,
+    contentColor = if (registered) colors.onSecondaryContainer else colors.onSurfaceVariant,
+    border = if (registered) null else BorderStroke(1.dp, colors.outline),
+    modifier = modifier.testTag(if (registered) "placeRegisteredChip" else "placeUnregisteredChip"),
+  ) {
+    Text(
+      text = if (registered) "登録済み" else "未登録",
+      style = MaterialTheme.typography.labelMedium,
+      maxLines = 1,
+      modifier = Modifier.padding(horizontal = PathlySpacing.sm, vertical = PathlySpacing.xxs),
+    )
+  }
+}
+
+/** 場所のシートの施設（POI・検索結果）が登録済みかを引いた結果。 */
+private sealed interface RegisteredLookup {
+  /** 引いている途中。 */
+  data object Checking : RegisteredLookup
+
+  /** 未登録の施設・空き地点（登録のシートを出す）。 */
+  data object NotRegistered : RegisteredLookup
+
+  /** その施設を持つ場所が既にある（その場所の編集を出す）。 */
+  data class Registered(val place: SameFacilityPlace) : RegisteredLookup
 }
 
 /**

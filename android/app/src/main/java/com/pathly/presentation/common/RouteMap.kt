@@ -282,20 +282,33 @@ internal fun RegisteredPlaceMarkers(
 // **負の値にしない。** 地図（LATEST レンダラー）は負の zIndex を効かせず、0 と同じ扱いで後から足した方を前に出す。
 private const val REGISTERED_PLACE_Z_INDEX = 0f
 
+// 検索で選んだ登録済みの場所。ほかの印（経路・立ち寄り・計画の番号）より手前に出す。
+private const val HIGHLIGHTED_PLACE_Z_INDEX = 10f
+
 // まとまりをタップして寄ったとき、端の場所が画面の縁に貼り付かないための余白。
 private val ClusterBoundsPadding = 64.dp
 
-/** 1 件の登録済みの場所のマーカー。タップの意味（編集／紐付け）は呼び出し側が決める。 */
+/**
+ * 1 件の登録済みの場所のマーカー。タップの意味（編集／紐付け）は呼び出し側が決める。
+ * まとまりにせず 1 件だけ出すとき（検索で選んだ施設が登録済みのとき）にも使う。
+ *
+ * @param highlighted 検索で選んだ場所として目立たせるか。ほかの印より手前に出し、名前の吹き出しを初めから出す
+ *   （登録済みの場所が密集したところでも、どれか分かるように）。吹き出しは画面の一部なので、バックでは閉じない。
+ */
 @Composable
 @GoogleMapComposable
-private fun RegisteredPlaceSingleMarker(
+internal fun RegisteredPlaceSingleMarker(
   place: RegisteredPlace,
   icons: MarkerIconCache,
   infoWindow: MapInfoWindowState,
-  onRegisteredPlaceClick: (RegisteredPlace) -> Unit,
+  onRegisteredPlaceClick: (RegisteredPlace) -> Unit = {},
+  highlighted: Boolean = false,
 ) {
   val placeMarkerState = remember(place.latitude, place.longitude) {
     MarkerState(position = LatLng(place.latitude, place.longitude))
+  }
+  if (highlighted) {
+    LaunchedEffect(placeMarkerState) { placeMarkerState.showInfoWindow() }
   }
   // 色＝訪問状態、グリフ＝業種、右上の旗＝行きたい（いま行きたい／行きたいで行ったことがある）。バッジの見た目はこの 3 つだけで決まるので、それを画像のキーにする。
   // バッジの下に名前を添える（→ specs/map.md）。名前は場所ごとに違うので、キャッシュが Canvas で書き足す。
@@ -315,7 +328,8 @@ private fun RegisteredPlaceSingleMarker(
     title = place.displayName,
     snippet = place.statusLabel,
     anchor = icon.anchor,
-    zIndex = REGISTERED_PLACE_Z_INDEX,
+    zIndex = if (highlighted) HIGHLIGHTED_PLACE_Z_INDEX else REGISTERED_PLACE_Z_INDEX,
+    dismissWithBack = !highlighted,
     bubbleColor = if (place.isVisited) PathlyMapColors.PlaceVisited else PathlyMapColors.PlaceUnvisited,
     onClick = { onRegisteredPlaceClick(place) },
   )

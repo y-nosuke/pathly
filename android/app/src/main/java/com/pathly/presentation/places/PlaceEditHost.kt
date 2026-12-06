@@ -91,6 +91,9 @@ interface PlaceEditUi {
 
   /** [googlePlaceId] の施設を [exceptPlaceId] 以外の場所が持っていればその場所（施設を選んだ直後に確かめる）。 */
   suspend fun placeHoldingFacility(googlePlaceId: String, exceptPlaceId: Long): SameFacilityPlace? = null
+
+  /** [googlePlaceId] の施設を持つ場所（登録のシートで、登録済みなら登録を押せなくする）。place の id は 1 から振るので 0 はどれとも重ならない。 */
+  suspend fun registeredPlaceFor(googlePlaceId: String): SameFacilityPlace? = placeHoldingFacility(googlePlaceId, exceptPlaceId = 0L)
   suspend fun mergeCandidates(item: PlaceListItem): List<PlaceWithDistance>
   fun keepAsSeparatePlace(placeId: Long)
 
@@ -229,6 +232,7 @@ internal fun PlaceEditHost(
       closeNow = closeNow,
       unsaved = unsaved,
       onFetchPoiDetails = placeEdit::fetchPoiDetails,
+      onFindRegistered = placeEdit::registeredPlaceFor,
       onObservePlace = placeEdit::observePlace,
       onObserveVisits = placeEdit::visitsFor,
       // POI か空き地点か、近接確認が要るかの判断は ViewModel（PlaceEditUseCase）が持つ。

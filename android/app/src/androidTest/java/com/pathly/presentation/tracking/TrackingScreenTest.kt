@@ -140,6 +140,8 @@ class TrackingScreenTest {
     placeEdit = mockk(relaxed = true)
     io.mockk.every { placeEdit.nearbyRegisterPrompt } returns MutableStateFlow(null)
     io.mockk.every { placeEdit.deleteUndo } returns MutableStateFlow(PlaceDeleteUndo())
+    // 検索で選んだ施設は未登録（登録済みなら登録のシートでなくその場所の編集が開く）。
+    io.mockk.coEvery { placeEdit.registeredPlaceFor(any()) } returns null
     io.mockk.every { mockViewModel.placeEdit } returns placeEdit
     manualStop = mockk(relaxed = true)
     io.mockk.every { manualStop.nearbyStopPrompt } returns MutableStateFlow(null)

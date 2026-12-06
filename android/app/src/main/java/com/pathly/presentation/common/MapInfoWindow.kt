@@ -199,6 +199,8 @@ internal fun MapMarker(
   state: MarkerState,
   title: String? = null,
   snippet: String? = null,
+  // バックで閉じる対象にするか（上の [MapMarker] と同じ）。
+  dismissWithBack: Boolean = true,
   // マーカーが指す点。画像の幅・高さに対する割合で、既定は下端中央。
   anchor: Offset = Offset(0.5f, 1f),
   zIndex: Float = DEFAULT_MARKER_Z_INDEX,
@@ -210,7 +212,7 @@ internal fun MapMarker(
     onDispose { infoWindow.onMarkerDisposed(state) }
   }
   val handleClick: (com.google.android.gms.maps.model.Marker) -> Boolean = {
-    infoWindow.onMarkerClick(state)
+    if (dismissWithBack) infoWindow.onMarkerClick(state)
     onClick()
     false
   }

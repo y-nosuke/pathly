@@ -84,6 +84,7 @@ import com.pathly.R
 import com.pathly.domain.model.GeoBounds
 import com.pathly.domain.model.GpsPoint
 import com.pathly.domain.model.GpsTrack
+import com.pathly.domain.model.PlaceSearchResult
 import com.pathly.domain.model.Plan
 import com.pathly.domain.model.PlanItem
 import com.pathly.domain.model.RegisteredPlace
@@ -113,6 +114,8 @@ import com.pathly.presentation.places.PlaceActionSheet
 import com.pathly.presentation.places.PlaceDeleteUndoEffect
 import com.pathly.presentation.places.PlaceMergeActions
 import com.pathly.presentation.places.PlaceSheetTarget
+import com.pathly.presentation.places.SearchPickMarker
+import com.pathly.presentation.places.SearchPickState
 import com.pathly.presentation.plans.PlanMapItems
 import com.pathly.presentation.plans.formatClock
 import com.pathly.presentation.stops.ManualStopOrigin
@@ -151,6 +154,9 @@ internal fun TrackingMapView(
   // 手動追加で選んでいる滞在区間（青くハイライト）と、指した地点（青いピン）。
   manualHighlight: List<GpsPoint> = emptyList(),
   manualPickTarget: LatLng? = null,
+  // 検索で選んだ場所と、それが登録済みか（未登録なら青いピン、登録済みならその場所の丸い印 → [SearchPickMarker]）。
+  searchResult: PlaceSearchResult? = null,
+  searchPick: SearchPickState = SearchPickState(checked = false, place = null),
   // シートが出ている分だけ地図の可視領域を狭める（下に隠れる地点を作らない）。
   contentPadding: PaddingValues = PaddingValues(0.dp),
   // 地図で場所を選んだときに、その地点を可視領域へ寄せる。同じ地点を選び直しても
@@ -368,12 +374,16 @@ internal fun TrackingMapView(
       }
       // まとまりをタップして寄ったら追従を止める。止めないと次の現在地の更新でカメラが引き戻される
       // （寄せたのはジェスチャーではないので、手で動かしたときの判定には掛からない）。
+      // 検索で選んだ登録済みの場所は下で 1 件だけ出すので、ここでは除く（二重に出さない）。
+      val searchPlaceId = searchResult?.let { searchPick.place?.placeId }
       RegisteredPlaceMarkers(
-        registeredPlaces.filter { it.placeId !in stopPlaceIds },
+        registeredPlaces.filter { it.placeId !in stopPlaceIds && it.placeId != searchPlaceId },
         infoWindow,
         onClusterExpand = { followUser = false },
         onRegisteredPlaceClick = onRegisteredPlaceClick,
       )
+      // 立ち寄りの場所なら立ち寄りの印があるので重ねて出さない。
+      searchResult?.takeIf { searchPick.place?.placeId !in stopPlaceIds }?.let { SearchPickMarker(it, searchPick, infoWindow) }
       // 地域へ移動の境界: 目印を出している地域を全部描く（目印と一緒に消える）。
       RegionBoundaries(regionPlaceIds, onAvailableChange = { boundaryAvailable = it })
       // 地域へ移動の目印: 地域の中心にピンと名前。見ている地図のどこがその地名かを示す。
