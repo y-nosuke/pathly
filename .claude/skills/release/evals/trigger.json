@@ -1,0 +1,82 @@
+[
+  {
+    "query": "リリースして",
+    "should_trigger": true
+  },
+  {
+    "query": "タグを切って、リリースしてほしい",
+    "should_trigger": true
+  },
+  {
+    "query": "タグ打ってリリースしてほしい",
+    "should_trigger": true
+  },
+  {
+    "query": "v0.6.0 を出して",
+    "should_trigger": true
+  },
+  {
+    "query": "スマホのアプリを更新して",
+    "should_trigger": true
+  },
+  {
+    "query": "計画の機能が揃ったので、次の版を出したい",
+    "should_trigger": true
+  },
+  {
+    "query": "前のリリースから何が入ったかを見て、版を決めてリリースして",
+    "should_trigger": true
+  },
+  {
+    "query": "GitHub Release の最新の APK を、スマホのリリース版に入れて",
+    "should_trigger": true
+  },
+  {
+    "query": "リリースのワークフローが落ちて GitHub Release ができていない。見て",
+    "should_trigger": true
+  },
+  {
+    "query": "普段使いのアプリを最新にしたい",
+    "should_trigger": true
+  },
+  {
+    "query": "スマホに入れて",
+    "should_trigger": false
+  },
+  {
+    "query": "コミットしてスマホに入れてください",
+    "should_trigger": false
+  },
+  {
+    "query": "スマホの開発版を最新のコミットに入れ替えて",
+    "should_trigger": false
+  },
+  {
+    "query": "リリース版を作って、エミュレータで R8 で壊れていないか触って",
+    "should_trigger": false
+  },
+  {
+    "query": "リリースノートに載る PR のタイトルの書き方を教えて",
+    "should_trigger": false
+  },
+  {
+    "query": "Dependabot の PR の中身を見て、マージしてよいか教えて",
+    "should_trigger": false
+  },
+  {
+    "query": "docs/designs/release.md の誤字を直して",
+    "should_trigger": false
+  },
+  {
+    "query": "計画の機能はまだリリースしていないので、DB の版を上げずに直して",
+    "should_trigger": false
+  },
+  {
+    "query": "release.yml の Java の版を 25 に上げて",
+    "should_trigger": false
+  },
+  {
+    "query": "Project の次をやって",
+    "should_trigger": false
+  }
+]
