@@ -181,7 +181,7 @@ internal fun PlaceItemRow(
               Text(
                 text = "行きたいで行った ${item.fulfilledWishCount}回",
                 style = MaterialTheme.typography.labelMedium,
-                color = PathlyTheme.statusColors.visited,
+                color = PathlyTheme.statusColors.fulfilled,
               )
             }
           }

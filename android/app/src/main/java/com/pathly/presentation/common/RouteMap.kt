@@ -388,7 +388,7 @@ internal fun RegisteredPlaceMarker(bg: Color, @DrawableRes glyph: Int, wishlistF
 
 /**
  * [badge] の右上へ「行きたい」の小さな旗を重ねる。1 件のマーカーとまとまりで共用。
- * いま行きたい＝紅の丸に塗りの旗、行きたいで行ったことがある＝緑の丸に、輪郭の旗と丸いチェック
+ * いま行きたい＝紅の丸に塗りの旗、行きたいで行ったことがある＝琥珀の丸に、輪郭の旗と丸いチェック
  * （一覧の旗 [WishlistFlagButton] と同じ 3 通り。色で「いま」を目立たせる → adr/0036）、それ以外＝旗なし。
  *
  * 業種をグリフに使うようになって、旗をグリフで示せなくなったため別の場所へ逃がした。
@@ -416,7 +416,7 @@ private fun WithWishlistFlag(flag: WishlistFlag, badge: @Composable () -> Unit) 
     Box(
       modifier = Modifier
         .size(if (active) 20.dp else 16.dp)
-        .background(if (flag == WishlistFlag.ACTIVE) PathlyMapColors.Wishlist else PathlyMapColors.PlaceVisited, CircleShape)
+        .background(if (flag == WishlistFlag.ACTIVE) PathlyMapColors.Wishlist else PathlyMapColors.WishFulfilled, CircleShape)
         .border(1.5.dp, PathlyMapColors.OnMarker, CircleShape),
       contentAlignment = Alignment.Center,
     ) {
