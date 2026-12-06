@@ -47,14 +47,14 @@ Claude Code がこのリポジトリで作業するときの前提と約束。**
 ### 進め方
 
 - 作業は **Issue** から。「#12 をやって」と言われたら `gh issue view 12` で読み、[Project](https://github.com/users/y-nosuke/projects/3) で In Progress に移してから着手する。やる順番は Project の並び順。未決の案は Claude のメモリに置かず Issue にする（[development/issues-and-adr.md](docs/development/issues-and-adr.md)）。
-- **Claude Desktop では、頼まれた Issue が 1 つならそのセッションで worktree（`EnterWorktree`）を切って進め、2 つ以上なら Issue ごとに子のセッション（worktree）を立てる**。子のときは、ユーザーはコードの確認・承認を子のチャットで直接出す（`start-issue` の 2）。
+- **Claude Desktop では、頼まれた Issue が 1 つならそのセッションで worktree（`EnterWorktree`）を切って進め、2 つ以上なら Issue ごとに子のセッション（worktree）を立てる**。子が仕様を決めて報告し、親が並べ方・順番を計画してから、子が実装に進む。ユーザーは仕様の相談・コードの確認・承認を子のチャットで直接出す（`start-issue` の 2）。
 - ブランチ名は `<種類>/<英語のケバブケース>`、コミットと PR タイトルは `<種類>(<範囲>): <日本語の要約>`。PR 本文に `Closes #12`。PR タイトルはリリースノートになる（[development/branch-and-pr.md](docs/development/branch-and-pr.md)）。
 - 設計の判断（なぜ・没案）は ADR、今の姿は specs / designs に書く。終わった作業の記録は設計書に残さない（[docs/README.md](docs/README.md) の運用ルール）。
 - **GitHub の操作は `gh` コマンドで行う**（GitHub MCP は使わない）。Project の操作は `gh` にしかなく、入口を 1 つにすると許可の設定も揃う。本文は `--body-file` で渡す。
 - **Issue を並行して進めるとき**は、セッションごとに worktree を切り、実装だけを並行にして確認（build・instrumented test・画面・スマホ）は 1 つずつ回す。2 本まで・DB を変える Issue は同時に 1 つだけ（[development/parallel.md](docs/development/parallel.md)）。
 - 繰り返す手順はスキル（`.claude/skills/`）にある: `start-issue`（Issue の着手〜PR）・`emulator-check`（エミュレータでのテスト・確認）・`phone-check`（スマホに開発版を入れて動作確認してもらう）・`release`（リリースとスマホの更新）。
 - 実装の後は、**ユーザーにコードを確認してもらう → OK ならコミット → スマホに開発版を入れて動作確認の手順を示す → ユーザーが確かめてから push・PR** の順（`start-issue` の 8・9）。
-- **commit・push・タグ・マージ・GitHub の設定変更は、ユーザーの確認を取ってから**行う。自動マージは push・PR の確認で一緒に取り、Issue の完了の条件が全部付いたときだけ有効にする（`start-issue` の 9）。
+- **commit・push・タグ・マージ・GitHub の設定変更は、ユーザーの確認を取ってから**行う。自動マージは push・PR の確認で一緒に取り、その PR が受け持つ完了の条件が全部付いたときだけ有効にする（マージした後でないと確かめられない `（マージ後）` の項目は除く。それが残るなら PR は `Refs` にし、次の Issue に着手するときに一緒に確かめて閉じる）。Issue を閉じる PR なら、マージされたらセッションをアーカイブする設定も一緒にする（`start-issue` の 9）。
 - ユーザーへの返答は**日本語**で書く（途中経過の一言も）。
 
 ## 確かめ方
@@ -64,7 +64,7 @@ Claude Code がこのリポジトリで作業するときの前提と約束。**
 | push 前                  | `.claude/skills/emulator-check/run-build.sh`（整形・コンパイル・ユニットテスト。1〜2 分）。lint・release 版は CI の `build` に任せ、手元で `./gradlew build` は回さない（30 分近くかかる）。Kotlin を触ったら `spotlessCheck --rerun-tasks`（増分ビルドで検査が飛ばされることがある）。詳しくは [designs/testing.md](docs/designs/testing.md#ci-と-push-前のゲート) |
 | UI・DB を変えたとき      | `.claude/skills/emulator-check/run-instrumented.sh` で、変えた画面のクラスだけ（DB を変えたら `com.pathly.data` のパッケージ）。素の `connectedDebugAndroidTest` は Wi-Fi のスマホを巻き込むので使わない。全部は PR の CI に任せる。UI はスマホに入れる前にエミュレータで画面も見る。詳しくは `emulator-check` スキル                                               |
 | PR を出す前              | コードを変えたら `code-review` スキルで自分の変更をレビューし、指摘を直す（ドキュメントだけなら省く）                                                                                                                                                                                                                                                               |
-| PR を出した後            | Claude Desktop では CI を自分でポーリングしない。アプリの CI 監視（Auto-fix）を有効にし、失敗したら起こしてもらう。通っても知らせは来ないので、ユーザーに声をかけてもらう                                                                                                                                                                                           |
+| PR を出した後            | Claude Desktop では CI を自分でポーリングしない。アプリの CI 監視（Auto-fix）を有効にし、失敗したら起こしてもらう。通っても知らせは来ない。自動マージにした Issue を閉じる PR は、マージでアプリがセッションをアーカイブする                                                                                                                                        |
 | マージ前                 | CI の `build` と `instrumented-test`（どちらも必須）。マージはマージコミットのみ                                                                                                                                                                                                                                                                                    |
 | リリース前               | R8 はリリース版にしかかからない。`./gradlew assembleRelease` をエミュレータに入れて一通り触る（[designs/release.md](docs/designs/release.md)）                                                                                                                                                                                                                      |
 | 実機でしか見られないもの | GPS の長時間記録など。ユーザーに頼む（Issue の完了の条件に書く）                                                                                                                                                                                                                                                                                                    |
