@@ -90,6 +90,11 @@ stop_gradle() {
 
 # gradle を裏で始める。WATCH_LOG に --console=plain の出力を書く。
 start_gradle() {
+  # worktree には git に入らない android/local.properties（sdk.dir・Maps のキー）が無く、gradle が
+  # 「SDK location not found」で落ちる。無ければ本体からコピーしてから回す。
+  if [ ! -f "$ANDROID_DIR/local.properties" ]; then
+    (cd "$ANDROID_DIR" && ../.claude/skills/start-issue/setup-worktree.sh) || exit 1
+  fi
   WATCH_LOG=${WATCH_LOG:-$(mktemp -t gradle-watch.XXXXXX.log)}
   echo "ログ: $WATCH_LOG"
   (cd "$ANDROID_DIR" && exec ./gradlew --console=plain "$@") > "$WATCH_LOG" 2>&1 &

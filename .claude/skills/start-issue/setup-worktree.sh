@@ -2,7 +2,8 @@
 # 新しい worktree で、git に入らないファイルを本体（最初の worktree）からコピーする。worktree で作業を始めたら 1 回。
 #   .claude/skills/start-issue/setup-worktree.sh
 #
-# - android/local.properties（Google Maps のキー・sdk.dir）。無いとビルドは通るが、開発版の地図が出ない。
+# - android/local.properties（Google Maps のキー・sdk.dir）。無いと gradle が「SDK location not found」で落ちる
+#   （ANDROID_HOME が無いとき）。通っても開発版の地図が出ない。run-build.sh・run-instrumented.sh は、無ければこれを呼ぶ。
 # - すでにあるファイルは上書きしない（本体と違えば知らせる）。
 # - 本体で実行したら何もしない。
 set -u
