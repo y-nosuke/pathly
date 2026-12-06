@@ -78,3 +78,4 @@
 | [0060](0060-plans-are-completed-by-hand-when-asked.md)      | 完了は自動で付けず、記録を止めたとき・保存で新しく条件に当たったときに聞き、詳細に帯を出す                                 | Accepted |
 | [0061](0061-claude-md-keeps-only-always-needed-rules.md)    | CLAUDE.md には「どの作業でも守らないと事故になるもの」だけを置き、詳細はリンク先とスキルに任せる                           | Accepted |
 | [0062](0062-spec-scenarios-and-test-references.md)          | 仕様の振る舞いは場面で書き、テストは仕様の節を指し、その切れを機械で見る。SDD のツールは入れない                           | Accepted |
+| [0063](0063-larger-wishlist-flag-on-map-markers.md)         | 地図のマーカーは色で訪問済みかどうか・旗で行きたいかを示し、いま行きたいの旗を大きく・行きたいで行ったの旗を琥珀にする     | Accepted |

@@ -417,7 +417,7 @@ internal fun PlaceFormBody(
       Text(
         text = it,
         style = MaterialTheme.typography.bodySmall,
-        color = PathlyTheme.statusColors.visited,
+        color = PathlyTheme.statusColors.fulfilled,
       )
     }
 

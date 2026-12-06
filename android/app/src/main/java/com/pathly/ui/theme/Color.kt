@@ -105,20 +105,25 @@ internal val PathlyDarkColorScheme = darkColorScheme(
 
 /**
  * Material 3 の役割に無い「状態」の色。明るい・暗いで値を持ち、ダイナミックカラーでも変えない
- * （緑が「行った」、赤が「行きたい」を表すので、壁紙の色に置き換えると意味が消える）。`PathlyTheme.statusColors` で取る。
+ * （緑が「行った」、赤が「行きたい」、琥珀が「行きたいで行った」を表すので、壁紙の色に置き換えると意味が消える）。`PathlyTheme.statusColors` で取る。
  *
  * @property visited 行った・動いている（訪問済み・記録中）の文字とアイコン。地図の訪問済みの場所と同じ系統の緑。
  * @property wishlist 行きたい（旗・「行きたい ★★★」・優先度の星）の文字とアイコン。地図の行きたいの旗と同じ紅。
  *   地図の終了の赤（[PathlyMapColors.End]）より暗く青みに寄せ、小さな文字でも地と 4.5:1 以上の差を取る。
+ * @property fulfilled 行きたいで行った（旗・「行きたいで行った N回」）の文字とアイコン。行きたいの状態の 1 つなので、
+ *   訪問済みの緑とは別の琥珀にする（緑の本体に緑の旗が重なって見えなかったため → adr/0063）。地図の旗（[PathlyMapColors.WishFulfilled]）
+ *   より暗くし、小さな文字でも地と 4.5:1 以上の差を取る。
  */
 @Immutable
-data class PathlyStatusColors(val visited: Color, val wishlist: Color)
+data class PathlyStatusColors(val visited: Color, val wishlist: Color, val fulfilled: Color)
 
 /** 行きたいの紅（明るいテーマ）。地図の地は明暗で変わらないので、地図の旗にも同じ値を使う。 */
 private val WishlistRed = Color(0xFFC62D42)
 
-internal val PathlyLightStatusColors = PathlyStatusColors(visited = Color(0xFF2E7D32), wishlist = WishlistRed)
-internal val PathlyDarkStatusColors = PathlyStatusColors(visited = Color(0xFF8FD49A), wishlist = Color(0xFFFF8A95))
+internal val PathlyLightStatusColors =
+  PathlyStatusColors(visited = Color(0xFF2E7D32), wishlist = WishlistRed, fulfilled = Color(0xFFA15C00))
+internal val PathlyDarkStatusColors =
+  PathlyStatusColors(visited = Color(0xFF8FD49A), wishlist = Color(0xFFFF8A95), fulfilled = Color(0xFFFFB74D))
 
 /**
  * 計画の版の違いの色（→ docs/specs/plans.md の「変更の履歴」）。足した・外した・変えたを分ける。
@@ -235,6 +240,12 @@ object PathlyMapColors {
    * 一覧・場所の詳細の行きたい（[PathlyStatusColors.wishlist] の明るいテーマ）と同じ紅。
    */
   val Wishlist = WishlistRed
+
+  /**
+   * 「行きたいで行った」の小さな旗のバッジ。行きたいの状態の 1 つなので、訪問済みの本体の緑とは別の琥珀にする
+   * （緑の本体に緑の旗では見えない → adr/0063）。一覧・場所の詳細の [PathlyStatusColors.fulfilled] と同じ系統。
+   */
+  val WishFulfilled = Color(0xFFE08E00)
 
   /** 近くの場所をまとめた数のバッジ。訪問状態の緑・灰と被らない濃い色。 */
   val Cluster = Color(0xFF263238)
