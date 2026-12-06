@@ -88,7 +88,6 @@ import com.pathly.presentation.common.MapControls
 import com.pathly.presentation.common.MapMarker
 import com.pathly.presentation.common.MapNoticeBanner
 import com.pathly.presentation.common.MapOverflowMenuButton
-import com.pathly.presentation.common.MapPinMarker
 import com.pathly.presentation.common.MapRegisteredPlaces
 import com.pathly.presentation.common.MapRoundButton
 import com.pathly.presentation.common.MapTopBar
@@ -116,6 +115,8 @@ import com.pathly.presentation.places.PlacePickerRoute
 import com.pathly.presentation.places.PlaceRegisterOptions
 import com.pathly.presentation.places.PlaceSheetTarget
 import com.pathly.presentation.places.PlacesViewModel
+import com.pathly.presentation.places.SearchPickMarker
+import com.pathly.presentation.places.rememberSearchPick
 import com.pathly.presentation.places.toRegisteredPlace
 import com.pathly.presentation.tracking.RegionMarker
 import com.pathly.presentation.tracking.RegionMarkerBadge
@@ -481,6 +482,11 @@ private fun PlanDetailContent(
     belowHeadingHeight = if (plan.isDayTrip) 0.dp else RegisterDayRowHeight,
     onRegister = { viewModel.prepareRegister(if (plan.isDayTrip) 1 else registerDay) },
   )
+  // 検索で選んだ施設（地図の印を、未登録なら青いピン・登録済みならその場所の丸い印にする）。
+  val searchResult = (placeSheetTarget as? PlaceSheetTarget.NewSearchResult)?.result
+  // 計画に入っている場所も引けるよう、全部の場所から探す（入っていれば番号の印があるので、下で重ねて出さない）。
+  val allPlaces = remember(placesState.items) { placesState.items.map { it.toRegisteredPlace() } }
+  val searchPick = rememberSearchPick(searchResult, allPlaces, viewModel.placeEdit::registeredPlaceFor)
 
   Box(modifier = Modifier.fillMaxSize()) {
     GoogleMap(
@@ -499,7 +505,8 @@ private fun PlanDetailContent(
     ) {
       // 登録済みの場所（レイヤーで出したとき）。押すと、この計画に足すかを聞く。
       // 「＋ 足す」の「地図で選ぶ」の途中なら、その日に足す。
-      RegisteredPlaceMarkers(registeredPlaces.visible, infoWindow) {
+      // 検索で選んだ登録済みの施設は下で 1 件だけ出すので、ここでは除く（二重に出さない）。
+      RegisteredPlaceMarkers(registeredPlaces.visible.filter { it.placeId != searchPick.place?.placeId }, infoWindow) {
         dialog = PlanDialog.AddFromMap(it.placeId, it.name ?: "この場所", pendingAddDay ?: addDay)
         pendingAddDay = null
         pickOnMap = false
@@ -519,22 +526,8 @@ private fun PlanDetailContent(
         snippetOf = { item -> listOfNotNull(dayLabel(plan, item.dayIndex).takeIf { !plan.isDayTrip }, itemTimeLine(item)).joinToString(LIST_SEPARATOR).ifEmpty { null } },
         markerZIndex = PLAN_MARKER_Z_INDEX,
       )
-      // 検索で選んだ施設の青いピン（地図に施設のアイコンが無いこともあるので示す。記録画面と同じ）。
-      (placeSheetTarget as? PlaceSheetTarget.NewSearchResult)?.result?.let { result ->
-        val pick = LatLng(result.latitude, result.longitude)
-        val pickState = remember(pick) { MarkerState(position = pick) }
-        MapMarker(
-          "plan-pick",
-          pick.latitude,
-          pick.longitude,
-          infoWindow = infoWindow,
-          state = pickState,
-          title = result.name,
-          bubbleColor = PathlyMapColors.Picked,
-        ) {
-          MapPinMarker(bg = PathlyMapColors.Picked, glyph = R.drawable.ic_add)
-        }
-      }
+      // 検索で選んだ施設の印（地図に施設のアイコンが無いこともあるので示す。記録画面と同じ）。
+      searchResult?.takeIf { searchPick.place?.placeId !in inPlan }?.let { SearchPickMarker(it, searchPick, infoWindow) }
       // 検索の「地域」で出した地域の境界（目印と一緒に消える）。
       RegionBoundaries(regionPlaceIds, onAvailableChange = { boundaryAvailable = it })
       // 検索の「地域」で出した目印。押すとその地域の範囲へ寄せ直す（保存しない）。

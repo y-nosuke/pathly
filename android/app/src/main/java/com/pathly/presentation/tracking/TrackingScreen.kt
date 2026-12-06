@@ -64,6 +64,7 @@ import com.pathly.presentation.places.PlaceEditHost
 import com.pathly.presentation.places.PlaceEditUi
 import com.pathly.presentation.places.PlaceMessageEffect
 import com.pathly.presentation.places.PlaceSheetTarget
+import com.pathly.presentation.places.rememberSearchPick
 import com.pathly.presentation.plans.PlanCompleteDialog
 import com.pathly.presentation.stops.LiveStopActions
 import com.pathly.presentation.stops.ManualStopHost
@@ -360,6 +361,10 @@ fun TrackingScreen(
     if (adding || focusInNormal) focusOn(LatLng(manual.latitude, manual.longitude))
   }
 
+  // 検索で選んだ場所。登録済みなら、地図の印をその場所の丸い印にする（場所のシートもその場所の編集になる）。
+  val searchResult = (placeSheetTarget as? PlaceSheetTarget.NewSearchResult)?.result
+  val searchPick = rememberSearchPick(searchResult, uiState.registeredPlaces, viewModel.placeEdit::registeredPlaceFor)
+
   Box(modifier = modifier.fillMaxSize()) {
     if (mapContent != null) {
       mapContent()
@@ -409,9 +414,11 @@ fun TrackingScreen(
           val (start, end) = range
           if (pts.size >= 2) pts.subList(start, (end + 1).coerceAtMost(pts.size)) else emptyList()
         }.orEmpty(),
-        // 登録前に選んだ地点の青いピン。手動追加の地点か、検索で選んだ場所（地図の上に施設アイコンが無いこともあるので示す）。
-        manualPickTarget = manualTarget?.let { LatLng(it.latitude, it.longitude) }
-          ?: (placeSheetTarget as? PlaceSheetTarget.NewSearchResult)?.result?.let { LatLng(it.latitude, it.longitude) },
+        // 手動追加で指した地点の青いピン。
+        manualPickTarget = manualTarget?.let { LatLng(it.latitude, it.longitude) },
+        // 検索で選んだ場所の印（地図の上に施設アイコンが無いこともあるので示す）。未登録なら青いピン、登録済みならその場所の丸い印。
+        searchResult = searchResult.takeIf { manualTarget == null },
+        searchPick = searchPick,
         // シートが出ている分だけ可視領域を狭める（ドラッグ中の逐次値ではなく段の確定値）。上は検索窓の分を空け、
         // マーカーを押して地図が寄ったときに吹き出しが検索窓に被らないようにする（ほかの地図の画面と同じ）。
         contentPadding = PaddingValues(top = MapTopBarInset, bottom = activeSheet?.let { it.heightOf(it.detent) } ?: 0.dp),

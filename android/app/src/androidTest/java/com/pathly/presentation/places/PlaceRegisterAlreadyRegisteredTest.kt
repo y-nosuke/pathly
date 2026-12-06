@@ -4,24 +4,31 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performTextInput
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.google.android.gms.maps.model.LatLng
+import com.google.android.gms.maps.model.PointOfInterest
+import com.pathly.domain.model.Place
+import com.pathly.domain.model.PlaceListItem
 import com.pathly.domain.model.PlaceSearchResult
 import com.pathly.domain.model.SameFacilityPlace
 import com.pathly.presentation.common.rememberFloatingSheetState
 import com.pathly.ui.theme.PathlyAndroidTheme
+import kotlinx.coroutines.flow.flowOf
 import org.junit.Assert.assertEquals
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
+import java.util.Date
 
-/** 登録済みの施設を選んだときの登録のシート（→ docs/specs/places.md の「登録済みの施設は登録できない」）。 */
+/** 登録済みの施設を選んだときの場所のシート（→ docs/specs/places.md の「登録済みの施設を選んだらその場所を開く」）。 */
 @RunWith(AndroidJUnit4::class)
 class PlaceRegisterAlreadyRegisteredTest {
 
@@ -36,10 +43,13 @@ class PlaceRegisterAlreadyRegisteredTest {
     addExistingLabel = "2日目に足す",
   )
 
+  private var registers = 0
+  private var savedNote: String? = null
+  private var lookups = 0
+
   private fun setSheet(
     target: PlaceSheetTarget,
     registered: Map<String, SameFacilityPlace>,
-    onRegisterNew: () -> Unit = {},
     options: PlaceRegisterOptions? = null,
   ) {
     composeTestRule.setContent {
@@ -50,8 +60,13 @@ class PlaceRegisterAlreadyRegisteredTest {
             target = target,
             onDismiss = {},
             onFetchPoiDetails = { null },
-            onFindRegistered = { registered[it] },
-            onRegisterNew = { _, _, _, _, _, _, _, _, _ -> onRegisterNew() },
+            onFindRegistered = {
+              lookups++
+              registered[it]
+            },
+            onRegisterNew = { _, _, _, _, _, _, _, _, _ -> registers++ },
+            onObservePlace = { id -> flowOf(item(id)) },
+            onSaveExisting = { _, _, note, _, _, _, _ -> savedNote = note },
             sheetState = state,
             registerOptions = options,
             modifier = Modifier.align(Alignment.BottomCenter),
@@ -62,96 +77,98 @@ class PlaceRegisterAlreadyRegisteredTest {
   }
 
   @Test
-  fun fromPlan_registeredFacility_addsExistingWithoutNotice() {
-    var registers = 0
+  fun registeredFacility_opensExistingPlace_saveEnabledAfterEditing() {
     setSheet(
       target = PlaceSheetTarget.NewSearchResult(searchResult),
       registered = mapOf("g-cafe" to SameFacilityPlace(placeId = 7, name = "いつもの喫茶店")),
-      onRegisterNew = { registers++ },
-      options = fromPlan,
     )
 
-    composeTestRule.onNodeWithTag("placeAlreadyRegistered").assertDoesNotExist()
-    composeTestRule.onNodeWithText("登録して 2日目に足す").assertDoesNotExist()
-    composeTestRule.onNodeWithText("2日目に足す").assertIsEnabled().performClick()
-    assertEquals(1, registers)
-  }
+    // 登録のシートではなく、その場所の編集（保存は直すまで押せない）。
+    composeTestRule.onNodeWithTag("placeRegister").assertDoesNotExist()
+    composeTestRule.onNodeWithText("いつもの喫茶店").assertIsDisplayed()
+    composeTestRule.onNodeWithTag("placeRegisteredChip", useUnmergedTree = true).assertIsDisplayed()
+    composeTestRule.onNodeWithTag("placeSave").assertIsNotEnabled()
 
-  @Test
-  fun fromPlan_unregisteredFacility_registersAndAdds() {
-    setSheet(
-      target = PlaceSheetTarget.NewSearchResult(searchResult),
-      registered = emptyMap(),
-      options = fromPlan,
-    )
+    composeTestRule.onNodeWithText("メモ（任意）").performTextInput("窓際の席")
+    composeTestRule.onNodeWithTag("placeSave").assertIsEnabled().performClick()
 
-    composeTestRule.onNodeWithText("登録して 2日目に足す").assertIsEnabled()
-  }
-
-  @Test
-  fun registeredFacility_registerDisabled_andTellsWhy() {
-    var registers = 0
-    setSheet(
-      target = PlaceSheetTarget.NewSearchResult(searchResult),
-      registered = mapOf("g-cafe" to SameFacilityPlace(placeId = 7, name = "いつもの喫茶店")),
-      onRegisterNew = { registers++ },
-    )
-
-    composeTestRule.onNodeWithTag("placeRegister").assertIsNotEnabled()
-    composeTestRule.onNodeWithText("この場所は「いつもの喫茶店」として登録済みです").assertExists()
-    composeTestRule.onNodeWithTag("placeRegister").performClick()
+    assertEquals("窓際の席", savedNote)
     assertEquals(0, registers)
   }
 
   @Test
-  fun registeredFacilityWithoutName_tellsWithoutName() {
+  fun registeredPoi_opensExistingPlace() {
     setSheet(
-      target = PlaceSheetTarget.NewSearchResult(searchResult),
-      registered = mapOf("g-cafe" to SameFacilityPlace(placeId = 7, name = null)),
+      target = PlaceSheetTarget.NewPoi(
+        PointOfInterest(LatLng(35.68, 139.76), "g-cafe", "喫茶店"),
+      ),
+      registered = mapOf("g-cafe" to SameFacilityPlace(placeId = 7, name = "いつもの喫茶店")),
     )
 
-    composeTestRule.onNodeWithTag("placeRegister").assertIsNotEnabled()
-    composeTestRule.onNodeWithText("この場所は登録済みです").assertExists()
+    composeTestRule.onNodeWithTag("placeRegister").assertDoesNotExist()
+    composeTestRule.onNodeWithTag("placeSave").assertIsNotEnabled()
   }
 
   @Test
   fun unregisteredFacility_canRegister() {
-    var registers = 0
     setSheet(
       target = PlaceSheetTarget.NewSearchResult(searchResult),
       registered = mapOf("g-other" to SameFacilityPlace(placeId = 7, name = "別の店")),
-      onRegisterNew = { registers++ },
     )
 
-    composeTestRule.onNodeWithTag("placeAlreadyRegistered").assertDoesNotExist()
+    composeTestRule.onNodeWithTag("placeUnregisteredChip", useUnmergedTree = true).assertIsDisplayed()
     composeTestRule.onNodeWithTag("placeRegister").assertIsEnabled().performClick()
     assertEquals(1, registers)
   }
 
   @Test
   fun emptyPoint_canRegister_withoutLookup() {
-    var lookups = 0
-    composeTestRule.setContent {
-      PathlyAndroidTheme {
-        val state = rememberFloatingSheetState(peekFraction = 0.9f)
-        Box(modifier = Modifier.fillMaxSize()) {
-          PlaceActionSheet(
-            target = PlaceSheetTarget.NewPoint(LatLng(35.68, 139.76)),
-            onDismiss = {},
-            onFetchPoiDetails = { null },
-            onFindRegistered = {
-              lookups++
-              null
-            },
-            onRegisterNew = { _, _, _, _, _, _, _, _, _ -> },
-            sheetState = state,
-            modifier = Modifier.align(Alignment.BottomCenter),
-          )
-        }
-      }
-    }
+    setSheet(target = PlaceSheetTarget.NewPoint(LatLng(35.68, 139.76)), registered = emptyMap())
 
     composeTestRule.onNodeWithTag("placeRegister").assertIsEnabled()
+    composeTestRule.onNodeWithTag("placeUnregisteredChip", useUnmergedTree = true).assertIsDisplayed()
     assertEquals(0, lookups)
   }
+
+  @Test
+  fun fromPlan_registeredFacility_addsExisting() {
+    setSheet(
+      target = PlaceSheetTarget.NewSearchResult(searchResult),
+      registered = mapOf("g-cafe" to SameFacilityPlace(placeId = 7, name = "いつもの喫茶店")),
+      options = fromPlan,
+    )
+
+    composeTestRule.onNodeWithText("登録して 2日目に足す").assertDoesNotExist()
+    composeTestRule.onNodeWithTag("placeRegisteredChip", useUnmergedTree = true).assertIsDisplayed()
+    composeTestRule.onNodeWithText("2日目に足す").assertIsEnabled().performClick()
+    assertEquals(1, registers)
+  }
+
+  @Test
+  fun fromPlan_unregisteredFacility_registersAndAdds() {
+    setSheet(target = PlaceSheetTarget.NewSearchResult(searchResult), registered = emptyMap(), options = fromPlan)
+
+    composeTestRule.onNodeWithText("登録して 2日目に足す").assertIsEnabled()
+    composeTestRule.onNodeWithTag("placeUnregisteredChip", useUnmergedTree = true).assertIsDisplayed()
+  }
+
+  private fun item(id: Long) = PlaceListItem(
+    place = Place(
+      id = id,
+      name = "いつもの喫茶店",
+      latitude = 35.68,
+      longitude = 139.76,
+      note = null,
+      googleName = "喫茶店",
+      googleAddress = null,
+      category = null,
+      googlePlaceId = "g-cafe",
+      createdAt = Date(0),
+      updatedAt = Date(0),
+    ),
+    wishlistId = null,
+    priority = null,
+    markedVisitedAt = null,
+    visitCount = 0,
+  )
 }

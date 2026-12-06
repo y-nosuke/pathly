@@ -369,7 +369,7 @@ internal fun ColumnScope.PlaceEditorBody(
   }
 }
 
-/** シートの見出しの行（場所の名前と ⋮）。地図のマーカーから開くシートで使う（場所詳細は上のバーにある）。 */
+/** シートの見出しの行（場所の名前・「登録済み」と ⋮）。地図のマーカーから開くシートで使う（場所詳細は上のバーにある）。 */
 @Composable
 private fun PlaceEditorHeader(
   title: String,
@@ -383,6 +383,8 @@ private fun PlaceEditorHeader(
     onTitleClick = onTitleClick,
     titleClickLabel = titleClickLabel,
     hasActions = true,
+    // 地図から開くシートは、登録のシート（未登録）と見分けられるように「登録済み」を添える。
+    badge = { PlaceRegistrationChip(registered = true) },
   ) {
     Box {
       IconButton(onClick = { menuOpen = true }) {

@@ -285,14 +285,17 @@ private const val REGISTERED_PLACE_Z_INDEX = 0f
 // まとまりをタップして寄ったとき、端の場所が画面の縁に貼り付かないための余白。
 private val ClusterBoundsPadding = 64.dp
 
-/** 1 件の登録済みの場所のマーカー。タップの意味（編集／紐付け）は呼び出し側が決める。 */
+/**
+ * 1 件の登録済みの場所のマーカー。タップの意味（編集／紐付け）は呼び出し側が決める。
+ * まとまりにせず 1 件だけ出すとき（検索で選んだ施設が登録済みのとき）にも使う。
+ */
 @Composable
 @GoogleMapComposable
-private fun RegisteredPlaceSingleMarker(
+internal fun RegisteredPlaceSingleMarker(
   place: RegisteredPlace,
   icons: MarkerIconCache,
   infoWindow: MapInfoWindowState,
-  onRegisteredPlaceClick: (RegisteredPlace) -> Unit,
+  onRegisteredPlaceClick: (RegisteredPlace) -> Unit = {},
 ) {
   val placeMarkerState = remember(place.latitude, place.longitude) {
     MarkerState(position = LatLng(place.latitude, place.longitude))
