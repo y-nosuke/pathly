@@ -471,6 +471,8 @@ private fun PlanDetailContent(
   val registerOptions = PlaceRegisterOptions(
     initialWishlist = true,
     registerLabel = if (plan.isDayTrip) "登録して足す" else "登録して ${registerDay}日目に足す",
+    // 登録済みの施設は登録し直さないので「登録して」を付けない（その場所を足す）。
+    addExistingLabel = if (plan.isDayTrip) "足す" else "${registerDay}日目に足す",
     belowHeading = if (plan.isDayTrip) {
       null
     } else {

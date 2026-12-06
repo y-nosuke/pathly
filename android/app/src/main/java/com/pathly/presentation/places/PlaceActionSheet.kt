@@ -35,6 +35,7 @@ import com.pathly.domain.model.PlacePrediction
 import com.pathly.domain.model.PlaceSearchResult
 import com.pathly.domain.model.PlaceVisit
 import com.pathly.domain.model.Priority
+import com.pathly.domain.model.SameFacilityPlace
 import com.pathly.presentation.common.FloatingSheet
 import com.pathly.presentation.common.FloatingSheetState
 import com.pathly.presentation.common.SheetDetent
@@ -88,6 +89,11 @@ internal class PlaceRegisterOptions(
   val initialWishlist: Boolean,
   /** 登録のボタンの文言（「登録して 2日目に足す」）。 */
   val registerLabel: String,
+  /**
+   * 施設が登録済みのときのボタンの文言（「2日目に足す」）。押すと新しい場所は作らず、その場所を足す。
+   * null なら登録済みの施設は押せない（場所タブ・記録画面などと同じ）。
+   */
+  val addExistingLabel: String? = null,
   /** 見出しの下に足す欄（計画の「足す日」）。 */
   val belowHeading: (@Composable () -> Unit)? = null,
   /** [belowHeading] の高さ。登録のシートのハーフの最低の高さに足す（メモの欄まで見えるように）。 */
@@ -105,6 +111,8 @@ internal fun PlaceActionSheet(
   // 新規登録（空き地点/POI/検索結果）を確定する。近接確認（表示ON=新規/OFF=確認）は呼び出し側に委ねる。
   onRegisterNew: (lat: Double, lng: Double, name: String?, wishlist: Boolean, priority: Priority, visited: Boolean, memo: String?, googlePlaceId: String?, googleName: String?) -> Unit,
   modifier: Modifier = Modifier,
+  // 施設（POI・検索結果）を既に持っている場所。あれば登録のボタンを押せなくする（同じ施設は 2 つ作らない → adr/0025）。
+  onFindRegistered: suspend (googlePlaceId: String) -> SameFacilityPlace? = { null },
   // 以下は [PlaceSheetTarget.Existing] を渡す画面だけが必要（新規登録専用の画面は既定のままでよい）。
   // 編集中に保存しても最新値を保てるよう、単一 place はリアクティブに購読する。
   onObservePlace: (placeId: Long) -> Flow<PlaceListItem?> = { emptyFlow() },
@@ -161,6 +169,7 @@ internal fun PlaceActionSheet(
         initialName = null,
         knownDetails = null,
         onFetchPoiDetails = onFetchPoiDetails,
+        onFindRegistered = onFindRegistered,
         onRegisterNew = onRegisterNew,
         onDismiss = onDismiss,
         closeNow = closeNow,
@@ -174,6 +183,7 @@ internal fun PlaceActionSheet(
         initialName = target.poi.name,
         knownDetails = null,
         onFetchPoiDetails = onFetchPoiDetails,
+        onFindRegistered = onFindRegistered,
         onRegisterNew = onRegisterNew,
         onDismiss = onDismiss,
         closeNow = closeNow,
@@ -187,6 +197,7 @@ internal fun PlaceActionSheet(
         initialName = target.result.name,
         knownDetails = target.result,
         onFetchPoiDetails = onFetchPoiDetails,
+        onFindRegistered = onFindRegistered,
         onRegisterNew = onRegisterNew,
         onDismiss = onDismiss,
         closeNow = closeNow,
@@ -261,7 +272,7 @@ private val REGISTER_SHEET_MIN_PEEK_SPACING = 236.dp
 /**
  * 未登録の地点/施設を場所として登録する編集部。施設（POI・検索結果）なら Google 情報
  * （カテゴリ/住所）をプレビューする。[knownDetails] があれば取得済みとしてそれを使い、
- * 無ければ [googlePlaceId] から引く。
+ * 無ければ [googlePlaceId] から引く。施設が登録済み（[onFindRegistered]）なら、登録のボタンを押せなくして理由を添える。
  */
 @Composable
 private fun ColumnScope.NewPlaceEditor(
@@ -270,6 +281,7 @@ private fun ColumnScope.NewPlaceEditor(
   initialName: String?,
   knownDetails: PlaceSearchResult?,
   onFetchPoiDetails: suspend (googlePlaceId: String) -> PlaceSearchResult?,
+  onFindRegistered: suspend (googlePlaceId: String) -> SameFacilityPlace?,
   onRegisterNew: (lat: Double, lng: Double, name: String?, wishlist: Boolean, priority: Priority, visited: Boolean, memo: String?, googlePlaceId: String?, googleName: String?) -> Unit,
   onDismiss: () -> Unit,
   closeNow: () -> Unit,
@@ -291,6 +303,24 @@ private fun ColumnScope.NewPlaceEditor(
   val details by produceState(knownDetails, latLng, googlePlaceId) {
     value = knownDetails ?: googlePlaceId?.let { onFetchPoiDetails(it) }
   }
+  // 施設が登録済みなら登録できない（押しても新しい場所は作らないので、押す前に分かるようにする）。
+  // 引き終わるまでも押せなくしておく（端末の中を引くだけなのですぐ終わる）。空き地点は施設が無いので引かない。
+  val registeredLookup by produceState(
+    if (googlePlaceId == null) RegisteredLookup.NotRegistered else RegisteredLookup.Checking,
+    googlePlaceId,
+  ) {
+    if (googlePlaceId != null) {
+      // 引けなかったら押せるままにする（押しても同じ施設の場所は作られない → adr/0025）。
+      val found = runCatching { onFindRegistered(googlePlaceId) }.getOrNull()
+      value = found?.let { RegisteredLookup.Registered(it) } ?: RegisteredLookup.NotRegistered
+    }
+  }
+  val registered = registeredLookup as? RegisteredLookup.Registered
+  // 計画から開いたときは、登録済みの施設ならその場所を足す（新しい場所は作らない）。
+  val addExistingLabel = options?.addExistingLabel?.takeIf { registered != null }
+  // 登録済みで足す先も無いなら、登録できない。
+  val blocked = registered != null && addExistingLabel == null
+  val canRegister = registeredLookup == RegisteredLookup.NotRegistered || addExistingLabel != null
 
   val register = {
     // 名前欄は空で始まるので、入力があれば自分で付けた名前。ただし候補を書き換えずに
@@ -307,9 +337,13 @@ private fun ColumnScope.NewPlaceEditor(
     val currentRegister by rememberUpdatedState(register)
     DisposableEffect(unsaved, latLng, googlePlaceId) {
       val attached = unsaved.attach(
+        // 登録済みの施設は登録できないので、入力があっても「登録するか」は聞かない。
         hasChanges = {
-          name.isNotBlank() || memo.isNotBlank() || wishlist != initialWishlist || visited ||
-            (wishlist && priority != Priority.MEDIUM)
+          !blocked &&
+            (
+              name.isNotBlank() || memo.isNotBlank() || wishlist != initialWishlist || visited ||
+                (wishlist && priority != Priority.MEDIUM)
+              )
         },
         save = { currentRegister() },
         discard = {
@@ -330,11 +364,18 @@ private fun ColumnScope.NewPlaceEditor(
   SheetFormLayout(
     actions = {
       TextButton(onClick = onDismiss) { Text("やめる") }
-      Button(onClick = {
-        register()
-        // 登録したので聞かずに閉じる。
-        closeNow()
-      }, modifier = Modifier.testTag("placeRegister")) { Text(options?.registerLabel ?: "登録") }
+      Button(
+        onClick = {
+          register()
+          // 登録したので聞かずに閉じる。
+          closeNow()
+        },
+        enabled = canRegister,
+        modifier = Modifier.testTag("placeRegister"),
+      ) { Text(addExistingLabel ?: options?.registerLabel ?: "登録") }
+    },
+    notice = registered?.takeIf { blocked }?.let { found ->
+      { AlreadyRegisteredNotice(found.place.name) }
     },
   ) {
     PlaceFormBody(
@@ -355,6 +396,29 @@ private fun ColumnScope.NewPlaceEditor(
       visitedContent = { VisitedToggle(visited) { visited = it } },
     )
   }
+}
+
+/** 登録のシートの施設が登録済みかを引いた結果。 */
+private sealed interface RegisteredLookup {
+  /** 引いている途中（押せない）。 */
+  data object Checking : RegisteredLookup
+
+  /** 登録できる（未登録の施設・空き地点）。 */
+  data object NotRegistered : RegisteredLookup
+
+  /** その施設を持つ場所が既にある。 */
+  data class Registered(val place: SameFacilityPlace) : RegisteredLookup
+}
+
+/** 登録のボタンを押せない理由。名前が無い場所は名前を出さない。 */
+@Composable
+private fun AlreadyRegisteredNotice(name: String?) {
+  Text(
+    text = name?.let { "この場所は「$it」として登録済みです" } ?: "この場所は登録済みです",
+    style = MaterialTheme.typography.bodyMedium,
+    color = MaterialTheme.colorScheme.onSurfaceVariant,
+    modifier = Modifier.testTag("placeAlreadyRegistered"),
+  )
 }
 
 /**

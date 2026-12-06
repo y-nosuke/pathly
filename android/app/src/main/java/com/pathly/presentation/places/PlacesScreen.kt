@@ -61,6 +61,7 @@ import com.pathly.domain.model.PlaceCategory
 import com.pathly.domain.model.PlaceSearchResult
 import com.pathly.domain.model.PlaceVisit
 import com.pathly.domain.model.Priority
+import com.pathly.domain.model.SameFacilityPlace
 import com.pathly.presentation.common.LIST_SEPARATOR
 import com.pathly.presentation.common.MapMarker
 import com.pathly.presentation.common.MapPinMarker
@@ -177,6 +178,7 @@ fun SearchAddRoute(
       )
       onDone()
     },
+    onFindRegistered = viewModel.placeEdit::registeredPlaceFor,
   )
 }
 
@@ -208,6 +210,7 @@ private fun SearchAddContent(
   onBackToPredictions: () -> Unit,
   onCancel: () -> Unit,
   onRegister: (lat: Double, lng: Double, name: String?, wishlist: Boolean, priority: Priority, visited: Boolean, memo: String?, googlePlaceId: String?, googleName: String?) -> Unit,
+  onFindRegistered: suspend (googlePlaceId: String) -> SameFacilityPlace?,
   modifier: Modifier = Modifier,
 ) {
   val result = search.result
@@ -217,6 +220,7 @@ private fun SearchAddContent(
       result = result,
       onBack = onBackToPredictions,
       onRegister = onRegister,
+      onFindRegistered = onFindRegistered,
       modifier = modifier,
     )
     return
@@ -257,6 +261,7 @@ private fun SearchResultForm(
   result: PlaceSearchResult,
   onBack: () -> Unit,
   onRegister: (lat: Double, lng: Double, name: String?, wishlist: Boolean, priority: Priority, visited: Boolean, memo: String?, googlePlaceId: String?, googleName: String?) -> Unit,
+  onFindRegistered: suspend (googlePlaceId: String) -> SameFacilityPlace?,
   modifier: Modifier = Modifier,
 ) {
   val position = LatLng(result.latitude, result.longitude)
@@ -310,6 +315,7 @@ private fun SearchResultForm(
       target = PlaceSheetTarget.NewSearchResult(result),
       onDismiss = onBack,
       onFetchPoiDetails = { null },
+      onFindRegistered = onFindRegistered,
       onRegisterNew = onRegister,
       modifier = Modifier.align(Alignment.BottomCenter),
       sheetState = sheetState,

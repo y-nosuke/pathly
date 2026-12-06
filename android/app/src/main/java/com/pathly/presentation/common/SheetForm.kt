@@ -4,6 +4,7 @@ import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.FlowRow
@@ -38,6 +39,7 @@ fun ColumnScope.SheetFormLayout(
   actions: @Composable FlowRowScope.() -> Unit,
   modifier: Modifier = Modifier,
   showActions: Boolean = true,
+  notice: (@Composable () -> Unit)? = null,
   content: @Composable ColumnScope.() -> Unit,
 ) {
   Column(
@@ -49,11 +51,12 @@ fun ColumnScope.SheetFormLayout(
       .padding(bottom = PathlySpacing.lg),
     content = content,
   )
-  SheetActionsBar(visible = showActions, actions = actions)
+  SheetActionsBar(visible = showActions, notice = notice, actions = actions)
 }
 
 /**
  * シートの下端に固定する操作の行（区切りの線つき）。[actions] は右寄せ、[leading] は左端に置く。
+ * [notice] は操作の行のすぐ上に添える一言（ボタンを押せない理由など）。
  * [visible] が false の間はしまい、その分を上の本文に回す（出し入れは下から伸び縮みする）。
  *
  * [SheetFormLayout] のほか、一覧（LazyColumn）を本文にするシート（計画の詳細）でも、一覧の下にそのまま置いて使う。
@@ -63,11 +66,20 @@ fun ColumnScope.SheetActionsBar(
   visible: Boolean,
   modifier: Modifier = Modifier,
   leading: @Composable RowScope.() -> Unit = {},
+  notice: (@Composable () -> Unit)? = null,
   actions: @Composable FlowRowScope.() -> Unit,
 ) {
   AnimatedVisibility(visible = visible, modifier = modifier, enter = expandVertically(), exit = shrinkVertically()) {
     Column {
       HorizontalDivider()
+      if (notice != null) {
+        Box(
+          modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = SheetContentHorizontalPadding)
+            .padding(top = PathlySpacing.md),
+        ) { notice() }
+      }
       Row(
         modifier = Modifier
           .fillMaxWidth()
