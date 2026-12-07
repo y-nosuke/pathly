@@ -210,6 +210,12 @@ class PlaceEditorState internal constructor(initiallyOpenLinkPicker: Boolean) {
     // 保存の後に未訪問に見えて「変更あり」になり、もう一度保存すると印を消してしまう。
     if (unrecordedVisit(item) != null) visitedEdit = null
     setUnrecordedVisit(item, null)
+    // 行きたい・優先度は渡したので、溜めた値を捨てて保存済み（DB）の値に任せる。残すと、行きたいの無い場所で
+    // 付けた変更（行の id なしで覚える）が、後で行きたいが無くなったとき（記録なしで行った・ほかで外した）に
+    // また当てはまり、行きたいが付いた姿で「変更あり」に戻る。
+    wishlistEdit = null
+    priorityEdit = null
+    editedWishlistId = null
   }
 
   /** 保存していない変更を捨てて、保存済みの値に戻す。 */
