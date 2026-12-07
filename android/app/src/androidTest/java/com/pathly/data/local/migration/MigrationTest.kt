@@ -696,6 +696,89 @@ class MigrationTest {
   }
 
   @Test
+  fun migrate25To26_rebuildsHistory_withSourceAndStop_andRestoresLostWishes() {
+    helper.createDatabase(TEST_DB, 25).apply {
+      for (id in 1..6) {
+        execSQL("INSERT INTO places (id, name, latitude, longitude, note, source, createdAt, updatedAt) VALUES ($id, '場所$id', 35.0, 135.0, NULL, 'USER', 0, 0)")
+      }
+      execSQL("INSERT INTO gps_tracks (id, startTime, endTime, isActive, isFavorite, createdAt, updatedAt) VALUES (10, 0, 1, 0, 0, 0, 0)")
+      // 場所 1: 入れた後の立ち寄りが 2 つ。行った日時と到着が同じ方（22）を指す。
+      execSQL("INSERT INTO stops (id, placeId, trackId, arrivalTime, departureTime, note, createdAt) VALUES (21, 1, 10, 150, 160, NULL, 0)")
+      execSQL("INSERT INTO stops (id, placeId, trackId, arrivalTime, departureTime, note, createdAt) VALUES (22, 1, 10, 200, 210, NULL, 0)")
+      execSQL("INSERT INTO wishlist_fulfillments (id, placeId, priority, wishedAt, fulfilledAt) VALUES (7, 1, 2, 100, 200)")
+      // 場所 2: 到着が同じ立ち寄りは無い（時刻を直した）。入れた後の最初の立ち寄り（23）を指す。
+      execSQL("INSERT INTO stops (id, placeId, trackId, arrivalTime, departureTime, note, createdAt) VALUES (23, 2, 10, 500, 510, NULL, 0)")
+      execSQL("INSERT INTO wishlist_fulfillments (id, placeId, priority, wishedAt, fulfilledAt) VALUES (8, 2, 1, 400, 450)")
+      // 場所 3: 終わらせた立ち寄りが消えた（#353）。行きたいに戻る。
+      execSQL("INSERT INTO wishlist_fulfillments (id, placeId, priority, wishedAt, fulfilledAt) VALUES (9, 3, 2, 100, 200)")
+      // 場所 4: 消えた回が 2 つ。最後の回だけを戻す。
+      execSQL("INSERT INTO wishlist_fulfillments (id, placeId, priority, wishedAt, fulfilledAt) VALUES (10, 4, 0, 100, 200)")
+      execSQL("INSERT INTO wishlist_fulfillments (id, placeId, priority, wishedAt, fulfilledAt) VALUES (11, 4, 1, 300, 350)")
+      // 場所 5: 消えたが、もう入れ直していま行きたい。履歴だけ消す。
+      execSQL("INSERT INTO wishlist_fulfillments (id, placeId, priority, wishedAt, fulfilledAt) VALUES (12, 5, 2, 100, 200)")
+      execSQL("INSERT INTO wishlist (id, placeId, priority, createdAt, updatedAt) VALUES (30, 5, 0, 900, 900)")
+      // 場所 6: 前の回の立ち寄りは消えた。次の回の立ち寄り（24）を前の回に取らせない。
+      execSQL("INSERT INTO stops (id, placeId, trackId, arrivalTime, departureTime, note, createdAt) VALUES (24, 6, 10, 400, 410, NULL, 0)")
+      execSQL("INSERT INTO wishlist_fulfillments (id, placeId, priority, wishedAt, fulfilledAt) VALUES (13, 6, 1, 100, 200)")
+      execSQL("INSERT INTO wishlist_fulfillments (id, placeId, priority, wishedAt, fulfilledAt) VALUES (14, 6, 1, 300, 400)")
+      close()
+    }
+
+    // 作り直した表の DDL（NULL 可・外部キー・索引）が Room の生成物とずれていればここで失敗する。
+    val db = helper.runMigrationsAndValidate(TEST_DB, 26, true, DatabaseMigrations.MIGRATION_25_26)
+
+    db.query("SELECT id, placeId, priority, wishedAt, fulfilledAt, source, stopId FROM wishlist_fulfillments ORDER BY id").use {
+      assertTrue(it.moveToFirst())
+      assertEquals("id もそのまま", 7L, it.getLong(0))
+      assertEquals(1L, it.getLong(1))
+      assertEquals(2, it.getInt(2))
+      assertEquals(100L, it.getLong(3))
+      assertEquals(200L, it.getLong(4))
+      assertEquals("今ある行は立ち寄りで終わったもの", "STOP", it.getString(5))
+      assertEquals("到着が行った日時と同じ立ち寄り", 22L, it.getLong(6))
+      assertTrue(it.moveToNext())
+      assertEquals(8L, it.getLong(0))
+      assertEquals("入れた後の最初の立ち寄り", 23L, it.getLong(6))
+      assertTrue(it.moveToNext())
+      assertEquals("場所 6 は次の回だけ残る", 14L, it.getLong(0))
+      assertEquals(24L, it.getLong(6))
+      assertFalse("終わらせた立ち寄りが無い行は消える", it.moveToNext())
+    }
+    db.query("SELECT placeId, priority, createdAt FROM wishlist ORDER BY placeId").use {
+      assertTrue(it.moveToFirst())
+      assertEquals("場所 3 は行きたいに戻る", 3L, it.getLong(0))
+      assertEquals("優先度は履歴から", 2, it.getInt(1))
+      assertEquals("入れた日時は履歴から", 100L, it.getLong(2))
+      assertTrue(it.moveToNext())
+      assertEquals(4L, it.getLong(0))
+      assertEquals("最後の回を戻す", 1, it.getInt(1))
+      assertEquals(300L, it.getLong(2))
+      assertTrue(it.moveToNext())
+      assertEquals(5L, it.getLong(0))
+      assertEquals("いまの行きたいはそのまま", 0, it.getInt(1))
+      assertEquals(900L, it.getLong(2))
+      assertFalse("後の回がある場所 6 は戻さない", it.moveToNext())
+    }
+    // 記録なしで、行った日が分からない回を残せる（→ adr/0064）。
+    db.execSQL("INSERT INTO wishlist_fulfillments (placeId, priority, wishedAt, fulfilledAt, source, stopId) VALUES (1, 1, 300, NULL, 'UNRECORDED', NULL)")
+    db.execSQL("PRAGMA foreign_keys = ON")
+    // 立ち寄りを消すと、指していた行の stopId は NULL になる（行は残り、アプリが戻す → adr/0065）。
+    db.execSQL("DELETE FROM stops WHERE id = 22")
+    db.query("SELECT stopId FROM wishlist_fulfillments WHERE id = 7").use {
+      assertTrue(it.moveToFirst())
+      assertTrue(it.isNull(0))
+    }
+    // 場所を消すと履歴も消える（CASCADE は作り直しても残る）。
+    db.execSQL("DELETE FROM stops WHERE placeId = 1")
+    db.execSQL("DELETE FROM places WHERE id = 1")
+    db.query("SELECT COUNT(*) FROM wishlist_fulfillments WHERE placeId = 1").use {
+      assertTrue(it.moveToFirst())
+      assertEquals(0, it.getInt(0))
+    }
+    db.close()
+  }
+
+  @Test
   fun migrate24To25_addsCompletionPromptOff_dropsStatusSetManually_keepingPlans() {
     helper.createDatabase(TEST_DB, 24).apply {
       execSQL("INSERT INTO plans (id, title, note, startDate, dayCount, createdAt, updatedAt, status, statusSetManually, statusChangedAt) VALUES (1, '鎌倉', NULL, NULL, 1, 0, 0, 'TRAVELING', 0, 0)")

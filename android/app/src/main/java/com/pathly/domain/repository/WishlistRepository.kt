@@ -7,7 +7,9 @@ import com.pathly.domain.model.PlaceVisit
 import com.pathly.domain.model.Priority
 import com.pathly.domain.model.RegisteredPlace
 import com.pathly.domain.model.SameFacilityPlace
+import com.pathly.domain.model.WishFulfillment
 import kotlinx.coroutines.flow.Flow
+import java.util.Date
 
 /**
  * 「場所」タブのデータを担う。全ての場所（places）を一覧し、各場所の「行きたい」登録
@@ -30,6 +32,9 @@ interface WishlistRepository {
 
   /** その場所を含むお出掛け（経路）の一覧。新しい順。訪問が無ければ空。 */
   fun getVisits(placeId: Long): Flow<List<PlaceVisit>>
+
+  /** その場所の「行きたいで行った」の回ごとの一覧（新しい順・日付の分からない回は最後 → adr/0065）。 */
+  fun getWishHistory(placeId: Long): Flow<List<WishFulfillment>>
 
   /**
    * Google の place ID から施設情報（名前・住所・カテゴリ）を取得する（POI をタップしたときの
@@ -108,6 +113,17 @@ interface WishlistRepository {
    * 呼び出し側で印を触らせないこと（UI で切替を出さない）。
    */
   suspend fun setVisited(placeId: Long, visited: Boolean)
+
+  /**
+   * 記録の無い訪問で、いまの行きたい [wishlistId] を「行った」として終わらせる（→ adr/0064）。
+   * 行きたいから外して履歴に 1 回として残し、立ち寄りの無い場所なら訪問済みの印も付ける。
+   * 旗を外す（[removeFromWishlist]、行かずにやめた）とは違い、「行きたいで行った回数」に入る。
+   *
+   * @param priority 履歴に残す優先度（編集で直していればその値）。
+   * @param fulfilledAt 行った日。分からなければ null。
+   * @return 終えたら true。その行きたいがもう無ければ（立ち寄りの記録で先に終わっていた など）false で、何もしない。
+   */
+  suspend fun fulfillWishWithoutStop(wishlistId: Long, priority: Priority, fulfilledAt: Date?): Boolean
 
   /** 「行きたい」から外す（wishlist 行のみ削除。場所 place は残す）。 */
   suspend fun removeFromWishlist(id: Long)

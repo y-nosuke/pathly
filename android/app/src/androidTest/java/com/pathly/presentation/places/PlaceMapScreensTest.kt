@@ -32,6 +32,7 @@ import com.pathly.domain.model.PlaceSearchResult
 import com.pathly.domain.model.PlaceVisit
 import com.pathly.domain.model.Priority
 import com.pathly.domain.model.SameFacilityPlace
+import com.pathly.domain.model.UnrecordedVisit
 import com.pathly.presentation.common.MapRegisteredPlaces
 import com.pathly.ui.theme.PathlyAndroidTheme
 import org.junit.Assert.assertEquals
@@ -281,7 +282,7 @@ class PlaceMapScreensTest {
           PlaceEditorBody(
             item = item(visitCount = 0),
             visits = List(8) { visit(it.toLong()) },
-            onSave = { _, _, _, _, _, _ -> },
+            onSave = { _, _, _, _, _, _, _ -> },
             onDelete = { deleted = true },
             onOpenTrack = {},
             onFetchNearbyPois = { _, _ -> emptyList() },
@@ -328,6 +329,7 @@ class PlaceMapScreensTest {
         priority: Priority,
         visited: Boolean,
         link: com.pathly.domain.model.PlaceSearchResult?,
+        unrecordedVisit: UnrecordedVisit?,
       ) = onSaveAll(name, note)
     }
     composeTestRule.setContent {

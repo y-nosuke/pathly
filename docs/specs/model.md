@@ -121,7 +121,9 @@ erDiagram
     Long placeId FK
     Int priority
     Date wishedAt
-    Date fulfilledAt
+    Date fulfilledAt "null＝日付が分からない"
+    String source "STOP / UNRECORDED"
+    Long stopId FK "終わらせた立ち寄り・null 可"
   }
   plans {
     Long id PK
@@ -186,7 +188,7 @@ erDiagram
 | **google_place_categories** | 業種のマスタ（`code`＝Google の primaryType・表示名）                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                              | google_places から参照される（多対 1）                 |
 | **wishlist**                | 行きたい場所（優先度のみ。メモは places.note）                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                     | places に 1:0..1                                       |
 | **visited_places**          | 手動で「訪問済み」にした印（行の存在＝訪問済み・`markedAt`＝印を付けた日時）                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                       | places に 1:0..1                                       |
-| **wishlist_fulfillments**   | 行きたいの履歴。行きたいに入れて実際に行った 1 回ぶん（`wishedAt`＝入れた日時・`fulfilledAt`＝行った立ち寄りの到着）。件数が「行きたいで行った回数」                                                                                                                                                                                                                                                                                                                                                                                                                                                                                               | places に 1:0..N                                       |
+| **wishlist_fulfillments**   | 行きたいの履歴。行きたいに入れて実際に行った 1 回ぶん（`wishedAt`＝入れた日時・`fulfilledAt`＝行った立ち寄りの到着。記録なしで終えたなら選んだ日で、分からなければ null・v26）。`source`＝立ち寄りで終わった（`STOP`）か記録なしで行った（`UNRECORDED`）、`stopId`＝終わらせた立ち寄り（v26）。件数が「行きたいで行った回数」                                                                                                                                                                                                                                                                                                                      | places に 1:0..N                                       |
 | **plans**                   | 計画（→ [plans.md](plans.md)・[ADR-0050](../adr/0050-plans-as-ordered-items-with-optional-dates.md)）。`startDate` は開始日（エポック日。null＝日付なし）、`dayCount` は 1 以上（1＝日帰り）。`status` は状態（`PLANNING`・`TRAVELING`・`DONE`・`CANCELLED`。完了・中止はどれも手で付けたもの）、`statusChangedAt` は実際に変わった時刻（→ [ADR-0054](../adr/0054-plan-status-and-version-history.md)・[ADR-0060](../adr/0060-plans-are-completed-by-hand-when-asked.md)）。保存では変えず、結び付いた経路が変わる所で求め直す。`completionPromptOff` は「完了にしますか？」をもう聞かないか（→ [plans.md](plans.md) の「完了にするか聞く」・v25） | plan_items を従える                                    |
 | **plan_items**              | 計画の行。`placeId` があれば場所の行、null なら予定の行（内容は `title`）。`dayIndex`（何日目）と `position`（日の中の順）で並ぶ。`plannedTime`（着く時刻・0 時からの分）・`stayMinutes`（滞在の目安）は任意                                                                                                                                                                                                                                                                                                                                                                                                                                       | plans に属す／places を参照する                        |
 | **plan_drafts**             | 計画の下書き（保存していない編集の途中）。`planId` は保存済みの計画（null＝一度も保存していない）で、計画ごとに 1 つ（UNIQUE）。中身は計画と行の JSON（行は場所を id で指す）                                                                                                                                                                                                                                                                                                                                                                                                                                                                      | plans に 0..1（計画の削除で消える）                    |
@@ -218,7 +220,12 @@ erDiagram
   訪問済みの判定は「`stops` がある **or** `visited_places` に印がある」。`markedAt` は**印を付けた日時**で、実際に訪れた日時（`stops.arrivalTime`）ではない。
 - **行きたいは行けば終わる。** 入れた後（到着が `wishlist.createdAt` 以降）の `stops` が記録されたら、`wishlist` の行を消して
   `wishlist_fulfillments` に 1 行足す（同じトランザクション）。履歴は 1 place に何行あってもよく、作るだけで書き換えない。
-  `stops` は参照しないので、立ち寄りを消しても残る。place の削除で一緒に消える → [ADR-0036](../adr/0036-wishlist-ends-on-visit-and-keeps-history.md)。
+  place の削除で一緒に消える → [ADR-0036](../adr/0036-wishlist-ends-on-visit-and-keeps-history.md)。
+- 履歴の行は終わらせた `stops` を指す（`stopId`。stop を消すと NULL）。`source = STOP` の行で、指す stop が消えた・ほかの place へ
+  付け替わった・到着が `wishedAt` より前になったら、行を消して `wishlist` に戻す（その place にもう `wishlist` の行があれば消すだけ）→
+  [ADR-0065](../adr/0065-restore-wish-when-its-stop-is-lost.md)。
+- 記録の無い訪問は、場所の編集の「記録なしで行った」で終える。`fulfilledAt` は選んだ日（分からなければ **NULL**）で、
+  立ち寄りの無い場所には `visited_places` の印も付ける（同じトランザクション）→ [ADR-0064](../adr/0064-fulfill-wish-without-record.md)。
 
 ### 索引
 

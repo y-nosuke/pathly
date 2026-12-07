@@ -29,6 +29,8 @@ import com.pathly.domain.model.PlanVersionReason
 import com.pathly.domain.model.Priority
 import com.pathly.domain.model.RegisteredPlace
 import com.pathly.domain.model.SameFacilityPlace
+import com.pathly.domain.model.WishFulfillment
+import com.pathly.domain.model.WishFulfillmentSource
 import com.pathly.domain.repository.PlaceRepository
 import com.pathly.domain.repository.PlaceSearchRepository
 import com.pathly.domain.repository.WishlistRepository
@@ -74,6 +76,19 @@ class WishlistRepositoryImpl @Inject constructor(
         arrivalTime = it.arrivalTime,
         departureTime = it.departureTime,
         note = it.note,
+      )
+    }
+  }
+
+  override fun getWishHistory(placeId: Long): Flow<List<WishFulfillment>> = wishlistFulfillmentDao.observeHistory(placeId).map { list ->
+    list.map {
+      WishFulfillment(
+        id = it.id,
+        source = WishFulfillmentSource.valueOf(it.source),
+        fulfilledAt = it.fulfilledAt,
+        trackId = it.trackId,
+        trackName = it.trackName,
+        trackStartTime = it.trackStartTime,
       )
     }
   }
@@ -207,6 +222,12 @@ class WishlistRepositoryImpl @Inject constructor(
     } else {
       visitedPlaceDao.deleteByPlaceId(placeId)
     }
+  }
+
+  override suspend fun fulfillWishWithoutStop(wishlistId: Long, priority: Priority, fulfilledAt: Date?): Boolean {
+    val fulfilled = wishlistFulfillmentDao.fulfillWithoutStop(wishlistId, priority.value, fulfilledAt, Date())
+    if (fulfilled) logger.i("Fulfilled wishlist item $wishlistId without a stop")
+    return fulfilled
   }
 
   override suspend fun removeFromWishlist(id: Long) {

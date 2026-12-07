@@ -153,7 +153,7 @@ class StopRepositoryImpl @Inject constructor(
     for (place in placeDao.getUnresolvedPlacesForTrack(trackId)) {
       places.resolvePlace(place)
     }
-    places.fulfillReachedWishes()
+    places.reconcileWishes()
     logger.i("Added ${candidates.size} stops for track $trackId")
     candidates.size
   }
@@ -178,7 +178,7 @@ class StopRepositoryImpl @Inject constructor(
         departureTime = departureTime,
       ),
     )
-    places.fulfillReachedWishes()
+    places.reconcileWishes()
     logger.i("Added manual stop $stopId (place $placeId) for track $trackId")
     stopId
   }
@@ -198,7 +198,7 @@ class StopRepositoryImpl @Inject constructor(
         departureTime = departureTime,
       ),
     )
-    places.fulfillReachedWishes()
+    places.reconcileWishes()
     logger.i("Added manual stop $stopId linked to existing place $placeId for track $trackId")
     stopId
   }
@@ -250,7 +250,7 @@ class StopRepositoryImpl @Inject constructor(
 
     if (newPlaceId == oldPlaceId) return@withLock // 同じ場所なら変更なし
     stopDao.updatePlace(stopId, newPlaceId)
-    places.fulfillReachedWishes()
+    places.reconcileWishes()
     // 付け替えで参照が無くなった元の場所が検出由来なら回収する（誤検知の後始末）。
     places.recycleIfOrphanedDetected(oldPlaceId)
     logger.i("Reassigned stop $stopId from place $oldPlaceId to $newPlaceId")
@@ -268,7 +268,7 @@ class StopRepositoryImpl @Inject constructor(
     }
     stopDao.updateDuration(stopId, arrivalTime, departureTime)
     // 到着を後ろへずらすと、行きたいに入れた後の立ち寄りになることがある。
-    places.fulfillReachedWishes()
+    places.reconcileWishes()
   }
 
   override suspend fun mergeStops(stopIds: List<Long>): StopMergeResult? = mutex.withLock {
@@ -290,10 +290,15 @@ class StopRepositoryImpl @Inject constructor(
         .joinToString("\n")
         .ifBlank { null },
     )
+    val wishes = places.wishSnapshot(listOf(survivor.placeId))
+    // 吸い込む立ち寄りで終わった行きたいは、残る立ち寄りで終わったことにする（訪問は残るので → adr/0065）。
+    places.repointWishFulfillments(absorbed.map { it.id }, survivor.id)
     stopDao.deleteByIds(absorbed.map { it.id })
     stopDao.update(merged)
-    // 場所は全員が同じで、残った1件が参照し続けるので回収は起きない（stops だけ控える）。
-    session.lastStopChange = StopChangeSnapshot(stops = absorbed, modifiedStops = listOf(survivor))
+    // 残る立ち寄りの到着が行きたいに入れた日時より前なら、その行きたいは戻る（→ adr/0065）。
+    places.reconcileWishes()
+    // 場所は全員が同じで、残った1件が参照し続けるので回収は起きない（stops と行きたいだけ控える）。
+    session.lastStopChange = StopChangeSnapshot(stops = absorbed, modifiedStops = listOf(survivor), wishes = wishes)
     logger.i("Merged ${targets.size} stops into stop=${survivor.id}")
     StopMergeResult(survivingStopId = survivor.id, mergedCount = targets.size)
   }
@@ -306,7 +311,10 @@ class StopRepositoryImpl @Inject constructor(
     // 取り消し（Undo）で元IDのまま戻せるよう、削除前に実体を控える。
     val deletedStops = stopDao.getByIds(stopIds)
     val affectedPlaceIds = deletedStops.map { it.placeId }.distinct()
+    val wishes = places.wishSnapshot(affectedPlaceIds)
     stopDao.deleteByIds(stopIds)
+    // 消した立ち寄りで終わった行きたいは戻す（→ adr/0065）。戻った行きたいは場所を守る（下の回収の判定）ので、先に回す。
+    places.reconcileWishes()
     val deletedPlaces = mutableListOf<PlaceEntity>()
     val deletedResolutions = mutableListOf<PlaceResolutionEntity>()
     val deletedGooglePlaces = mutableListOf<GooglePlaceEntity>()
@@ -331,7 +339,7 @@ class StopRepositoryImpl @Inject constructor(
         placesDeleted++
       }
     }
-    session.lastStopChange = StopChangeSnapshot(deletedStops, deletedPlaces, deletedResolutions, deletedGooglePlaces)
+    session.lastStopChange = StopChangeSnapshot(deletedStops, deletedPlaces, deletedResolutions, deletedGooglePlaces, wishes = wishes)
     logger.i("Batch-deleted ${stopIds.size} stops (places: -$placesDeleted, kept $placesKept)")
     StopDeletionResult(stopsDeleted = stopIds.size, placesDeleted = placesDeleted, placesKept = placesKept)
   }
@@ -346,7 +354,9 @@ class StopRepositoryImpl @Inject constructor(
     for (stop in snap.stops) stopDao.insert(stop)
     // 統合で期間・メモを書き換えた行は、消さずに変更前の内容へ戻す。
     for (stop in snap.modifiedStops) stopDao.update(stop)
-    places.fulfillReachedWishes()
+    // 消した・戻した行きたいと履歴を、変える前に戻す（立ち寄りが戻れば、終わり方も元のとおり → adr/0065）。
+    snap.wishes?.let { places.restoreWishes(it) }
+    places.reconcileWishes()
     session.lastStopChange = null
     logger.i(
       "Undid stop change: restored ${snap.stops.size} stops, ${snap.places.size} places, " +

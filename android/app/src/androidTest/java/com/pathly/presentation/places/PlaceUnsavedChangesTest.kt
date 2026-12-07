@@ -24,6 +24,7 @@ import com.pathly.domain.model.Place
 import com.pathly.domain.model.PlaceListItem
 import com.pathly.domain.model.PlaceSearchResult
 import com.pathly.domain.model.Priority
+import com.pathly.domain.model.UnrecordedVisit
 import com.pathly.presentation.common.MapRegisteredPlaces
 import com.pathly.ui.theme.PathlyAndroidTheme
 import kotlinx.coroutines.flow.Flow
@@ -109,7 +110,7 @@ class PlaceUnsavedChangesTest {
             PlaceEditorBody(
               item = item(),
               visits = emptyList(),
-              onSave = { _, _, _, _, _, _ -> },
+              onSave = { _, _, _, _, _, _, _ -> },
               onDelete = {},
               onOpenTrack = {},
               onFetchNearbyPois = { _, _ -> emptyList() },
@@ -322,6 +323,7 @@ class PlaceUnsavedChangesTest {
       priority: Priority,
       visited: Boolean,
       link: PlaceSearchResult?,
+      unrecordedVisit: UnrecordedVisit?,
     ) {
       savedNote = note
     }

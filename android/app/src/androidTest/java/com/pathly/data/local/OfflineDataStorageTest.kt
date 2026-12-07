@@ -57,6 +57,7 @@ class OfflineDataStorageTest {
       database.smoothedPointDao(),
       database.stopDao(),
       PlanHistory(database.planDao()),
+      database.wishlistFulfillmentDao(),
     )
   }
 
@@ -184,7 +185,7 @@ class OfflineDataStorageTest {
 
     // Then: 現在のスキーマバージョンと一致（マイグレーション追加時はここも更新。
     // マイグレーションの内容検証は MigrationTest が担う）。
-    assertEquals("Database version should match current schema", 25, currentVersion)
+    assertEquals("Database version should match current schema", 26, currentVersion)
   }
 
   private fun createTestTrack(

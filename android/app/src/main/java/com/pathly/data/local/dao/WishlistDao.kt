@@ -25,4 +25,14 @@ interface WishlistDao {
 
   @Query("DELETE FROM wishlist WHERE id = :id")
   suspend fun deleteById(id: Long)
+
+  /** 立ち寄りを変える前の控え（取り消しで戻す → adr/0065）。 */
+  @Query("SELECT * FROM wishlist WHERE placeId IN (:placeIds)")
+  suspend fun getByPlaces(placeIds: List<Long>): List<WishlistEntity>
+
+  @Query("DELETE FROM wishlist WHERE placeId IN (:placeIds)")
+  suspend fun deleteByPlaces(placeIds: List<Long>)
+
+  @Insert
+  suspend fun insertAll(items: List<WishlistEntity>)
 }

@@ -207,13 +207,45 @@ class PlaceOperations @Inject constructor(
   /** 計画に入っているか（自分で計画に入れた場所なので、自動の削除・自動の統合から守る → adr/0050）。 */
   suspend fun isInPlan(placeId: Long): Boolean = planDao.countPlansUsingPlace(placeId) > 0
 
+  /** 吸い込まれる立ち寄りを指す履歴を、残る立ち寄りへ指し直す（→ [WishlistFulfillmentDao.repointStops]）。 */
+  suspend fun repointWishFulfillments(fromStopIds: List<Long>, intoStopId: Long) {
+    wishlistFulfillmentDao.repointStops(fromStopIds, intoStopId)
+  }
+
+  /** 立ち寄りを変える前に、[placeIds] の行きたいと履歴を控える（取り消しで [restoreWishes] → adr/0065）。 */
+  suspend fun wishSnapshot(placeIds: Collection<Long>): PlaceStopSession.WishSnapshot {
+    val ids = placeIds.distinct()
+    return PlaceStopSession.WishSnapshot(ids, wishlistDao.getByPlaces(ids), wishlistFulfillmentDao.getByPlaces(ids))
+  }
+
   /**
-   * 行った行きたいを終わらせる（入れた後の立ち寄りが記録された行きたいを履歴へ移す → adr/0036）。
-   * 立ち寄りを足す・付け替える・期間を変える・戻す、のどれの後にも呼ぶ。
+   * 控えた行きたいと履歴に戻す（その場所の今の行を消してから、元の id のまま入れ直す）。履歴が指す立ち寄りが
+   * その後に消えていれば、指さない行として入れる（次の [reconcileWishes] で行きたいに戻る）。
    */
-  suspend fun fulfillReachedWishes() {
-    val count = wishlistFulfillmentDao.fulfillReachedWishes()
-    if (count > 0) logger.i("Fulfilled $count wishlist items by recorded stops")
+  suspend fun restoreWishes(snapshot: PlaceStopSession.WishSnapshot) {
+    if (snapshot.placeIds.isEmpty()) return
+    wishlistFulfillmentDao.deleteByPlaces(snapshot.placeIds)
+    wishlistDao.deleteByPlaces(snapshot.placeIds)
+    val livePlaceIds = snapshot.placeIds.filter { placeDao.getById(it) != null }.toSet()
+    val stopIds = snapshot.fulfillments.mapNotNull { it.stopId }
+    val liveStopIds = if (stopIds.isEmpty()) emptySet() else stopDao.getByIds(stopIds).map { it.id }.toSet()
+    wishlistDao.insertAll(snapshot.wishlist.filter { it.placeId in livePlaceIds })
+    wishlistFulfillmentDao.insertAll(
+      snapshot.fulfillments
+        .filter { it.placeId in livePlaceIds }
+        .map { if (it.stopId != null && it.stopId !in liveStopIds) it.copy(stopId = null) else it },
+    )
+  }
+
+  /**
+   * 行きたいを立ち寄りの記録に合わせる（→ [WishlistFulfillmentDao.reconcileWithStops]）。終わらせた立ち寄りを失った
+   * 履歴は行きたいに戻し（→ adr/0065）、入れた後の立ち寄りが記録された行きたいは履歴へ移す（→ adr/0036）。
+   * 立ち寄りを足す・消す・まとめる・付け替える・期間を変える・戻す、のどれの後にも呼ぶ。
+   */
+  suspend fun reconcileWishes() {
+    val result = wishlistFulfillmentDao.reconcileWithStops(Date())
+    if (result.lost > 0) logger.i("Dropped ${result.lost} wish fulfillments whose stops are gone (put ${result.restored} back on the wishlist before re-checking)")
+    if (result.fulfilled > 0) logger.i("Fulfilled ${result.fulfilled} wishlist items by recorded stops")
   }
 
   /**
