@@ -156,13 +156,14 @@ class PlaceUnrecordedVisitTest {
           PlaceEditorBody(
             item = current,
             visits = emptyList(),
-            onSave = { _, _, wishlist, priority, visited, _, visit ->
-              saved = Saved(wishlist, priority, visited, visit)
-              current = if (visit != null) {
+            onSave = { edits, onDone ->
+              saved = Saved(edits.wishlist, edits.priority, edits.visited, edits.unrecordedVisit)
+              current = if (edits.unrecordedVisit != null) {
                 current.copy(wishlistId = null, priority = null, markedVisitedAt = Date(0), fulfilledWishCount = 1)
               } else {
-                current.copy(wishlistId = if (wishlist) 10 else null, priority = if (wishlist) priority else null)
+                current.copy(wishlistId = if (edits.wishlist) 10 else null, priority = if (edits.wishlist) edits.priority else null)
               }
+              onDone(PlaceSaveOutcome.Saved)
             },
             onDelete = {},
             onOpenTrack = {},
@@ -195,7 +196,10 @@ class PlaceUnrecordedVisitTest {
           PlaceEditorBody(
             item = item,
             visits = emptyList(),
-            onSave = { _, _, wishlist, priority, visited, _, visit -> saved = Saved(wishlist, priority, visited, visit) },
+            onSave = { edits, onDone ->
+              saved = Saved(edits.wishlist, edits.priority, edits.visited, edits.unrecordedVisit)
+              onDone(PlaceSaveOutcome.Saved)
+            },
             onDelete = {},
             onOpenTrack = {},
             onFetchNearbyPois = { _, _ -> emptyList() },

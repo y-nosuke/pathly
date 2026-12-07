@@ -224,11 +224,38 @@ class PlaceEditActionsTest {
   fun `保存_差分を適用して3画面とも保存しましたと知らせる`() = runTest {
     val item = item(1L)
 
-    actions().savePlaceEdits(item, "名前", "", false, Priority.MEDIUM, false)
+    var outcome: PlaceSaveOutcome? = null
+
+    actions().savePlaceEdits(item, PlaceEdits("名前", "", false, Priority.MEDIUM, false)) { outcome = it }
     advanceUntilIdle()
 
-    coVerify { useCase.saveEdits(item, "名前", "", false, Priority.MEDIUM, false, null) }
+    coVerify { useCase.saveEdits(item, "名前", "", false, Priority.MEDIUM, false, null, null) }
     assertEquals(listOf("保存しました"), messages)
+    assertEquals(PlaceSaveOutcome.Saved, outcome)
+  }
+
+  @Test
+  fun `保存_書けなかったら失敗を知らせて結果も失敗にする`() = runTest {
+    coEvery { useCase.saveEdits(any(), any(), any(), any(), any(), any(), any(), any()) } throws IllegalStateException("書けなかった")
+    var outcome: PlaceSaveOutcome? = null
+
+    actions().savePlaceEdits(item(1L), PlaceEdits("名前", "", false, Priority.MEDIUM, false)) { outcome = it }
+    advanceUntilIdle()
+
+    assertTrue(messages.isEmpty())
+    assertEquals(1, errors.size)
+    assertEquals(PlaceSaveOutcome.Failed, outcome)
+  }
+
+  @Test
+  fun `保存_施設の紐付けだけ断られたら結果で知らせる`() = runTest {
+    coEvery { useCase.saveEdits(any(), any(), any(), any(), any(), any(), any(), any()) } returns PlaceEditUseCase.SaveResult(linkRefused = true)
+    var outcome: PlaceSaveOutcome? = null
+
+    actions().savePlaceEdits(item(1L), PlaceEdits("名前", "", false, Priority.MEDIUM, false)) { outcome = it }
+    advanceUntilIdle()
+
+    assertEquals(PlaceSaveOutcome.LinkRefused, outcome)
   }
 
   @Test

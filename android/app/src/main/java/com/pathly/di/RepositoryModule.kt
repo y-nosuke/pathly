@@ -2,6 +2,7 @@ package com.pathly.di
 
 import com.pathly.data.crash.AndroidExitReasonSource
 import com.pathly.data.crash.ExitReasonSource
+import com.pathly.data.local.RoomTransactionRunner
 import com.pathly.data.places.PlacesTextSearcher
 import com.pathly.data.repository.GpsTrackRepositoryImpl
 import com.pathly.data.repository.LiveStopRepositoryImpl
@@ -17,6 +18,7 @@ import com.pathly.domain.repository.PlaceSearchRepository
 import com.pathly.domain.repository.PlanRepository
 import com.pathly.domain.repository.SettingsRepository
 import com.pathly.domain.repository.StopRepository
+import com.pathly.domain.repository.TransactionRunner
 import com.pathly.domain.repository.WishlistRepository
 import dagger.Binds
 import dagger.Module
@@ -81,4 +83,10 @@ abstract class RepositoryModule {
   abstract fun bindPlanRepository(
     planRepositoryImpl: PlanRepositoryImpl,
   ): PlanRepository
+
+  @Binds
+  @Singleton
+  abstract fun bindTransactionRunner(
+    roomTransactionRunner: RoomTransactionRunner,
+  ): TransactionRunner
 }

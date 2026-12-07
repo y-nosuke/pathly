@@ -107,6 +107,11 @@ data class PlanEditState(
   val undoStack: List<PlanEditSnapshot> = emptyList(),
   /** 一つ進めるで進む先（最後が直前に戻した操作の後）。新しい操作で空になる。 */
   val redoStack: List<PlanEditSnapshot> = emptyList(),
+  /**
+   * 保存を書いている最中（→ adr/0066）。この間は中身を見せたまま編集を受け付けず、［保存］は「保存中…」で押せない。
+   * 書けたら保存した中身で作り直し、書けなかったら下書き（[detail]）をそのまま残す。
+   */
+  val isSaving: Boolean = false,
 ) {
   val isNew: Boolean get() = saved == null
 
@@ -342,7 +347,8 @@ class PlanDetailViewModel @Inject constructor(
   private fun change(transform: (PlanDetail) -> PlanDetail) = editSnapshot { it.copy(detail = transform(it.detail)) }
 
   private fun editSnapshot(transform: (PlanEditSnapshot) -> PlanEditSnapshot) {
-    _state.update { s -> if (s is PlanDetailState.Loaded) s.copy(edit = s.edit.edited(transform(s.edit.snapshot))) else s }
+    // 書いている間の編集は受け付けない（書き終えると保存した中身で作り直すので、消えてしまう）。
+    _state.update { s -> if (s is PlanDetailState.Loaded && !s.edit.isSaving) s.copy(edit = s.edit.edited(transform(s.edit.snapshot))) else s }
   }
 
   /** 一つ戻す。 */
@@ -353,7 +359,7 @@ class PlanDetailViewModel @Inject constructor(
 
   private fun travel(step: (PlanEditState) -> PlanEditState) {
     _state.update { s ->
-      if (s !is PlanDetailState.Loaded) return@update s
+      if (s !is PlanDetailState.Loaded || s.edit.isSaving) return@update s
       // 控えの場所の名前・座標は古いことがあるので、場所の一覧の今の値に合わせる（名前の取り直しは操作に数えない）。
       val moved = step(s.edit)
       s.copy(edit = moved.copy(detail = moved.detail.withFreshPlaces(places.value)))
@@ -522,15 +528,15 @@ class PlanDetailViewModel @Inject constructor(
    */
   fun save(leave: Boolean = false) {
     // 書いている間にもう一度押しても、二度は書かない（新しい計画が 2 つできないように）。
-    if (saving) return
     val e = edit ?: return
+    if (e.isSaving) return
     // 下書きの間にほかの計画が同じ日に保存されていることがあるので、保存の前にも日付の重なりを見る。
     val plan = e.detail.plan
     overlappingPlan(plan.startDate, plan.dayCount)?.let { other ->
       _events.tryEmit(PlanDetailEvent.Failed("日付が「${other.title}」と重なるので保存できません。日付と日数を変えてください"))
       return
     }
-    saving = true
+    setSaving(true)
     viewModelScope.launch {
       try {
         // 保存の前の完了の条件（保存の後と比べて、新しく当たったものがあれば聞く → docs/specs/plans.md の「完了にするか聞く」）。
@@ -542,6 +548,7 @@ class PlanDetailViewModel @Inject constructor(
         savedStateHandle[ARG_PLAN_ID] = planId
         savedStateHandle[ARG_DRAFT_ID] = 0L
         val saved = planRepository.loadPlan(planId) ?: return@launch
+        // 保存した中身で作り直す（書いている間は編集を受け付けていないので、捨てる編集は無い）。
         _state.value = PlanDetailState.Loaded(PlanEditState(saved, saved, saved))
         _events.tryEmit(if (leave) PlanDetailEvent.Leave else PlanDetailEvent.Message("保存しました"))
         // 条件を一つずつ比べ、この保存で新しく当たったものがあれば聞く（「もう聞かない」にした計画・画面を離れるときは聞かない）。
@@ -552,13 +559,15 @@ class PlanDetailViewModel @Inject constructor(
         logger.e("Plan operation failed: 保存できませんでした", e)
         _events.tryEmit(PlanDetailEvent.Failed("保存できませんでした"))
       } finally {
-        saving = false
+        // 書けなかったら下書きを残したまま、編集に戻す（書けたら作り直した状態は保存中でない）。
+        setSaving(false)
       }
     }
   }
 
-  // 保存を書いている間。
-  private var saving = false
+  private fun setSaving(saving: Boolean) {
+    _state.update { s -> if (s is PlanDetailState.Loaded) s.copy(edit = s.edit.copy(isSaving = saving)) else s }
+  }
 
   private val _completionPrompt = MutableStateFlow<PlanCompletePrompt?>(null)
 
@@ -576,6 +585,8 @@ class PlanDetailViewModel @Inject constructor(
   /** 下書きに残す。[leave] なら済んだら画面を離れ、そうでなければ編集を続ける。 */
   fun saveDraft(leave: Boolean = false) {
     val e = edit ?: return
+    // 保存を書いている間は下書きに書かない（保存と入れ違いになる）。
+    if (e.isSaving) return
     io("下書きに残せませんでした") {
       val draftId = planRepository.saveDraft(e.draftId, e.detail, e.unlinkTrackIds, e.linkTrackIds)
       savedStateHandle[ARG_DRAFT_ID] = draftId
@@ -591,6 +602,7 @@ class PlanDetailViewModel @Inject constructor(
   /** 下書きを捨てて、保存済みの中身に戻す（一度も保存していなければ画面を離れる）。 */
   fun discardDraft() {
     val e = edit ?: return
+    if (e.isSaving) return
     io("下書きを捨てられませんでした") {
       e.draftId?.let { planRepository.deleteDraft(it) }
       val saved = e.saved

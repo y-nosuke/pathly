@@ -15,6 +15,7 @@ import com.pathly.domain.repository.PlaceSearchRepository
 import com.pathly.domain.repository.WishlistRepository
 import com.pathly.domain.usecase.PlaceEditUseCase
 import com.pathly.presentation.common.failureMessage
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -166,22 +167,31 @@ class PlaceEditActions internal constructor(
   override fun wishHistoryFor(placeId: Long): Flow<List<WishFulfillment>> = wishlistRepository.getWishHistory(placeId)
 
   /**
-   * 編集を一括で保存する（名前・メモ・行きたい・優先度・訪問済み・Google 施設の紐付けを差分適用）。
-   * 同じ施設の場所が既にあって紐付けを断られたときは、編集部が選択肢のダイアログを出す（→ adr/0037）。
+   * 編集を一括で保存する（名前・メモ・行きたい・優先度・訪問済み・Google 施設の紐付けを差分適用。1 つのトランザクション → adr/0066）。
+   * 書き終えたら（失敗も）[onDone] に結果を渡す。同じ施設の場所が既にあって紐付けを断られたときは、編集部が選択肢のダイアログを出す（→ adr/0037）。
    */
-  override fun savePlaceEdits(
-    item: PlaceListItem,
-    name: String,
-    note: String,
-    wishlist: Boolean,
-    priority: Priority,
-    visited: Boolean,
-    link: PlaceSearchResult?,
-    unrecordedVisit: UnrecordedVisit?,
-  ) {
-    launchCatching(SAVE_FAILED) {
-      placeEditUseCase.saveEdits(item, name, note, wishlist, priority, visited, link, unrecordedVisit)
-      onMessage("保存しました")
+  override fun savePlaceEdits(item: PlaceListItem, edits: PlaceEdits, onDone: (PlaceSaveOutcome) -> Unit) {
+    scope.launch {
+      val outcome = try {
+        val result = placeEditUseCase.saveEdits(
+          item,
+          edits.name,
+          edits.note,
+          edits.wishlist,
+          edits.priority,
+          edits.visited,
+          edits.link,
+          edits.unrecordedVisit,
+        )
+        onMessage("保存しました")
+        if (result.linkRefused) PlaceSaveOutcome.LinkRefused else PlaceSaveOutcome.Saved
+      } catch (e: CancellationException) {
+        throw e
+      } catch (e: Exception) {
+        onError(failureMessage(SAVE_FAILED, e))
+        PlaceSaveOutcome.Failed
+      }
+      onDone(outcome)
     }
   }
 

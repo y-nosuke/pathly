@@ -153,13 +153,16 @@ fun TrackDetailScreen(
   var savingToLeave by remember { mutableStateOf(false) }
   val requestBack: () -> Unit = {
     when {
-      savingToLeave -> Unit
+      // 名前を書いている間（［保存］でも）は受け流す。書き終える前に抜けると ViewModel ごと止まり、名前が入らない。
+      savingToLeave || state.isSavingName -> Unit
+
       hasNameChange -> askingLeave = true
+
       else -> onBackClick()
     }
   }
   // 先に登録するので、各モード・選択のバック（後から登録）が先に効く。画面を抜けるバックだけを受ける。
-  BackHandler(enabled = hasNameChange || savingToLeave) { requestBack() }
+  BackHandler(enabled = hasNameChange || savingToLeave || state.isSavingName) { requestBack() }
 
   // 削除などで stops が変わったら、消えた ID を選択から外す。空になったら選択モードを抜ける。
   LaunchedEffect(stops) {
@@ -290,10 +293,12 @@ fun TrackDetailScreen(
         onDelete = deleteWithUndo,
         onMerge = mergeWithUndo,
         liveStop = currentStop,
-        showSave = hasNameChange,
+        // 書いている間も［保存］の行は出したまま（「保存中…」）。
+        showSave = hasNameChange || state.isSavingName,
+        saving = state.isSavingName,
         // 保存しても画面に残り、書けたら「保存しました」を出す（計画・場所の詳細と同じ。書けなかったら失敗を知らせる）。
         onSave = {
-          onRenameTrack(state.trackName(track).trim()) { saved ->
+          state.saveName(track, onRenameTrack) { saved ->
             if (saved) scope.launch { snackbarHostState.showSnackbar("保存しました", duration = SnackbarDuration.Short) }
           }
         },
@@ -395,7 +400,7 @@ fun TrackDetailScreen(
         savingToLeave = true
         // 書き終えてから戻る（先に戻ると ViewModel ごと止まり、名前が入らない）。書けなかったら画面に残る
         // （失敗はスナックバーで知らせる。決めた名前は残るので、もう一度保存できる）。
-        onRenameTrack(state.trackName(track).trim()) { saved ->
+        state.saveName(track, onRenameTrack) { saved ->
           savingToLeave = false
           if (saved) onBackClick()
         }
@@ -464,6 +469,8 @@ private fun BoxScope.StopListSheet(
   liveStop: Stop?,
   showSave: Boolean,
   onSave: () -> Unit,
+  // 名前を書いている最中（［保存］を「保存中…」にして押せなくする）。
+  saving: Boolean = false,
 ) {
   FloatingSheet(
     state = sheetState,
@@ -549,7 +556,7 @@ private fun BoxScope.StopListSheet(
     )
     // 名前を決めたら、［保存］の行を下から出す（場所詳細と同じ。変更が無いうちは一覧に場所を回す）。
     SheetActionsBar(visible = showSave) {
-      Button(onClick = onSave, modifier = Modifier.testTag("trackSave")) { Text("保存") }
+      Button(onClick = onSave, enabled = !saving, modifier = Modifier.testTag("trackSave")) { Text(if (saving) "保存中…" else "保存") }
     }
   }
 }
@@ -658,7 +665,8 @@ private fun TrackDetailDialogs(
       confirmLabel = "決める",
       onDismiss = { state.renamingTrack = false },
       onConfirm = { name ->
-        state.nameEdit = name
+        // 書いている間に決めた名前は受け付けない（書き終えると、保存した名前が入って消えてしまう）。
+        if (!state.isSavingName) state.nameEdit = name
         state.renamingTrack = false
       },
     )

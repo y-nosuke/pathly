@@ -110,7 +110,7 @@ class PlaceUnsavedChangesTest {
             PlaceEditorBody(
               item = item(),
               visits = emptyList(),
-              onSave = { _, _, _, _, _, _, _ -> },
+              onSave = { _, onDone -> onDone(PlaceSaveOutcome.Saved) },
               onDelete = {},
               onOpenTrack = {},
               onFetchNearbyPois = { _, _ -> emptyList() },
@@ -315,17 +315,9 @@ class PlaceUnsavedChangesTest {
 
     override fun observePlace(placeId: Long): Flow<PlaceListItem?> = flowOf(item())
 
-    override fun savePlaceEdits(
-      item: PlaceListItem,
-      name: String,
-      note: String,
-      wishlist: Boolean,
-      priority: Priority,
-      visited: Boolean,
-      link: PlaceSearchResult?,
-      unrecordedVisit: UnrecordedVisit?,
-    ) {
-      savedNote = note
+    override fun savePlaceEdits(item: PlaceListItem, edits: PlaceEdits, onDone: (PlaceSaveOutcome) -> Unit) {
+      savedNote = edits.note
+      onDone(PlaceSaveOutcome.Saved)
     }
   }
 

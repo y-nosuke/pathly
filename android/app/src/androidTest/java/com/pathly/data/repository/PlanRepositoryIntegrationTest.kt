@@ -5,6 +5,7 @@ import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.pathly.data.local.PathlyDatabase
+import com.pathly.data.local.RoomTransactionRunner
 import com.pathly.data.local.entity.GooglePlaceEntity
 import com.pathly.data.local.entity.GpsTrackEntity
 import com.pathly.data.local.entity.PlaceEntity
@@ -60,7 +61,7 @@ class PlanRepositoryIntegrationTest {
       .allowMainThreadQueries()
       .build()
     history = PlanHistory(database.planDao())
-    repository = PlanRepositoryImpl(database.planDao(), liveStops, history)
+    repository = PlanRepositoryImpl(database.planDao(), liveStops, history, RoomTransactionRunner(database))
   }
 
   @After

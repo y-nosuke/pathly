@@ -282,7 +282,7 @@ class PlaceMapScreensTest {
           PlaceEditorBody(
             item = item(visitCount = 0),
             visits = List(8) { visit(it.toLong()) },
-            onSave = { _, _, _, _, _, _, _ -> },
+            onSave = { _, onDone -> onDone(PlaceSaveOutcome.Saved) },
             onDelete = { deleted = true },
             onOpenTrack = {},
             onFetchNearbyPois = { _, _ -> emptyList() },
@@ -321,16 +321,10 @@ class PlaceMapScreensTest {
 
       override suspend fun placeHoldingFacility(googlePlaceId: String, exceptPlaceId: Long): SameFacilityPlace? = sameFacilityHolder
 
-      override fun savePlaceEdits(
-        item: PlaceListItem,
-        name: String,
-        note: String,
-        wishlist: Boolean,
-        priority: Priority,
-        visited: Boolean,
-        link: com.pathly.domain.model.PlaceSearchResult?,
-        unrecordedVisit: UnrecordedVisit?,
-      ) = onSaveAll(name, note)
+      override fun savePlaceEdits(item: PlaceListItem, edits: PlaceEdits, onDone: (PlaceSaveOutcome) -> Unit) {
+        onSaveAll(edits.name, edits.note)
+        onDone(PlaceSaveOutcome.Saved)
+      }
     }
     composeTestRule.setContent {
       PathlyAndroidTheme {

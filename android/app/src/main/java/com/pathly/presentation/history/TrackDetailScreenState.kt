@@ -62,6 +62,24 @@ internal class TrackDetailScreenState(nameEditState: MutableState<String?> = mut
   /** 見出しに出す経路（保存していない名前もすぐ見出しに出す）。 */
   fun displayTrack(track: GpsTrack): GpsTrack = if (nameEdit == null) track else track.copy(name = nameEdit?.trim()?.ifEmpty { null })
 
+  /** 名前を書いている最中か（［保存］を「保存中…」にして押せなくする → adr/0066）。 */
+  var isSavingName by mutableStateOf(false)
+    private set
+
+  /**
+   * 決めた名前を [rename] で保存する（→ adr/0066）。書いている間はもう一度書かない。書き終えたら、書けたかを [onDone] に渡す。
+   * 決めた名前は、保存した名前が見出しに入ったところで消す（画面側。書いている間も戻る前も、決めた名前を見せ続ける）。
+   * 書けなかったら残る（もう一度保存できる）。
+   */
+  fun saveName(track: GpsTrack, rename: (name: String, onDone: (saved: Boolean) -> Unit) -> Unit, onDone: (saved: Boolean) -> Unit = {}) {
+    if (isSavingName) return
+    isSavingName = true
+    rename(trackName(track).trim()) { saved ->
+      isSavingName = false
+      onDone(saved)
+    }
+  }
+
   private var durationEditStopState by mutableStateOf<Stop?>(null)
 
   /** 滞在期間を編集中の立ち寄り。地図を見ながら調整するので、ダイアログではなくシートで出す。 */

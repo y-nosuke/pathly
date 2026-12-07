@@ -312,9 +312,7 @@ internal fun PlaceDetailContent(
   // ⋮ のメニュー・ダイアログ（上のバー）と、シートの本文の両方から触る状態。
   val editorState = rememberPlaceEditorState(item.place.id)
   val mergeActions = remember(placeEdit) { placeEdit.mergeActions() }
-  val onSave: PlaceSaveAction = { name, note, wishlist, priority, visited, link, unrecordedVisit ->
-    placeEdit.savePlaceEdits(item, name, note, wishlist, priority, visited, link, unrecordedVisit)
-  }
+  val onSave: PlaceSaveAction = { edits, onDone -> placeEdit.savePlaceEdits(item, edits, onDone) }
   // 保存していない変更があるまま戻るときは聞く（→ docs/specs/places.md の「編集して保存する」）。
   // 編集は [editorState] にあるので、地図のタップで別のシートが出て本文が引っ込んでも残る（聞かない）。
   val unsaved = rememberPlaceUnsavedChanges()

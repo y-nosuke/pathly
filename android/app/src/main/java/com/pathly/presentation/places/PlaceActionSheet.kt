@@ -123,7 +123,7 @@ internal fun PlaceActionSheet(
   onObservePlace: (placeId: Long) -> Flow<PlaceListItem?> = { emptyFlow() },
   onObserveVisits: (placeId: Long) -> Flow<List<PlaceVisit>> = { emptyFlow() },
   onObserveWishHistory: (placeId: Long) -> Flow<List<WishFulfillment>> = { emptyFlow() },
-  onSaveExisting: (item: PlaceListItem, name: String, note: String, wishlist: Boolean, priority: Priority, visited: Boolean, link: PlaceSearchResult?, unrecordedVisit: UnrecordedVisit?) -> Unit = { _, _, _, _, _, _, _, _ -> },
+  onSaveExisting: (item: PlaceListItem, edits: PlaceEdits, onDone: (PlaceSaveOutcome) -> Unit) -> Unit = { _, _, onDone -> onDone(PlaceSaveOutcome.Saved) },
   onDeletePlace: (placeId: Long) -> Unit = {},
   onOpenTrack: (trackId: Long) -> Unit = {},
   onFetchNearbyPois: suspend (lat: Double, lng: Double) -> List<PlaceSearchResult> = { _, _ -> emptyList() },
@@ -359,20 +359,26 @@ private fun ColumnScope.NewPlaceEditor(
   // 優先度は行きたいのときだけ出るので、行きたいでなければ変えていても入力に数えない。
   if (unsaved != null) {
     val currentRegister by rememberUpdatedState(register)
+    val clearInput = {
+      name = ""
+      memo = ""
+      wishlist = initialWishlist
+      priority = Priority.MEDIUM
+      visited = false
+    }
     DisposableEffect(unsaved, latLng, googlePlaceId) {
       val attached = unsaved.attach(
         hasChanges = {
           name.isNotBlank() || memo.isNotBlank() || wishlist != initialWishlist || visited ||
             (wishlist && priority != Priority.MEDIUM)
         },
-        save = { currentRegister() },
-        discard = {
-          name = ""
-          memo = ""
-          wishlist = initialWishlist
-          priority = Priority.MEDIUM
-          visited = false
+        save = { onDone ->
+          currentRegister()
+          // 登録は待たずに閉じる。閉じる操作の中でもう一度聞かないよう、入力は消しておく。
+          clearInput()
+          onDone(true)
         },
+        discard = clearInput,
         isNew = true,
       )
       onDispose { unsaved.detach(attached) }
@@ -460,7 +466,7 @@ private fun ColumnScope.ExistingPlaceEditor(
   onObservePlace: (placeId: Long) -> Flow<PlaceListItem?>,
   onObserveVisits: (placeId: Long) -> Flow<List<PlaceVisit>>,
   onObserveWishHistory: (placeId: Long) -> Flow<List<WishFulfillment>>,
-  onSaveExisting: (item: PlaceListItem, name: String, note: String, wishlist: Boolean, priority: Priority, visited: Boolean, link: PlaceSearchResult?, unrecordedVisit: UnrecordedVisit?) -> Unit,
+  onSaveExisting: (item: PlaceListItem, edits: PlaceEdits, onDone: (PlaceSaveOutcome) -> Unit) -> Unit,
   onDeletePlace: (placeId: Long) -> Unit,
   onOpenTrack: (trackId: Long) -> Unit,
   onFetchNearbyPois: suspend (lat: Double, lng: Double) -> List<PlaceSearchResult>,
@@ -502,9 +508,7 @@ private fun ColumnScope.ExistingPlaceEditor(
   }
 
   val state = rememberPlaceEditorState(placeId, initiallyOpenLinkPicker = openLinkPicker)
-  val onSave: PlaceSaveAction = { name, note, wishlist, priority, visited, link, unrecordedVisit ->
-    onSaveExisting(loaded, name, note, wishlist, priority, visited, link, unrecordedVisit)
-  }
+  val onSave: PlaceSaveAction = { edits, onDone -> onSaveExisting(loaded, edits, onDone) }
   unsaved?.let { AttachPlaceEditor(it, state, loaded, onSave) }
 
   PlaceEditorBody(

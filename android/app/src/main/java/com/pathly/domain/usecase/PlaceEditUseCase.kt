@@ -7,6 +7,7 @@ import com.pathly.domain.model.Priority
 import com.pathly.domain.model.RegisteredPlace
 import com.pathly.domain.model.UnrecordedVisit
 import com.pathly.domain.repository.PlaceRepository
+import com.pathly.domain.repository.TransactionRunner
 import com.pathly.domain.repository.WishlistRepository
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -30,6 +31,7 @@ import javax.inject.Singleton
 class PlaceEditUseCase @Inject constructor(
   private val wishlistRepository: WishlistRepository,
   private val placeRepository: PlaceRepository,
+  private val transactions: TransactionRunner,
 ) {
 
   /** 登録の結果。 */
@@ -135,6 +137,10 @@ class PlaceEditUseCase @Inject constructor(
    *
    * [unrecordedVisit] が非 null で、いま行きたいなら、記録の無い訪問でその行きたいを「行った」として終える
    * （→ adr/0064）。優先度を直していれば、直した優先度で履歴に残す。立ち寄りの無い場所には訪問済みの印も付く。
+   *
+   * **全部を 1 つのトランザクションで書く**（→ adr/0066）。途中の姿が画面に流れず、途中で失敗したらどれも入らない。
+   * 差分は [item]（編集部が見せていた保存済みの値）と比べ、違う項目だけを書く。触っていない項目は [item] と同じ値で来るので書かない
+   * （編集している間にほかの画面で直された値を、古い値で上書きしない）。
    */
   suspend fun saveEdits(
     item: PlaceListItem,
@@ -145,6 +151,19 @@ class PlaceEditUseCase @Inject constructor(
     visited: Boolean,
     link: PlaceSearchResult? = null,
     unrecordedVisit: UnrecordedVisit? = null,
+  ): SaveResult = transactions.run {
+    saveEditsInTransaction(item, name, note, wishlist, priority, visited, link, unrecordedVisit)
+  }
+
+  private suspend fun saveEditsInTransaction(
+    item: PlaceListItem,
+    name: String,
+    note: String,
+    wishlist: Boolean,
+    priority: Priority,
+    visited: Boolean,
+    link: PlaceSearchResult?,
+    unrecordedVisit: UnrecordedVisit?,
   ): SaveResult {
     // 同じ施設を他の場所が既に持っていると紐付けは断られる（→ adr/0025）。名前・メモなど
     // 他の編集はそのまま保存し、断られたことだけ呼び出し側へ返す。
