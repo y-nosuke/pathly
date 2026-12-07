@@ -5,10 +5,13 @@ import com.pathly.domain.model.PlaceSearchResult
 import com.pathly.domain.model.PlaceWithDistance
 import com.pathly.domain.model.Priority
 import com.pathly.domain.model.RegisteredPlace
+import com.pathly.domain.model.UnrecordedVisit
 import com.pathly.domain.repository.PlaceRepository
 import com.pathly.domain.repository.WishlistRepository
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import java.time.ZoneId
+import java.util.Date
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -129,6 +132,9 @@ class PlaceEditUseCase @Inject constructor(
    * 訪問済みなので、UI でも切替を出さない）。
    *
    * [link] が非 null なら、先に Google 施設への紐付け（座標・カテゴリ等の補完）も行う。
+   *
+   * [unrecordedVisit] が非 null で、いま行きたいなら、記録の無い訪問でその行きたいを「行った」として終える
+   * （→ adr/0064）。優先度を直していれば、直した優先度で履歴に残す。立ち寄りの無い場所には訪問済みの印も付く。
    */
   suspend fun saveEdits(
     item: PlaceListItem,
@@ -138,6 +144,7 @@ class PlaceEditUseCase @Inject constructor(
     priority: Priority,
     visited: Boolean,
     link: PlaceSearchResult? = null,
+    unrecordedVisit: UnrecordedVisit? = null,
   ): SaveResult {
     // 同じ施設を他の場所が既に持っていると紐付けは断られる（→ adr/0025）。名前・メモなど
     // 他の編集はそのまま保存し、断られたことだけ呼び出し側へ返す。
@@ -153,7 +160,16 @@ class PlaceEditUseCase @Inject constructor(
       wishlistRepository.updatePlaceNote(item.place.id, newNote)
     }
     val wishlistId = item.wishlistId
+    // 記録なしで行ったで終えたか（その行きたいが先に立ち寄りで終わっていれば false）。
+    var fulfilledWithoutStop = false
     when {
+      // 記録なしで行った（行きたいから外し、履歴に 1 回残す）。
+      unrecordedVisit != null && wishlistId != null -> {
+        val visitedAt = unrecordedVisit.visitedOn?.let { Date.from(it.atStartOfDay(ZoneId.systemDefault()).toInstant()) }
+        // 直した優先度も、履歴・訪問済みの印と同じトランザクションで入れる。
+        fulfilledWithoutStop = wishlistRepository.fulfillWishWithoutStop(wishlistId, priority, visitedAt)
+      }
+
       // 新たに「行きたい」へ。
       wishlist && wishlistId == null -> wishlistRepository.addToWishlist(item.place.id, priority)
 
@@ -166,7 +182,8 @@ class PlaceEditUseCase @Inject constructor(
       !wishlist && wishlistId != null -> wishlistRepository.removeFromWishlist(wishlistId)
     }
     // 訪問済みは行きたいの有無に関わらず、変更分だけ反映する。
-    if (item.visitCount == 0 && visited != item.isManuallyVisited) {
+    // 記録なしで行ったなら、印は終えるときに一緒に付けたので触らない。
+    if (!fulfilledWithoutStop && item.visitCount == 0 && visited != item.isManuallyVisited) {
       wishlistRepository.setVisited(item.place.id, visited)
     }
     return SaveResult(linkRefused = linkRefused)

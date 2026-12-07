@@ -25,10 +25,14 @@ Google 由来データを別テーブルにした判断は [ADR-0001](../adr/000
 - `wishlist(placeId)` は **UNIQUE**（重複登録の防止と find-or-add に使う）。`places` に従属し CASCADE。
   行がある＝**いま**行きたい。
 - **`wishlist_fulfillments` は行きたいの履歴**（行った 1 回ごとに 1 行・作るだけ）。行きたいを終わらせるのは
-  場所と立ち寄りの Repository（共通の処理は `PlaceOperations`）で、立ち寄りを足す・付け替える・期間を変える・戻すたびに `WishlistFulfillmentDao.fulfillReachedWishes()` を呼ぶ。
-  どの場所が変わったかは追わず、入れた後（到着が `wishlist.createdAt` 以降）の立ち寄りがある行きたいを**全部まとめて**
-  1 トランザクションで移す（行きたいは少なく、立ち寄りは placeId で引けるので軽い。呼び忘れの経路を作らないため）。
+  場所と立ち寄りの Repository（共通の処理は `PlaceOperations.reconcileWishes()`）と経路の削除（`GpsTrackRepositoryImpl`）で、
+  立ち寄りを足す・消す・付け替える・期間を変える・まとめる・戻す、経路を消すたびに `WishlistFulfillmentDao.reconcileWithStops()` を呼ぶ。
+  どの場所が変わったかは追わず、1 トランザクションで、まず終わらせた立ち寄りを失った履歴を消して行きたいに戻し
+  （→ [ADR-0065](../adr/0065-restore-wish-when-its-stop-is-lost.md)）、次に入れた後（到着が `wishlist.createdAt` 以降）の
+  立ち寄りがある行きたいを**全部まとめて**移す（行きたいは少なく、立ち寄りは placeId で引けるので軽い。呼び忘れの経路を作らないため）。
   手動の訪問済みの印では終わらせない（→ [ADR-0036](../adr/0036-wishlist-ends-on-visit-and-keeps-history.md)）。
+  記録の無い訪問は、場所の編集の保存で `WishlistRepository.fulfillWishWithoutStop` を呼び、
+  `WishlistFulfillmentDao.fulfillWithoutStop` が 1 トランザクションで履歴へ移して訪問済みの印も付ける（→ [ADR-0064](../adr/0064-fulfill-wish-without-record.md)）。
 - **`visited_places` も「行の有無」が意味を持つ**（行の存在＝手動で訪問済みにした）。付ける＝挿入・外す＝削除だけで
   行を書き換えない。`markedAt` は**印を付けた日時**で、訪れた日時ではない（→ [ADR-0020](../adr/0020-visited-independent-from-wishlist.md)）。
   **行きたいとは独立**なので、行きたいを外しても印は残る。二度付けても最初の日時を残す（挿入は IGNORE）。

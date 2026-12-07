@@ -79,3 +79,5 @@
 | [0061](0061-claude-md-keeps-only-always-needed-rules.md)    | CLAUDE.md には「どの作業でも守らないと事故になるもの」だけを置き、詳細はリンク先とスキルに任せる                           | Accepted |
 | [0062](0062-spec-scenarios-and-test-references.md)          | 仕様の振る舞いは場面で書き、テストは仕様の節を指し、その切れを機械で見る。SDD のツールは入れない                           | Accepted |
 | [0063](0063-larger-wishlist-flag-on-map-markers.md)         | 地図のマーカーは色で訪問済みかどうか・旗で行きたいかを示し、いま行きたいの旗を大きく・行きたいで行ったの旗を琥珀にする     | Accepted |
+| [0064](0064-fulfill-wish-without-record.md)                 | 記録の無い訪問は、場所の編集の「記録なしで行った」で行きたいを終え、行った日は任意にする（v26）                            | Accepted |
+| [0065](0065-restore-wish-when-its-stop-is-lost.md)          | 行きたいの履歴に終わらせた立ち寄りを持たせ、その立ち寄りが無くなったら行きたいに戻す（v26）                                | Accepted |

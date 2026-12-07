@@ -646,6 +646,61 @@ object DatabaseMigrations {
     db.execSQL("ALTER TABLE `plans` DROP COLUMN `statusSetManually`")
   }
 
+  /**
+   * v25 → v26（→ adr/0064・adr/0065・#345・#353）: 行きたいの履歴（`wishlist_fulfillments`）を作り直す。
+   * - 行った日時（fulfilledAt）を NULL 可にする。記録の無い訪問で行きたいを終えるとき、行った日が分からないことがあるため。
+   * - どこから生まれたか（source）と、終わらせた立ち寄り（stopId。立ち寄りを消すと NULL）を足す。今ある行はどれも
+   *   立ち寄りで終わったもの（'STOP'）。指す立ち寄りは、その回で終わり得たもの（入れた後で、同じ場所の次の回を
+   *   入れるより前の到着）のうち、到着が行った日時と同じものを選び、無ければ最初の到着を選ぶ。
+   * - そのうえで、終わらせた立ち寄りがもう無い行（立ち寄りを消した・付け替えた後に残っていた履歴 = #353）を消し、
+   *   その場所の最後の回を行きたいに戻す（いま行きたいなら履歴を消すだけ）。WishlistFulfillmentDao.reconcileWithStops の
+   *   1 と同じ手順。DAO の SQL は版とともに変わりうるので、ここには v26 の時点の SQL を書き写しておく。
+   * SQLite は列の NOT NULL を外せないので、表を作り直して行を移す（id もそのまま）。
+   */
+  val MIGRATION_25_26 = loggedMigration(25, 26) { db ->
+    db.execSQL(
+      "CREATE TABLE IF NOT EXISTS `wishlist_fulfillments_new` (" +
+        "`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, " +
+        "`placeId` INTEGER NOT NULL, " +
+        "`priority` INTEGER NOT NULL, " +
+        "`wishedAt` INTEGER NOT NULL, " +
+        "`fulfilledAt` INTEGER, " +
+        "`source` TEXT NOT NULL, " +
+        "`stopId` INTEGER, " +
+        "FOREIGN KEY(`placeId`) REFERENCES `places`(`id`) ON UPDATE NO ACTION ON DELETE CASCADE , " +
+        "FOREIGN KEY(`stopId`) REFERENCES `stops`(`id`) ON UPDATE NO ACTION ON DELETE SET NULL )",
+    )
+    // その回で終わり得た立ち寄り: 入れた後で、同じ場所の次の回を入れるより前に着いたもの（次の回の立ち寄りを取らない）。
+    val inRound = "s.placeId = f.placeId AND s.arrivalTime >= f.wishedAt AND NOT EXISTS (" +
+      "SELECT 1 FROM wishlist_fulfillments g WHERE g.placeId = f.placeId AND g.wishedAt > f.wishedAt " +
+      "AND g.wishedAt <= s.arrivalTime)"
+    db.execSQL(
+      "INSERT INTO `wishlist_fulfillments_new` (`id`, `placeId`, `priority`, `wishedAt`, `fulfilledAt`, `source`, `stopId`) " +
+        "SELECT f.`id`, f.`placeId`, f.`priority`, f.`wishedAt`, f.`fulfilledAt`, 'STOP', COALESCE(" +
+        "(SELECT s.id FROM stops s WHERE $inRound AND s.arrivalTime = f.fulfilledAt ORDER BY s.id LIMIT 1), " +
+        "(SELECT s.id FROM stops s WHERE $inRound ORDER BY s.arrivalTime, s.id LIMIT 1)) " +
+        "FROM `wishlist_fulfillments` f",
+    )
+    db.execSQL("DROP TABLE `wishlist_fulfillments`")
+    db.execSQL("ALTER TABLE `wishlist_fulfillments_new` RENAME TO `wishlist_fulfillments`")
+    db.execSQL(
+      "CREATE INDEX IF NOT EXISTS `index_wishlist_fulfillments_placeId` ON `wishlist_fulfillments` (`placeId`)",
+    )
+    db.execSQL(
+      "CREATE INDEX IF NOT EXISTS `index_wishlist_fulfillments_stopId` ON `wishlist_fulfillments` (`stopId`)",
+    )
+    // 終わらせた立ち寄りがもう無い行（どの立ち寄りも指せなかった行）。
+    val lost = "f.source = 'STOP' AND f.stopId IS NULL"
+    val hasLater =
+      "EXISTS (SELECT 1 FROM wishlist_fulfillments g WHERE g.placeId = f.placeId AND g.wishedAt > f.wishedAt)"
+    val now = System.currentTimeMillis()
+    db.execSQL(
+      "INSERT OR IGNORE INTO wishlist (placeId, priority, createdAt, updatedAt) " +
+        "SELECT f.placeId, f.priority, f.wishedAt, $now FROM wishlist_fulfillments f WHERE $lost AND NOT $hasLater",
+    )
+    db.execSQL("DELETE FROM wishlist_fulfillments WHERE id IN (SELECT f.id FROM wishlist_fulfillments f WHERE $lost)")
+  }
+
   val ALL_MIGRATIONS = arrayOf(
     MIGRATION_1_2,
     MIGRATION_2_3,
@@ -671,6 +726,7 @@ object DatabaseMigrations {
     MIGRATION_22_23,
     MIGRATION_23_24,
     MIGRATION_24_25,
+    MIGRATION_25_26,
     // 将来のマイグレーションをここに追加
   )
 }

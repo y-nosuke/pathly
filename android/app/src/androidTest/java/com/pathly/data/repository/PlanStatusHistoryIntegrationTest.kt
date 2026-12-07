@@ -57,7 +57,7 @@ class PlanStatusHistoryIntegrationTest {
     setNow(today, 12)
     val liveStops = mockk<LiveStopRepository>(relaxed = true).also { every { it.currentStop } returns MutableStateFlow(null) }
     plans = PlanRepositoryImpl(database.planDao(), liveStops, history)
-    tracks = GpsTrackRepositoryImpl(database.gpsTrackDao(), database.gpsPointDao(), database.smoothedPointDao(), database.stopDao(), history)
+    tracks = GpsTrackRepositoryImpl(database.gpsTrackDao(), database.gpsPointDao(), database.smoothedPointDao(), database.stopDao(), history, database.wishlistFulfillmentDao())
   }
 
   @After

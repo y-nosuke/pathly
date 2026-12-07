@@ -18,6 +18,8 @@ import com.pathly.domain.model.PlaceVisit
 import com.pathly.domain.model.PlaceWithDistance
 import com.pathly.domain.model.Priority
 import com.pathly.domain.model.SameFacilityPlace
+import com.pathly.domain.model.UnrecordedVisit
+import com.pathly.domain.model.WishFulfillment
 import com.pathly.presentation.common.CloseInfoWindowWithSheet
 import com.pathly.presentation.common.FloatingSheetState
 import com.pathly.presentation.common.MapInfoWindowState
@@ -67,6 +69,7 @@ interface PlaceEditUi {
 
   fun observePlace(placeId: Long): Flow<PlaceListItem?>
   fun visitsFor(placeId: Long): Flow<List<PlaceVisit>>
+  fun wishHistoryFor(placeId: Long): Flow<List<WishFulfillment>>
 
   fun savePlaceEdits(
     item: PlaceListItem,
@@ -76,6 +79,7 @@ interface PlaceEditUi {
     priority: Priority,
     visited: Boolean,
     link: PlaceSearchResult? = null,
+    unrecordedVisit: UnrecordedVisit? = null,
   )
 
   suspend fun fetchPoiDetails(googlePlaceId: String): PlaceSearchResult?
@@ -121,6 +125,7 @@ interface PlaceEditUi {
     override fun dismissNearbyPrompt() = Unit
     override fun observePlace(placeId: Long): Flow<PlaceListItem?> = emptyFlow()
     override fun visitsFor(placeId: Long): Flow<List<PlaceVisit>> = emptyFlow()
+    override fun wishHistoryFor(placeId: Long): Flow<List<WishFulfillment>> = emptyFlow()
     override fun savePlaceEdits(
       item: PlaceListItem,
       name: String,
@@ -129,6 +134,7 @@ interface PlaceEditUi {
       priority: Priority,
       visited: Boolean,
       link: PlaceSearchResult?,
+      unrecordedVisit: UnrecordedVisit?,
     ) = Unit
 
     override suspend fun fetchPoiDetails(googlePlaceId: String): PlaceSearchResult? = null
@@ -235,6 +241,7 @@ internal fun PlaceEditHost(
       onFindRegistered = placeEdit::registeredPlaceFor,
       onObservePlace = placeEdit::observePlace,
       onObserveVisits = placeEdit::visitsFor,
+      onObserveWishHistory = placeEdit::wishHistoryFor,
       // POI か空き地点か、近接確認が要るかの判断は ViewModel（PlaceEditUseCase）が持つ。
       // 検索で選んだ場所は施設情報を取得済みなので、それを渡して引き直させない。
       onRegisterNew = { lat, lng, name, wishlist, priority, visited, memo, googlePlaceId, googleName ->

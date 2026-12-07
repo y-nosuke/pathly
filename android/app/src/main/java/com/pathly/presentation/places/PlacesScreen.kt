@@ -42,6 +42,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -311,6 +312,7 @@ private fun SearchResultForm(
       onRegisterNew = onRegister,
       onObservePlace = placeEdit::observePlace,
       onObserveVisits = placeEdit::visitsFor,
+      onObserveWishHistory = placeEdit::wishHistoryFor,
       onSaveExisting = placeEdit::savePlaceEdits,
       onDeletePlace = placeEdit::deletePlace,
       onFetchNearbyPois = placeEdit::nearbyPois,
@@ -386,6 +388,13 @@ internal fun PlaceFormBody(
   nameField: (@Composable () -> Unit)? = null,
   // 行きたいで行ったことがあるとき、行きたいの切り替えの下に出す一文（「行きたいで 3 回行った…」）。
   wishlistHistory: String? = null,
+  // 一文を押したとき（行きたいで行った回ごとの一覧を開く → adr/0065）。null なら押せない。
+  onWishlistHistoryClick: (() -> Unit)? = null,
+  // 「記録なしで行った…」を押したとき（いま行きたいの場所だけ。null なら出さない → adr/0064）。
+  onUnrecordedVisit: (() -> Unit)? = null,
+  // 溜めている「記録なしで行った」の一文と、その取り消し。
+  unrecordedVisit: String? = null,
+  onCancelUnrecordedVisit: () -> Unit = {},
   // 行きたいの右に並べる訪問済みのボタン（[VisitedToggle]・[VisitedByStopsChip]）。
   visitedContent: (@Composable () -> Unit)? = null,
   // 見出しの下・行きたいの上に足す欄（計画から登録するときの「足す日」）。
@@ -414,17 +423,55 @@ internal fun PlaceFormBody(
 
     // 行きたいは行けば終わるので、かつて行きたいだったことをここで見せる（→ adr/0036）。
     wishlistHistory?.let {
-      Text(
-        text = it,
-        style = MaterialTheme.typography.bodySmall,
-        color = PathlyTheme.statusColors.fulfilled,
-      )
+      Row(
+        modifier = Modifier
+          .then(if (onWishlistHistoryClick != null) Modifier.clickable(onClick = onWishlistHistoryClick) else Modifier)
+          .padding(vertical = PathlySpacing.xxs)
+          .testTag("placeWishHistory"),
+        verticalAlignment = Alignment.CenterVertically,
+      ) {
+        Text(
+          text = it,
+          style = MaterialTheme.typography.bodySmall,
+          color = PathlyTheme.statusColors.fulfilled,
+        )
+        if (onWishlistHistoryClick != null) {
+          Icon(
+            painter = painterResource(R.drawable.ic_chevron_right),
+            contentDescription = null,
+            tint = PathlyTheme.statusColors.fulfilled,
+            modifier = Modifier.size(16.dp),
+          )
+        }
+      }
+    }
+
+    // 記録なしで行った（保存で確定）。行きたいは外れた姿で見せているので、何が起きるかをここに書く。
+    unrecordedVisit?.let {
+      Row(
+        modifier = Modifier
+          .fillMaxWidth()
+          .testTag("placeUnrecordedVisitPending"),
+        verticalAlignment = Alignment.CenterVertically,
+      ) {
+        Text(
+          text = it,
+          style = MaterialTheme.typography.bodySmall,
+          color = MaterialTheme.colorScheme.primary,
+          modifier = Modifier.weight(1f),
+        )
+        TextButton(onClick = onCancelUnrecordedVisit) { Text("取り消す") }
+      }
     }
 
     // 優先度は「行きたい」に属する情報なので、行きたいを入れたときだけ出す。
     if (wishlist) {
       Spacer(modifier = Modifier.height(PathlySpacing.xs))
       PrioritySelector(selected = priority, onSelect = onPriorityChange)
+      // 記録を取っていないときに行った行きたいを、「行きたいで行った」として終える（→ adr/0064）。
+      onUnrecordedVisit?.let { open ->
+        TextButton(onClick = open, modifier = Modifier.testTag("placeUnrecordedVisit")) { Text("記録なしで行った…") }
+      }
     }
 
     // メモは「行きたい」に関係なく常に入力できる。
@@ -498,13 +545,14 @@ internal fun PlaceNameField(name: String, onNameChange: (String) -> Unit, prefil
  * 立ち寄り記録がある場所はそれ自体で訪問済みなので、こちらではなく [VisitedByStopsChip] を出す。
  */
 @Composable
-internal fun VisitedToggle(visited: Boolean, onVisitedChange: (Boolean) -> Unit) {
+internal fun VisitedToggle(visited: Boolean, enabled: Boolean = true, onVisitedChange: (Boolean) -> Unit) {
   PlaceStatusChip(
     selected = visited,
     onClick = { onVisitedChange(!visited) },
     label = "訪問済み",
     icon = R.drawable.ic_check_circle,
     color = PathlyTheme.statusColors.visited,
+    enabled = enabled,
   )
 }
 

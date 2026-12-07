@@ -5,6 +5,8 @@ import com.pathly.data.local.entity.GooglePlaceEntity
 import com.pathly.data.local.entity.PlaceEntity
 import com.pathly.data.local.entity.PlaceResolutionEntity
 import com.pathly.data.local.entity.StopEntity
+import com.pathly.data.local.entity.WishlistEntity
+import com.pathly.data.local.entity.WishlistFulfillmentEntity
 import com.pathly.domain.model.Stop
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.sync.Mutex
@@ -103,5 +105,14 @@ class PlaceStopSession @Inject constructor() {
     val resolutions: List<PlaceResolutionEntity> = emptyList(),
     val googlePlaces: List<GooglePlaceEntity> = emptyList(),
     val modifiedStops: List<StopEntity> = emptyList(),
+    /** 変える前の、触った場所の行きたいと履歴（終わらせた立ち寄りを失って戻した・消した分も戻す → adr/0065）。 */
+    val wishes: WishSnapshot? = null,
+  )
+
+  /** [placeIds] の行きたいと行きたいの履歴の控え。戻すときは、その場所の今の行を消してから入れ直す。 */
+  class WishSnapshot(
+    val placeIds: List<Long>,
+    val wishlist: List<WishlistEntity>,
+    val fulfillments: List<WishlistFulfillmentEntity>,
   )
 }

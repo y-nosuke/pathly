@@ -46,6 +46,8 @@ import com.pathly.domain.model.PlaceVisit
 import com.pathly.domain.model.PlaceWithDistance
 import com.pathly.domain.model.Priority
 import com.pathly.domain.model.SameFacilityPlace
+import com.pathly.domain.model.UnrecordedVisit
+import com.pathly.domain.model.WishFulfillment
 import com.pathly.presentation.common.NearbyCandidatePickerDialog
 import com.pathly.presentation.common.SameFacilityDialog
 import com.pathly.presentation.common.SheetFormLayout
@@ -54,6 +56,7 @@ import com.pathly.presentation.common.SheetTodoBanner
 import com.pathly.ui.theme.PathlySpacing
 import com.pathly.util.DateFormatters
 import kotlinx.coroutines.launch
+import java.time.LocalDate
 
 /**
  * 場所をほかの場所にまとめる操作。同じ施設と分かった場所への答え（→ adr/0037）と、
@@ -115,6 +118,14 @@ class PlaceEditorState internal constructor(initiallyOpenLinkPicker: Boolean) {
   private var priorityEdit by mutableStateOf<Priority?>(null)
   private var editedWishlistId by mutableStateOf<Long?>(null)
 
+  /** 「記録なしで行った」のダイアログ（行った日を選ぶ）の開閉。 */
+  var unrecordedVisitDialogOpen by mutableStateOf(false)
+
+  // 「記録なしで行った」（→ adr/0064）。保存で確定するまでここに溜める。どの行きたいを終えるかで覚え、
+  // その行きたいが無くなったら（保存した・ほかで終わった）溜めていないことになる。日付は epochDay（null は分からない）。
+  private var unrecordedWishlistId by mutableStateOf<Long?>(null)
+  private var unrecordedEpochDay by mutableStateOf<Long?>(null)
+
   /** 自分で付ける名前（保存していない名前があればそれ。空は名前なし）。 */
   fun name(item: PlaceListItem): String = nameEdit ?: item.place.name.orEmpty()
 
@@ -122,9 +133,29 @@ class PlaceEditorState internal constructor(initiallyOpenLinkPicker: Boolean) {
   fun displayName(item: PlaceListItem): String = item.place.copy(name = name(item).trim().ifEmpty { null }).displayName
 
   fun note(item: PlaceListItem): String = noteEdit ?: item.note.orEmpty()
-  fun visited(item: PlaceListItem): Boolean = visitedEdit ?: item.isManuallyVisited
-  fun wishlist(item: PlaceListItem): Boolean = wishlistEdit?.takeIf { editedWishlistId == item.wishlistId } ?: item.isWishlisted
+
+  // 記録なしで行ったなら、保存すると行きたいは外れ、訪問済みになる。保存の前からその姿で見せる。
+  fun visited(item: PlaceListItem): Boolean = unrecordedVisit(item) != null || (visitedEdit ?: item.isManuallyVisited)
+  fun wishlist(item: PlaceListItem): Boolean = unrecordedVisit(item) == null && (wishlistEdit?.takeIf { editedWishlistId == item.wishlistId } ?: item.isWishlisted)
   fun priority(item: PlaceListItem): Priority = priorityEdit?.takeIf { editedWishlistId == item.wishlistId } ?: savedPriority(item)
+
+  /** 溜めている「記録なしで行った」（無ければ null）。 */
+  fun unrecordedVisit(item: PlaceListItem): UnrecordedVisit? {
+    val wishlistId = unrecordedWishlistId ?: return null
+    if (wishlistId != item.wishlistId) return null
+    return UnrecordedVisit(unrecordedEpochDay?.let(LocalDate::ofEpochDay))
+  }
+
+  /** 「記録なしで行った」を溜める。[visit] が null か、いま行きたいでなければ溜めない（溜めていたのも消す）。 */
+  fun setUnrecordedVisit(item: PlaceListItem, visit: UnrecordedVisit?) {
+    if (visit == null || item.wishlistId == null) {
+      unrecordedWishlistId = null
+      unrecordedEpochDay = null
+      return
+    }
+    unrecordedWishlistId = item.wishlistId
+    unrecordedEpochDay = visit.visitedOn?.toEpochDay()
+  }
 
   fun setName(value: String) {
     nameEdit = value
@@ -139,6 +170,8 @@ class PlaceEditorState internal constructor(initiallyOpenLinkPicker: Boolean) {
   }
 
   fun setWishlist(item: PlaceListItem, value: Boolean) {
+    // 記録なしで行ったのを溜めているときに行きたいを入れ直したら、行ったのはやめる。
+    if (value) setUnrecordedVisit(item, null)
     keyWishlistEdits(item)
     wishlistEdit = value
   }
@@ -163,15 +196,20 @@ class PlaceEditorState internal constructor(initiallyOpenLinkPicker: Boolean) {
       wishlist != item.isWishlisted ||
       (wishlist && priority(item) != savedPriority(item)) ||
       (item.visitCount == 0 && visited(item) != item.isManuallyVisited) ||
+      unrecordedVisit(item) != null ||
       pendingLink != null
   }
 
   /** 今の編集を [onSave] で保存する。 */
   fun save(item: PlaceListItem, onSave: PlaceSaveAction) {
     if (pendingLink != null) awaitingLinkResult = true
-    onSave(name(item).trim(), note(item), wishlist(item), priority(item), visited(item), pendingLink)
-    // 保存したら紐付け予定は消化済み。残すとボタンが活性のまま・予定表示が残るため確実にクリアする。
+    onSave(name(item).trim(), note(item), wishlist(item), priority(item), visited(item), pendingLink, unrecordedVisit(item))
+    // 保存したら紐付け予定・記録なしで行ったは消化済み。残すとボタンが活性のまま・予定表示が残るため確実にクリアする。
     pendingLink = null
+    // 記録なしで行ったを保存すると、訪問済みの印は DB が持つ。溜めていた訪問済みの切り替えを残すと、
+    // 保存の後に未訪問に見えて「変更あり」になり、もう一度保存すると印を消してしまう。
+    if (unrecordedVisit(item) != null) visitedEdit = null
+    setUnrecordedVisit(item, null)
   }
 
   /** 保存していない変更を捨てて、保存済みの値に戻す。 */
@@ -182,17 +220,30 @@ class PlaceEditorState internal constructor(initiallyOpenLinkPicker: Boolean) {
     wishlistEdit = null
     priorityEdit = null
     pendingLink = null
+    unrecordedWishlistId = null
+    unrecordedEpochDay = null
   }
 
   private fun savedPriority(item: PlaceListItem): Priority = item.priority ?: Priority.MEDIUM
 
   companion object {
     /**
-     * 保存していない値（名前・メモ・訪問済み・行きたい・優先度）を、画面を作り直しても残す（ほかの画面へ進んで戻る・タブを移る）。
+     * 保存していない値（名前・メモ・訪問済み・行きたい・優先度・記録なしで行った）を、画面を作り直しても残す（ほかの画面へ進んで戻る・タブを移る）。
      * 聞かずに捨てないため。開いているダイアログと、選んだ施設（[pendingLink]）は残さない。
      */
     val Saver: Saver<PlaceEditorState, Any> = listSaver(
-      save = { listOf(it.nameEdit, it.noteEdit, it.visitedEdit, it.wishlistEdit, it.priorityEdit?.name, it.editedWishlistId) },
+      save = {
+        listOf(
+          it.nameEdit,
+          it.noteEdit,
+          it.visitedEdit,
+          it.wishlistEdit,
+          it.priorityEdit?.name,
+          it.editedWishlistId,
+          it.unrecordedWishlistId,
+          it.unrecordedEpochDay,
+        )
+      },
       restore = { v ->
         PlaceEditorState(initiallyOpenLinkPicker = false).apply {
           nameEdit = v[0] as String?
@@ -201,14 +252,16 @@ class PlaceEditorState internal constructor(initiallyOpenLinkPicker: Boolean) {
           wishlistEdit = v[3] as Boolean?
           priorityEdit = (v[4] as String?)?.let(Priority::valueOf)
           editedWishlistId = v[5] as Long?
+          unrecordedWishlistId = v[6] as Long?
+          unrecordedEpochDay = v[7] as Long?
         }
       },
     )
   }
 }
 
-/** 場所の編集の保存（名前・メモ・行きたい・優先度・訪問済み・紐付ける施設）。 */
-internal typealias PlaceSaveAction = (name: String, note: String, wishlist: Boolean, priority: Priority, visited: Boolean, link: PlaceSearchResult?) -> Unit
+/** 場所の編集の保存（名前・メモ・行きたい・優先度・訪問済み・紐付ける施設・記録なしで行った）。 */
+internal typealias PlaceSaveAction = (name: String, note: String, wishlist: Boolean, priority: Priority, visited: Boolean, link: PlaceSearchResult?, unrecordedVisit: UnrecordedVisit?) -> Unit
 
 /** [PlaceEditorState] を場所ごとに作る（別の場所に切り替わったら作り直す。保存していない値は画面を作り直しても残す）。 */
 @Composable
@@ -237,7 +290,7 @@ internal fun rememberPlaceEditorState(placeId: Long, initiallyOpenLinkPicker: Bo
 internal fun ColumnScope.PlaceEditorBody(
   item: PlaceListItem,
   visits: List<PlaceVisit>,
-  onSave: (name: String, note: String, wishlist: Boolean, priority: Priority, visited: Boolean, link: PlaceSearchResult?) -> Unit,
+  onSave: PlaceSaveAction,
   onDelete: () -> Unit,
   onOpenTrack: (trackId: Long) -> Unit,
   // 「Googleで情報を取得」用: 登録座標の近くの POI 候補を取得し、選んだ施設を紐付ける。
@@ -254,8 +307,11 @@ internal fun ColumnScope.PlaceEditorBody(
   onAddStop: (() -> Unit)? = null,
   // シートから開いたときの「閉じる」。null なら出さない。
   onClose: (() -> Unit)? = null,
+  // 行きたいで行った回ごとの一覧（「行きたいで N 回行った」を押すと開く → adr/0065）。
+  wishHistory: List<WishFulfillment> = emptyList(),
 ) {
   val context = LocalContext.current
+  var wishHistoryOpen by rememberSaveable(item.place.id) { mutableStateOf(false) }
 
   // 編集（名前も）は [state] に溜め、「保存」でまとめて確定する。
   val hasChanges = state.hasChanges(item)
@@ -331,12 +387,26 @@ internal fun ColumnScope.PlaceEditorBody(
       priority = state.priority(item),
       onPriorityChange = { state.setPriority(item, it) },
       wishlistHistory = wishlistHistoryText(item),
+      onWishlistHistoryClick = if (wishHistory.isNotEmpty()) {
+        { wishHistoryOpen = true }
+      } else {
+        null
+      },
+      // 保存済みの行きたいがあり、行きたいのままのときだけ「記録なしで行った」を出す（→ adr/0064）。
+      onUnrecordedVisit = if (item.wishlistId != null) {
+        { state.unrecordedVisitDialogOpen = true }
+      } else {
+        null
+      },
+      unrecordedVisit = state.unrecordedVisit(item)?.let(::unrecordedVisitText),
+      onCancelUnrecordedVisit = { state.setUnrecordedVisit(item, null) },
       // 立ち寄り記録がある場所は自動で訪問済み（切替不可・件数を表示）。無ければ手動トグル。
       // 訪問済みは行きたいとは別の軸なので、行きたい行の有無ではなく場所そのものに紐付けて覚える。
       visitedContent = if (item.visitCount > 0) {
         { VisitedByStopsChip(item.visitCount) }
       } else {
-        { VisitedToggle(state.visited(item), state::setVisited) }
+        // 記録なしで行ったのを溜めている間は、保存で訪問済みになるので切り替えさせない。
+        { VisitedToggle(state.visited(item), enabled = state.unrecordedVisit(item) == null, onVisitedChange = state::setVisited) }
       },
     )
 
@@ -355,6 +425,17 @@ internal fun ColumnScope.PlaceEditorBody(
         HorizontalDivider()
       }
     }
+  }
+
+  if (wishHistoryOpen) {
+    WishHistoryDialog(
+      history = wishHistory,
+      onOpenTrack = { trackId ->
+        wishHistoryOpen = false
+        onOpenTrack(trackId)
+      },
+      onDismiss = { wishHistoryOpen = false },
+    )
   }
 
   if (hostDialogs) {
@@ -490,6 +571,16 @@ internal fun PlaceEditorDialogs(
     }
   }
 
+  if (state.unrecordedVisitDialogOpen) {
+    UnrecordedVisitDialog(
+      onDecide = { visit ->
+        state.unrecordedVisitDialogOpen = false
+        state.setUnrecordedVisit(item, visit)
+      },
+      onDismiss = { state.unrecordedVisitDialogOpen = false },
+    )
+  }
+
   val pendingSameFacility = item.sameFacility
   if (state.sameFacilityDialogOpen && pendingSameFacility != null && mergeActions != null) {
     SameFacilityDialog(
@@ -592,8 +683,15 @@ internal fun PlaceEditorDialogs(
 /** 見出しを押したときの読み上げ（経路の見出しと同じ言い方）。 */
 internal fun renameLabel(name: String): String = if (name.isBlank()) "名前を付ける" else "名前を編集"
 
+/** 溜めている「記録なしで行った」の一文（保存で確定することも添える）。 */
+internal fun unrecordedVisitText(visit: UnrecordedVisit, today: LocalDate = LocalDate.now()): String {
+  val day = visit.visitedOn?.let { DateFormatters.shortDate(it, today) } ?: "日付は分からない"
+  return "記録なしで行った: $day（保存で確定）"
+}
+
 /**
  * 行きたいの切り替えの下に出す「行きたいで3回行った（最後は 10/2(金)）」。0 回なら null（出さない）。
+ * 最後に行った日は日付のある回から（記録なしで日付が分からない回は使わない → adr/0064）。
  */
 internal fun wishlistHistoryText(item: PlaceListItem): String? {
   if (item.fulfilledWishCount <= 0) return null

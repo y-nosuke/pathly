@@ -286,7 +286,7 @@ class LiveStopRepositoryImpl @Inject constructor(
     }
     // 立ち寄りを確定したか、解決で同じ施設の場所へ寄せた（立ち寄りが付け替わった）ときだけ見る。
     // このメソッドは位置のバッチごとに呼ばれるので、何も変わらないティックでは問い合わせない。
-    if (persistedCount > 0 || manualFinished != null || unresolved.isNotEmpty()) places.fulfillReachedWishes()
+    if (persistedCount > 0 || manualFinished != null || unresolved.isNotEmpty()) places.reconcileWishes()
 
     // 手で始めた立ち寄り中があれば、そちらを出す（検出の立ち寄り中は出さず、place も確保しない）。
     if (manualActive != null) {

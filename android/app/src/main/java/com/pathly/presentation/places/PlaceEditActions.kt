@@ -9,6 +9,8 @@ import com.pathly.domain.model.PlaceWithDistance
 import com.pathly.domain.model.Priority
 import com.pathly.domain.model.RegisteredPlace
 import com.pathly.domain.model.SameFacilityPlace
+import com.pathly.domain.model.UnrecordedVisit
+import com.pathly.domain.model.WishFulfillment
 import com.pathly.domain.repository.PlaceSearchRepository
 import com.pathly.domain.repository.WishlistRepository
 import com.pathly.domain.usecase.PlaceEditUseCase
@@ -161,6 +163,7 @@ class PlaceEditActions internal constructor(
 
   /** その場所を含むお出掛けの一覧（編集シートの訪問履歴）。 */
   override fun visitsFor(placeId: Long): Flow<List<PlaceVisit>> = wishlistRepository.getVisits(placeId)
+  override fun wishHistoryFor(placeId: Long): Flow<List<WishFulfillment>> = wishlistRepository.getWishHistory(placeId)
 
   /**
    * 編集を一括で保存する（名前・メモ・行きたい・優先度・訪問済み・Google 施設の紐付けを差分適用）。
@@ -174,9 +177,10 @@ class PlaceEditActions internal constructor(
     priority: Priority,
     visited: Boolean,
     link: PlaceSearchResult?,
+    unrecordedVisit: UnrecordedVisit?,
   ) {
     launchCatching(SAVE_FAILED) {
-      placeEditUseCase.saveEdits(item, name, note, wishlist, priority, visited, link)
+      placeEditUseCase.saveEdits(item, name, note, wishlist, priority, visited, link, unrecordedVisit)
       onMessage("保存しました")
     }
   }

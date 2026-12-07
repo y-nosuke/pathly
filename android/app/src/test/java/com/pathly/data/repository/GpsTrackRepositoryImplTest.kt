@@ -65,6 +65,7 @@ class GpsTrackRepositoryImplTest {
       mockSmoothedPointDao,
       mockStopDao,
       mockk<PlanHistory>(relaxed = true),
+      mockk<com.pathly.data.local.dao.WishlistFulfillmentDao>(relaxed = true),
     )
   }
 

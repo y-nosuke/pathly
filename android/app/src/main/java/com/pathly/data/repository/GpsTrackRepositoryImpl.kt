@@ -4,6 +4,7 @@ import com.pathly.data.local.dao.GpsPointDao
 import com.pathly.data.local.dao.GpsTrackDao
 import com.pathly.data.local.dao.SmoothedPointDao
 import com.pathly.data.local.dao.StopDao
+import com.pathly.data.local.dao.WishlistFulfillmentDao
 import com.pathly.data.local.entity.GpsPointEntity
 import com.pathly.data.local.entity.GpsTrackEntity
 import com.pathly.data.local.entity.SmoothedPointEntity
@@ -36,6 +37,8 @@ class GpsTrackRepositoryImpl @Inject constructor(
   private val stopDao: StopDao,
   // 結び付いた計画の状態を求め直す（経路の削除・記録の停止は計画の側のコードを通らないため → adr/0054）。
   private val planHistory: PlanHistory,
+  // 経路を消すと立ち寄りも CASCADE で消えるので、行きたいを終えた立ち寄りが無くなったものを見直す（→ adr/0065）。
+  private val wishlistFulfillmentDao: WishlistFulfillmentDao,
 ) : GpsTrackRepository {
 
   private val logger = Logger("GpsTrackRepositoryImpl")
@@ -150,6 +153,10 @@ class GpsTrackRepositoryImpl @Inject constructor(
       val planId = planHistory.planIdOfTrack(track.id)
       gpsTrackDao.deleteTrack(entity)
       logger.i("Successfully deleted track ${track.id}")
+      val reconciled = wishlistFulfillmentDao.reconcileWithStops(java.util.Date())
+      if (reconciled.lost > 0) {
+        logger.i("Wish fulfillments lost by track deletion: ${reconciled.lost} (restored ${reconciled.restored})")
+      }
       planId?.let { planHistory.recompute(it, PlanStatusReason.TRACK_DELETED) }
     } catch (e: Exception) {
       logger.e("Repository operation failed", e)

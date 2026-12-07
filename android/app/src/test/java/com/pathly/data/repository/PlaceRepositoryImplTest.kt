@@ -40,7 +40,7 @@ class PlaceRepositoryImplTest : PlaceStopRepositoryTestBase() {
 
     assertTrue(places.mergePlaces(3L, 7L))
     // 付け替えた立ち寄りで、残る方の行きたいが「行った」になることがある（→ adr/0036）。
-    coVerify { wishlistFulfillmentDao.fulfillReachedWishes() }
+    coVerify { wishlistFulfillmentDao.reconcileWithStops(any()) }
 
     assertTrue(places.undoLastPlaceMerge())
     coVerify { placeMergeDao.restore(snapshot) }

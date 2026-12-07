@@ -116,12 +116,18 @@ abstract class PlaceMergeDao {
     insertPlace(snapshot.from.place)
     if (snapshot.movedStopIds.isNotEmpty()) repointStopsByIds(snapshot.movedStopIds, fromId)
     if (snapshot.movedPlanItemIds.isNotEmpty()) repointPlanItemsByIds(snapshot.movedPlanItemIds, fromId)
+    // 履歴が指す立ち寄りが、まとめた後に消えていれば指さない行として入れる（外部キーで落ちないように。
+    // 入れた後の見直しで行きたいに戻る → adr/0065）。
+    val stopIds = (snapshot.into.fulfillments + snapshot.from.fulfillments).mapNotNull { it.stopId }
+    val liveStopIds = if (stopIds.isEmpty()) emptySet() else existingStopIds(stopIds).toSet()
     for (rows in listOf(snapshot.into, snapshot.from)) {
       rows.google?.let { upsertGoogle(it) }
       rows.resolution?.let { insertResolution(it) }
       rows.wishlist?.let { insertWishlist(it) }
       rows.visited?.let { insertVisited(it) }
-      if (rows.fulfillments.isNotEmpty()) insertFulfillments(rows.fulfillments)
+      if (rows.fulfillments.isNotEmpty()) {
+        insertFulfillments(rows.fulfillments.map { if (it.stopId != null && it.stopId !in liveStopIds) it.copy(stopId = null) else it })
+      }
     }
   }
 
@@ -221,6 +227,9 @@ abstract class PlaceMergeDao {
 
   @Query("DELETE FROM visited_places WHERE placeId = :placeId")
   protected abstract suspend fun deleteVisitedOf(placeId: Long)
+
+  @Query("SELECT id FROM stops WHERE id IN (:stopIds)")
+  protected abstract suspend fun existingStopIds(stopIds: List<Long>): List<Long>
 
   @Query("DELETE FROM wishlist_fulfillments WHERE placeId = :placeId")
   protected abstract suspend fun deleteFulfillmentsOf(placeId: Long)

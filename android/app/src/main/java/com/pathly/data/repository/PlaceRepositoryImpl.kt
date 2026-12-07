@@ -118,7 +118,7 @@ class PlaceRepositoryImpl @Inject constructor(
     session.lastMergeLiveTracks = session.liveTracksAt(fromPlaceId)
     session.repointLiveStopPlace(fromPlaceId, intoPlaceId)
     // 付け替えた立ち寄りが、残る方の行きたいを「行った」にすることがある（→ adr/0036）。
-    places.fulfillReachedWishes()
+    places.reconcileWishes()
     session.lastPlaceMerge = snapshot
     session.lastMergePlanVersionIds = if (snapshot.movedPlanItemIds.isEmpty()) {
       emptyList()
@@ -134,6 +134,8 @@ class PlaceRepositoryImpl @Inject constructor(
   override suspend fun undoLastPlaceMerge(): Boolean = mutex.withLock {
     val snapshot = session.lastPlaceMerge ?: return@withLock false
     placeMergeDao.restore(snapshot)
+    // まとめた後に消えた立ち寄りを指していた履歴は、ここで行きたいに戻す（→ adr/0065）。
+    places.reconcileWishes()
     // まとめたときに差し替えた滞在中の place を、元の場所へ戻す。
     val fromPlaceId = snapshot.from.place.id
     val intoPlaceId = snapshot.into.place.id

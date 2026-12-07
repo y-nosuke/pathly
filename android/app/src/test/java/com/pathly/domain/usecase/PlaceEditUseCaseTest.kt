@@ -8,6 +8,7 @@ import com.pathly.domain.model.PlaceSearchResult
 import com.pathly.domain.model.PlaceWithDistance
 import com.pathly.domain.model.Priority
 import com.pathly.domain.model.RegisteredPlace
+import com.pathly.domain.model.UnrecordedVisit
 import com.pathly.domain.repository.PlaceRepository
 import com.pathly.domain.repository.WishlistRepository
 import io.mockk.coEvery
@@ -21,6 +22,8 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
+import java.time.LocalDate
+import java.time.ZoneId
 import java.util.Date
 
 /**
@@ -274,6 +277,80 @@ class PlaceEditUseCaseTest {
 
     coVerify { wishlistRepository.setVisited(1L, true) }
     coVerify(exactly = 0) { wishlistRepository.addToWishlist(any(), any()) }
+  }
+
+  @Test
+  fun `編集_記録なしで行ったは選んだ日のその日の始まりで行きたいを終える`() = runTest {
+    // → docs/specs/places.md の「記録の無い訪問で終える」・adr/0064
+    val day = LocalDate.of(2019, 5, 3)
+    coEvery { wishlistRepository.fulfillWishWithoutStop(any(), any(), any()) } returns true
+
+    useCase.saveEdits(
+      item(wishlistId = 9L, priority = Priority.LOW),
+      name = "元の名前",
+      note = "",
+      wishlist = false,
+      priority = Priority.LOW,
+      visited = true,
+      unrecordedVisit = UnrecordedVisit(day),
+    )
+
+    val expected = Date.from(day.atStartOfDay(ZoneId.systemDefault()).toInstant())
+    coVerify { wishlistRepository.fulfillWishWithoutStop(9L, Priority.LOW, expected) }
+    coVerify(exactly = 0) { wishlistRepository.removeFromWishlist(any()) }
+    coVerify(exactly = 0) { wishlistRepository.updateWishlist(any(), any()) }
+    // 訪問済みの印は終えるときに一緒に付く（別に書かない）。
+    coVerify(exactly = 0) { wishlistRepository.setVisited(any(), any()) }
+  }
+
+  @Test
+  fun `編集_記録なしで行ったの前に立ち寄りで終わっていたら訪問済みはふつうに保存する`() = runTest {
+    // 保存の前に、記録中の立ち寄りでその行きたいが終わっていた（記録なしで行ったは入らない）。
+    coEvery { wishlistRepository.fulfillWishWithoutStop(any(), any(), any()) } returns false
+
+    useCase.saveEdits(
+      item(wishlistId = 9L, priority = Priority.LOW),
+      name = "元の名前",
+      note = "",
+      wishlist = false,
+      priority = Priority.LOW,
+      visited = true,
+      unrecordedVisit = UnrecordedVisit(null),
+    )
+
+    coVerify { wishlistRepository.setVisited(1L, true) }
+  }
+
+  @Test
+  fun `編集_記録なしで行ったの日付が分からなければ日付なしで終え直した優先度で残す`() = runTest {
+    useCase.saveEdits(
+      item(wishlistId = 9L, priority = Priority.LOW),
+      name = "元の名前",
+      note = "",
+      wishlist = false,
+      priority = Priority.HIGH,
+      visited = true,
+      unrecordedVisit = UnrecordedVisit(null),
+    )
+
+    coVerify { wishlistRepository.fulfillWishWithoutStop(9L, Priority.HIGH, null) }
+    coVerify(exactly = 0) { wishlistRepository.updateWishlist(any(), any()) }
+    coVerify(exactly = 0) { wishlistRepository.removeFromWishlist(any()) }
+  }
+
+  @Test
+  fun `編集_いま行きたいでなければ記録なしで行ったは何もしない`() = runTest {
+    useCase.saveEdits(
+      item(),
+      name = "元の名前",
+      note = "",
+      wishlist = false,
+      priority = Priority.MEDIUM,
+      visited = false,
+      unrecordedVisit = UnrecordedVisit(null),
+    )
+
+    coVerify(exactly = 0) { wishlistRepository.fulfillWishWithoutStop(any(), any(), any()) }
   }
 
   @Test

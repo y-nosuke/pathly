@@ -39,6 +39,8 @@ import com.pathly.domain.model.PlaceSearchResult
 import com.pathly.domain.model.PlaceVisit
 import com.pathly.domain.model.Priority
 import com.pathly.domain.model.SameFacilityPlace
+import com.pathly.domain.model.UnrecordedVisit
+import com.pathly.domain.model.WishFulfillment
 import com.pathly.presentation.common.FloatingSheet
 import com.pathly.presentation.common.FloatingSheetState
 import com.pathly.presentation.common.SheetDetent
@@ -120,7 +122,8 @@ internal fun PlaceActionSheet(
   // 編集中に保存しても最新値を保てるよう、単一 place はリアクティブに購読する。
   onObservePlace: (placeId: Long) -> Flow<PlaceListItem?> = { emptyFlow() },
   onObserveVisits: (placeId: Long) -> Flow<List<PlaceVisit>> = { emptyFlow() },
-  onSaveExisting: (item: PlaceListItem, name: String, note: String, wishlist: Boolean, priority: Priority, visited: Boolean, link: PlaceSearchResult?) -> Unit = { _, _, _, _, _, _, _ -> },
+  onObserveWishHistory: (placeId: Long) -> Flow<List<WishFulfillment>> = { emptyFlow() },
+  onSaveExisting: (item: PlaceListItem, name: String, note: String, wishlist: Boolean, priority: Priority, visited: Boolean, link: PlaceSearchResult?, unrecordedVisit: UnrecordedVisit?) -> Unit = { _, _, _, _, _, _, _, _ -> },
   onDeletePlace: (placeId: Long) -> Unit = {},
   onOpenTrack: (trackId: Long) -> Unit = {},
   onFetchNearbyPois: suspend (lat: Double, lng: Double) -> List<PlaceSearchResult> = { _, _ -> emptyList() },
@@ -196,6 +199,7 @@ internal fun PlaceActionSheet(
         placeId = existing.first,
         onObservePlace = onObservePlace,
         onObserveVisits = onObserveVisits,
+        onObserveWishHistory = onObserveWishHistory,
         onSaveExisting = onSaveExisting,
         onDeletePlace = onDeletePlace,
         onOpenTrack = onOpenTrack,
@@ -455,7 +459,8 @@ private fun ColumnScope.ExistingPlaceEditor(
   placeId: Long,
   onObservePlace: (placeId: Long) -> Flow<PlaceListItem?>,
   onObserveVisits: (placeId: Long) -> Flow<List<PlaceVisit>>,
-  onSaveExisting: (item: PlaceListItem, name: String, note: String, wishlist: Boolean, priority: Priority, visited: Boolean, link: PlaceSearchResult?) -> Unit,
+  onObserveWishHistory: (placeId: Long) -> Flow<List<WishFulfillment>>,
+  onSaveExisting: (item: PlaceListItem, name: String, note: String, wishlist: Boolean, priority: Priority, visited: Boolean, link: PlaceSearchResult?, unrecordedVisit: UnrecordedVisit?) -> Unit,
   onDeletePlace: (placeId: Long) -> Unit,
   onOpenTrack: (trackId: Long) -> Unit,
   onFetchNearbyPois: suspend (lat: Double, lng: Double) -> List<PlaceSearchResult>,
@@ -473,6 +478,8 @@ private fun ColumnScope.ExistingPlaceEditor(
   val item by placeFlow.collectAsStateWithLifecycle(null)
   val visitsFlow = remember(placeId) { onObserveVisits(placeId) }
   val visits by visitsFlow.collectAsStateWithLifecycle(emptyList())
+  val wishHistoryFlow = remember(placeId) { onObserveWishHistory(placeId) }
+  val wishHistory by wishHistoryFlow.collectAsStateWithLifecycle(emptyList())
 
   // 削除されたら（自分で消したときも含め）閉じる。読み込み前の null と区別するため、
   // 一度でも読めたかを覚えておく。
@@ -495,14 +502,15 @@ private fun ColumnScope.ExistingPlaceEditor(
   }
 
   val state = rememberPlaceEditorState(placeId, initiallyOpenLinkPicker = openLinkPicker)
-  val onSave: PlaceSaveAction = { name, note, wishlist, priority, visited, link ->
-    onSaveExisting(loaded, name, note, wishlist, priority, visited, link)
+  val onSave: PlaceSaveAction = { name, note, wishlist, priority, visited, link, unrecordedVisit ->
+    onSaveExisting(loaded, name, note, wishlist, priority, visited, link, unrecordedVisit)
   }
   unsaved?.let { AttachPlaceEditor(it, state, loaded, onSave) }
 
   PlaceEditorBody(
     item = loaded,
     visits = visits,
+    wishHistory = wishHistory,
     onSave = onSave,
     // 消えると購読が null を流し、上の LaunchedEffect がシートを閉じる。
     onDelete = { onDeletePlace(loaded.place.id) },

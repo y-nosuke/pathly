@@ -66,7 +66,7 @@ class PlaceRegisterAlreadyRegisteredTest {
             },
             onRegisterNew = { _, _, _, _, _, _, _, _, _ -> registers++ },
             onObservePlace = { id -> flowOf(item(id)) },
-            onSaveExisting = { _, _, note, _, _, _, _ -> savedNote = note },
+            onSaveExisting = { _, _, note, _, _, _, _, _ -> savedNote = note },
             sheetState = state,
             registerOptions = options,
             modifier = Modifier.align(Alignment.BottomCenter),

@@ -31,6 +31,8 @@ import com.pathly.domain.model.MapSurface
 import com.pathly.domain.model.PlaceCategoryGroup
 import com.pathly.domain.model.PlaceListItem
 import com.pathly.domain.model.PlaceVisit
+import com.pathly.domain.model.UnrecordedVisit
+import com.pathly.domain.model.WishFulfillment
 import com.pathly.presentation.common.DefaultMapLocation
 import com.pathly.presentation.common.FloatingSheet
 import com.pathly.presentation.common.MapBackTitle
@@ -116,6 +118,8 @@ fun PlaceDetailRoute(
 
   val visitsFlow = remember(placeId) { viewModel.placeEdit.visitsFor(placeId) }
   val visits by visitsFlow.collectAsStateWithLifecycle(emptyList())
+  val wishHistoryFlow = remember(placeId) { viewModel.placeEdit.wishHistoryFor(placeId) }
+  val wishHistory by wishHistoryFlow.collectAsStateWithLifecycle(emptyList())
   val showRegisteredPlaces by viewModel.showRegisteredPlaces(MapSurface.PLACE_DETAIL).collectAsStateWithLifecycle()
   val mapPlaceFilter by viewModel.mapPlaceFilter(MapSurface.PLACE_DETAIL).collectAsStateWithLifecycle()
   val snackbarHostState = remember { SnackbarHostState() }
@@ -126,6 +130,7 @@ fun PlaceDetailRoute(
     PlaceDetailContent(
       item = item,
       visits = visits,
+      wishHistory = wishHistory,
       onOpenTrack = onOpenTrack,
       onBack = onBack,
       // 保存・Google 施設の紐付け・まとめる・地図タップでの登録は場所の編集（他の画面と同じ）。
@@ -289,6 +294,7 @@ internal fun AddPlaceContent(
 internal fun PlaceDetailContent(
   item: PlaceListItem,
   visits: List<PlaceVisit>,
+  wishHistory: List<WishFulfillment> = emptyList(),
   onBack: () -> Unit,
   onOpenTrack: (trackId: Long) -> Unit,
   onDeleteRequest: () -> Unit,
@@ -306,8 +312,8 @@ internal fun PlaceDetailContent(
   // ⋮ のメニュー・ダイアログ（上のバー）と、シートの本文の両方から触る状態。
   val editorState = rememberPlaceEditorState(item.place.id)
   val mergeActions = remember(placeEdit) { placeEdit.mergeActions() }
-  val onSave: PlaceSaveAction = { name, note, wishlist, priority, visited, link ->
-    placeEdit.savePlaceEdits(item, name, note, wishlist, priority, visited, link)
+  val onSave: PlaceSaveAction = { name, note, wishlist, priority, visited, link, unrecordedVisit ->
+    placeEdit.savePlaceEdits(item, name, note, wishlist, priority, visited, link, unrecordedVisit)
   }
   // 保存していない変更があるまま戻るときは聞く（→ docs/specs/places.md の「編集して保存する」）。
   // 編集は [editorState] にあるので、地図のタップで別のシートが出て本文が引っ込んでも残る（聞かない）。
@@ -467,6 +473,7 @@ internal fun PlaceDetailContent(
         PlaceEditorBody(
           item = item,
           visits = visits,
+          wishHistory = wishHistory,
           onSave = onSave,
           onDelete = onDeleteRequest,
           onOpenTrack = onOpenTrack,
