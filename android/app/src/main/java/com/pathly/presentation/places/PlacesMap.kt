@@ -178,8 +178,6 @@ internal fun PlacesMapLayout(
   val boundsPaddingPx = with(LocalDensity.current) { PlacesMapBoundsPadding.roundToPx() }
   // マーカーの吹き出し。場所のシートを開いたら閉じる（ほかの地図と同じ）ので、シートと地図の両方から触る。
   val infoWindow = rememberMapInfoWindowState()
-  // 追加のメニューを開いたら吹き出しを閉じる（吹き出しのバックが先に効き、メニューを閉じる戻るを吸わないように）。
-  LaunchedEffect(mapControlsHidden) { if (mapControlsHidden) infoWindow.close() }
   val placeSheetState = rememberFloatingSheetState(peekFraction = PLACE_SHEET_PEEK_FRACTION)
   val sheetOpen = visible && sheetTarget != null
   // 地図の下の余白: シートを開いている間はシートの段（高さそのものを読むと、ドラッグのたびに地図が描き直される）、
