@@ -3,7 +3,14 @@
 # 失敗は握りつぶさず、終了コード 2 と stderr で Claude に知らせる（Claude が読んで自分で直せるように）。
 # → docs/development/ai-practice.md の Harness Engineering
 
-f=$(jq -r '.tool_input.file_path // .tool_response.filePath // empty' | tr -d '\r')
+if ! command -v jq > /dev/null 2>&1; then
+  echo "Markdown の整形のフックが動けなかった（jq が見つからない）。書いたのが .md なら npx --yes prettier --write <ファイル> を自分で打つ。" >&2
+  exit 2
+fi
+if ! f=$(jq -r '.tool_input.file_path // .tool_response.filePath // empty' | tr -d '\r'); then
+  echo "Markdown の整形のフックが入力を読めなかった。書いたのが .md なら npx --yes prettier --write <ファイル> を自分で打つ。" >&2
+  exit 2
+fi
 case "$f" in
   *.md | *.mdx) ;;
   *) exit 0 ;;

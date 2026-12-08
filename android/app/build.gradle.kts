@@ -170,7 +170,11 @@ configurations.configureEach {
     if (requested.group == "androidx.compose.material" && requested.name.startsWith("material-icons")) {
       throw GradleException(
         "${requested.module} は使わない（CLAUDE.md）。依存から外し、" +
-          "res/drawable にベクターを足して painterResource で描く（docs/designs/ui.md）",
+          "res/drawable にベクターを足して painterResource で描く（docs/designs/ui.md）。" +
+          "build.gradle.kts に無ければ、ほかのライブラリが連れてきている。" +
+          "./gradlew :app:dependencyInsight --configuration debugRuntimeClasspath --dependency ${requested.name} " +
+          "で連れてきたものを探し、その依存に " +
+          "exclude(group = \"${requested.group}\", module = \"${requested.name}\") を付ける",
       )
     }
   }
