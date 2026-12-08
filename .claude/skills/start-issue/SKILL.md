@@ -18,13 +18,17 @@ Claude Desktop では、**頼まれた Issue が 1 つならそのセッショ�
 番号を言われたらそれ。「次をやって」なら Project の「着手できるもの」ビューの先頭（＝Status が Todo のものの並び順の先頭。`idea` は Status が Idea なので入らない）:
 
 ```bash
-gh project item-list 3 --owner y-nosuke --format json --limit 100 \
-  --jq '.items[] | select(.status=="Todo") | "\(.content.number) \(.labels // [] | join(",")) \(.title)"'
+gh project item-list 3 --owner y-nosuke --format json --limit 100 --query 'status:Todo' \
+  --jq 'if .totalCount > (.items|length) then "※ \(.totalCount) 件中 \(.items|length) 件しか取れていない。--limit を上げて引き直す" else empty end,
+        (.items[] | "\(.content.number) \(.labels // [] | join(",")) \(.title)")'
 ```
 
-並び順は API の返す順で、先頭がいちばん上。念のため `idea` ラベルのものが混じっていたら飛ばす。
+並び順は API の返す順（絞り込んでも Project の並び順のまま）で、先頭がいちばん上。念のため `idea` ラベルのものが混じっていたら飛ばす。
 
-**並行のとき**: In Progress の Issue（`select(.status=="In Progress")`）と見比べ、次のものは飛ばしてユーザーに伝える
+- **Project の項目を全部引いてから手元で絞らない**。`--limit` を超えた分が黙って落ちる（Project が 148 件になり、`--limit 100` で
+  #336 が見つからなかった。2026-12-08）。絞り込みは `--query` で GitHub 側にさせ、`totalCount` と取れた件数を比べて取りこぼしを知らせる。
+
+**並行のとき**: In Progress の Issue（`--query 'status:"In Progress"'`）と見比べ、次のものは飛ばしてユーザーに伝える
 （`docs/development/parallel.md` の「並べ方の決まり」）。
 
 - In Progress がもう 2 本ある。
@@ -35,7 +39,8 @@ gh project item-list 3 --owner y-nosuke --format json --limit 100 \
 
 **頼まれた Issue が 1 つなら、子のセッションを立てずにそのセッションで進める**。分けても往復が増えるだけなので。
 
-- ただし本体では作業しない。`EnterWorktree` で worktree を切ってから 3 に進む（5 は「worktree の中」の手順）。
+- ただし本体では作業しない。`EnterWorktree` で worktree を切り、**すぐに 4 で Project を In Progress に移して**から 3 に進む
+  （5 は「worktree の中」の手順）。
   本体はいつも main のままにしておき、途中で別の Issue を頼まれても、そちらだけ子のセッションに出せるようにするため。
 - 作業の途中で別の Issue を頼まれたら、その Issue は下のとおり子のセッションを立てて進める（1 の「並行のとき」を見てから）。
 
@@ -68,7 +73,7 @@ Issue をまたぐ計画を立て、子が計画に沿って 4 から先を進�
 - **コードの確認・コミット・push の OK は、ユーザーが子のチャットで直接出す**（親が取り次ぐと、ユーザーの言葉かどうかが子に分からない）。
 - 子が止まった（確認待ちなど）・終わった知らせが来たら、親は一言で伝える。親が子の作業を引き取らない。
 - **子のセッションでは 2 を飛ばす**（依頼文に「子のセッション」とある）。孫は立てない。
-- ユーザーが「ここでやって」と言ったときは、子を立てずにそのセッションで 3 から進める。Claude Desktop 以外（ターミナルの `claude` など）でも、
+- ユーザーが「ここでやって」と言ったときは、子を立てずにそのセッションで、4 で In Progress に移してから 3 から進める。Claude Desktop 以外（ターミナルの `claude` など）でも、
   子は立てずにそのセッションで進める。
 
 ## 3. 読む
@@ -101,10 +106,18 @@ gh issue view <番号> --repo y-nosuke/pathly --comments
 
 ```bash
 N=<番号>
-ID=$(gh project item-list 3 --owner y-nosuke --format json --limit 100 --jq ".items[] | select(.content.number==$N) | .id")
+ID=$(gh api graphql -F n=$N -f query='query($n:Int!){repository(owner:"y-nosuke",name:"pathly"){issue(number:$n){projectItems(first:10){nodes{id project{number}}}}}}' \
+  --jq '.data.repository.issue.projectItems.nodes[] | select(.project.number==3) | .id')
 gh project item-edit --project-id PVT_kwHOAqZ51M4BAMaO --id "$ID" \
   --field-id PVTSSF_lAHOAqZ51M4BAMaOzgzEies --single-select-option-id 47fc9ee4   # In Progress
 ```
+
+- **いつ移すか**: 1 つをそのセッションで進めるときは、2 で worktree を切った直後（3 の前）。解説や仕様決めから始まる Issue も、
+  着手した時点で In Progress にする。子のセッションは、親から「進めて」が来てから（後に回されることがあるため）。
+- Issue から、それが載っている Project の項目の id を読む（何も書き換えない）。Project の項目を一覧で引いて探すと、
+  `--limit` を超えた分が黙って落ちる（1 の注意）。`gh project item-add` でも id は返るが、名前が「足す」で、載っていない
+  Issue を黙って足してしまうので使わない。`gh issue view --json projectItems` は Status だけで id を返さない。
+- `ID` が空なら、その Issue は Project に載っていない。ユーザーに伝える。
 
 Status の選択肢 id: Idea `533a6515` / Todo `f75ad846` / In Progress `47fc9ee4` / Done `98236657`（Issue を閉じれば自動で Done になる）。
 
