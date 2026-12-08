@@ -7,7 +7,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "jq -r \".tool_input.file_path // .tool_response.filePath // empty\" | tr -d \"\\r\" | { read -r f; case \"$f\" in *.md|*.mdx) npx --yes prettier --write \"$f\" ;; esac; } 2>/dev/null || true",
+            "command": "bash \"$CLAUDE_PROJECT_DIR/.claude/hooks/format-markdown.sh\"",
             "shell": "bash",
             "timeout": 60,
             "statusMessage": "Prettierで整形中..."
@@ -17,6 +17,7 @@
     ]
   },
   "permissions": {
+    "ask": ["Bash(git push *)", "PowerShell(git push *)"],
     "allow": [
       "Bash(./gradlew build)",
       "Bash(adb devices)",
