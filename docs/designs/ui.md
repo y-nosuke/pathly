@@ -190,7 +190,7 @@ DB に持たないのは、`R.drawable` の ID を DB に入れられず結局�
 | 上の下       | `MapNoticeBanner`（同）                                                                 | 1 行の帯。押すと詳しい画面へ（›）。うまくいかなかった知らせは `isError`                        |
 | レイヤー     | `MapLayersButton`・`RegisteredPlacesLayerItems`・`MapLayerActionItem`（`MapLayers.kt`） | ［≋］と開くパネル。登録済みの場所の表示・絞り込みは共通、ほかは画面ごとの行                    |
 | 右下         | `MapControls`・`MapRoundButton`（`MapControls.kt`・`MapTopBar.kt`）                     | 地図の操作を縦に積む。`bottomInset` にいま出ているシートの高さ（段の確定値）を渡して沿わせる   |
-| シートの脇役 | `MapSideActions`（`MapControls.kt`）                                                    | シートの中の脇役の操作を横に並べる器。#201 で浮かぶツールバーに差し替える                      |
+| シートの脇役 | `MapSideActions`（`MapControls.kt`）                                                    | シートの中の脇役の操作を横に並べる器                                                           |
 | シートの下端 | `SheetFormLayout`・`SheetActionsBar`（`SheetForm.kt`）                                  | 本文をスクロールさせ、保存・登録などの操作の行を下端に固定する（行だけなら `SheetActionsBar`） |
 | シートの上端 | `SheetHeader`・`SheetTabs`・`SheetTodoBanner`（`SheetHeader.kt`）                       | 見出しの行（見出し・副題・右端の操作）か字だけのタブの行と、出ているときだけの「やること」の帯 |
 
@@ -215,7 +215,8 @@ DB に持たないのは、`R.drawable` の ID を DB に入れられず結局�
   高さを返すので、地図の `contentPadding` の上に渡す。一覧表示と同じ見出し・ツール行をそのまま渡す（左右の余白は部品が持つ）。
   たたんだ帯の右端には `collapsedActions`（地図表示のレイヤー［≋］）を残せる。
 - **場所タブの追加の入口は右下の丸 1 つ**（`PlaceAddButton`。一覧表示・地図表示で同じ位置）。押すとメニューで手段を選ぶ。
-  Material 3 Expressive を入れるとき（#201）に FAB のメニューへ差し替える。地図表示の右下の操作（現在地）はその上に積む。
+  Material 3 Expressive の FAB のメニュー（`FloatingActionButtonMenu`）で、＋ が × に変わり上に項目が開く。
+  地図表示の右下の操作（現在地）はその上に積み、メニューを開いている間は隠す（開いた項目と重なるため）。
 - **一覧の画面の型の部品は `ListScreenParts.kt`**: 見出し `ListHeader`（検索のアイコンを押すと見出しの位置が検索の窓になる。
   語がある間は窓のまま）、ツール行 `ListToolRow`（左に絞り込み・右に表示のメニュー／地図表示ではレイヤー）、表示のメニュー
   `ListDisplayMenuButton`（中身は `ListMenuSectionTitle`・`ListMenuChoice`）。履歴と場所の一覧で使う。
@@ -344,6 +345,7 @@ DB に持たないのは、`R.drawable` の ID を DB に入れられず結局�
   色を 16% 敷き、明るい表示では字を一段濃くして 4.5:1 を保つ。どれか 1 つだけ container の塗りにしない（そこだけ主役に見える）。
 - **小さなアイコンの大きさ**: 字に添える ▾▴ は 18dp、行の端の › は 20dp、それ以外は既定の 24dp。押せるものは 48dp 以上（字だけの見出しや星も）。
 - シートの本文の左右の余白は `SheetContentHorizontalPadding`（20dp）。
-- **Material 3 Expressive を使う**（→ [ADR-0041](../adr/0041-adopt-material3-expressive-after-stable.md)）。Compose Material 3 の 1.5.0 安定版が
-  来てから #201 で入れる。それまでに作る部品のうち、**地図の画面の脇役の操作**（浮かぶツールバーにする）・**右下の追加の入口**（FAB のメニューにする）・
-  **一覧のツール行**（ボタンのグループにする）・**読み込み中の表示**は、あとで中身を差し替えるだけで済むよう、それぞれ 1 つの Composable にまとめて作る。
+- **Material 3 Expressive を使う**（→ [ADR-0041](../adr/0041-adopt-material3-expressive-after-stable.md)）。テーマは `MaterialExpressiveTheme` で、
+  動きは Expressive の既定（`MotionScheme.expressive()`。ばねの動き）を全体にかける。部品は場所タブの追加の入口の FAB のメニューを使う。
+  浮かぶツールバー・ボタンのグループは、今の画面の型に当てる場所が無いので使っていない（使える場所ができたら、その画面の Issue で使う）。
+  実験扱い（`@ExperimentalMaterial3ExpressiveApi`）の部品は `@OptIn` で使わない。読み込みの表示（`LoadingIndicator`）は実験扱いが外れたら入れる（#360）。

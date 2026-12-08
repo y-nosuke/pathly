@@ -337,6 +337,32 @@ class PlacesListContentTest {
     composeTestRule.onNodeWithText("地図で選ぶ").performClick()
 
     assertEquals("map", addedBy)
+    // 項目を押すとメニューは閉じる（× が ＋ に戻る）。
+    composeTestRule.onNodeWithContentDescription("場所を登録").assertIsDisplayed()
+    composeTestRule.onNodeWithContentDescription("登録のメニューを閉じる").assertDoesNotExist()
+  }
+
+  @Test
+  fun `追加のメニューは×と戻るで閉じ_開いている間は地図の操作を隠す`() {
+    setContent(PlacesState(items = listOf(plain, wished), viewMode = ListMapMode.MAP))
+    composeTestRule.onNodeWithContentDescription("すべての場所を見る").assertIsDisplayed()
+
+    // 開くと ＋ が × になり、上に積んだ地図の操作は隠れる（開いた項目と重なるため）。
+    composeTestRule.onNodeWithContentDescription("場所を登録").performClick()
+    composeTestRule.onNodeWithText("検索して登録").assertIsDisplayed()
+    composeTestRule.onNodeWithContentDescription("すべての場所を見る").assertDoesNotExist()
+
+    // × で閉じると地図の操作が戻る。
+    composeTestRule.onNodeWithContentDescription("登録のメニューを閉じる").performClick()
+    composeTestRule.onNodeWithContentDescription("場所を登録").assertIsDisplayed()
+    composeTestRule.onNodeWithContentDescription("すべての場所を見る").assertIsDisplayed()
+
+    // 戻るはメニューを閉じるだけで、地図表示のまま（一覧へは戻さない）。
+    composeTestRule.onNodeWithContentDescription("場所を登録").performClick()
+    Espresso.pressBack()
+    composeTestRule.onNodeWithContentDescription("場所を登録").assertIsDisplayed()
+    composeTestRule.onNodeWithContentDescription("一覧で見る").assertIsDisplayed()
+    assertEquals(null, addedBy)
   }
 
   @Test

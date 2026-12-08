@@ -172,7 +172,6 @@ private fun ListSearchBox(
 
 /**
  * 一覧のツール行。左に絞り込みのボタン（[leading]）、右に表示のメニュー（[trailing]。地図表示ではレイヤー）。
- * Material 3 Expressive を入れるとき（#201）、中身をボタンのグループに差し替える場所（→ ADR 0041）。
  */
 @Composable
 fun ListToolRow(
