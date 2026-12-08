@@ -23,10 +23,8 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.FloatingActionButton
-import androidx.compose.material3.FloatingActionButtonDefaults
+import androidx.compose.material3.FloatingActionButtonMenu
+import androidx.compose.material3.FloatingActionButtonMenuItem
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -34,6 +32,8 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.ToggleFloatingActionButton
+import androidx.compose.material3.ToggleFloatingActionButtonDefaults.animateIcon
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.MutableState
@@ -50,6 +50,8 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
@@ -241,6 +243,14 @@ internal fun PlacesListContent(
     if (isMap) !state.controlsCollapsed else !state.isLoading
   BackHandler(enabled = panelVisible) { filterPanelOpen = false }
 
+  // 右下の追加のメニュー（FAB のメニュー）を開いているか。開いている間は、上に積んだ先頭へ戻る・地図の操作を隠す
+  // （開いた項目と重なるため）。戻るはメニューを閉じる（欄を閉じる・一覧へ戻すより先。後に登録したものが先に効く）。
+  // 一覧と地図を切り替えたとき・場所のシートを開いたとき（＋ が引っ込む）は閉じる。画面を作り直したとき（回転・詳細から
+  // 戻ったとき）も閉じたところから出すので、保存はしない。
+  var addMenuOpen by remember { mutableStateOf(false) }
+  BackHandler(enabled = addMenuOpen) { addMenuOpen = false }
+  LaunchedEffect(isMap, placeSheetTarget != null) { addMenuOpen = false }
+
   // 見出しの検索の窓を開いているか。一覧表示と地図表示で同じ見出しを出すので、ここで持って揃える。
   var searchOpen by rememberSaveable { mutableStateOf(false) }
   val header: @Composable () -> Unit = {
@@ -320,6 +330,7 @@ internal fun PlacesListContent(
           // 地名を押すと、その地域の範囲へ寄せ直す（見出しから来たときと同じ寄せ方）。
           onBoundaryRefit = { boundary?.let { regionFocus = it.focus } },
           onBoundaryClear = { boundary = null },
+          mapControlsHidden = addMenuOpen,
           mapContent = mapContent,
         )
       },
@@ -366,6 +377,7 @@ internal fun PlacesListContent(
         onItemClick = { item -> if (selection != null) selection.onToggle(item.place.id) else onItemClick(item) },
         onToggleWishlist = onToggleWishlist,
         selectedIds = selection?.selectedIds,
+        scrollToTopHidden = addMenuOpen,
       )
     }
 
@@ -374,11 +386,15 @@ internal fun PlacesListContent(
       // 地図で場所のシートを開いている間は、シートと重なるので引っ込める。
       if (!(isMap && placeSheetTarget != null)) {
         PlaceAddButton(
+          expanded = addMenuOpen,
+          onExpandedChange = { addMenuOpen = it },
           onAddBySearch = onAddBySearch,
           onAddByMap = onAddByMap,
+          // FAB のメニューは丸の右と下に自前の余白（[FabMenuInnerPadding]）を持つので、画面の縁までがその分を含めて
+          // screenEdge になるよう引く（足すと丸が左上にずれ、上に積んだ地図の操作とかぶる）。
           modifier = Modifier
             .align(Alignment.BottomEnd)
-            .padding(end = PathlySpacing.screenEdge, bottom = PathlySpacing.screenEdge),
+            .padding(end = PathlySpacing.screenEdge - FabMenuInnerPadding, bottom = PathlySpacing.screenEdge - FabMenuInnerPadding),
         )
       }
     } else {
@@ -413,6 +429,7 @@ private fun PlacesListBody(
   onItemClick: (PlaceListItem) -> Unit,
   onToggleWishlist: (PlaceListItem) -> Unit,
   selectedIds: Set<Long>?,
+  scrollToTopHidden: Boolean,
 ) {
   Column(modifier = Modifier.fillMaxSize()) {
     header()
@@ -437,6 +454,7 @@ private fun PlacesListBody(
         onItemClick = onItemClick,
         onToggleWishlist = onToggleWishlist,
         selectedIds = selectedIds,
+        scrollToTopHidden = scrollToTopHidden,
       )
     }
   }
@@ -456,6 +474,8 @@ private fun PlacesLazyList(
   onItemClick: (PlaceListItem) -> Unit,
   onToggleWishlist: (PlaceListItem) -> Unit,
   selectedIds: Set<Long>?,
+  // 右下の追加のメニューを開いている間は、先頭へ戻るを出さない（開いた項目と重なるため）。
+  scrollToTopHidden: Boolean,
 ) {
   // 絞り込み・並べ替え・まとめを状態が変わったときだけ計算し直す（描き直しのたびにやらない）。
   val rows = remember(state) { state.listRows }
@@ -558,52 +578,79 @@ private fun PlacesLazyList(
       }
     }
     // 先頭へ戻るは右下の追加の上に置く。
-    ScrollToTopButton(
-      listState = listState,
-      modifier = Modifier
-        .align(Alignment.BottomEnd)
-        .padding(end = PathlySpacing.screenEdge + PathlySpacing.sm, bottom = PlaceAddButtonClearance),
-    )
+    if (!scrollToTopHidden) {
+      ScrollToTopButton(
+        listState = listState,
+        modifier = Modifier
+          .align(Alignment.BottomEnd)
+          .padding(end = PathlySpacing.screenEdge + PathlySpacing.sm, bottom = PlaceAddButtonClearance),
+      )
+    }
   }
 }
 
-/** 右下の追加の丸の大きさ。 */
+/**
+ * 右下の追加の丸の大きさ（閉じているときの `ToggleFloatingActionButton` の既定の大きさ）。
+ * これと [FabMenuInnerPadding] は material3 1.5.0 の部品の中の値の写し。Compose BOM を上げたら、エミュレータで
+ * 右下（＋ と画面の縁の間・地図表示で上に積んだ現在地との並び）を見直す（値が変わってもビルドでは気づけない）。
+ */
 internal val PlaceAddButtonSize = 56.dp
+
+/** FAB のメニュー（`FloatingActionButtonMenu`）が丸の右と下に自前で取る余白（部品の中の値。外から変えられない）。 */
+private val FabMenuInnerPadding = 16.dp
 
 /** 右下の追加の丸が下端から占める高さ（丸と下の余白）に、上に置くものとの間を足したもの。 */
 internal val PlaceAddButtonClearance = PlaceAddButtonSize + PathlySpacing.screenEdge + PathlySpacing.sm
 
 /**
- * 右下の追加の丸。押すと「検索して追加」「地図で選ぶ」のメニューが開く。
- * Material 3 Expressive を入れるとき（#201）、FAB のメニューに差し替える場所（→ ADR 0041）。
+ * 右下の追加の丸（Material 3 Expressive の FAB のメニュー → ADR 0041）。押すと ＋ が × に変わり、上に「検索して登録」
+ * 「地図で選ぶ」が開く。項目を押すとメニューを閉じてその登録へ進む。× をもう一度押すか戻るで閉じる（戻るは呼び出し側）。
+ * 開いているか（[expanded]）は呼び出し側が持つ（開いている間、上に積んだものを隠すため）。
  */
 @Composable
-private fun PlaceAddButton(onAddBySearch: () -> Unit, onAddByMap: () -> Unit, modifier: Modifier = Modifier) {
-  Box(modifier = modifier) {
-    var open by remember { mutableStateOf(false) }
-    FloatingActionButton(
-      onClick = { open = true },
-      elevation = FloatingActionButtonDefaults.elevation(defaultElevation = PathlyElevation.floating),
-      modifier = Modifier.testTag("placeAddButton"),
-    ) {
-      Icon(painter = painterResource(R.drawable.ic_add), contentDescription = "場所を登録")
-    }
-    DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
-      DropdownMenuItem(
-        text = { Text("検索して登録") },
-        onClick = {
-          open = false
-          onAddBySearch()
-        },
-      )
-      DropdownMenuItem(
-        text = { Text("地図で選ぶ") },
-        onClick = {
-          open = false
-          onAddByMap()
-        },
-      )
-    }
+private fun PlaceAddButton(
+  expanded: Boolean,
+  onExpandedChange: (Boolean) -> Unit,
+  onAddBySearch: () -> Unit,
+  onAddByMap: () -> Unit,
+  modifier: Modifier = Modifier,
+) {
+  FloatingActionButtonMenu(
+    expanded = expanded,
+    modifier = modifier,
+    button = {
+      ToggleFloatingActionButton(
+        checked = expanded,
+        onCheckedChange = onExpandedChange,
+        modifier = Modifier
+          .testTag("placeAddButton")
+          .semantics { contentDescription = if (expanded) "登録のメニューを閉じる" else "場所を登録" },
+      ) {
+        // 半分まで回ったところで ＋ から × に替える（Material の例と同じ）。
+        Icon(
+          painter = painterResource(if (checkedProgress > 0.5f) R.drawable.ic_close else R.drawable.ic_add),
+          contentDescription = null,
+          modifier = Modifier.animateIcon({ checkedProgress }),
+        )
+      }
+    },
+  ) {
+    FloatingActionButtonMenuItem(
+      onClick = {
+        onExpandedChange(false)
+        onAddBySearch()
+      },
+      text = { Text("検索して登録") },
+      icon = { Icon(painter = painterResource(R.drawable.ic_search), contentDescription = null) },
+    )
+    FloatingActionButtonMenuItem(
+      onClick = {
+        onExpandedChange(false)
+        onAddByMap()
+      },
+      text = { Text("地図で選ぶ") },
+      icon = { Icon(painter = painterResource(R.drawable.ic_map), contentDescription = null) },
+    )
   }
 }
 

@@ -40,7 +40,6 @@ fun MapControls(
 
 /**
  * シートの中の脇役の操作を横に並べる器（記録中の「今ここを立ち寄り」「地図で指して追加」など）。
- * Material 3 Expressive を入れるとき（#201）、中身を浮かぶツールバーに差し替える場所（→ ADR 0041）。
  */
 @Composable
 fun MapSideActions(

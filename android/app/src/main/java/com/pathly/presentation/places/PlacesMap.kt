@@ -166,6 +166,8 @@ internal fun PlacesMapLayout(
   onOpenTrack: (trackId: Long) -> Unit = {},
   // 一覧へ切り替える前に聞けるよう、呼び出し側（[PlacesListContent]）が持つ。
   placeUnsaved: PlaceUnsavedChanges = rememberPlaceUnsavedChanges(),
+  // 右下の地図の操作を隠す（下の追加のメニューを開いている間。開いた項目と重なるため）。
+  mapControlsHidden: Boolean = false,
 ) {
   val context = LocalContext.current
   val scope = rememberCoroutineScope()
@@ -250,7 +252,7 @@ internal fun PlacesMapLayout(
 
       // 右下: 地図の操作（絞り込んだ場所をすべて見る・現在地）。下の追加の丸の上に積む。
       // シートを開いている間は（追加の丸は引っ込むので）シートの上端に沿わせ、フルに広げている間は出さない（場所詳細と同じ）。
-      if (!sheetOpen || placeSheetState.detent != SheetDetent.FULL) {
+      if (!mapControlsHidden && (!sheetOpen || placeSheetState.detent != SheetDetent.FULL)) {
         MapControls(
           bottomInset = when {
             !sheetOpen -> PlaceAddButtonClearance - PathlySpacing.mapEdge

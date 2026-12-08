@@ -1,7 +1,8 @@
 package com.pathly.ui.theme
 
 import androidx.compose.foundation.isSystemInDarkTheme
-import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.MaterialExpressiveTheme
+import androidx.compose.material3.MotionScheme
 import androidx.compose.material3.dynamicDarkColorScheme
 import androidx.compose.material3.dynamicLightColorScheme
 import androidx.compose.runtime.Composable
@@ -11,7 +12,8 @@ import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.platform.LocalContext
 
 /**
- * Pathly のテーマ。色・文字・角丸のトークンを MaterialTheme に入れる（→ adr/0040）。
+ * Pathly のテーマ。色・文字・角丸のトークンを Material 3 Expressive のテーマに入れる（→ adr/0040）。動きは Expressive の
+ * 既定（ばねの動き）を全体にかける（→ adr/0041）。部品は `MaterialTheme` から値を取る（Expressive のテーマもその中身を差し替える）。
  *
  * @param dynamicColor 壁紙の色（ダイナミックカラー）を使うか。既定は使わず Pathly の色にする。
  *   設定の「壁紙の色を使う」で切り替える。使っても地図の色（[PathlyMapColors]）は変わらない。
@@ -38,8 +40,9 @@ fun PathlyAndroidTheme(
   val diffColors = if (darkTheme) PathlyDarkDiffColors else PathlyLightDiffColors
 
   CompositionLocalProvider(LocalPathlyStatusColors provides statusColors, LocalPathlyDiffColors provides diffColors) {
-    MaterialTheme(
+    MaterialExpressiveTheme(
       colorScheme = colorScheme,
+      motionScheme = MotionScheme.expressive(),
       typography = Typography,
       shapes = PathlyMaterialShapes,
       content = content,
