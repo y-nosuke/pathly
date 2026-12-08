@@ -163,6 +163,23 @@ room {
   schemaDirectory("$projectDir/schemas")
 }
 
+// Material Icons は使わない（非推奨。→ docs/designs/ui.md）。依存に入ったら（間接に入っても）解決の段で落とし、直し方を出す。
+// エラー文は Claude が読んで直すためのもの（→ docs/development/ai-practice.md の Harness Engineering）。
+configurations.configureEach {
+  resolutionStrategy.eachDependency {
+    if (requested.group == "androidx.compose.material" && requested.name.startsWith("material-icons")) {
+      throw GradleException(
+        "${requested.module} は使わない（CLAUDE.md）。依存から外し、" +
+          "res/drawable にベクターを足して painterResource で描く（docs/designs/ui.md）。" +
+          "build.gradle.kts に無ければ、ほかのライブラリが連れてきている。" +
+          "./gradlew :app:dependencyInsight --configuration debugRuntimeClasspath --dependency ${requested.name} " +
+          "で連れてきたものを探し、その依存に " +
+          "exclude(group = \"${requested.group}\", module = \"${requested.name}\") を付ける",
+      )
+    }
+  }
+}
+
 dependencies {
 
   implementation(libs.androidx.core.ktx)
