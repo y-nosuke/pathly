@@ -31,6 +31,7 @@ import com.pathly.domain.model.TrackVisit
 import com.pathly.domain.model.normalized
 import com.pathly.domain.repository.LiveStopRepository
 import com.pathly.domain.repository.PlanRepository
+import com.pathly.domain.repository.TransactionRunner
 import com.pathly.util.Logger
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
@@ -50,6 +51,8 @@ class PlanRepositoryImpl @Inject constructor(
   private val liveStopRepository: LiveStopRepository,
   // 状態の求め直しと変更の履歴（→ adr/0054）。
   private val planHistory: PlanHistory,
+  // 計画の中身と結び付きの変更を 1 つのトランザクションで保存する（→ adr/0066）。
+  private val transactions: TransactionRunner,
 ) : PlanRepository {
 
   private val logger = Logger("PlanRepository")
@@ -214,7 +217,10 @@ class PlanRepositoryImpl @Inject constructor(
     planDao.deleteDraft(draftId)
   }
 
-  override suspend fun savePlan(detail: PlanDetail, draftId: Long?, unlinkTrackIds: Set<Long>, linkTrackIds: Set<Long>): Long {
+  // 中身・結び付け・外す・状態の求め直しを全部入れるか、どれも入れないか（途中の姿が画面に流れない → adr/0066）。
+  override suspend fun savePlan(detail: PlanDetail, draftId: Long?, unlinkTrackIds: Set<Long>, linkTrackIds: Set<Long>): Long = transactions.run { savePlanInTransaction(detail, draftId, unlinkTrackIds, linkTrackIds) }
+
+  private suspend fun savePlanInTransaction(detail: PlanDetail, draftId: Long?, unlinkTrackIds: Set<Long>, linkTrackIds: Set<Long>): Long {
     // 版・状態の変更と同じ時計（[PlanHistory.now]）で付ける。別の時計だと、版の並び（作った時刻の順）が前後しうる。
     val now = Date.from(planHistory.now())
     val plan = detail.plan

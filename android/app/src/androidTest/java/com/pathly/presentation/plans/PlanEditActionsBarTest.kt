@@ -7,6 +7,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
@@ -75,6 +76,15 @@ class PlanEditActionsBarTest {
 
     edit = PlanEditState(base, saved = base, persisted = base, unlinkTrackIds = setOf(3L))
     composeTestRule.onNodeWithTag("planSave").assertIsDisplayed().assertIsEnabled()
+  }
+
+  @Test
+  fun whileSaving_saveSaysSaving_andNothingCanBePressed() {
+    edit = PlanEditState(base, saved = base, persisted = base).edited(PlanEditSnapshot(changed, emptySet())).copy(isSaving = true)
+    setBar()
+    composeTestRule.onNodeWithTag("planSave").assertIsNotEnabled().assertTextEquals("保存中…")
+    composeTestRule.onNodeWithTag("planSaveDraft").assertIsNotEnabled()
+    composeTestRule.onNodeWithTag("planUndo").assertIsNotEnabled()
   }
 
   @Test

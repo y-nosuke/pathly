@@ -249,8 +249,15 @@ private fun PlanDetailContent(
 
   var dialog by remember { mutableStateOf<PlanDialog?>(null) }
   // 保存していない変更があれば、戻る前に保存・下書き・破棄を聞く。
-  val requestBack = { if (edit.hasUnsavedChanges) dialog = PlanDialog.Leave else onBack() }
-  BackHandler(enabled = edit.hasUnsavedChanges && dialog !is PlanDialog.Places && dialog != PlanDialog.Tracks) { dialog = PlanDialog.Leave }
+  // 保存を書いている間の戻るは受け流す（書き終える前に抜けると ViewModel ごと止まり、保存が入らない → adr/0066）。
+  val requestBack = {
+    when {
+      edit.isSaving -> Unit
+      edit.hasUnsavedChanges -> dialog = PlanDialog.Leave
+      else -> onBack()
+    }
+  }
+  BackHandler(enabled = (edit.isSaving || edit.hasUnsavedChanges) && dialog !is PlanDialog.Places && dialog != PlanDialog.Tracks) { requestBack() }
 
   // 計画と実績（結び付いた経路・行った・記録中の経路 → docs/specs/plans.md の「計画と実績」）。
   val actuals by viewModel.actuals.state.collectAsStateWithLifecycle()
@@ -954,10 +961,10 @@ internal fun ColumnScope.PlanEditActionsBar(
     visible = edit.showsEditActions,
     modifier = modifier,
     leading = {
-      OutlinedIconButton(onClick = onUndo, enabled = edit.canUndo, modifier = Modifier.testTag("planUndo")) {
+      OutlinedIconButton(onClick = onUndo, enabled = edit.canUndo && !edit.isSaving, modifier = Modifier.testTag("planUndo")) {
         Icon(painterResource(R.drawable.ic_undo), contentDescription = "一つ戻す")
       }
-      OutlinedIconButton(onClick = onRedo, enabled = edit.canRedo, modifier = Modifier.testTag("planRedo")) {
+      OutlinedIconButton(onClick = onRedo, enabled = edit.canRedo && !edit.isSaving, modifier = Modifier.testTag("planRedo")) {
         Icon(painterResource(R.drawable.ic_redo), contentDescription = "一つ進める")
       }
     },
@@ -965,13 +972,14 @@ internal fun ColumnScope.PlanEditActionsBar(
     // 保存はせずに下書きに残す（保存済みの計画でも）。
     OutlinedButton(
       onClick = onSaveDraft,
-      enabled = edit.hasUnsavedChanges,
+      enabled = edit.hasUnsavedChanges && !edit.isSaving,
       modifier = Modifier.testTag("planSaveDraft"),
     ) {
       Text("下書き", maxLines = 1)
     }
-    Button(onClick = onSave, enabled = edit.canSave, modifier = Modifier.testTag("planSave")) {
-      Text("保存", maxLines = 1)
+    // 書いている間は「保存中…」にして、どれも押せなくする（→ adr/0066）。
+    Button(onClick = onSave, enabled = edit.canSave && !edit.isSaving, modifier = Modifier.testTag("planSave")) {
+      Text(if (edit.isSaving) "保存中…" else "保存", maxLines = 1)
     }
   }
 }

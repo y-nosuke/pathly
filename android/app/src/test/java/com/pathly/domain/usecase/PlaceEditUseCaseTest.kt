@@ -10,6 +10,7 @@ import com.pathly.domain.model.Priority
 import com.pathly.domain.model.RegisteredPlace
 import com.pathly.domain.model.UnrecordedVisit
 import com.pathly.domain.repository.PlaceRepository
+import com.pathly.domain.repository.TransactionRunner
 import com.pathly.domain.repository.WishlistRepository
 import io.mockk.coEvery
 import io.mockk.coVerify
@@ -37,7 +38,16 @@ class PlaceEditUseCaseTest {
 
   private val wishlistRepository = mockk<WishlistRepository>(relaxed = true)
   private val placeRepository = mockk<PlaceRepository>(relaxed = true)
-  private val useCase = PlaceEditUseCase(wishlistRepository, placeRepository)
+
+  // トランザクションに入った回数を数えるだけ（中身はそのまま行う。全部入るか戻るかは実 DB のテストで見る）。
+  private var transactionCount = 0
+  private val transactions = object : TransactionRunner {
+    override suspend fun <T> run(block: suspend () -> T): T {
+      transactionCount++
+      return block()
+    }
+  }
+  private val useCase = PlaceEditUseCase(wishlistRepository, placeRepository, transactions)
 
   @Before
   fun setup() {
@@ -260,6 +270,15 @@ class PlaceEditUseCaseTest {
     coVerify(exactly = 0) { wishlistRepository.updatePlaceNote(any(), any()) }
     coVerify(exactly = 0) { wishlistRepository.addToWishlist(any(), any()) }
     coVerify(exactly = 0) { wishlistRepository.removeFromWishlist(any()) }
+  }
+
+  @Test
+  fun `編集_保存は1つのトランザクションで書く`() = runTest {
+    useCase.saveEdits(item(), name = "新しい名前", note = "メモ", wishlist = true, priority = Priority.HIGH, visited = true)
+
+    assertEquals(1, transactionCount)
+    coVerify { wishlistRepository.renamePlace(1L, "新しい名前") }
+    coVerify { wishlistRepository.addToWishlist(1L, Priority.HIGH) }
   }
 
   @Test

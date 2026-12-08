@@ -99,16 +99,24 @@ class PlaceEditorState internal constructor(initiallyOpenLinkPicker: Boolean) {
   var pickedSameFacility by mutableStateOf<SameFacilityPlace?>(null)
 
   /** 「Googleで情報を取得」で選んだ施設。即保存せず、ここに溜めて「保存」で確定する。 */
-  var pendingLink by mutableStateOf<PlaceSearchResult?>(null)
+  var pendingLink: PlaceSearchResult?
+    get() = pendingLinkState
+    set(value) {
+      // 選ぶのはほかの欄の編集と同じ（書いている間は受け付けない・戻りを待つ間なら待つのをやめる）。取り消す（null）はいつでも。
+      if (value != null && !beginEdit()) return
+      pendingLinkState = value
+    }
+  private var pendingLinkState by mutableStateOf<PlaceSearchResult?>(null)
 
   /**
-   * 施設を選んで保存した直後か。保存で同じ施設の相手が見つかったら、その場でダイアログを出すため
-   * （保存は ViewModel で非同期に走るので、結果は購読している場所の変化で知る）。
+   * 選んだ施設の紐付けを、同じ施設の相手がいて断られた直後か。相手が「確認待ち」として場所に出たら、その場でダイアログを出すため
+   * （保存の結果は先に届き、確認待ちは購読している場所の変化で後から届く）。
    */
   var awaitingLinkResult by mutableStateOf(false)
 
-  // 名前も含めて、編集は「保存」でまとめて確定する（何が未保存かを一目で分かるように）。保存していない値だけを持ち、
-  // null は保存済みのまま。本文の外（画面）に置くので、場所詳細で別のシートが出て本文が引っ込んでも消えない。
+  // 名前も含めて、編集は「保存」でまとめて確定する（何が未保存かを一目で分かるように）。保存していない値（下書き）だけを持ち、
+  // null は保存済みのまま（触っていない項目は、ほかの画面で直された値を追いかける → adr/0066）。
+  // 本文の外（画面）に置くので、場所詳細で別のシートが出て本文が引っ込んでも消えない。
   private var nameEdit by mutableStateOf<String?>(null)
   private var noteEdit by mutableStateOf<String?>(null)
   private var visitedEdit by mutableStateOf<Boolean?>(null)
@@ -126,21 +134,39 @@ class PlaceEditorState internal constructor(initiallyOpenLinkPicker: Boolean) {
   private var unrecordedWishlistId by mutableStateOf<Long?>(null)
   private var unrecordedEpochDay by mutableStateOf<Long?>(null)
 
+  // ---- 保存の段階（→ adr/0066） ----
+  // 保存を押してから、保存した値が DB から戻ってくるまでは、押したときの値（[shownWhileSaving]）を全項目そのまま見せる。
+  // 戻る前の古い値が一瞬見える（記録なしで行ったを保存すると「行きたい」が一瞬付く など）のを防ぐため。
+
+  /** 保存を押してから、保存した値が DB から戻るまでの間に見せる値（それ以外は null）。 */
+  private var shownWhileSaving by mutableStateOf<PlaceEdits?>(null)
+
+  /** 書き込んでいる最中か（［保存］を「保存中…」にして押せなくする）。 */
+  var isSaving by mutableStateOf(false)
+    private set
+
+  // 書き終えた後、戻りを待ち始めてから最初に見た場所。保存した値が入っていないまま、これから変わったら
+  // （同じ時にほかで直された）、待つのをやめて DB の値に任せる（いつまでも押したときの値を見せ続けないように）。
+  // 比べるのは編集できる項目だけ（記録中の立ち寄りの数などが変わっただけで、待つのをやめないように）。
+  private var settleFirstSeen: List<Any?>? = null
+
   /** 自分で付ける名前（保存していない名前があればそれ。空は名前なし）。 */
-  fun name(item: PlaceListItem): String = nameEdit ?: item.place.name.orEmpty()
+  fun name(item: PlaceListItem): String = shownWhileSaving?.name ?: nameEdit ?: item.place.name.orEmpty()
 
   /** 見出しに出す名前。保存していない名前もすぐ見出しに出す（空なら Google の名前などに戻した姿）。 */
   fun displayName(item: PlaceListItem): String = item.place.copy(name = name(item).trim().ifEmpty { null }).displayName
 
-  fun note(item: PlaceListItem): String = noteEdit ?: item.note.orEmpty()
+  fun note(item: PlaceListItem): String = shownWhileSaving?.note ?: noteEdit ?: item.note.orEmpty()
 
   // 記録なしで行ったなら、保存すると行きたいは外れ、訪問済みになる。保存の前からその姿で見せる。
-  fun visited(item: PlaceListItem): Boolean = unrecordedVisit(item) != null || (visitedEdit ?: item.isManuallyVisited)
-  fun wishlist(item: PlaceListItem): Boolean = unrecordedVisit(item) == null && (wishlistEdit?.takeIf { editedWishlistId == item.wishlistId } ?: item.isWishlisted)
-  fun priority(item: PlaceListItem): Priority = priorityEdit?.takeIf { editedWishlistId == item.wishlistId } ?: savedPriority(item)
+  fun visited(item: PlaceListItem): Boolean = shownWhileSaving?.visited ?: (unrecordedVisit(item) != null || (visitedEdit ?: item.isManuallyVisited))
+  fun wishlist(item: PlaceListItem): Boolean = shownWhileSaving?.wishlist
+    ?: (unrecordedVisit(item) == null && (wishlistEdit?.takeIf { editedWishlistId == item.wishlistId } ?: item.isWishlisted))
+  fun priority(item: PlaceListItem): Priority = shownWhileSaving?.priority ?: priorityEdit?.takeIf { editedWishlistId == item.wishlistId } ?: savedPriority(item)
 
   /** 溜めている「記録なしで行った」（無ければ null）。 */
   fun unrecordedVisit(item: PlaceListItem): UnrecordedVisit? {
+    shownWhileSaving?.let { return it.unrecordedVisit }
     val wishlistId = unrecordedWishlistId ?: return null
     if (wishlistId != item.wishlistId) return null
     return UnrecordedVisit(unrecordedEpochDay?.let(LocalDate::ofEpochDay))
@@ -148,6 +174,7 @@ class PlaceEditorState internal constructor(initiallyOpenLinkPicker: Boolean) {
 
   /** 「記録なしで行った」を溜める。[visit] が null か、いま行きたいでなければ溜めない（溜めていたのも消す）。 */
   fun setUnrecordedVisit(item: PlaceListItem, visit: UnrecordedVisit?) {
+    if (!beginEdit()) return
     if (visit == null || item.wishlistId == null) {
       unrecordedWishlistId = null
       unrecordedEpochDay = null
@@ -158,18 +185,19 @@ class PlaceEditorState internal constructor(initiallyOpenLinkPicker: Boolean) {
   }
 
   fun setName(value: String) {
-    nameEdit = value
+    if (beginEdit()) nameEdit = value
   }
 
   fun setNote(value: String) {
-    noteEdit = value
+    if (beginEdit()) noteEdit = value
   }
 
   fun setVisited(value: Boolean) {
-    visitedEdit = value
+    if (beginEdit()) visitedEdit = value
   }
 
   fun setWishlist(item: PlaceListItem, value: Boolean) {
+    if (!beginEdit()) return
     // 記録なしで行ったのを溜めているときに行きたいを入れ直したら、行ったのはやめる。
     if (value) setUnrecordedVisit(item, null)
     keyWishlistEdits(item)
@@ -177,8 +205,24 @@ class PlaceEditorState internal constructor(initiallyOpenLinkPicker: Boolean) {
   }
 
   fun setPriority(item: PlaceListItem, value: Priority) {
+    if (!beginEdit()) return
     keyWishlistEdits(item)
     priorityEdit = value
+  }
+
+  /**
+   * 編集を始めてよいか。書き込んでいる最中は受け付けない（書き終えると下書きを作り直すので、その間の編集は消えてしまう）。
+   * 保存した値の戻りを待っている間に編集を始めたら、待つのをやめて DB の値から編集する。
+   */
+  private fun beginEdit(): Boolean {
+    if (isSaving) return false
+    endSettling()
+    return true
+  }
+
+  private fun endSettling() {
+    shownWhileSaving = null
+    settleFirstSeen = null
   }
 
   private fun keyWishlistEdits(item: PlaceListItem) {
@@ -190,6 +234,8 @@ class PlaceEditorState internal constructor(initiallyOpenLinkPicker: Boolean) {
 
   /** 保存していない変更があるか（「保存」を押せるか・閉じるときに聞くか）。 */
   fun hasChanges(item: PlaceListItem): Boolean {
+    // 保存を押した後（書いている間・戻りを待つ間）は、変更は保存に渡してある。
+    if (shownWhileSaving != null) return false
     val wishlist = wishlist(item)
     return name(item).trim() != item.place.name.orEmpty().trim() ||
       note(item).trim() != item.note.orEmpty().trim() ||
@@ -200,35 +246,67 @@ class PlaceEditorState internal constructor(initiallyOpenLinkPicker: Boolean) {
       pendingLink != null
   }
 
-  /** 今の編集を [onSave] で保存する。 */
-  fun save(item: PlaceListItem, onSave: PlaceSaveAction) {
-    if (pendingLink != null) awaitingLinkResult = true
-    onSave(name(item).trim(), note(item), wishlist(item), priority(item), visited(item), pendingLink, unrecordedVisit(item))
-    // 保存したら紐付け予定・記録なしで行ったは消化済み。残すとボタンが活性のまま・予定表示が残るため確実にクリアする。
-    pendingLink = null
-    // 記録なしで行ったを保存すると、訪問済みの印は DB が持つ。溜めていた訪問済みの切り替えを残すと、
-    // 保存の後に未訪問に見えて「変更あり」になり、もう一度保存すると印を消してしまう。
-    if (unrecordedVisit(item) != null) visitedEdit = null
-    setUnrecordedVisit(item, null)
-    // 行きたい・優先度は渡したので、溜めた値を捨てて保存済み（DB）の値に任せる。残すと、行きたいの無い場所で
-    // 付けた変更（行の id なしで覚える）が、後で行きたいが無くなったとき（記録なしで行った・ほかで外した）に
-    // また当てはまり、行きたいが付いた姿で「変更あり」に戻る。
-    wishlistEdit = null
-    priorityEdit = null
-    editedWishlistId = null
+  /**
+   * 今の編集を [onSave] で保存する（→ adr/0066）。書き終えたら [onDone] に保存できたかを渡す。
+   *
+   * 書いている間も、書き終えて保存した値が DB から戻るまでも、押したときの値を見せ続ける（[settle] が戻りを見て終える）。
+   * 保存できたら下書きを捨て、できなかったら下書きを残す（もう一度保存できる）。
+   */
+  fun save(item: PlaceListItem, onSave: PlaceSaveAction, onDone: (saved: Boolean) -> Unit = {}) {
+    if (isSaving) return
+    val edits = PlaceEdits(name(item).trim(), note(item), wishlist(item), priority(item), visited(item), pendingLink, unrecordedVisit(item))
+    shownWhileSaving = edits
+    settleFirstSeen = null
+    isSaving = true
+    onSave(edits) { outcome ->
+      isSaving = false
+      if (outcome == PlaceSaveOutcome.Failed) {
+        endSettling()
+      } else {
+        // 下書きは保存に入った。保存した値が戻るまでは [shownWhileSaving] を見せる。
+        clearDraft()
+        if (outcome == PlaceSaveOutcome.LinkRefused) awaitingLinkResult = true
+      }
+      onDone(outcome != PlaceSaveOutcome.Failed)
+    }
+  }
+
+  /**
+   * 購読している場所 [item] が変わるたびに呼ぶ。保存した値が戻ってきたら、押したときの値を見せるのをやめる。
+   * 戻らないまま値が変わったら（同じ時にほかで直された）、そこで待つのをやめて DB の値に任せる。
+   */
+  internal fun settle(item: PlaceListItem) {
+    val edits = shownWhileSaving ?: return
+    if (isSaving) return
+    val firstSeen = settleFirstSeen
+    val editable = editableValues(item)
+    when {
+      edits.isReflectedIn(item) -> endSettling()
+      firstSeen == null -> settleFirstSeen = editable
+      firstSeen != editable -> endSettling()
+    }
   }
 
   /** 保存していない変更を捨てて、保存済みの値に戻す。 */
   fun discard() {
+    if (isSaving) return
+    endSettling()
+    clearDraft()
+  }
+
+  private fun clearDraft() {
     nameEdit = null
     noteEdit = null
     visitedEdit = null
     wishlistEdit = null
     priorityEdit = null
+    editedWishlistId = null
     pendingLink = null
     unrecordedWishlistId = null
     unrecordedEpochDay = null
   }
+
+  private fun editableValues(item: PlaceListItem): List<Any?> = listOf(item.place.name, item.note, item.wishlistId, item.priority, item.markedVisitedAt, item.visitCount)
 
   private fun savedPriority(item: PlaceListItem): Priority = item.priority ?: Priority.MEDIUM
 
@@ -266,8 +344,50 @@ class PlaceEditorState internal constructor(initiallyOpenLinkPicker: Boolean) {
   }
 }
 
-/** 場所の編集の保存（名前・メモ・行きたい・優先度・訪問済み・紐付ける施設・記録なしで行った）。 */
-internal typealias PlaceSaveAction = (name: String, note: String, wishlist: Boolean, priority: Priority, visited: Boolean, link: PlaceSearchResult?, unrecordedVisit: UnrecordedVisit?) -> Unit
+/** 場所の編集で保存する値（全項目の写し。名前は前後の空白を落としたもの）。 */
+data class PlaceEdits(
+  val name: String,
+  val note: String,
+  val wishlist: Boolean,
+  val priority: Priority,
+  val visited: Boolean,
+  /** 紐付ける施設（無ければ null）。 */
+  val link: PlaceSearchResult? = null,
+  /** 記録なしで行った（無ければ null → adr/0064）。 */
+  val unrecordedVisit: UnrecordedVisit? = null,
+) {
+  /**
+   * 保存した後の場所 [item] に、この値が入っているか（保存した値が DB から戻ってきたか）。
+   * 紐付ける施設は見ない（同じ施設の相手がいると断られ、入らないことがある）。
+   */
+  internal fun isReflectedIn(item: PlaceListItem): Boolean = name.trim().ifEmpty { null } == item.place.name?.trim()?.ifEmpty { null } &&
+    note.trim().ifEmpty { null } == item.note?.trim()?.ifEmpty { null } &&
+    wishlist == item.isWishlisted &&
+    (!wishlist || priority == item.priority) &&
+    // 立ち寄りの記録があれば、それ自体で訪問済み（手の印は見ない）。
+    (item.visitCount > 0 || visited == item.isManuallyVisited)
+}
+
+/** 場所の編集を保存した結果。 */
+enum class PlaceSaveOutcome {
+  /** 全部保存した。 */
+  Saved,
+
+  /** 施設の紐付けだけ、同じ施設の場所がもうあって断られた（ほかは保存した → adr/0037）。 */
+  LinkRefused,
+
+  /** 保存できなかった（どの項目も入っていない）。 */
+  Failed,
+}
+
+/** 場所の編集の保存。書き終えたら（失敗も）[onDone] に結果を渡す。 */
+internal typealias PlaceSaveAction = (edits: PlaceEdits, onDone: (PlaceSaveOutcome) -> Unit) -> Unit
+
+/** 保存した値が DB から戻ってきたかを、場所 [item] が変わるたびに [state] に見せる（→ [PlaceEditorState.settle]）。 */
+@Composable
+internal fun SettlePlaceSave(state: PlaceEditorState, item: PlaceListItem) {
+  LaunchedEffect(state, item, state.isSaving) { state.settle(item) }
+}
 
 /** [PlaceEditorState] を場所ごとに作る（別の場所に切り替わったら作り直す。保存していない値は画面を作り直しても残す）。 */
 @Composable
@@ -321,6 +441,7 @@ internal fun ColumnScope.PlaceEditorBody(
 
   // 編集（名前も）は [state] に溜め、「保存」でまとめて確定する。
   val hasChanges = state.hasChanges(item)
+  SettlePlaceSave(state, item)
 
   if (showHeader) {
     PlaceEditorHeader(
@@ -342,10 +463,10 @@ internal fun ColumnScope.PlaceEditorBody(
       onAddStop?.let { OutlinedButton(onClick = it) { Text("立ち寄りに足す") } }
       Button(
         onClick = { state.save(item, onSave) },
-        enabled = hasChanges,
+        enabled = hasChanges && !state.isSaving,
         modifier = Modifier.testTag("placeSave"),
       ) {
-        Text("保存")
+        Text(if (state.isSaving) "保存中…" else "保存")
       }
     },
   ) {
@@ -565,14 +686,11 @@ internal fun PlaceEditorDialogs(
   onFetchPrediction: suspend (placeId: String) -> PlaceSearchResult?,
 ) {
   val scope = rememberCoroutineScope()
-  // 施設を選んで保存したあと、同じ施設の相手が見つかったらその場で確認を出す
+  // 施設の紐付けが同じ施設の相手がいて断られたら、相手が確認待ちとして出たところで確認を出す
   // （選んだ直後にも確かめるので、ふつうは起きない。確かめた後に別の所で同じ施設が付いたときの受け皿）。
-  LaunchedEffect(item.sameFacility, item.place.googlePlaceId) {
-    if (!state.awaitingLinkResult) return@LaunchedEffect
-    if (item.sameFacility != null) {
+  LaunchedEffect(item.sameFacility, state.awaitingLinkResult) {
+    if (state.awaitingLinkResult && item.sameFacility != null) {
       state.sameFacilityDialogOpen = true
-      state.awaitingLinkResult = false
-    } else if (item.place.googlePlaceId != null) {
       state.awaitingLinkResult = false
     }
   }

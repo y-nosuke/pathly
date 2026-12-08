@@ -32,6 +32,7 @@ import io.mockk.coVerify
 import io.mockk.coVerifyOrder
 import io.mockk.every
 import io.mockk.mockk
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.async
@@ -555,6 +556,41 @@ class PlanDetailViewModelTest {
     advanceUntilIdle()
 
     coVerify(exactly = 1) { planRepository.savePlan(any(), any(), any(), any()) }
+  }
+
+  @Test
+  fun whileSaving_editsAreNotAccepted_andTheButtonSaysSaving() = runTest(testDispatcher) {
+    val written = CompletableDeferred<Long>()
+    coEvery { planRepository.savePlan(any(), any(), any(), any()) } coAnswers { written.await() }
+    val vm = viewModel()
+    advanceUntilIdle()
+    vm.addMemo(1, "昼食", null, null)
+
+    vm.save()
+    advanceUntilIdle()
+    assertTrue(vm.edit.isSaving)
+    // 書いている間の編集は受け付けない（書き終えると保存した中身で作り直すので）。
+    vm.addMemo(1, "書いている間のメモ", null, null)
+    assertEquals(listOf<String?>("昼食"), vm.titles)
+
+    written.complete(1L)
+    advanceUntilIdle()
+    assertFalse(vm.edit.isSaving)
+  }
+
+  @Test
+  fun whenSavingFails_theDraftIsKept_andCanBeSavedAgain() = runTest(testDispatcher) {
+    coEvery { planRepository.savePlan(any(), any(), any(), any()) } throws IllegalStateException("書けなかった")
+    val vm = viewModel()
+    advanceUntilIdle()
+    vm.addMemo(1, "昼食", null, null)
+
+    vm.save()
+    advanceUntilIdle()
+
+    assertFalse(vm.edit.isSaving)
+    assertEquals(listOf<String?>("昼食"), vm.titles)
+    assertTrue(vm.edit.canSave)
   }
 
   @Test

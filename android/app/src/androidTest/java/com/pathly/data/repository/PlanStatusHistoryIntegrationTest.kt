@@ -5,6 +5,7 @@ import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.pathly.data.local.PathlyDatabase
+import com.pathly.data.local.RoomTransactionRunner
 import com.pathly.data.local.entity.GpsTrackEntity
 import com.pathly.data.local.entity.PlaceEntity
 import com.pathly.domain.model.PlaceSource
@@ -56,7 +57,7 @@ class PlanStatusHistoryIntegrationTest {
     history = PlanHistory(database.planDao())
     setNow(today, 12)
     val liveStops = mockk<LiveStopRepository>(relaxed = true).also { every { it.currentStop } returns MutableStateFlow(null) }
-    plans = PlanRepositoryImpl(database.planDao(), liveStops, history)
+    plans = PlanRepositoryImpl(database.planDao(), liveStops, history, RoomTransactionRunner(database))
     tracks = GpsTrackRepositoryImpl(database.gpsTrackDao(), database.gpsPointDao(), database.smoothedPointDao(), database.stopDao(), history, database.wishlistFulfillmentDao())
   }
 

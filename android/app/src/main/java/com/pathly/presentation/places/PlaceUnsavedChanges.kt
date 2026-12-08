@@ -22,7 +22,8 @@ import com.pathly.presentation.common.UnsavedChangesDialog
 internal class PlaceUnsavedChanges {
   class Editor internal constructor(
     val hasChanges: () -> Boolean,
-    val save: () -> Unit,
+    // 保存する。書き終えたら（登録のように待たないものは、すぐ）保存できたかを渡す。
+    val save: (onDone: (saved: Boolean) -> Unit) -> Unit,
     val discard: () -> Unit,
     // 登録前の場所（登録のシート）か。聞く文言と［保存］を［登録］に言い換える。
     val isNew: Boolean,
@@ -57,7 +58,7 @@ internal class PlaceUnsavedChanges {
 
   internal fun attach(
     hasChanges: () -> Boolean,
-    save: () -> Unit,
+    save: (onDone: (saved: Boolean) -> Unit) -> Unit,
     discard: () -> Unit,
     isNew: Boolean = false,
   ): Editor = Editor(hasChanges, save, discard, isNew).also { editor = it }
@@ -67,10 +68,12 @@ internal class PlaceUnsavedChanges {
     if (editor === attached) editor = null
   }
 
-  internal fun onSave() = resolve { editor ->
-    editor?.save?.invoke()
-    // 保存は非同期に入るので、入り終わるまで変更ありのまま。閉じる操作の中でもう一度聞かないよう、手元の変更は消しておく。
-    editor?.discard?.invoke()
+  /** ［保存］: 書き終えてから閉じる（先に閉じると書き込みが止まりうる）。保存できなかったら閉じずに編集に残る（下書きも残る）。 */
+  internal fun onSave() {
+    val r = request ?: return
+    request = null
+    val e = editor ?: return r.proceed()
+    e.save { saved -> if (saved) r.proceed() }
   }
 
   internal fun onDiscard() = resolve { editor -> editor?.discard?.invoke() }
@@ -105,11 +108,12 @@ internal fun AttachPlaceEditor(
   DisposableEffect(unsaved, state) {
     val attached = unsaved.attach(
       hasChanges = { state.hasChanges(currentItem) },
-      save = { state.save(currentItem, currentOnSave) },
+      save = { onDone -> state.save(currentItem, currentOnSave, onDone) },
       discard = state::discard,
     )
     onDispose { unsaved.detach(attached) }
   }
+  SettlePlaceSave(state, item)
 }
 
 /** [unsaved] が聞いている間、「保存していない変更があります」を出す。 */

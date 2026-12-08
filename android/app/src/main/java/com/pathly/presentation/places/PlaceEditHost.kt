@@ -71,16 +71,7 @@ interface PlaceEditUi {
   fun visitsFor(placeId: Long): Flow<List<PlaceVisit>>
   fun wishHistoryFor(placeId: Long): Flow<List<WishFulfillment>>
 
-  fun savePlaceEdits(
-    item: PlaceListItem,
-    name: String,
-    note: String,
-    wishlist: Boolean,
-    priority: Priority,
-    visited: Boolean,
-    link: PlaceSearchResult? = null,
-    unrecordedVisit: UnrecordedVisit? = null,
-  )
+  fun savePlaceEdits(item: PlaceListItem, edits: PlaceEdits, onDone: (PlaceSaveOutcome) -> Unit = {})
 
   suspend fun fetchPoiDetails(googlePlaceId: String): PlaceSearchResult?
   suspend fun nearbyPois(latitude: Double, longitude: Double): List<PlaceSearchResult>
@@ -126,16 +117,7 @@ interface PlaceEditUi {
     override fun observePlace(placeId: Long): Flow<PlaceListItem?> = emptyFlow()
     override fun visitsFor(placeId: Long): Flow<List<PlaceVisit>> = emptyFlow()
     override fun wishHistoryFor(placeId: Long): Flow<List<WishFulfillment>> = emptyFlow()
-    override fun savePlaceEdits(
-      item: PlaceListItem,
-      name: String,
-      note: String,
-      wishlist: Boolean,
-      priority: Priority,
-      visited: Boolean,
-      link: PlaceSearchResult?,
-      unrecordedVisit: UnrecordedVisit?,
-    ) = Unit
+    override fun savePlaceEdits(item: PlaceListItem, edits: PlaceEdits, onDone: (PlaceSaveOutcome) -> Unit) = onDone(PlaceSaveOutcome.Saved)
 
     override suspend fun fetchPoiDetails(googlePlaceId: String): PlaceSearchResult? = null
     override suspend fun nearbyPois(latitude: Double, longitude: Double): List<PlaceSearchResult> = emptyList()

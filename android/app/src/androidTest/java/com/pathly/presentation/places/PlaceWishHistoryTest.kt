@@ -89,7 +89,7 @@ class PlaceWishHistoryTest {
           PlaceEditorBody(
             item = item(history.size),
             visits = emptyList(),
-            onSave = { _, _, _, _, _, _, _ -> },
+            onSave = { _, onDone -> onDone(PlaceSaveOutcome.Saved) },
             onDelete = {},
             onOpenTrack = { openedTrack = it },
             onFetchNearbyPois = { _, _ -> emptyList() },
