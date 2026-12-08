@@ -1,7 +1,7 @@
 # pathly での AI 駆動開発
 
 pathly は開発のほとんどを Claude Code に任せている。ここには、AI 駆動開発の話題ごとに、**pathly での今の姿と、やってみて分かったこと**を書く。
-話題の一覧と進め方は親 Issue #332、学習体系は ai-samples の `docs/ai-driven-development.md`。pathly に関係ない一般的な学びは ai-samples に書く。
+話題の一覧と進め方は親 Issue #332、学習体系は ai-samples の `docs/ai-driven-development.md`。学びは一般的なものも含めてここに書き、**ai-samples には書かない**（ai-samples は、そこに一緒に置いたサンプルプロジェクトの学習メモだけ）。
 
 ---
 
@@ -219,6 +219,10 @@ Claude が判断するのに要る情報を、要るときに、要る分だけ�
 ### 使っている道具・見送ったもの
 
 - **`ask` の規則**: 規則は deny → ask → allow の順に見る。`settings.local.json` の `allow` に `git push *` が積もっていても、`ask` が勝つ。文字の前方一致なので `git -C . push` には当たらず、公式も「安全の境界ではない」と書く。止めたいのは「聞かずに外へ出す」ことで、悪意ではないので、これで足りる。
+- **整形のフック**（`.claude/hooks/format-markdown.sh`）: 長いコマンドは `settings.json` に書かずスクリプトに分けて `bash "$CLAUDE_PROJECT_DIR/..."` で呼ぶ（JSON のエスケープが無くなり、手元で試せる）。`PostToolUse` は終了コード 2 で終えると stderr が Claude に届く。
+  - 試すときは `env -i PATH=...` で PATH を絞ったシェルから呼ぶと、フックに近い条件になる。`C:\Windows\System32` まで削ると npm が `cmd` を起こせず、別の理由で落ちる。
+  - Desktop で呼ばれるかは、呼ばれたらホームのログに日時と `command -v npx` の結果を 1 行書く試しのフックを置き、新しいセッションで `.md` を書かせて確かめた。
+- **Project の項目の取り方**（`start-issue` の 1・4）: 次の Issue は `gh project item-list --query 'status:Todo'` で GitHub 側に絞らせ（並び順は Project のまま）、`totalCount` と比べて取りこぼしを知らせる。1 件の項目 id は、一覧を引かずに Issue から GraphQL の `projectItems` で読む。`gh project item-add` も載っていれば今の id を返すが、載っていない Issue を黙って足す。`gh issue view --json projectItems` は id を返さない。
 - **依存の検査**（`app/build.gradle.kts`）: `rejectAll()` と `because` の制約では、落ちても `because` の文が出なかった。`resolutionStrategy.eachDependency` で例外を投げると、直し方の文がそのままエラーに出る。
 - 見送ったもの: ターミナルの `claude -p` で人を挟まずに回す（#337 Loop で扱う）、`settings.local.json` に積もった許可の掃除（#342 Security で扱う）、スキルを中身で測るための外への作用を止めた砂場（#335 で挙げた。#338 Eval で、測るときに作る）。
 
