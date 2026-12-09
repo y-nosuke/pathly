@@ -46,6 +46,7 @@
 | [designs/ui.md](designs/ui.md)                     | map / screens | 地図描画の共通化・非モーダルシート       |
 | [designs/ui-direction.md](designs/ui-direction.md) | screens       | 画面の型・確認と保存の決まり・棚卸し     |
 | [designs/architecture.md](designs/architecture.md) | —             | レイヤーと依存の向き・構成の判断         |
+| [designs/domain-model.md](designs/domain-model.md) | model         | 集約・値オブジェクト・イベント・ポリシー |
 | [designs/security.md](designs/security.md)         | security      | 暗号化の可否・鍵・API キー・権限の持ち場 |
 | [designs/logging.md](designs/logging.md)           | —             | ログの規約                               |
 | [designs/testing.md](designs/testing.md)           | —             | テスト戦略                               |
