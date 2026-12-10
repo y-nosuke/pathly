@@ -36,6 +36,10 @@ presentation ──▶ domain ◀── data
   記録サービスの制御（`tracking/`）・書き出し（`backup/`）・異常終了の記録（`crash/`）とバックグラウンドジョブ（`work/`）。
 - **service（サービス）**: バックグラウンド GPS 追跡。UI からは切り離され、Repository と DAO で永続化する。
 
+domain 層は DDD（集約・値オブジェクト・ドメインイベント）で作り込み、書き込みは集約、読み出しはクエリに分ける形に移している
+（→ [ADR-0067](../adr/0067-domain-driven-design-with-cqrs-and-events.md)。中の組み方は [domain-model.md](domain-model.md)）。
+層の分け方と依存の向きは変わらない。下の設計判断のうち、移し終えたものは domain-model.md の形に置き換わる。
+
 **依存は domain に向く**（presentation も data も domain の抽象に依存し、domain は誰にも依存しない）。
 これにより data 層の差し替え（例: 将来のクラウド同期）が presentation に波及しない。
 
@@ -77,6 +81,9 @@ UI とサービスの**唯一の合流点が Repository** で、記録中の書�
 
 「層として全部に置く」のではなく「重複とテスト不能を潰すために置く」という基準にしている。
 1 画面でしか使わない操作は ViewModel に置いたままでよい。
+
+> この基準は、DDD に移すときにやめる。移した書き込みは、1 画面でしか使わなくても必ずアプリケーションサービス（UseCase）を通す
+> （→ [ADR-0067](../adr/0067-domain-driven-design-with-cqrs-and-events.md)・[domain-model.md](domain-model.md) の「書き込みの流れ」）。
 
 ### 画面をまたぐ操作は presentation の部品にまとめる
 
@@ -120,6 +127,9 @@ ViewModel・UseCase を単体テストできる（[testing.md](./testing.md)）�
 **1 回の操作が窓口をまたいで状態に触る**（名前解決で同じ施設にまとめると記録中の場所を差し替える、場所をまとめると
 立ち寄りの取り消しの控えを捨てる など）ので、ロックは分けない。`Mutex` は再入できないので、
 **ロックを持ったまま別の窓口の公開メソッドを呼ばない**（`PlaceOperations` を直接呼ぶ）。
+
+DDD に移すと、この 3 つの窓口の書き込みは場所・経路・記録の集約に分かれ、ロックは Unit of Work に移る
+（→ [ADR-0068](../adr/0068-aggregates-place-track-plan-recording.md)・[ADR-0069](../adr/0069-recording-aggregate-and-raw-points-as-facts.md)）。
 
 ### 編集を溜めて保存する画面は、下書き・保存中・戻りの待ちの形にそろえる
 
@@ -183,7 +193,7 @@ ViewModel は `TrackingController` が公開する Flow と suspend 関数だけ
 
 Room の Entity（永続化の都合）とドメインモデル（画面・ロジックの都合）を分け、境界で変換する。
 DB スキーマの都合が presentation に漏れないようにするため。物理スキーマの詳細は
-[model.md](../specs/model.md)（概念）／[places.md](places.md)・[smoothing.md](smoothing.md)（物理）。
+[model.md](../specs/model.md)（概念）／[database.md](database.md)（テーブル）／[places.md](places.md)・[smoothing.md](smoothing.md)（物理）。
 
 ### StateFlow に統一（LiveData 不使用）
 
@@ -217,5 +227,7 @@ Navigation-Compose（`presentation/navigation/`）でボトムナビ4タブ＋�
 - 実装規約・パッケージツリー・ビルド制約: [CLAUDE.md](../../CLAUDE.md)
 - 画面仕様: [screens.md](../specs/screens.md)
 - データモデル（概念）: [model.md](../specs/model.md)
+- テーブル設計: [database.md](database.md)
+- ドメインモデル（集約・値オブジェクト・イベント）: [domain-model.md](domain-model.md)
 - 補正・立ち寄り・場所の設計: [smoothing.md](smoothing.md) / [stops.md](stops.md) / [places.md](places.md)
 - ログ / テスト / セキュリティ: [logging.md](logging.md) / [testing.md](testing.md) / [security.md](security.md)

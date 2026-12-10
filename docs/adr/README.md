@@ -82,3 +82,6 @@
 | [0064](0064-fulfill-wish-without-record.md)                            | 記録の無い訪問は、場所の編集の「記録なしで行った」で行きたいを終え、行った日は任意にする（v26）                            | Accepted |
 | [0065](0065-restore-wish-when-its-stop-is-lost.md)                     | 行きたいの履歴に終わらせた立ち寄りを持たせ、その立ち寄りが無くなったら行きたいに戻す（v26）                                | Accepted |
 | [0066](0066-edit-screens-save-in-one-transaction-with-saving-phase.md) | 編集を溜めて保存する画面は、1 つのトランザクションで書き、保存中も押したときの値を見せる                                   | Accepted |
+| [0067](0067-domain-driven-design-with-cqrs-and-events.md)              | ドメイン層を DDD で作り込み、書き込みは集約・読み出しはクエリに分け、集約をまたぐ決まりはドメインイベントでつなぐ          | Accepted |
+| [0068](0068-aggregates-place-track-plan-recording.md)                  | 集約は「場所」「経路」「計画」「記録」の 4 つに切り、ほかの集約は id で指し、書き足すだけの記録は集約の外に置く            | Accepted |
+| [0069](0069-recording-aggregate-and-raw-points-as-facts.md)            | 記録中の状態は「記録」の集約に閉じ、GPS の生の点は書き足すだけの事実の列、補正の点と立ち寄りの検出はそこから作る投影にする | Accepted |

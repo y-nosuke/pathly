@@ -72,6 +72,6 @@ API キーのアプリ制限には両方（パッケージ名＋SHA-1）を登�
 
 ## 関連
 
-- データモデル・削除規則: [../specs/model.md](../specs/model.md)
+- データモデル・削除の決まり: [../specs/model.md](../specs/model.md)（テーブルでの持ち方は [database.md](database.md)）
 - ログ: [logging.md](logging.md)
 - 将来のクラウド構成: [../roadmap.md](../roadmap.md) の「温めている案」

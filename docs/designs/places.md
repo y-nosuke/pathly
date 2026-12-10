@@ -10,7 +10,7 @@ Google 由来データを別テーブルにした判断は [ADR-0001](../adr/000
 
 ## データモデルの意図
 
-**列の定義は [../specs/model.md](../specs/model.md) と Room エンティティを正とする。**意図だけ書く。
+**列の定義は Room エンティティを正とする（テーブルの関係は [database.md](database.md)）。**意図だけ書く。
 
 - **`stops` の外部キーは非対称**。`trackId → gps_tracks` は CASCADE（経路を消せば訪問も消える）だが、
   `placeId → places` は CASCADE にしない。**訪問が消えても場所は残す**。
