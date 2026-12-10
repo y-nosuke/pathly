@@ -124,6 +124,27 @@
 
 ---
 
+## 書き込みの仕組み（ドメイン層）
+
+ドメイン層の作り（[ADR-0067](../adr/0067-domain-driven-design-with-cqrs-and-events.md)）で使う言葉。置き場と流れは [designs/domain-model.md](../designs/domain-model.md)。
+
+| 日本語             | 英語（コード） | 意味                                                                                           | 実体                                     |
+| ------------------ | -------------- | ---------------------------------------------------------------------------------------------- | ---------------------------------------- |
+| 集約               | aggregate      | 一緒に読み書きし、決まりを守る単位（場所・経路・計画・記録）。ほかの集約は id で指す           | `AggregateRoot`                          |
+| 集約の Repository  | aggregate repo | 集約を丸ごと読む・保存する・消すだけの窓口。Unit of Work を通してしか呼べない                  | `AggregateRepository`                    |
+| ドメインイベント   | domain event   | 集約の中で起きたこと（過去形で名付ける）。保存のときにポリシーへ回る                           | `DomainEvent`                            |
+| ポリシー           | policy         | イベントを受け、同じトランザクションで別の集約を直す、集約をまたぐ決まり                       | `Policy`（`〜Policy`）                   |
+| Unit of Work       | unit of work   | 1 つのロックと 1 つのトランザクションを 1 組にした書き込みの単位。中でイベントをポリシーへ回す | `UnitOfWork` / `UnitOfWorkScope`         |
+| 取り消しの控え     | undo record    | 書き込みで書いた集約の前の姿。最新の 1 件だけ持ち、取り消しで戻す。画面は控えの番号を持つ      | `UndoToken`                              |
+| 座標               | coordinate     | 緯度・経度の組（範囲の外は作れない）                                                           | `Coordinate`                             |
+| 場所の名前         | place name     | 自分で付けた名前（前後の空白を落とし、空なら名前なし）                                         | `PlaceName`                              |
+| メモ（値）         | note           | 場所・立ち寄りのメモ（前後の空白を落とし、空ならメモなし）                                     | `Note`                                   |
+| 期間（滞在）       | stay period    | 立ち寄りの到着〜出発（到着 ≤ 出発）                                                            | `StayPeriod`                             |
+| 行った日           | visit date     | 記録なしで行った日（今日以前。分からなければ無し）                                             | `VisitDate`                              |
+| id（種類ごとの型） | id             | 場所・立ち寄り・経路・計画の id。種類ごとに別の型                                              | `PlaceId`・`StopId`・`TrackId`・`PlanId` |
+
+---
+
 ## フェーズ用語
 
 段階的開発（[roadmap.md](../roadmap.md)）の各フェーズを指す言葉。

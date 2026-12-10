@@ -1,0 +1,45 @@
+package com.pathly.domain.shared
+
+/**
+ * [UnitOfWork] の中で集約を読み書きする口。アプリケーションサービスは `unitOfWork.run { ... }` のブロックで、
+ * ポリシーは [com.pathly.domain.policy.Policy.on] の引数で受け取る。
+ *
+ * 集約の Repository はここを通してしか呼べない（[UnitOfWork.Access] が要る）。ここを通すと、次が漏れなく行われる:
+ * - 保存・削除のときに集約のイベントを取り出し、ポリシーに渡す。
+ * - 書く集約の、書く前の姿を取り消しの控えに入れる（ポリシーの中で書いた分も）。
+ *
+ * [UnitOfWork] を抜けた後に使うと例外になる。
+ */
+interface UnitOfWorkScope {
+
+  /** [id] の集約を読む。無ければ null。 */
+  suspend fun <ID : Any, A : AggregateRoot<ID>> load(repository: AggregateRepository<ID, A>, id: ID): A?
+
+  /**
+   * [aggregate] を保存し、溜まったイベントをポリシーへ回す列に入れる。保存した集約の id を返す。
+   * 新しい集約（id が null）を保存した後で続けて直すときは、返った id で読み直す。
+   */
+  suspend fun <ID : Any, A : AggregateRoot<ID>> save(repository: AggregateRepository<ID, A>, aggregate: A): ID
+
+  /**
+   * [aggregate] を消すと登録し、溜まったイベント（`PlaceDeleted` など）をポリシーへ回す列に入れる。
+   * **行を消すのはポリシーを回し終えた後・コミットの前**なので、ポリシーは消える集約とそれへの参照をまだ読める。
+   * [aggregate] は保存済み（id がある）でなければならない。
+   */
+  suspend fun <ID : Any, A : AggregateRoot<ID>> delete(repository: AggregateRepository<ID, A>, aggregate: A)
+
+  /**
+   * 取り消しのときに、集約を戻すのと同じトランザクションで行う手順を足す。
+   * ポリシーが集約の外に書き足した行（計画の版・状態の変化など）を消すために使う。控えを取る操作（[UnitOfWork.runUndoable]）でだけ使われる。
+   */
+  fun onUndo(step: suspend () -> Unit)
+
+  /**
+   * コミットの後に 1 回だけ行う（ロックはまだ持っている）。コミットの後の名前の解決・ワーカーの予約・メモリの状態の差し替えに使う。
+   * ここで失敗してもコミットは戻らない（ログに残す）。
+   */
+  fun afterCommit(action: suspend () -> Unit)
+
+  /** ロールバックの後に 1 回だけ行う（ロックはまだ持っている）。メモリに先に置いた状態を捨てるのに使う。 */
+  fun afterRollback(action: suspend () -> Unit)
+}
