@@ -67,7 +67,9 @@ app/src/main/java/com/pathly/
 ├── domain/            # ドメイン層
 │   ├── model/         # ドメインモデル
 │   ├── repository/    # Repository の interface（設定・場所の検索も）
-│   └── usecase/       # 複数画面で共有する手順（場所の登録・立ち寄りの手動追加など）
+│   ├── usecase/       # 複数画面で共有する手順（場所の登録・立ち寄りの手動追加など）
+│   ├── shared/        # 集約をまたぐ値オブジェクト・id の型・イベントと集約の土台・Unit of Work
+│   └── policy/        # ポリシー（イベントを受けて別の集約を直す）
 ├── presentation/      # プレゼン層（画面ごとの ViewModel・State・Screen）
 │   ├── tracking/      # 記録
 │   ├── history/       # 履歴・経路詳細

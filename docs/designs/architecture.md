@@ -130,6 +130,8 @@ ViewModel・UseCase を単体テストできる（[testing.md](./testing.md)）�
 
 DDD に移すと、この 3 つの窓口の書き込みは場所・経路・記録の集約に分かれ、ロックは Unit of Work に移る
 （→ [ADR-0068](../adr/0068-aggregates-place-track-plan-recording.md)・[ADR-0069](../adr/0069-recording-aggregate-and-raw-points-as-facts.md)）。
+移している間は、Unit of Work（`domain/shared/UnitOfWork`）も同じ `PlaceStopSession.mutex` を `WriteLock` として使い、今の窓口の書き込みと直列化される
+（[domain-model.md](domain-model.md) の「Unit of Work」）。
 
 ### 編集を溜めて保存する画面は、下書き・保存中・戻りの待ちの形にそろえる
 
