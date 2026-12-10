@@ -9,6 +9,7 @@ import com.pathly.data.local.dao.GpsTrackDao
 import com.pathly.data.local.entity.GpsPointEntity
 import com.pathly.data.local.entity.GpsTrackEntity
 import com.pathly.data.repository.GpsTrackRepositoryImpl
+import com.pathly.data.repository.PlaceAggregateTestKit
 import com.pathly.data.repository.PlanHistory
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
@@ -51,13 +52,15 @@ class OfflineDataStorageTest {
     gpsTrackDao = database.gpsTrackDao()
     gpsPointDao = database.gpsPointDao()
 
+    val kit = PlaceAggregateTestKit(database)
     repository = GpsTrackRepositoryImpl(
       gpsTrackDao,
       gpsPointDao,
       database.smoothedPointDao(),
       database.stopDao(),
       PlanHistory(database.planDao()),
-      database.wishlistFulfillmentDao(),
+      kit.unitOfWork,
+      kit.reconcileWishesPolicy,
     )
   }
 

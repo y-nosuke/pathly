@@ -1,0 +1,251 @@
+package com.pathly.domain.place
+
+import com.pathly.domain.model.PlaceRegion
+import com.pathly.domain.model.PlaceSource
+import com.pathly.domain.model.Priority
+import com.pathly.domain.model.WishFulfillmentSource
+import com.pathly.domain.shared.AggregateRoot
+import com.pathly.domain.shared.Coordinate
+import com.pathly.domain.shared.Note
+import com.pathly.domain.shared.PlaceId
+import com.pathly.domain.shared.PlaceName
+import com.pathly.domain.shared.VisitDate
+import java.time.Instant
+import java.time.ZoneId
+
+/**
+ * 場所の集約（→ adr/0068・docs/designs/domain-model.md の「場所」）。名前・メモ・アンカー座標・由来・地域・施設の紐付けと解決の状態、
+ * 行きたい・手動の訪問済みの印・行きたいの履歴を持ち、行きたいの決まり（→ docs/specs/places.md の「行きたい」）を守る。
+ *
+ * 画面の読み出しの `com.pathly.domain.model.Place`（表示名などを持つ読み出しのモデル）とは別物。
+ *
+ * - 立ち寄りの事実（[PlaceStops]）は経路の側にあるので、要るメソッドは引数で受け取る。集約は Repository もクエリも持たない。
+ * - 「今」は呼び出し側が渡す（テストで時刻を決められるように）。
+ * - 読み書きは [com.pathly.domain.shared.UnitOfWorkScope] を通す。
+ *
+ * コンストラクタは Repository が DB から組み立てるためのもの。場所を作るのは、まだ今の道（場所の確保 `findOrCreate*` → #368）。
+ */
+class Place(
+  override val id: PlaceId,
+  /** 同定に使うアンカー。作ったときに決まり、変えない（→ adr/0023）。 */
+  val anchor: Coordinate,
+  val source: PlaceSource,
+  name: PlaceName?,
+  note: Note?,
+  region: ResolvedRegion?,
+  facility: FacilityLink?,
+  resolution: FacilityResolution?,
+  wish: Wish?,
+  visitedMarkedAt: Instant?,
+  fulfillments: List<WishFulfillment>,
+  val createdAt: Instant,
+  updatedAt: Instant,
+) : AggregateRoot<PlaceId>() {
+
+  /** 引いた地域（`places` の地域の列。Geocoder の住所のまま持ち、揃えるのは読むとき → [PlaceRegion.of]）。 */
+  data class ResolvedRegion(val region: PlaceRegion, val resolvedAt: Instant)
+
+  /** 自分で付けた名前。null は未命名（Google の施設名は [facility] にある）。 */
+  var name: PlaceName? = name
+    private set
+  var note: Note? = note
+    private set
+
+  /** 地域。null ならまだ引いていない（引いたが分からなかったときは、分からない地域で入る）。 */
+  var region: ResolvedRegion? = region
+    private set
+  var facility: FacilityLink? = facility
+    private set
+  var resolution: FacilityResolution? = resolution
+    private set
+
+  /** いまの行きたい。null なら行きたいでない。 */
+  var wish: Wish? = wish
+    private set
+
+  /** 手動の訪問済みの印を付けた日時（実際に行った日時ではない）。null なら印なし（→ adr/0020）。 */
+  var visitedMarkedAt: Instant? = visitedMarkedAt
+    private set
+
+  /** 行きたいの履歴（回ごと）。 */
+  var fulfillments: List<WishFulfillment> = fulfillments.toList()
+    private set
+  var updatedAt: Instant = updatedAt
+    private set
+
+  // ---- 名前・メモ ----
+
+  /** 自分で付けた名前を直す（null で未命名に戻す）。変わらなければ何もしない。 */
+  fun rename(newName: PlaceName?, now: Instant) {
+    if (newName == name) return
+    name = newName
+    touched(now)
+    record(PlaceEdited(id))
+  }
+
+  /** 未命名のときだけ名前を付ける（登録で、ほかの場面で付けた名前を上書きしない）。 */
+  fun nameIfUnnamed(newName: PlaceName?, now: Instant) {
+    if (name == null && newName != null) rename(newName, now)
+  }
+
+  /** メモを直す（null でメモなし）。変わらなければ何もしない。 */
+  fun editNote(newNote: Note?, now: Instant) {
+    if (newNote == note) return
+    note = newNote
+    touched(now)
+    record(PlaceEdited(id))
+  }
+
+  // ---- 行きたい ----
+
+  /** 行きたいに入れる。もう行きたいなら何もしない（優先度も変えない。1 つの場所に最大 1 件）。 */
+  fun addWish(priority: Priority, now: Instant) {
+    if (wish != null) return
+    wish = Wish(rowId = null, priority = priority, wishedAt = now, updatedAt = now)
+    record(WishChanged(id))
+  }
+
+  /** いまの行きたいの優先度を変える。行きたいでない・同じ優先度なら何もしない。 */
+  fun changeWishPriority(priority: Priority, now: Instant) {
+    val current = wish ?: return
+    if (current.priority == priority) return
+    wish = current.copy(priority = priority, updatedAt = now)
+    record(WishChanged(id))
+  }
+
+  /** 行きたいから外す（行かずにやめた。履歴には残らない。場所と訪問済みの印は残る）。行きたいでなければ何もしない。 */
+  fun removeWish() {
+    if (wish == null) return
+    wish = null
+    record(WishChanged(id))
+  }
+
+  /**
+   * 記録なしで行った（→ adr/0064）。いまの行きたいを「行った」として終え、履歴に 1 回残す。
+   * 立ち寄りの無い場所なら、手動の訪問済みの印も付ける（もう付いていれば付けた日時はそのまま）。
+   *
+   * @param priority 履歴に残す優先度（編集で直していればその値）。
+   * @param visitDate 行った日。分からなければ null。その日の 0 時（[zone]）を行った日時にする。
+   * @return 終えたら true。行きたいでなければ（立ち寄りで先に終わっていた など）false で、何もしない。
+   */
+  fun fulfillWithoutRecord(priority: Priority, visitDate: VisitDate?, zone: ZoneId, stops: PlaceStops, now: Instant): Boolean {
+    val current = wish ?: return false
+    fulfillments = fulfillments + WishFulfillment(
+      rowId = null,
+      priority = priority,
+      wishedAt = current.wishedAt,
+      fulfilledAt = visitDate?.value?.atStartOfDay(zone)?.toInstant(),
+      source = WishFulfillmentSource.UNRECORDED,
+      stopId = null,
+    )
+    wish = null
+    if (!stops.any && visitedMarkedAt == null) visitedMarkedAt = now
+    record(WishFulfilled(id))
+    return true
+  }
+
+  /**
+   * 行きたいと履歴を、その場所の立ち寄りの事実に合わせる（立ち寄りが変わった後に、ポリシーから呼ぶ）。
+   *
+   * 1. 終わらせた立ち寄りを失った回（指す立ち寄りが無い・到着が入れた日時より前になった）を履歴から消す（→ adr/0065）。
+   *    そのうち、後に入れた回が無い回を行きたいに戻す（入れた日時・優先度はその回のもの）。もう行きたいなら戻さない。
+   * 2. 行きたいに入れた後の立ち寄りがあれば、その中で最初の到着で「行った」として終え、履歴に 1 回残す（→ adr/0036）。
+   *    1 で戻した行きたいも、ほかに入れた後の立ち寄りがあれば、ここで改めて終わる。
+   *
+   * 記録なしで行った回は立ち寄りを指さないので、1 では消えない。
+   *
+   * @return 何か変わったら true（保存が要る）。
+   */
+  fun reconcileWithStops(stops: PlaceStops, now: Instant): Boolean {
+    var changed = false
+    val lost = fulfillments.filter { it.isLostAmong(stops) }
+    if (lost.isNotEmpty()) {
+      // 後の回がある回は戻さない（戻すと、後の回と同じ立ち寄りで二重に数える）。後の回は、消える回も含めて見る。
+      val restorable = lost.filter { f -> fulfillments.none { it.wishedAt.isAfter(f.wishedAt) } }.firstOrNull()
+      fulfillments = fulfillments - lost.toSet()
+      if (restorable != null && wish == null) {
+        wish = Wish(rowId = null, priority = restorable.priority, wishedAt = restorable.wishedAt, updatedAt = now)
+        record(WishRestored(id))
+      }
+      changed = true
+    }
+    val current = wish
+    if (current != null) {
+      val reaching = stops.stops
+        .filter { !it.arrival.isBefore(current.wishedAt) }
+        .minWithOrNull(compareBy<StopFact> { it.arrival }.thenBy { it.stopId.value })
+      if (reaching != null) {
+        fulfillments = fulfillments + WishFulfillment(
+          rowId = null,
+          priority = current.priority,
+          wishedAt = current.wishedAt,
+          fulfilledAt = reaching.arrival,
+          source = WishFulfillmentSource.STOP,
+          stopId = reaching.stopId,
+        )
+        wish = null
+        record(WishFulfilled(id))
+        changed = true
+      }
+    }
+    return changed
+  }
+
+  /** 立ち寄りで終わった回で、終わらせた立ち寄りがもう無い（消えた・ほかの場所へ移った・到着が入れた日時より前になった）。 */
+  private fun WishFulfillment.isLostAmong(stops: PlaceStops): Boolean = source == WishFulfillmentSource.STOP &&
+    stops.stops.none { it.stopId == stopId && !it.arrival.isBefore(wishedAt) }
+
+  // ---- 訪問済み ----
+
+  /**
+   * 手動の訪問済みの印を付け外しする（行きたいとは別の軸 → adr/0020）。立ち寄りのある場所は、それ自体で訪問済みなので
+   * 受け付けない（何もしない）。付けるとき、もう付いていれば付けた日時はそのまま。
+   */
+  fun markVisited(visited: Boolean, stops: PlaceStops, now: Instant) {
+    if (stops.any) return
+    when {
+      visited && visitedMarkedAt == null -> visitedMarkedAt = now
+      !visited && visitedMarkedAt != null -> visitedMarkedAt = null
+      else -> return
+    }
+    record(PlaceEdited(id))
+  }
+
+  // ---- 施設 ----
+
+  /**
+   * 施設に紐付ける（施設情報を置き換え、解決の記録を新しくする → 確認待ち・別のまま残すも消える）。アンカーは動かさない。
+   * 同じ施設をほかの場所が持っているかは集約をまたぐので、呼び出し側が確かめてから呼ぶ（持っていれば [refuseFacility]）。
+   */
+  fun linkFacility(link: FacilityLink, now: Instant) {
+    facility = link
+    resolution = FacilityResolution(resolvedAt = now)
+    record(PlaceLinked(id))
+  }
+
+  /** 施設の名前がまだ分かっていないときだけ紐付ける（登録で、分かっている施設情報を上書きしない）。 */
+  fun linkFacilityIfUnnamed(link: FacilityLink, now: Instant) {
+    if (facility?.name == null) linkFacility(link, now)
+  }
+
+  /**
+   * 選んだ施設を、ほかの場所がもう持っていた（→ adr/0025・0037）。紐付けず、どの施設か分かったことだけ記録する
+   * （場所詳細に「確認待ち」として出る）。
+   */
+  fun refuseFacility(googlePlaceId: String, now: Instant) {
+    resolution = FacilityResolution(resolvedAt = now, sameFacilityGooglePlaceId = googlePlaceId)
+    record(PlaceLinked(id))
+  }
+
+  // ---- 地域 ----
+
+  /** 引いた地域を入れる（→ adr/0029）。 */
+  fun resolveRegion(region: PlaceRegion, now: Instant) {
+    this.region = ResolvedRegion(region, now)
+    record(PlaceRegionResolved(id))
+  }
+
+  private fun touched(now: Instant) {
+    updatedAt = now
+  }
+}

@@ -46,7 +46,9 @@ class UnitOfWorkRoomTest {
   private class NamedPlaceRepository(private val placeDao: PlaceDao) : AggregateRepository<PlaceId, NamedPlace> {
     override suspend fun load(id: PlaceId, access: UnitOfWork.Access): NamedPlace? = placeDao.getById(id.value)?.let { NamedPlace(PlaceId(it.id), it.name) }
 
-    override suspend fun save(aggregate: NamedPlace, access: UnitOfWork.Access): PlaceId {
+    override fun copyOf(aggregate: NamedPlace) = NamedPlace(aggregate.id, aggregate.name)
+
+    override suspend fun save(aggregate: NamedPlace, stored: NamedPlace?, access: UnitOfWork.Access): PlaceId {
       val existing = aggregate.id?.let { placeDao.getById(it.value) }
       if (existing != null) {
         placeDao.update(existing.copy(name = aggregate.name))

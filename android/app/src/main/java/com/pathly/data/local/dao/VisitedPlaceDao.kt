@@ -16,9 +16,6 @@ interface VisitedPlaceDao {
   @Insert(onConflict = OnConflictStrategy.IGNORE)
   suspend fun insert(item: VisitedPlaceEntity): Long
 
-  @Query("DELETE FROM visited_places WHERE placeId = :placeId")
-  suspend fun deleteByPlaceId(placeId: Long)
-
   /** その place の印（場所を消すときの控え＝取り消しでの復元に使う）。 */
   @Query("SELECT * FROM visited_places WHERE placeId = :placeId LIMIT 1")
   suspend fun getByPlaceId(placeId: Long): VisitedPlaceEntity?

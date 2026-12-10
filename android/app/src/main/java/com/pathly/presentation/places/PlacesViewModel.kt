@@ -273,7 +273,7 @@ class PlacesViewModel @Inject constructor(
   fun renamePlace(placeId: Long, name: String) {
     viewModelScope.launch {
       try {
-        wishlistRepository.renamePlace(placeId, name)
+        placeEditUseCase.rename(placeId, name)
       } catch (e: Exception) {
         _uiState.update { it.copy(errorMessage = failureMessage("名前を変えられませんでした", e)) }
       }
@@ -284,7 +284,7 @@ class PlacesViewModel @Inject constructor(
   fun updateNote(placeId: Long, note: String?) {
     viewModelScope.launch {
       try {
-        wishlistRepository.updatePlaceNote(placeId, note)
+        placeEditUseCase.editNote(placeId, note)
       } catch (e: Exception) {
         _uiState.update { it.copy(errorMessage = failureMessage("変えられませんでした", e)) }
       }
@@ -294,7 +294,7 @@ class PlacesViewModel @Inject constructor(
   fun setVisited(id: Long, visited: Boolean) {
     viewModelScope.launch {
       try {
-        wishlistRepository.setVisited(id, visited)
+        placeEditUseCase.setVisited(id, visited)
       } catch (e: Exception) {
         _uiState.update { it.copy(errorMessage = failureMessage("変えられませんでした", e)) }
       }

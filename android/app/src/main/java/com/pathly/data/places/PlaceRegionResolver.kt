@@ -5,12 +5,12 @@ import android.location.Address
 import android.location.Geocoder
 import com.pathly.data.local.dao.PlaceRegionDao
 import com.pathly.domain.model.PlaceRegion
+import com.pathly.domain.usecase.SavePlaceRegionUseCase
 import com.pathly.util.Logger
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.suspendCancellableCoroutine
 import java.io.IOException
-import java.util.Date
 import java.util.Locale
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -27,6 +27,8 @@ import kotlin.coroutines.resumeWithException
 class PlaceRegionResolver @Inject constructor(
   @param:ApplicationContext private val context: Context,
   private val placeRegionDao: PlaceRegionDao,
+  // 書くのは Unit of Work を通す（場所の集約の丸ごとの保存とぶつけない）。
+  private val savePlaceRegion: SavePlaceRegionUseCase,
 ) {
 
   private val logger = Logger("PlaceRegionResolver")
@@ -70,8 +72,8 @@ class PlaceRegionResolver @Inject constructor(
         if (region != null) {
           failedInARow = 0
           resolved++
-          // 引いている間に場所が消されていたら、更新は 0 行で終わるだけ。
-          placeRegionDao.updateRegion(row.placeId, region.countryCode, region.prefecture, region.city, Date())
+          // 引いている間に場所が消されていたら、何も書かない。
+          savePlaceRegion.save(row.placeId, region)
         }
         // 短い間に問い合わせを詰め込まない（Geocoder は回数の上限が公開されていない）。
         delay(LOOKUP_INTERVAL_MS)

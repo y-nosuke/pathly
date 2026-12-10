@@ -7,6 +7,9 @@ import com.pathly.data.local.PathlyDatabase
 import com.pathly.data.local.entity.GpsTrackEntity
 import com.pathly.data.local.entity.PlaceEntity
 import com.pathly.data.local.entity.StopEntity
+import com.pathly.data.repository.PlaceAggregateTestKit
+import com.pathly.domain.model.PlaceRegion
+import com.pathly.domain.usecase.SavePlaceRegionUseCase
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.runTest
 import org.junit.After
@@ -15,6 +18,8 @@ import org.junit.Assert.assertNull
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
+import java.time.Clock
+import java.time.ZoneOffset
 import java.util.Date
 
 /** 場所の地域（places の列）を引いて書き足す問い合わせと、一覧への出方（→ adr/0029）。 */
@@ -37,6 +42,12 @@ class PlaceRegionDaoTest {
     database.close()
   }
 
+  /** 書き込みは集約の道（[SavePlaceRegionUseCase]）を通る（→ #364）。[at] は書いた時刻。 */
+  private suspend fun writeRegion(placeId: Long, region: PlaceRegion, at: Date) {
+    val kit = PlaceAggregateTestKit(database, clock = Clock.fixed(at.toInstant(), ZoneOffset.UTC))
+    SavePlaceRegionUseCase(kit.unitOfWork, kit.places, kit.clock).save(placeId, region)
+  }
+
   private suspend fun place(lat: Double = 35.68, lng: Double = 139.76): Long = database.placeDao().insert(PlaceEntity(latitude = lat, longitude = lng))
 
   @Test
@@ -48,7 +59,7 @@ class PlaceRegionDaoTest {
     assertEquals(listOf(b), regionDao.getUnresolved(a, 10).map { it.placeId })
     assertEquals(2, regionDao.observeUnresolvedCount().first())
 
-    regionDao.updateRegion(a, "JP", "東京都", "千代田区", Date())
+    writeRegion(a, PlaceRegion("JP", "東京都", "千代田区"), Date())
 
     assertEquals(listOf(b), regionDao.getUnresolved(0, 10).map { it.placeId })
     assertEquals(1, regionDao.observeUnresolvedCount().first())
@@ -58,7 +69,7 @@ class PlaceRegionDaoTest {
   fun unknownRegion_isStillResolved_soItIsNotLookedUpAgain() = runTest {
     val sea = place(30.0, 140.0)
 
-    regionDao.updateRegion(sea, null, null, null, Date())
+    writeRegion(sea, PlaceRegion(null, null, null), Date())
 
     assertEquals(emptyList<UnresolvedRegionRow>(), regionDao.getUnresolved(0, 10))
   }
@@ -68,7 +79,7 @@ class PlaceRegionDaoTest {
     val id = place()
     val before = database.placeDao().getById(id)!!.updatedAt
 
-    regionDao.updateRegion(id, "JP", "東京都", "千代田区", Date(before.time + 60_000))
+    writeRegion(id, PlaceRegion("JP", "東京都", "千代田区"), Date(before.time + 60_000))
 
     val after = database.placeDao().getById(id)!!
     assertEquals(before, after.updatedAt)
@@ -81,7 +92,7 @@ class PlaceRegionDaoTest {
   fun placeListAndStopRegions_carryTheRegion() = runTest {
     val tokyo = place()
     val unresolved = place(34.98, 135.76)
-    regionDao.updateRegion(tokyo, "JP", "東京都", "千代田区", Date())
+    writeRegion(tokyo, PlaceRegion("JP", "東京都", "千代田区"), Date())
     val now = Date()
     val trackId = database.gpsTrackDao().insertTrack(
       GpsTrackEntity(startTime = now, endTime = now, isActive = false, createdAt = now, updatedAt = now),

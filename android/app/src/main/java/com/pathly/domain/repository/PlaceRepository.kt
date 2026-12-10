@@ -81,8 +81,12 @@ interface PlaceRepository {
    */
   suspend fun resolveAllUnresolvedNames()
 
-  /** 場所の表示名を手動で更新する（命名。空文字なら未命名に戻す）。 */
-  suspend fun updatePlaceName(placeId: Long, name: String)
+  /**
+   * 立ち寄り中の場所が [placeId] なら、記録画面の表示（記録中の立ち寄りの場所）を DB の今の姿で差し替える
+   * （名前を変えた後、次の位置の更新を待たずに表示を変えるため）。ロックを取るので Unit of Work の中から呼ばない。
+   * 名前の書き込みは場所の集約（`PlaceEditUseCase.rename`）。記録中の状態を記録の集約に移すとき（#368）に、読み出しに置き換えて消す。
+   */
+  suspend fun refreshLiveStopPlace(placeId: Long)
 
   /**
    * 近く（30m以内）に既存の場所があれば再利用し、無ければ新規作成して place の id を返す。

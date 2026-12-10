@@ -161,9 +161,7 @@ class PlaceRepositoryImpl @Inject constructor(
     logger.i("Kept place $placeId separate from the place of the same facility")
   }
 
-  override suspend fun updatePlaceName(placeId: Long, name: String) {
-    placeDao.updateName(placeId, name.trim().ifBlank { null }, Date())
-    // 立ち寄り中の場所なら、次の位置の更新を待たずに表示を変える。
+  override suspend fun refreshLiveStopPlace(placeId: Long) {
     mutex.withLock {
       val current = session.currentStop.value ?: return@withLock
       if (current.place.id != placeId) return@withLock

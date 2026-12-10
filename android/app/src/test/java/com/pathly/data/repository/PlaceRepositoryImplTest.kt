@@ -40,7 +40,7 @@ class PlaceRepositoryImplTest : PlaceStopRepositoryTestBase() {
 
     assertTrue(places.mergePlaces(3L, 7L))
     // 付け替えた立ち寄りで、残る方の行きたいが「行った」になることがある（→ adr/0036）。
-    coVerify { wishlistFulfillmentDao.reconcileWithStops(any()) }
+    coVerify { reconcileWishesPolicy.reconcileAll(any()) }
 
     assertTrue(places.undoLastPlaceMerge())
     coVerify { placeMergeDao.restore(snapshot) }
@@ -80,18 +80,6 @@ class PlaceRepositoryImplTest : PlaceStopRepositoryTestBase() {
 
     // 未実施は行を作らない（後でキャッチアップ）。
     coVerify(exactly = 0) { placeResolutionDao.upsert(any()) }
-  }
-
-  @Test
-  fun updatePlaceName_blankBecomesNull() = runTest {
-    places.updatePlaceName(5L, "   ")
-    coVerify { placeDao.updateName(5L, null, any()) }
-  }
-
-  @Test
-  fun updatePlaceName_trimsWhitespace() = runTest {
-    places.updatePlaceName(5L, "  カフェ  ")
-    coVerify { placeDao.updateName(5L, "カフェ", any()) }
   }
 
   @Test

@@ -5,13 +5,14 @@ import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.pathly.data.local.PathlyDatabase
-import com.pathly.data.local.RoomTransactionRunner
 import com.pathly.data.local.entity.PlaceEntity
 import com.pathly.data.places.PlacesNameResolver
 import com.pathly.data.places.PlacesTextSearcher
 import com.pathly.domain.model.Priority
+import com.pathly.domain.place.Place
 import com.pathly.domain.repository.PlaceRepository
-import com.pathly.domain.repository.WishlistRepository
+import com.pathly.domain.shared.PlaceId
+import com.pathly.domain.shared.UnitOfWork
 import com.pathly.domain.usecase.PlaceEditUseCase
 import io.mockk.mockk
 import kotlinx.coroutines.runBlocking
@@ -25,18 +26,20 @@ import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
 import java.io.IOException
+import com.pathly.domain.place.PlaceRepository as PlaceAggregateRepository
 
 /**
  * 場所の編集の保存が 1 つのトランザクションで入ることを、Room の実 DB で確かめる
  * （→ adr/0066・docs/specs/places.md の「編集して保存する」）。
  *
- * 途中の書き込み（行きたいに入れる）で失敗させ、その前に書いた名前・メモも戻ることを見る。
+ * 場所の集約を保存した後で失敗させ、保存した名前・メモ・行きたい・訪問済みが全部戻ることを見る（→ #364。保存は Unit of Work の中）。
  */
 @RunWith(AndroidJUnit4::class)
 class PlaceEditSaveTransactionTest {
 
   private lateinit var database: PathlyDatabase
   private lateinit var wishlistRepository: WishlistRepositoryImpl
+  private lateinit var kit: PlaceAggregateTestKit
   private var placeId = 0L
 
   @Before
@@ -45,7 +48,8 @@ class PlaceEditSaveTransactionTest {
     database = Room.inMemoryDatabaseBuilder(context, PathlyDatabase::class.java)
       .allowMainThreadQueries()
       .build()
-    val session = PlaceStopSession()
+    kit = PlaceAggregateTestKit(database)
+    val session = kit.session
     val resolver = PlacesNameResolver(context)
     val placeOperations = PlaceOperations(
       database.placeDao(),
@@ -59,6 +63,8 @@ class PlaceEditSaveTransactionTest {
       database.planDao(),
       resolver,
       session,
+      kit.unitOfWork,
+      kit.reconcileWishesPolicy,
     )
     val placeRepository = PlaceRepositoryImpl(
       database.placeDao(),
@@ -76,7 +82,6 @@ class PlaceEditSaveTransactionTest {
       database.placeDao(),
       database.placeResolutionDao(),
       database.googlePlaceDao(),
-      database.googlePlaceCategoryDao(),
       database.stopDao(),
       database.planDao(),
       placeRepository,
@@ -91,15 +96,18 @@ class PlaceEditSaveTransactionTest {
     database.close()
   }
 
-  // saveEdits は PlaceRepository を使わない。
-  private fun useCase(repository: WishlistRepository = wishlistRepository) = PlaceEditUseCase(repository, mockk<PlaceRepository>(), RoomTransactionRunner(database))
+  // saveEdits は今の PlaceRepository を使わない。
+  private fun useCase(places: PlaceAggregateRepository = kit.places) = PlaceEditUseCase(wishlistRepository, mockk<PlaceRepository>(), kit.unitOfWork, places, kit.placeStops, kit.clock)
 
   @Test
   fun `途中の書き込みで失敗したら どの項目も保存されない`() = runTest {
     val item = requireNotNull(wishlistRepository.getPlace(placeId))
-    // 名前・メモを書いた後の、行きたいに入れるところで失敗させる。
-    val failing = object : WishlistRepository by wishlistRepository {
-      override suspend fun addToWishlist(placeId: Long, priority: Priority): Long = throw IOException("書けなかった")
+    // 集約の表を全部書いた後で失敗させる。
+    val failing = object : PlaceAggregateRepository by kit.places {
+      override suspend fun save(aggregate: Place, stored: Place?, access: UnitOfWork.Access): PlaceId {
+        kit.places.save(aggregate, stored, access)
+        throw IOException("書けなかった")
+      }
     }
 
     val thrown = runCatching {

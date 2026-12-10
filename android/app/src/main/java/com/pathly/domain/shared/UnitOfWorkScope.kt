@@ -15,6 +15,9 @@ interface UnitOfWorkScope {
   /** [id] の集約を読む。無ければ null。 */
   suspend fun <ID : Any, A : AggregateRoot<ID>> load(repository: AggregateRepository<ID, A>, id: ID): A?
 
+  /** [ids] の集約をまとめて読む（無い id は飛ばす → [AggregateRepository.loadAll]）。 */
+  suspend fun <ID : Any, A : AggregateRoot<ID>> loadAll(repository: AggregateRepository<ID, A>, ids: Collection<ID>): List<A>
+
   /**
    * [aggregate] を保存し、溜まったイベントをポリシーへ回す列に入れる。保存した集約の id を返す。
    * 新しい集約（id が null）を保存した後で続けて直すときは、返った id で読み直す。

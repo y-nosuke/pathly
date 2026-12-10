@@ -96,13 +96,21 @@ class UnitOfWorkTest {
     /** 消すと失敗する（外部キーの違反の代わり）。 */
     var failOnDelete = false
 
+    /** 読んだ回数と、保存に渡された DB の姿（数。行が無ければ null）。 */
+    var loads = 0
+    val storedPassed = mutableListOf<Int?>()
+
     override suspend fun load(id: Long, access: UnitOfWork.Access): Counter? {
       check(db.inTransaction)
+      loads++
       return db.counters[id]?.let { Counter(id, it) }
     }
 
-    override suspend fun save(aggregate: Counter, access: UnitOfWork.Access): Long {
+    override fun copyOf(aggregate: Counter) = Counter(aggregate.id, aggregate.count)
+
+    override suspend fun save(aggregate: Counter, stored: Counter?, access: UnitOfWork.Access): Long {
       check(db.inTransaction)
+      storedPassed += stored?.count
       val id = aggregate.id ?: db.nextId++
       db.counters[id] = aggregate.count
       return id
@@ -118,7 +126,9 @@ class UnitOfWorkTest {
   private class MirrorRepository(private val db: FakeDb) : AggregateRepository<Long, Mirror> {
     override suspend fun load(id: Long, access: UnitOfWork.Access): Mirror? = db.mirrors[id]?.let { Mirror(id, it) }
 
-    override suspend fun save(aggregate: Mirror, access: UnitOfWork.Access): Long {
+    override fun copyOf(aggregate: Mirror) = Mirror(aggregate.id, aggregate.total)
+
+    override suspend fun save(aggregate: Mirror, stored: Mirror?, access: UnitOfWork.Access): Long {
       check(db.inTransaction)
       val id = checkNotNull(aggregate.id) { "鏡は数と同じ id で作る" }
       db.mirrors[id] = aggregate.total
@@ -205,6 +215,49 @@ class UnitOfWorkTest {
     val counter = checkNotNull(load(counters, id))
     counter.increment(by)
     save(counters, counter)
+  }
+
+  // ---- 保存に渡す DB の姿 ----
+
+  @Test
+  fun save_passesTheImageReadAtLoad_withoutReadingAgain() = runTest {
+    db.counters[1] = 5
+
+    unitOfWork().run { increment(1, 2) }
+
+    // 読んだときの写し（直す前の 5）を渡し、保存のために読み直さない。
+    assertEquals(listOf<Int?>(5), counters.storedPassed)
+    assertEquals(1, counters.loads)
+    assertEquals(7, db.counters[1])
+  }
+
+  @Test
+  fun saveAgain_passesWhatTheFirstSaveWrote() = runTest {
+    db.counters[1] = 5
+
+    unitOfWork().run {
+      val counter = checkNotNull(load(counters, 1L))
+      counter.increment(2)
+      save(counters, counter)
+      counter.increment(3)
+      save(counters, counter)
+    }
+
+    // 2 回目は、1 回目に書いた姿（7）を DB から読み直して渡す。
+    assertEquals(listOf<Int?>(5, 7), counters.storedPassed)
+    assertEquals(10, db.counters[1])
+  }
+
+  @Test
+  fun saveWithoutLoad_readsTheCurrentImage_andNewAggregateHasNone() = runTest {
+    db.counters[1] = 5
+
+    unitOfWork().run {
+      save(counters, Counter(1L, 9))
+      save(counters, Counter(null, 1))
+    }
+
+    assertEquals(listOf<Int?>(5, null), counters.storedPassed)
   }
 
   // ---- 書き込みとポリシー ----

@@ -72,23 +72,23 @@
 
 ## 処理（動詞）
 
-| 日本語                       | 英語（コード）              | 意味                                                                                                                                                             | 実体                                                                              |
-| ---------------------------- | --------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------- |
-| **解析**                     | analyze / analysis          | GPSデータから構造を導く**ローカル計算全体**（補正＋立ち寄り検出）。外部通信なし                                                                                  | 記録中に逐次で実施                                                                |
-| 　└ **補正**（スムージング） | smooth / smoothing          | 生データ → 補正後の点列                                                                                                                                          | `TrackSmoother.smooth`                                                            |
-| 　　└ ジャンプ除外           | remove jumps                | 速度が非現実的な外れ値を除外                                                                                                                                     | `removeJumps`                                                                     |
-| 　　└ 平滑化                 | accuracy-weighted smoothing | 精度重み付き移動平均でならす                                                                                                                                     | `accuracyWeightedSmooth`                                                          |
-| 　└ **立ち寄り検出**         | detect / detection          | 補正後点列 → DetectedStop                                                                                                                                        | `StopDetector.detect`                                                             |
-| **確定**                     | finalize / commit           | 暫定でなくすこと（下記補足）。立ち寄りは DetectedStop を Place+Stop として保存                                                                                   | `updateSmoothedForTrack` / `updateStopsForTrack`                                  |
-| 　└ 場所の同定（重複排除）   | find-or-create              | 近くの既存 place を再利用、無ければ新規作成（[places.md](places.md)）                                                                                            | `findOrCreatePlace`                                                               |
-| **名前解決**                 | resolve / resolution        | Google から場所名を**取得**（外部・オンライン・課金）。**自動**                                                                                                  | `PlacesNameResolver.resolve`                                                      |
-| **命名**（手動）             | rename / edit name          | ユーザーが名前を付け替える                                                                                                                                       | `updatePlaceName`                                                                 |
-| **メモ**（訪問メモ）         | note / stop note            | ユーザーがその**訪問**にメモを付ける（stop 単位。空で null）                                                                                                     | `updateStopNote`                                                                  |
-| **再解析**（追加提案）       | reanalyze                   | 検出し直して「一覧に無い候補」を挙げ、選択分だけ**追加**する（非破壊・opt-in）                                                                                   | `detectMissingStops` / `addStops`                                                 |
-| **手動追加**（完全手動）     | manual add                  | 検出に頼らず地図で指した地点を立ち寄りとして**追加**する（非破壊）。UI のボタンは「地図で指して足す」と、記録中だけ「今ここを立ち寄り」                          | `addManualStop` / `AddManualStopUseCase`                                          |
-| **紐付け**（Google 施設）    | link                        | 既存の場所を、選んだ Google 施設に結びつける（施設情報・座標を採用）                                                                                             | `linkPlaceToGoogle`                                                               |
-| **付け替え**（この訪問だけ） | reassign                    | 誤検知の立ち寄りを、この訪問だけ別の場所へ移す（[ADR-0007](../adr/0007-reassign-stop-this-visit-only.md)）                                                       | `reassignStopPlace`                                                               |
-| **記録なしで行った**         | unrecorded visit            | 記録を取っていないときに行った行きたいを、場所の編集で「行きたいで行った」として終える。行った日は任意（[ADR-0064](../adr/0064-fulfill-wish-without-record.md)） | `fulfillWishWithoutStop` / `UnrecordedVisit` / `WishFulfillmentSource.UNRECORDED` |
+| 日本語                       | 英語（コード）              | 意味                                                                                                                                                             | 実体                                                                                  |
+| ---------------------------- | --------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------- |
+| **解析**                     | analyze / analysis          | GPSデータから構造を導く**ローカル計算全体**（補正＋立ち寄り検出）。外部通信なし                                                                                  | 記録中に逐次で実施                                                                    |
+| 　└ **補正**（スムージング） | smooth / smoothing          | 生データ → 補正後の点列                                                                                                                                          | `TrackSmoother.smooth`                                                                |
+| 　　└ ジャンプ除外           | remove jumps                | 速度が非現実的な外れ値を除外                                                                                                                                     | `removeJumps`                                                                         |
+| 　　└ 平滑化                 | accuracy-weighted smoothing | 精度重み付き移動平均でならす                                                                                                                                     | `accuracyWeightedSmooth`                                                              |
+| 　└ **立ち寄り検出**         | detect / detection          | 補正後点列 → DetectedStop                                                                                                                                        | `StopDetector.detect`                                                                 |
+| **確定**                     | finalize / commit           | 暫定でなくすこと（下記補足）。立ち寄りは DetectedStop を Place+Stop として保存                                                                                   | `updateSmoothedForTrack` / `updateStopsForTrack`                                      |
+| 　└ 場所の同定（重複排除）   | find-or-create              | 近くの既存 place を再利用、無ければ新規作成（[places.md](places.md)）                                                                                            | `findOrCreatePlace`                                                                   |
+| **名前解決**                 | resolve / resolution        | Google から場所名を**取得**（外部・オンライン・課金）。**自動**                                                                                                  | `PlacesNameResolver.resolve`                                                          |
+| **命名**（手動）             | rename / edit name          | ユーザーが名前を付け替える                                                                                                                                       | `PlaceEditUseCase.rename`                                                             |
+| **メモ**（訪問メモ）         | note / stop note            | ユーザーがその**訪問**にメモを付ける（stop 単位。空で null）                                                                                                     | `updateStopNote`                                                                      |
+| **再解析**（追加提案）       | reanalyze                   | 検出し直して「一覧に無い候補」を挙げ、選択分だけ**追加**する（非破壊・opt-in）                                                                                   | `detectMissingStops` / `addStops`                                                     |
+| **手動追加**（完全手動）     | manual add                  | 検出に頼らず地図で指した地点を立ち寄りとして**追加**する（非破壊）。UI のボタンは「地図で指して足す」と、記録中だけ「今ここを立ち寄り」                          | `addManualStop` / `AddManualStopUseCase`                                              |
+| **紐付け**（Google 施設）    | link                        | 既存の場所を、選んだ Google 施設に結びつける（施設情報・座標を採用）                                                                                             | `linkPlaceToGoogle`                                                                   |
+| **付け替え**（この訪問だけ） | reassign                    | 誤検知の立ち寄りを、この訪問だけ別の場所へ移す（[ADR-0007](../adr/0007-reassign-stop-this-visit-only.md)）                                                       | `reassignStopPlace`                                                                   |
+| **記録なしで行った**         | unrecorded visit            | 記録を取っていないときに行った行きたいを、場所の編集で「行きたいで行った」として終える。行った日は任意（[ADR-0064](../adr/0064-fulfill-wish-without-record.md)） | `Place.fulfillWithoutRecord` / `UnrecordedVisit` / `WishFulfillmentSource.UNRECORDED` |
 
 ---
 
@@ -128,20 +128,26 @@
 
 ドメイン層の作り（[ADR-0067](../adr/0067-domain-driven-design-with-cqrs-and-events.md)）で使う言葉。置き場と流れは [designs/domain-model.md](../designs/domain-model.md)。
 
-| 日本語             | 英語（コード） | 意味                                                                                           | 実体                                     |
-| ------------------ | -------------- | ---------------------------------------------------------------------------------------------- | ---------------------------------------- |
-| 集約               | aggregate      | 一緒に読み書きし、決まりを守る単位（場所・経路・計画・記録）。ほかの集約は id で指す           | `AggregateRoot`                          |
-| 集約の Repository  | aggregate repo | 集約を丸ごと読む・保存する・消すだけの窓口。Unit of Work を通してしか呼べない                  | `AggregateRepository`                    |
-| ドメインイベント   | domain event   | 集約の中で起きたこと（過去形で名付ける）。保存のときにポリシーへ回る                           | `DomainEvent`                            |
-| ポリシー           | policy         | イベントを受け、同じトランザクションで別の集約を直す、集約をまたぐ決まり                       | `Policy`（`〜Policy`）                   |
-| Unit of Work       | unit of work   | 1 つのロックと 1 つのトランザクションを 1 組にした書き込みの単位。中でイベントをポリシーへ回す | `UnitOfWork` / `UnitOfWorkScope`         |
-| 取り消しの控え     | undo record    | 書き込みで書いた集約の前の姿。最新の 1 件だけ持ち、取り消しで戻す。画面は控えの番号を持つ      | `UndoToken`                              |
-| 座標               | coordinate     | 緯度・経度の組（範囲の外は作れない）                                                           | `Coordinate`                             |
-| 場所の名前         | place name     | 自分で付けた名前（前後の空白を落とし、空なら名前なし）                                         | `PlaceName`                              |
-| メモ（値）         | note           | 場所・立ち寄りのメモ（前後の空白を落とし、空ならメモなし）                                     | `Note`                                   |
-| 期間（滞在）       | stay period    | 立ち寄りの到着〜出発（到着 ≤ 出発）                                                            | `StayPeriod`                             |
-| 行った日           | visit date     | 記録なしで行った日（今日以前。分からなければ無し）                                             | `VisitDate`                              |
-| id（種類ごとの型） | id             | 場所・立ち寄り・経路・計画の id。種類ごとに別の型                                              | `PlaceId`・`StopId`・`TrackId`・`PlanId` |
+| 日本語               | 英語（コード）      | 意味                                                                                           | 実体                                     |
+| -------------------- | ------------------- | ---------------------------------------------------------------------------------------------- | ---------------------------------------- |
+| 集約                 | aggregate           | 一緒に読み書きし、決まりを守る単位（場所・経路・計画・記録）。ほかの集約は id で指す           | `AggregateRoot`                          |
+| 集約の Repository    | aggregate repo      | 集約を丸ごと読む・保存する・消すだけの窓口。Unit of Work を通してしか呼べない                  | `AggregateRepository`                    |
+| ドメインイベント     | domain event        | 集約の中で起きたこと（過去形で名付ける）。保存のときにポリシーへ回る                           | `DomainEvent`                            |
+| ポリシー             | policy              | イベントを受け、同じトランザクションで別の集約を直す、集約をまたぐ決まり                       | `Policy`（`〜Policy`）                   |
+| Unit of Work         | unit of work        | 1 つのロックと 1 つのトランザクションを 1 組にした書き込みの単位。中でイベントをポリシーへ回す | `UnitOfWork` / `UnitOfWorkScope`         |
+| 取り消しの控え       | undo record         | 書き込みで書いた集約の前の姿。最新の 1 件だけ持ち、取り消しで戻す。画面は控えの番号を持つ      | `UndoToken`                              |
+| 座標                 | coordinate          | 緯度・経度の組（範囲の外は作れない）                                                           | `Coordinate`                             |
+| 場所の名前           | place name          | 自分で付けた名前（前後の空白を落とし、空なら名前なし）                                         | `PlaceName`                              |
+| メモ（値）           | note                | 場所・立ち寄りのメモ（前後の空白を落とし、空ならメモなし）                                     | `Note`                                   |
+| 期間（滞在）         | stay period         | 立ち寄りの到着〜出発（到着 ≤ 出発）                                                            | `StayPeriod`                             |
+| 行った日             | visit date          | 記録なしで行った日（今日以前。分からなければ無し）                                             | `VisitDate`                              |
+| id（種類ごとの型）   | id                  | 場所・立ち寄り・経路・計画の id。種類ごとに別の型                                              | `PlaceId`・`StopId`・`TrackId`・`PlanId` |
+| 場所（集約）         | place               | 名前・メモ・地域・施設の紐付け・行きたい・訪問済みの印・行きたいの履歴を一緒に持つ集約         | `Place`                                  |
+| 行きたい（集約の中） | wish                | 場所のいまの行きたい（優先度・入れた日時）。1 つの場所に最大 1 件                              | `Wish`                                   |
+| 行きたいの回         | wish fulfillment    | 行きたいで行った 1 回（立ち寄りで終わった／記録なしで行った）                                  | `WishFulfillment`                        |
+| 施設の紐付け         | facility link       | 場所に紐付けた Google の施設（id・名前・住所・業種・座標）                                     | `FacilityLink`                           |
+| 施設の解決の記録     | facility resolution | 施設を確かめた日時・同じ施設の相手・別の場所として残すと決めたか                               | `FacilityResolution`                     |
+| 立ち寄りの事実       | stop facts          | 場所の立ち寄りの id と到着時刻の一覧。場所の集約が行きたい・訪問済みの判断に使う               | `PlaceStops`・`StopFact`                 |
 
 ---
 

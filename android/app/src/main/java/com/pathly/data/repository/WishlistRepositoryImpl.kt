@@ -1,6 +1,5 @@
 package com.pathly.data.repository
 
-import com.pathly.data.local.dao.GooglePlaceCategoryDao
 import com.pathly.data.local.dao.GooglePlaceDao
 import com.pathly.data.local.dao.PlaceDao
 import com.pathly.data.local.dao.PlaceResolutionDao
@@ -9,7 +8,6 @@ import com.pathly.data.local.dao.StopDao
 import com.pathly.data.local.dao.VisitedPlaceDao
 import com.pathly.data.local.dao.WishlistDao
 import com.pathly.data.local.dao.WishlistFulfillmentDao
-import com.pathly.data.local.dao.idOf
 import com.pathly.data.local.entity.GooglePlaceEntity
 import com.pathly.data.local.entity.PlaceEntity
 import com.pathly.data.local.entity.PlaceResolutionEntity
@@ -37,7 +35,6 @@ import com.pathly.domain.repository.WishlistRepository
 import com.pathly.util.Logger
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
-import java.util.Date
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -49,7 +46,6 @@ class WishlistRepositoryImpl @Inject constructor(
   private val placeDao: PlaceDao,
   private val placeResolutionDao: PlaceResolutionDao,
   private val googlePlaceDao: GooglePlaceDao,
-  private val googlePlaceCategoryDao: GooglePlaceCategoryDao,
   private val stopDao: StopDao,
   private val planDao: PlanDao,
   private val placeRepository: PlaceRepository,
@@ -95,15 +91,11 @@ class WishlistRepositoryImpl @Inject constructor(
 
   override suspend fun fetchPlaceDetails(googlePlaceId: String): PlaceSearchResult? = placeSearchRepository.fetch(googlePlaceId)
 
-  override suspend fun registerPlace(
+  override suspend fun findOrCreatePlaceForRegistration(
     latitude: Double,
     longitude: Double,
-    name: String?,
-    note: String?,
     googlePlaceId: String?,
     forceNewPlace: Boolean,
-    knownDetails: PlaceSearchResult?,
-    googleName: String?,
   ): PlaceRegistration {
     // POI 由来（googlePlaceId あり）は施設の同一性で同定（隣接店を分離・同一POIはまとめる）。
     // forceNewPlace（近接確認で「新規」/ 表示ONでそのまま登録）なら座標同定せず必ず新規。無ければ座標同定にフォールバック。
@@ -112,40 +104,12 @@ class WishlistRepositoryImpl @Inject constructor(
       forceNewPlace -> placeDao.insert(PlaceEntity(latitude = latitude, longitude = longitude, source = PlaceSource.USER.name)) to false
       else -> placeRepository.findOrCreatePlace(latitude, longitude, PlaceSource.USER) to false
     }
-    // 名前が指定され、かつ場所が未命名のときだけ命名する（既存の命名は上書きしない）。
-    val trimmedName = name?.trim()?.ifBlank { null }
-    if (trimmedName != null && placeDao.getById(placeId)?.name == null) {
-      placeDao.updateName(placeId, trimmedName, Date())
-    }
-    val trimmedNote = note?.trim()?.ifBlank { null }
-    if (trimmedNote != null) {
-      placeDao.updateNote(placeId, trimmedNote, Date())
-    }
-    // POI 由来なら Google データ（カテゴリ・住所）を取得して保存する（名前が未取得の place にだけ）。
-    // これで詳細にカテゴリが出て、Google マップで施設ページを開ける。
-    if (googlePlaceId != null && googlePlaceDao.getByPlace(placeId)?.name == null) {
-      // 検索結果のように取得済みならそれを使う（同じ施設のときだけ）。オフラインでも欠落しない。
-      val result = knownDetails?.takeIf { it.googlePlaceId == googlePlaceId } ?: placeSearchRepository.fetch(googlePlaceId)
-      googlePlaceDao.upsert(
-        if (result != null) {
-          GooglePlaceEntity(
-            placeId,
-            result.googlePlaceId,
-            result.name,
-            result.address,
-            googlePlaceCategoryDao.idOf(result.category),
-            result.latitude,
-            result.longitude,
-          )
-        } else {
-          // オフライン等で取れなくても、id とタップ時に分かっている施設名は控える
-          // （住所・カテゴリは欠けるが、少なくとも未命名にはならない）。
-          GooglePlaceEntity(placeId, googlePlaceId, googleName)
-        },
-      )
-      placeResolutionDao.upsert(PlaceResolutionEntity(placeId, Date()))
-    }
     return PlaceRegistration(placeId, alreadyExisted)
+  }
+
+  override suspend fun isFacilityNamed(googlePlaceId: String): Boolean {
+    val holder = googlePlaceDao.getPlaceIdByGoogleId(googlePlaceId) ?: return false
+    return googlePlaceDao.getByPlace(holder)?.name != null
   }
 
   override suspend fun placeHoldingFacility(googlePlaceId: String, exceptPlaceId: Long): SameFacilityPlace? {
@@ -153,86 +117,9 @@ class WishlistRepositoryImpl @Inject constructor(
     return SameFacilityPlace(holder, getPlace(holder)?.displayName)
   }
 
-  override suspend fun linkPlaceToGoogle(placeId: Long, result: PlaceSearchResult): Boolean {
-    // 同じ施設を他の place が持っていたら紐付けない。ここで通すと「この施設の place はどれか」の
-    // 答えがブレる（→ adr/0025）。まとめるかどうかはユーザーの判断なので、勝手には寄せない。
-    val holder = googlePlaceDao.getPlaceIdByGoogleId(result.googlePlaceId)
-    if (holder != null && holder != placeId) {
-      // どちらの施設か分かったことは記録し、まとめる・選び直す・別のまま残すをユーザーに選んでもらう
-      // （場所詳細に「確認待ち」として出る → adr/0037）。Google には問い合わせ直さない。
-      placeResolutionDao.upsert(PlaceResolutionEntity(placeId, Date(), sameFacilityGooglePlaceId = result.googlePlaceId))
-      logger.i("Refused to link place $placeId: the same Google place is already held by place $holder")
-      return false
-    }
-    // 施設情報を上書き保存（名前・住所・カテゴリ・place ID・施設の座標）。places は触らない
-    // （名前も座標も）。座標を places に書くと同定の鍵が動く（→ adr/0023）。
-    googlePlaceDao.upsert(
-      GooglePlaceEntity(
-        placeId,
-        result.googlePlaceId,
-        result.name,
-        result.address,
-        googlePlaceCategoryDao.idOf(result.category),
-        result.latitude,
-        result.longitude,
-      ),
-    )
-    // 解決記録を残す（以後は自動命名で Nearby を叩かない）。
-    placeResolutionDao.upsert(PlaceResolutionEntity(placeId, Date()))
-    logger.i("Linked place $placeId to a Google place")
-    return true
-  }
-
   override suspend fun nearbyPois(latitude: Double, longitude: Double): List<PlaceSearchResult> = placeRepository.nearbyPois(latitude, longitude)
 
   override suspend fun findNearbyPlaces(latitude: Double, longitude: Double): List<RegisteredPlace> = placeRepository.findNearbyPlaces(latitude, longitude)
-
-  override suspend fun renamePlace(placeId: Long, name: String) {
-    placeDao.updateName(placeId, name.trim().ifBlank { null }, Date())
-  }
-
-  override suspend fun updatePlaceNote(placeId: Long, note: String?) {
-    placeDao.updateNote(placeId, note?.trim()?.ifBlank { null }, Date())
-  }
-
-  override suspend fun addToWishlist(placeId: Long, priority: Priority): Long {
-    // 同じ場所を二重登録しない（placeId は UNIQUE）。既にあれば既存を返す。
-    wishlistDao.getByPlaceId(placeId)?.let { return it.id }
-    val now = Date()
-    val id = wishlistDao.insert(
-      WishlistEntity(
-        placeId = placeId,
-        priority = priority.value,
-        createdAt = now,
-        updatedAt = now,
-      ),
-    )
-    logger.i("Added wishlist item $id for place $placeId")
-    return id
-  }
-
-  override suspend fun updateWishlist(id: Long, priority: Priority) {
-    wishlistDao.updateFields(id, priority.value, Date())
-  }
-
-  override suspend fun setVisited(placeId: Long, visited: Boolean) {
-    // 行の存在＝訪問済み。既にあれば日時は上書きしない（最初に付けた日時を残す）。
-    if (visited) {
-      visitedPlaceDao.insert(VisitedPlaceEntity(placeId = placeId, markedAt = Date()))
-    } else {
-      visitedPlaceDao.deleteByPlaceId(placeId)
-    }
-  }
-
-  override suspend fun fulfillWishWithoutStop(wishlistId: Long, priority: Priority, fulfilledAt: Date?): Boolean {
-    val fulfilled = wishlistFulfillmentDao.fulfillWithoutStop(wishlistId, priority.value, fulfilledAt, Date())
-    if (fulfilled) logger.i("Fulfilled wishlist item $wishlistId without a stop")
-    return fulfilled
-  }
-
-  override suspend fun removeFromWishlist(id: Long) {
-    wishlistDao.deleteById(id)
-  }
 
   // 直近の削除の取り消し用スナップショット（1件だけ保持。次の削除で置き換わる）。
   // 画面のスナックバーは常に最新の1件しか出さないため、単一スロットで十分。

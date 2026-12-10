@@ -28,11 +28,4 @@ interface PlaceRegionDao {
   /** 地域をまだ引いていない場所の数（増えたらキャッチアップを予約する）。 */
   @Query("SELECT COUNT(*) FROM places WHERE regionResolvedAt IS NULL")
   fun observeUnresolvedCount(): Flow<Int>
-
-  /** 引いた地域を書き足す。分からなかったときも [resolvedAt] を入れて、引き直さないようにする。 */
-  @Query(
-    "UPDATE places SET countryCode = :countryCode, prefecture = :prefecture, city = :city, " +
-      "regionResolvedAt = :resolvedAt WHERE id = :placeId",
-  )
-  suspend fun updateRegion(placeId: Long, countryCode: String?, prefecture: String?, city: String?, resolvedAt: Date)
 }

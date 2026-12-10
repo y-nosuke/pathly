@@ -262,9 +262,6 @@ interface PlaceDao {
   @Query("UPDATE places SET name = :name, updatedAt = :updatedAt WHERE id = :id")
   suspend fun updateName(id: Long, name: String?, updatedAt: Date)
 
-  @Query("UPDATE places SET note = :note, updatedAt = :updatedAt WHERE id = :id")
-  suspend fun updateNote(id: Long, note: String?, updatedAt: Date)
-
   /** 由来を更新する（例: 検出で作った場所をユーザーが触ったら USER に昇格して自動回収から守る）。 */
   @Query("UPDATE places SET source = :source WHERE id = :id")
   suspend fun updateSource(id: Long, source: String)

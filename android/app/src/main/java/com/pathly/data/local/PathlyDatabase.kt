@@ -11,6 +11,7 @@ import com.pathly.data.local.dao.GooglePlaceCategoryDao
 import com.pathly.data.local.dao.GooglePlaceDao
 import com.pathly.data.local.dao.GpsPointDao
 import com.pathly.data.local.dao.GpsTrackDao
+import com.pathly.data.local.dao.PlaceAggregateDao
 import com.pathly.data.local.dao.PlaceDao
 import com.pathly.data.local.dao.PlaceMergeDao
 import com.pathly.data.local.dao.PlaceRegionDao
@@ -70,6 +71,7 @@ abstract class PathlyDatabase : RoomDatabase() {
   abstract fun gpsTrackDao(): GpsTrackDao
   abstract fun gpsPointDao(): GpsPointDao
   abstract fun placeDao(): PlaceDao
+  abstract fun placeAggregateDao(): PlaceAggregateDao
   abstract fun stopDao(): StopDao
   abstract fun smoothedPointDao(): SmoothedPointDao
   abstract fun placeResolutionDao(): PlaceResolutionDao

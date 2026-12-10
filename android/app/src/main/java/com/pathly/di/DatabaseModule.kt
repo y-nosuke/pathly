@@ -6,6 +6,7 @@ import com.pathly.data.local.dao.GooglePlaceCategoryDao
 import com.pathly.data.local.dao.GooglePlaceDao
 import com.pathly.data.local.dao.GpsPointDao
 import com.pathly.data.local.dao.GpsTrackDao
+import com.pathly.data.local.dao.PlaceAggregateDao
 import com.pathly.data.local.dao.PlaceDao
 import com.pathly.data.local.dao.PlaceMergeDao
 import com.pathly.data.local.dao.PlaceRegionDao
@@ -39,6 +40,9 @@ object DatabaseModule {
 
   @Provides
   fun providePlaceDao(database: PathlyDatabase): PlaceDao = database.placeDao()
+
+  @Provides
+  fun providePlaceAggregateDao(database: PathlyDatabase): PlaceAggregateDao = database.placeAggregateDao()
 
   @Provides
   fun provideStopDao(database: PathlyDatabase): StopDao = database.stopDao()
