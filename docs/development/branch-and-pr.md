@@ -39,6 +39,9 @@ PR の中のコミットは、それぞれの中身に合った種類で分け�
 - Claude Desktop が自動で付ける `claude/…` の名前は、PR を作る前に付け直す（`git branch -m`）。
 - **小さな修正のたびにブランチを切らない。** 同じ種類の小さな変更（開発環境・Claude の設定やスキル・ドキュメントの手直しなど）は、
   開いている同じ種類のブランチ・PR にまとめる（PR のタイトルは中身に合わせて直す）。機能や修正とは混ぜない。
+- **例外: 作業中に気づいた開発の決まりの書き足しは、その PR に入れてよい。** 対象は CLAUDE.md・スキル（`.claude/skills/`）・`docs/development/` だけ。
+  `docs(claude): …` などの**別のコミット**にし、PR 本文の変更内容に一言書く。コード・仕様（`docs/specs/`）・設計（`docs/designs/`）の
+  関係ない直しは混ぜない（その Issue の範囲の外なら、別の Issue にする）。気づくたびに Issue・PR を分けると手間で、書き忘れるため。
 
 ---
 
@@ -78,7 +81,7 @@ PR の中のコミットは、それぞれの中身に合った種類で分け�
 - 本文は [PR テンプレート](../../.github/pull_request_template.md) に沿って、概要・変更内容・検証を書く。
   対応する Issue があれば `Closes #番号` で結ぶ（→ [issues-and-adr.md](issues-and-adr.md)）。
 - **push 前に手元の確認（`run-build.sh`。整形・ユニットテスト・androidTest のコンパイル）を通す**。lint・release 版は CI の `build` に任せる（[testing.md](../designs/testing.md#ci-と-push-前のゲート)）。
-- 1 つの PR は 1 つの目的に絞る。
+- 1 つの PR は 1 つの目的に絞る（作業中に気づいた開発の決まりの書き足しは例外。→ 上の「ブランチ名」）。
 
 ---
 
