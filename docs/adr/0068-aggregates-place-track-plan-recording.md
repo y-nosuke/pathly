@@ -14,7 +14,7 @@ ADR-0067 で、書き込みを集約に寄せると決めた。集約の切り�
 
 今のテーブルは、場所まわり（`places`・`google_places`・`place_resolutions`・`wishlist`・`visited_places`・`wishlist_fulfillments`）、
 経路まわり（`gps_tracks`・`gps_points`・`smoothed_points`・`stops`）、計画まわり（`plans`・`plan_items`・`plan_tracks`・`plan_versions`・
-`plan_status_changes`・`plan_drafts`）に分かれる（[specs/model.md](../specs/model.md)）。決まりの多くはこの中で閉じるが、次はまたぐ。
+`plan_status_changes`・`plan_drafts`）に分かれる（[designs/database.md](../designs/database.md)）。決まりの多くはこの中で閉じるが、次はまたぐ。
 
 - 立ち寄り（経路）が変わると、行きたい（場所）が終わる・戻る（ADR-0036・0065）。手動の訪問済みの印は、立ち寄りの無い場所でだけ意味を持つ（ADR-0020）。
 - 場所をまとめると、立ち寄り（経路）と計画の行（計画）が付け替わり、計画に理由付きの版が残る（ADR-0037・0054）。

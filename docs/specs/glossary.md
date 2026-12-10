@@ -8,24 +8,31 @@
 ## データ（名詞）
 
 位置に関するデータは、段階を追って「点の集まり」から「意味のある場所」へ変換される。
+ここは**言葉の定義とコードの名前**だけを書く。それぞれが何を持ち、いくつあり、どうつながるかは [model.md](model.md)。
 
-| 日本語                     | 英語（コード）      | 意味                                                                                                                                                                                                                           | 実体                                                                                         |
-| -------------------------- | ------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | -------------------------------------------------------------------------------------------- |
-| 軌跡（経路）               | track               | 1回の記録（GPSの点列＋期間）                                                                                                                                                                                                   | `GpsTrack` / `gps_tracks`                                                                    |
-| 生データ（生点）           | raw point           | 端末が記録したそのままの座標。ノイズを含む                                                                                                                                                                                     | `GpsPoint` / `gps_points`                                                                    |
-| 補正後の点列               | smoothed point(s)   | 生データを補正した軌跡の点。「**どこを通ったか**」                                                                                                                                                                             | `SmoothedPoint` / `smoothed_points`（`GpsTrack.smoothedPoints`）                             |
-| 検出された滞在             | detected stop       | 補正後点列で立ち寄りの条件を満たした箇所（[stops.md](stops.md)）。**一時結果・非永続**                                                                                                                                         | `DetectedStop`                                                                               |
-| 場所                       | place               | 場所そのもの（座標＋**自分で付けた名前**・メモ）。経路から独立                                                                                                                                                                 | `Place` / `places`                                                                           |
-| 施設（Google）             | google place        | Google 由来の情報（施設名・住所・カテゴリ）。place に 1:0..1                                                                                                                                                                   | `google_places`（`Place.googleName` など）                                                   |
-| 立ち寄り（訪問）           | stop                | どの経路でどの場所にいつ居たか（place × track）                                                                                                                                                                                | `Stop` / `stops`                                                                             |
-| 訪問済み（未訪問）         | visited             | その場所に行ったことがあるか。立ち寄りが 1 件以上ある、または手動で訪問済みの印を付けた（[places.md](places.md) の「訪問済み」）。「行った・行ってない」と言うときはこれ                                                       | `PlaceListItem.isVisited`（印は `visited_places`）                                           |
-| 行きたい                   | wishlist            | いま行きたい場所。入れた後の立ち寄りで「行った」として終わる（記録の無い訪問は「記録なしで行った」で終える。[places.md](places.md) の「行きたい」）                                                                            | `wishlist`（`isWishlisted`）                                                                 |
-| 行きたいで行った（行けた） | fulfilled wish      | 行きたいだった場所へ行き、行きたいが終わったこと（入れた後の立ち寄りか、記録なしで行った）。その履歴と回数。**訪問済みとは別のもの**（訪問済みでも行きたいで行ったとは限らない）。終わらせた立ち寄りが無くなれば行きたいに戻る | `wishlist_fulfillments`（`WishFulfillment`・`fulfilledWishCount`・`WishlistFlag.FULFILLED`） |
-| 解決記録                   | resolution (record) | 場所名を Google に問い合わせた記録（叩いたか・結果）                                                                                                                                                                           | `PlaceResolution` / `place_resolutions`                                                      |
-| 計画                       | plan                | これからのお出掛けの予定。日付は任意で、日数と、日ごとに並ぶ行を持つ（[plans.md](plans.md)）                                                                                                                                   | `Plan` / `plans`                                                                             |
-| 計画の下書き               | plan draft          | 保存していない計画の編集の途中。「下書きに残す」で端末に残る（[plans.md](plans.md)）                                                                                                                                           | `plan_drafts`                                                                                |
-| 計画の行                   | plan item           | 計画に並ぶ 1 行。**場所の行**（place を参照）か**予定の行**（内容だけ・地図に出ない）                                                                                                                                          | `PlanItem` / `plan_items`                                                                    |
-| 結び付いた経路             | linked track        | 計画の実績として見る経路。記録の開始で自動で結び付けるか、手動で結び付ける（1 つの経路は 1 つの計画だけ）                                                                                                                      | `plan_tracks`                                                                                |
+| 日本語                       | 英語（コード）      | 意味                                                                                                                                                    | 実体                                                                                         |
+| ---------------------------- | ------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------- |
+| 軌跡（経路）                 | track               | 1 回のお出掛けの記録                                                                                                                                    | `GpsTrack` / `gps_tracks`                                                                    |
+| 生データ（生点）             | raw point           | 端末が記録したそのままの位置。ノイズを含む                                                                                                              | `GpsPoint` / `gps_points`                                                                    |
+| 補正後の点列                 | smoothed point(s)   | 生データをならした点。「**どこを通ったか**」。生データから求まる                                                                                        | `SmoothedPoint` / `smoothed_points`（`GpsTrack.smoothedPoints`）                             |
+| 検出された滞在               | detected stop       | 補正後の点列で立ち寄りの条件を満たした箇所（[stops.md](stops.md)）。**一時結果・非永続**                                                                | `DetectedStop`                                                                               |
+| 場所                         | place               | 自分で名前を付けて扱う 1 か所。経路から独立                                                                                                             | `Place` / `places`                                                                           |
+| 施設（Google）               | google place        | 場所に対応する、Google が知っている施設                                                                                                                 | `google_places`（`Place.googleName` など）                                                   |
+| 業種                         | category            | 施設の種類（Google の種類）                                                                                                                             | `PlaceCategory` / `google_place_categories`                                                  |
+| 立ち寄り（訪問）             | stop                | ある経路で、ある場所に居たこと                                                                                                                          | `Stop` / `stops`                                                                             |
+| 訪問済み（未訪問）           | visited             | その場所に行ったことがあるか。立ち寄りがある、または訪問済みの印がある（[places.md](places.md) の「訪問済み」）。「行った・行ってない」と言うときはこれ | `PlaceListItem.isVisited`                                                                    |
+| 訪問済みの印                 | visited mark        | 記録が無くても「行ったことがある」と手で付けた印                                                                                                        | `visited_places`                                                                             |
+| 行きたい                     | wishlist            | いま行きたい場所（[places.md](places.md) の「行きたい」）                                                                                               | `wishlist`（`isWishlisted`）                                                                 |
+| 行きたいで行った（行けた）   | fulfilled wish      | 行きたいだった場所へ行き、行きたいが終わったこと。その履歴と回数。**訪問済みとは別のもの**（訪問済みでも行きたいで行ったとは限らない）                  | `wishlist_fulfillments`（`WishFulfillment`・`fulfilledWishCount`・`WishlistFlag.FULFILLED`） |
+| 解決記録（名前の問い合わせ） | resolution (record) | 場所の名前を Google に問い合わせた記録                                                                                                                  | `PlaceResolution` / `place_resolutions`                                                      |
+| 計画                         | plan                | これからのお出掛けの予定（[plans.md](plans.md)）                                                                                                        | `Plan` / `plans`                                                                             |
+| 計画の行                     | plan item           | 計画に並ぶ 1 行。**場所の行**（場所を指す）か**予定の行**（内容だけ・地図に出ない）                                                                     | `PlanItem` / `plan_items`                                                                    |
+| 計画の下書き                 | plan draft          | 保存していない計画の編集の途中                                                                                                                          | `plan_drafts`                                                                                |
+| 結び付いた経路               | linked track        | 計画の実績として計画に結び付けた経路                                                                                                                    | `plan_tracks`                                                                                |
+| 計画の版                     | plan version        | 保存したときの計画の中身の写し                                                                                                                          | `PlanVersion` / `plan_versions`                                                              |
+| 計画の状態の変化             | plan status change  | 計画の状態が変わったこと                                                                                                                                | `PlanStatusChange` / `plan_status_changes`                                                   |
+| 変更の履歴                   | plan history        | 計画の版と状態の変化を合わせた呼び名                                                                                                                    | `PlanHistoryLog`                                                                             |
+| 立ち寄りの事実               | visit facts         | ある場所の立ち寄りの一覧。行きたいを「行った」にするか・戻すかを決める材料（[ADR-0068](../adr/0068-aggregates-place-track-plan-recording.md)）          | `VisitFacts`                                                                                 |
 
 データの流れ:
 
@@ -101,6 +108,11 @@
   - 場所（place）: 滞在が判定のしきい値を超えたら先に確定（ライブ表示・名前解決に使う）。
   - 立ち寄り（stop）: 滞在中の最後のクラスタが離れて確定し、保存される（案A）。
 
+- **記録（record）vs 記録中の集約（recording）vs 経路（track）**  
+  「記録」は行為（GPS 軌跡を残すこと・フェーズ用語）。その最中だけある判断の単位が**記録中の集約 `Recording`**
+  （点を受け、記録中の立ち寄りを決める → [ADR-0069](../adr/0069-recording-aggregate-and-raw-points-as-facts.md)）。
+  記録を終えて確定したものが**経路 `Track`**。記録中の立ち寄りを直すのは `Recording`、終わった経路の立ち寄りを直すのは `Track`。
+
 - **解析と名前解決の関係**  
   解析は**ローカル計算のみ**（補正＋検出）。名前解決は**外部通信**なので解析に含めない。
   解析は記録中に走り、名前解決だけを後から「場所を取得」で再実行できる。
@@ -109,25 +121,6 @@
   どちらも非破壊で立ち寄りを**足す**が、**再解析**は検出器が見つけた候補から選ぶ（＝検出できる立ち寄りの救済）。
   **手動追加**は検出に頼らず地図で指した地点を足す（＝しきい値に満たない等、検出に出ない立ち寄りの救済）。
   どちらも既存の stop を消さない（[ADR-0012](../adr/0012-non-destructive-reanalysis.md)）。
-
----
-
-## 設計の用語（ドメインモデル）
-
-domain 層の組み方で使う言葉（[ADR-0067](../adr/0067-domain-driven-design-with-cqrs-and-events.md)）。
-
-| 日本語                   | 英語（コード）     | 意味                                                                                                                                   |
-| ------------------------ | ------------------ | -------------------------------------------------------------------------------------------------------------------------------------- |
-| 集約                     | aggregate          | 一緒に読み書きし、決まりを守る単位。場所・経路・計画・記録の 4 つ。ほかの集約は id で指す                                              |
-| 値オブジェクト           | value object       | 中身で比べる、変わらない値。作るときに決まりを確かめる（場所の名前・座標・期間 など）                                                  |
-| ドメインイベント         | domain event       | 集約が操作の中で出す「起きたこと」（`StopsChanged`・`WishFulfilled` など。過去形で名付ける）                                           |
-| ポリシー                 | policy             | イベントを受け、同じトランザクションで別の集約を直すもの（集約をまたぐ決まりの置き場）                                                 |
-| アプリケーションサービス | use case           | 書き込みの入口。集約を読む・呼ぶ・保存する・結果を返す。決まりは持たない（`〜UseCase`）                                                |
-| クエリ・読み出しのモデル | query / read model | 画面向けの読み出し（Room の結合クエリ・Flow）とその結果の形。集約とは別                                                                |
-| Unit of Work             | unit of work       | 書き込みのロックとトランザクションの 1 組                                                                                              |
-| アウトボックス           | outbox             | 後で処理するイベントを書く表。WorkManager が処理する（名前の解決など）                                                                 |
-| 記録（記録中の集約）     | recording          | 記録中の間だけある集約。点を受け、記録中の立ち寄りを判断する（[ADR-0069](../adr/0069-recording-aggregate-and-raw-points-as-facts.md)） |
-| 立ち寄りの事実           | visit facts        | ある場所の立ち寄りの id と到着時刻の一覧。場所の集約が行きたいを見直すときに、ポリシーから受け取る                                     |
 
 ---
 

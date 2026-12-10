@@ -6,7 +6,7 @@ GPSの生データはノイズで「経路がぐちゃぐちゃ」になり、�
 
 > 対応する要望: [requirements.md](../requirements.md) の「記録した経路をきれいに見たい／正確な距離を知りたい」。ロードマップ Phase 2「GPSノイズ除去（位置補正）」。
 > 用語の日英対応（生データ・補正後の点列・補正・平滑化など）は [glossary.md](../specs/glossary.md) を参照。
-> データモデル（`smoothed_points` 等）は [../specs/model.md](../specs/model.md) を参照。
+> テーブル（`smoothed_points` 等）は [database.md](database.md) を参照。
 
 ## 設計方針
 
@@ -99,7 +99,7 @@ weight_j = 1 / (accuracy_j² + 1)
 補正後は生点と**一対一にならない**ため、`gps_points` への列追加ではなく**別テーブル**に持つ。
 `removeJumps` がスキップした生点には補正後が存在しないので、**「行の有無」でスキップを自然に表現できる**。
 
-- 列の定義は [../specs/model.md](../specs/model.md) と `SmoothedPointEntity` を正とする。
+- 列の定義は `SmoothedPointEntity` を正とする（テーブルの関係は [database.md](database.md)）。
 - `timestamp` は**由来の生点の時刻**を持つ（順序づけと立ち寄り検出で使う）。
 - `source_point_id` は由来の生点への参照（トレース用・任意）。DB 上の外部キー制約は張らない。
 - Room v2→v3 で追加。`GpsTrack.smoothedPoints` は「読むたびに計算」ではなく

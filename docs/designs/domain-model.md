@@ -10,33 +10,85 @@ Pathly の domain 層を、集約・エンティティ・値オブジェクト�
 
 ---
 
-## 層と置き場
+## 層と依存の向き
 
-```text
-presentation ──▶ domain ◀── data
-  画面・ViewModel   │           集約の Repository の実装・クエリの実装（Room）
-                    │           Places・Geocoder・WorkManager（アウトボックスの処理）
-                    ├─ usecase/   アプリケーションサービス（書き込みの入口）
-                    ├─ <集約>/    集約・エンティティ・値オブジェクト・イベント・集約の Repository の interface
-                    ├─ policy/    ポリシー（イベントを受けて別の集約を直す）
-                    ├─ query/     読み出しの interface と読み出しのモデル
-                    └─ shared/    集約をまたぐ値オブジェクト・id の型・イベントの土台
+矢印は依存の向き（矢印の元が先を知っている）。domain はほかの層を知らない。
+
+```mermaid
+flowchart LR
+  presentation --> domain
+  data --> domain
 ```
 
-集約のパッケージは `place/`・`track/`・`plan/`・`recording/`。読み出しのモデル（`PlaceListItem` など）は集約のパッケージに置かない
-（集約と取り違えないため）。
+| 層           | 置くもの                                                                                                       |
+| ------------ | -------------------------------------------------------------------------------------------------------------- |
+| presentation | 画面（Compose）・ViewModel                                                                                     |
+| domain       | アプリケーションサービス・集約・ポリシー・ドメインサービス・集約の Repository とクエリの interface（下の構成） |
+| data         | 集約の Repository とクエリの実装（Room）・Places・Geocoder・WorkManager（アウトボックスの処理）                |
+
+## domain のパッケージ構成
+
+移した後の姿（まだ無いパッケージを含む）。今のパッケージ構成は [android/README.md](../../android/README.md) が正で、
+移し終えたらそちらの図に入れ、ここからは消す。
+
+```text
+com/pathly/domain/
+├── usecase/      アプリケーションサービス（書き込みの入口）
+├── place/        集約ごとに 1 つ: 集約・エンティティ・値オブジェクト・イベント・集約の Repository の interface
+├── track/
+├── plan/
+├── recording/
+├── policy/       ポリシー（イベントを受けて別の集約を直す）
+├── query/        読み出しの interface と読み出しのモデル
+└── shared/       集約をまたぐ値オブジェクト・id の型・イベントの土台
+```
+
+読み出しのモデル（`PlaceListItem` など）は集約のパッケージに置かない（集約と取り違えないため）。
+
+### 名付け
+
+集約・値オブジェクトの名前は [glossary.md](../specs/glossary.md) の言葉に合わせる。種類ごとの名付けは次のとおり。
+
+| 種類                     | 名付け                                       | 例                                    |
+| ------------------------ | -------------------------------------------- | ------------------------------------- |
+| 集約（ルート）           | 概念の名前そのまま                           | `Place`・`Track`・`Plan`・`Recording` |
+| 集約の Repository        | `〜Repository`（`load`・`save` だけ）        | `PlaceRepository`                     |
+| ドメインイベント         | 過去形                                       | `StopsChanged`・`WishFulfilled`       |
+| ポリシー                 | `〜Policy`（何をするかで名付ける）           | `ReconcileWishesPolicy`               |
+| アプリケーションサービス | `〜UseCase`（Google の推奨の名前に合わせる） | `EditPlaceUseCase`                    |
+| クエリ                   | `〜Queries`（画面の読み出しの interface）    | `PlaceQueries`                        |
+| id                       | `〜Id`                                       | `PlaceId`・`StopId`                   |
+
+## 書き込みと読み出しの流れ
 
 ### 書き込みの流れ
 
-```text
-ViewModel ─▶ アプリケーションサービス ─▶ Unit of Work（ロック＋トランザクション）
-                                          ├─ 集約の Repository.load
-                                          ├─ 集約のメソッド（決まりを守り、イベントを溜める）
-                                          ├─ 集約の Repository.save
-                                          ├─ 溜まったイベント → ポリシー（同じトランザクション。新しいイベントが無くなるまで）
-                                          └─ 後で処理するイベント → アウトボックスの表に書く
-                               ◀─ 結果（画面に出す一言・取り消しの手がかり）
+```mermaid
+sequenceDiagram
+  participant VM as ViewModel
+  participant UC as アプリケーションサービス
+  participant UoW as Unit of Work
+  participant Repo as 集約の Repository
+  participant Agg as 集約
+  participant Pol as ポリシー
+  participant Out as アウトボックス
+  VM->>UC: 書き込みを頼む
+  UC->>UoW: ロックを取り、トランザクションを始める
+  rect rgba(255, 224, 138, 0.25)
+    UC->>Repo: load
+    Repo-->>UC: 集約
+    UC->>Agg: メソッドを呼ぶ（決まりを守り、イベントを溜める）
+    UC->>Repo: save
+    loop 新しいイベントが無くなるまで
+      UoW->>Pol: 溜まったイベント（同じトランザクション）
+    end
+    UoW->>Out: 後で処理するイベントを書く
+  end
+  UoW-->>UC: コミットし、ロックを放す
+  UC-->>VM: 結果（画面に出す一言・取り消しの手がかり）
 ```
+
+色の付いた範囲が 1 つのロックと 1 つのトランザクション。
 
 - **ViewModel は集約の Repository を呼ばない**。書き込みは必ずアプリケーションサービスを通す。
 - **アプリケーションサービスは決まりを持たない**。決まりは集約のメソッドとポリシーとドメインサービスに置く。
@@ -47,9 +99,20 @@ ViewModel ─▶ アプリケーションサービス ─▶ Unit of Work（ロ�
 
 ### 読み出しの流れ
 
-```text
-ViewModel ─▶ クエリの interface（domain/query）─▶ 実装（Room の結合クエリ・Flow）
+```mermaid
+sequenceDiagram
+  participant VM as ViewModel
+  participant Q as クエリ（interface は domain/query・実装は data）
+  participant DB as Room（SQLite）
+  VM->>Q: 購読する
+  Q->>DB: 結合クエリ
+  loop 表が変わるたび
+    DB-->>Q: 行
+    Q-->>VM: 読み出しのモデル（Flow）
+  end
 ```
+
+集約も Repository も通らない。
 
 - 読み出しのモデルは画面の都合で作ってよく、集約の形にそろえない。表示が変わったら、ここだけ直す。
 - 集約から画面の値を組み立てない。集約の Repository に Flow を足さない。
@@ -81,8 +144,48 @@ ViewModel ─▶ クエリの interface（domain/query）─▶ 実装（Room �
 
 ## 集約
 
-切り方と理由は [ADR-0068](../adr/0068-aggregates-place-track-plan-recording.md)。ここでは、それぞれの集約が受けるコマンドと出すイベントの見取り図を置く。
+切り方と理由は [ADR-0068](../adr/0068-aggregates-place-track-plan-recording.md)。元にした概念は [specs/model.md](../specs/model.md)、テーブルの関係は [database.md](database.md)。ここでは、それぞれの集約が受けるコマンドと出すイベントの見取り図を置く。
 名前は [glossary.md](../specs/glossary.md) に合わせる。
+
+```mermaid
+classDiagram
+  namespace 場所の集約 {
+    class Place
+    class WishFulfillment
+  }
+  namespace 経路の集約 {
+    class Track
+    class Stop
+  }
+  namespace 計画の集約 {
+    class Plan
+    class PlanItem
+  }
+  namespace 計画の下書きの集約 {
+    class PlanDraft
+  }
+  namespace 記録の集約 {
+    class Recording
+  }
+  <<AggregateRoot>> Place
+  <<AggregateRoot>> Track
+  <<AggregateRoot>> Plan
+  <<AggregateRoot>> PlanDraft
+  <<AggregateRoot>> Recording
+  Place *-- WishFulfillment
+  Track *-- Stop
+  Plan *-- PlanItem
+  Stop ..> Place : placeId
+  PlanItem ..> Place : placeId
+  WishFulfillment ..> Stop : stopId
+  Plan ..> Track : trackId
+  PlanDraft ..> Plan : planId
+  Recording ..> Track : trackId
+```
+
+- 囲みが集約の境界で、`<<AggregateRoot>>` が集約ルート（記録の集約だけは記録中の間メモリにだけある）。`*--` は集約の中にあり、集約と一緒に読み書きするもの。
+- 点線の矢印は集約をまたぐ id での参照（ラベルがどの id で指すか）。集約は相手を id でしか持たない。
+- 行きたい・訪問済みの印のような値は箱にしない（[specs/model.md](../specs/model.md) と同じく、場所が持つもの）。
 
 ### 場所（`Place`）
 
@@ -157,18 +260,18 @@ ViewModel ─▶ クエリの interface（domain/query）─▶ 実装（Room �
 
 イベントを受け、同じトランザクションで別の集約を読んで直す。**判断は受け手の集約のメソッドに置き、ポリシーは事実を集めて渡すだけ**にする。
 
-| イベント                         | ポリシー                                         | 直す集約 |
-| -------------------------------- | ------------------------------------------------ | -------- |
-| `StopsChanged`                   | 変わった場所の行きたいを立ち寄りの事実に合わせる | 場所     |
-| `StopsChanged`・`TrackDeleted`   | 結び付いた計画の状態を求め直す                   | 計画     |
-| `StopsChanged`・`TrackDeleted`   | どこからも使われない自動の場所を回収する         | 場所     |
-| `PlaceMerged`                    | 立ち寄りを残る場所へ付け替える                   | 経路     |
-| `PlaceMerged`・`PlaceDeleted`    | 計画の行を付け替える・消す                       | 計画     |
-| `StopEnded`（記録）              | 経路に立ち寄りを足す                             | 経路     |
-| `StopStarted`（記録）            | 場所を確保する                                   | 場所     |
-| `RecordingFinished`              | 補正を確定し、総移動距離を焼き込み、経路を閉じる | 経路     |
-| `PointsRecorded`                 | 補正の点を足す（投影）                           | —        |
-| `PlanSaved`・`PlanStatusChanged` | 版・状態の変化を書き足す                         | —        |
+| 出す集約 | イベント                         | ポリシー                                         | 直す集約・書き足すもの |
+| -------- | -------------------------------- | ------------------------------------------------ | ---------------------- |
+| 記録     | `StopStarted`                    | 場所を確保する                                   | 場所                   |
+| 記録     | `StopEnded`                      | 経路に立ち寄りを足す                             | 経路                   |
+| 記録     | `RecordingFinished`              | 補正を確定し、総移動距離を焼き込み、経路を閉じる | 経路                   |
+| 記録     | `PointsRecorded`                 | 補正の点を足す（投影）                           | 補正後の点             |
+| 経路     | `StopsChanged`                   | 変わった場所の行きたいを立ち寄りの事実に合わせる | 場所                   |
+| 経路     | `StopsChanged`・`TrackDeleted`   | どこからも使われない自動の場所を回収する         | 場所                   |
+| 経路     | `StopsChanged`・`TrackDeleted`   | 結び付いた計画の状態を求め直す                   | 計画                   |
+| 場所     | `PlaceMerged`                    | 立ち寄りを残る場所へ付け替える                   | 経路                   |
+| 場所     | `PlaceMerged`・`PlaceDeleted`    | 計画の行を付け替える・消す                       | 計画                   |
+| 計画     | `PlanSaved`・`PlanStatusChanged` | 版・状態の変化を書き足す                         | 版・状態の変化         |
 
 - **輪を作らない**。ポリシーが出したイベントが、また元のポリシーを呼ばないようにする（例: 付け替えで出る `StopsChanged` は行きたいの見直しに進むが、
   場所の回収は `PlaceDeleted` を出しても、消える場所には立ち寄りも計画の行も無いので止まる）。ポリシーを足すときは、この表で流れをたどる。

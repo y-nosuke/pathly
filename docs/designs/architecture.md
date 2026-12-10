@@ -193,7 +193,7 @@ ViewModel は `TrackingController` が公開する Flow と suspend 関数だけ
 
 Room の Entity（永続化の都合）とドメインモデル（画面・ロジックの都合）を分け、境界で変換する。
 DB スキーマの都合が presentation に漏れないようにするため。物理スキーマの詳細は
-[model.md](../specs/model.md)（概念）／[places.md](places.md)・[smoothing.md](smoothing.md)（物理）。
+[model.md](../specs/model.md)（概念）／[database.md](database.md)（テーブル）／[places.md](places.md)・[smoothing.md](smoothing.md)（物理）。
 
 ### StateFlow に統一（LiveData 不使用）
 
@@ -227,6 +227,7 @@ Navigation-Compose（`presentation/navigation/`）でボトムナビ4タブ＋�
 - 実装規約・パッケージツリー・ビルド制約: [CLAUDE.md](../../CLAUDE.md)
 - 画面仕様: [screens.md](../specs/screens.md)
 - データモデル（概念）: [model.md](../specs/model.md)
+- テーブル設計: [database.md](database.md)
 - ドメインモデル（集約・値オブジェクト・イベント）: [domain-model.md](domain-model.md)
 - 補正・立ち寄り・場所の設計: [smoothing.md](smoothing.md) / [stops.md](stops.md) / [places.md](places.md)
 - ログ / テスト / セキュリティ: [logging.md](logging.md) / [testing.md](testing.md) / [security.md](security.md)

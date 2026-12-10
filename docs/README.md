@@ -33,7 +33,7 @@
 | [specs/backup.md](specs/backup.md)               | データの書き出し・読み込み                   |
 | [specs/crash-reports.md](specs/crash-reports.md) | 異常終了の記録（端末内に残す・設定で見る）   |
 | [specs/screens.md](specs/screens.md)             | 画面と遷移                                   |
-| [specs/model.md](specs/model.md)                 | データモデル（概念モデル・ER図）             |
+| [specs/model.md](specs/model.md)                 | データモデル（概念・つながり・消え方）       |
 | [specs/glossary.md](specs/glossary.md)           | 用語集（データ・処理の日英対応）             |
 
 ### 設計（How）— 詳細。**同名の仕様があれば、その作り方**
@@ -46,6 +46,7 @@
 | [designs/ui.md](designs/ui.md)                     | map / screens | 地図描画の共通化・非モーダルシート       |
 | [designs/ui-direction.md](designs/ui-direction.md) | screens       | 画面の型・確認と保存の決まり・棚卸し     |
 | [designs/architecture.md](designs/architecture.md) | —             | レイヤーと依存の向き・構成の判断         |
+| [designs/database.md](designs/database.md)         | model         | テーブルの関係・削除の作り・索引         |
 | [designs/domain-model.md](designs/domain-model.md) | model         | 集約・値オブジェクト・イベント・ポリシー |
 | [designs/security.md](designs/security.md)         | security      | 暗号化の可否・鍵・API キー・権限の持ち場 |
 | [designs/logging.md](designs/logging.md)           | —             | ログの規約                               |
@@ -110,7 +111,7 @@
 - **設計判断（なぜ・没案）は ADR に、設計書には現状の概略を** → 設計書は「今どうなっているか」を読むためのもの。決定の背景・却下した案は [adr/](adr/) に 1 決定 1 ファイルで残し、設計書からは参照リンクに留める（設計書が経緯で薄まらないように）。
   - 線引きの目安: **一文で足りる「なぜ」は設計書に残してよい**（読むのに要る前提）。「かつては〜だった」「旧〜は廃止した」のように**過去の姿を説明し始めたら ADR へ移す**。ADR は実装より**あとから書いてもよい**。
 - **終わった作業の記録を設計書に残さない** → 「段階リリース 1〜7（済）」のような進捗・移行手順は、完了した時点で消す。進捗は [roadmap.md](roadmap.md)、マイグレーションの手順は `DatabaseMigrations` と `schemas/*.json` が正。
-- **テーブルの列定義を設計書に写さない** → 概念モデルは [specs/model.md](specs/model.md)、実体は Room エンティティ。設計書には「なぜその形か」（外部キーを CASCADE にする/しない、行の有無に意味がある、など）だけ書く。二重管理すると必ず片方が腐る。
+- **テーブルの列定義を設計書に写さない** → 概念モデルは [specs/model.md](specs/model.md)、テーブルの関係は [designs/database.md](designs/database.md)、列の実体は Room エンティティと `schemas/*.json`。設計書には「なぜその形か」（外部キーを CASCADE にする/しない、行の有無に意味がある、など）だけ書く。二重管理すると必ず片方が腐る。
 - **振る舞いの約束は「〜のとき → 〜になる」の場面で書く** → 場面はそのままテストの名前と中身になる（ADR-0062）。
   例: 「50m の範囲に 3 分とどまる → 立ち寄りが 1 つできる」「スキーマに合わないファイルを読み込む → どこが違うかを出して断る」。
   新しく書く節・直す節から使い、今ある仕様を一斉に書き直さない。画面の並びのような形の約束は、今までどおり図と表で書く。
