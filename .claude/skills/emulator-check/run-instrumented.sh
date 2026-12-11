@@ -3,7 +3,8 @@
 #   .claude/skills/emulator-check/run-instrumented.sh
 #   .claude/skills/emulator-check/run-instrumented.sh -Pandroid.testInstrumentationRunnerArguments.class=com.pathly.xxx.YyyTest
 #
-# - 始める前に、エミュレータが応答して起動し終えているかを見る。駄目なら止めて起動し直す。
+# - テスト用の AVD（emulator-lib.sh の TEST_AVD）を、落ち着いた状態のスナップショットから起動する（保存はしない）。
+#   動いていればスナップショットに戻す。応答しない・別の AVD が動いているなら止めて起動し直す。
 # - テスト中は 1 分ごとに、adb が応答するかと、終わったテストの数（logcat の TestRunner の finished:）が
 #   増えているかを見る。どちらかが 3 回続けて駄目なら、gradle とエミュレータを止めて終了コード 125 で終える。
 #   （起動し直しても 3 分で起動し終わらないときも 125。）
@@ -13,47 +14,46 @@
 #   （エミュレータに触る前に待つ。LOCK_WAIT_MIN 分（既定 60）待っても順番が来なければ終了コード 123）。
 set -u
 . "$(dirname "$0")/watch-lib.sh"
+. "$(dirname "$0")/emulator-lib.sh"
 
-AVD=${AVD:-Pixel_10_API36}
 export ANDROID_SERIAL=$SERIAL # gradle もエミュレータだけに入れる（Wi-Fi のスマホを巻き込まない）
 RESULTS="$ANDROID_DIR/app/build/outputs/androidTest-results/connected"
 
-emulator_ready() {
-  [ "$(adb_e shell getprop sys.boot_completed 2> /dev/null | tr -d '\r')" = "1" ]
-}
-
-kill_emulator() {
-  adb_e emu kill > /dev/null 2>&1 || true
-  sleep 5
-  # emu kill も効かないほど固まっているとき。使っている AVD は 1 つだけなので名前で止める。
-  taskkill /F /IM qemu-system-x86_64.exe > /dev/null 2>&1 || true
-}
-
-start_emulator() {
-  "$SDK/emulator/emulator" -avd "$AVD" -no-snapshot-save -no-audio -no-boot-anim > /dev/null 2>&1 &
-  disown
-  local i
-  for i in $(seq 1 36); do
-    sleep 5
-    emulator_ready && return 0
-  done
-  return 1
+avd_name() {
+  adb_e emu avd name 2> /dev/null | head -1 | tr -d '\r'
 }
 
 acquire_check_lock "run-instrumented $*"
 
-if ! emulator_ready; then
+if emulator_ready && [ "$(avd_name)" = "$TEST_AVD" ]; then
+  # 動いていれば、前のテストの名残（入れたアプリ・ダイアログ）を残さないよう、保存した状態に戻す。
+  echo "スナップショット $TEST_SNAPSHOT に戻す。"
+  if ! adb_e emu avd snapshot load "$TEST_SNAPSHOT" 2> /dev/null | grep -q '^OK'; then
+    echo "戻せなかったので、止めて起動し直す。"
+    kill_emulator
+  fi
+  sleep 3
+fi
+if ! emulator_ready || [ "$(avd_name)" != "$TEST_AVD" ]; then
   # adb から見えなくても qemu が残っていることがある（そのまま起動すると 2 台目が別の番号で立ち上がる）。
+  # 別の AVD（画面を触る用など）が動いていても止める（触っている間は hold-check-lock.sh でロックを持つので、ここには来ない）。
   if tasklist 2> /dev/null | grep -qi '^qemu-system-x86_64' || timeout 10 "$ADB" devices 2> /dev/null | grep -q "^$SERIAL"; then
-    echo "エミュレータが応答しない（固まっているか、起動し終えていない）。止めて起動し直す。"
+    echo "動いているエミュレータ（$(avd_name)）を止めて、$TEST_AVD をスナップショットから起動する。"
     kill_emulator
   else
-    echo "エミュレータを起動する。"
+    echo "$TEST_AVD をスナップショットから起動する。"
   fi
-  if ! start_emulator; then
+  if ! start_emulator -snapshot "$TEST_SNAPSHOT" -no-snapshot-save; then
     echo "エミュレータが 3 分で起動し終わらなかった。"
     exit 125
   fi
+fi
+# スナップショットから起動していれば、保存したときの続き（落ち着くまで待ってから保存したので数分以上）になる。
+# 短ければ冷えた起動になっている（スナップショットが無い・エミュレータの更新で読めない）。起動の直後は重いので待つ。
+UPTIME=$(emulator_uptime)
+if [ "${UPTIME:-999999}" -lt 180 ]; then
+  echo "スナップショットから起動できなかった（冷えた起動）。create-test-avd.sh snapshot で作り直すこと。落ち着くまで待ってから始める。"
+  wait_settled || true
 fi
 
 # 別のブランチの開発版が入っていると、versionCode（コミット数）が下がって入らないことがある。消してから始める

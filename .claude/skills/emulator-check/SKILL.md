@@ -18,10 +18,38 @@ export MSYS_NO_PATHCONV=1   # 端末側のパス（/data/local/tmp 等）を Git
 - `adb devices` にスマホ（`adb-…._adb-tls-connect._tcp`）が居ても、以下はすべて **`-s emulator-5554` / `ANDROID_SERIAL=emulator-5554`** で打つ。
 - PC 側のパスを adb.exe に渡すときは `D:/root/...` の形（`/d/root/...` は adb.exe が読めない）。逆に `tar` など Git Bash のコマンドには `/d/...`。
 
-## 起動
+## テスト用の AVD とスナップショット
+
+エミュレータは **テスト用の AVD `Pathly_Test_API36`**（1 台）を、画面を触って見るのにも使う。
+CI（`android-build.yml`）と同じ Play なしの `google_apis`・API 36・x86_64・`pixel_10a`（使っているスマホ）。メモリ 6GB・6 コア、
+カメラ・音・使わないセンサーは切ってある（GPS と加速度センサーは残す）。地図に要る Play 開発者サービスは入っている。
+名前・イメージは `emulator-lib.sh`、設定は `create-test-avd.sh` が正。
+
+起動の直後は重い（load が数十まで上がり、ランチャーや systemui の「応答なし」がテストのフォーカスを奪う。#364）。
+このため、**冷えた状態から起動して落ち着くまで待った状態を、スナップショット `pathly_test` に保存してあり**、
+`run-instrumented.sh` は毎回そこから起動する（`-snapshot pathly_test -no-snapshot-save`。動いていればそこに戻す）。
+アニメーションは切ってあり、裏のコンパイル（bg-dexopt）も済ませてある。
+
+作る・作り直すときは、段ごとに回す（**手元の環境を変えるので、Claude は 1 つずつユーザーに確かめてから**）:
 
 ```bash
-"$SDK/emulator/emulator" -avd Pixel_10_API36 -no-snapshot-save -no-audio -no-boot-anim > /dev/null 2>&1 &
+.claude/skills/emulator-check/create-test-avd.sh image      # システムイメージを入れる（C: の SDK に 4GB ほど）
+.claude/skills/emulator-check/create-test-avd.sh avd        # AVD を作る（あれば消して作り直す）
+.claude/skills/emulator-check/create-test-avd.sh snapshot   # エミュレータを止めてから。冷えた起動 → 落ち着いたら保存（run_in_background で）
+```
+
+スナップショットを作り直すのは:
+
+- `run-instrumented.sh` が「スナップショットから起動できなかった（冷えた起動）」と出したとき。エミュレータを更新すると
+  前のスナップショットが読めなくなる。そのまま回すと、落ち着くまで待ってから始める（遅いが落ちはしない）。
+- AVD の設定やシステムイメージを変えたとき（`avd` から）。
+
+## 起動
+
+画面を触って見るときも、スナップショットから起動する（落ち着いた状態から始まり、閉じれば元に戻る）。
+
+```bash
+"$SDK/emulator/emulator" -avd Pathly_Test_API36 -snapshot pathly_test -no-snapshot-save -no-audio -no-boot-anim > /dev/null 2>&1 &
 for i in $(seq 1 60); do
   [ "$($ADB -s emulator-5554 shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')" = "1" ] && break; sleep 5
 done
@@ -37,7 +65,7 @@ Bash ツールで起動するときは、起動と待ちを 1 回の呼び出し
 メモリ不足に見えるが、メモリを増やしても直らない。
 
 - 確かめ方: PC の CPU 使用率は低いのに、エミュレータの中の負荷（`$ADB -s emulator-5554 shell cat /proc/loadavg`）が
-  コア数（4）を大きく超え、`qemu-system-x86_64` の CPU 時間がほとんど増えない
+  コア数（6）を大きく超え、`qemu-system-x86_64` の CPU 時間がほとんど増えない
   （PowerShell で `(Get-Process qemu-system-x86_64).TotalProcessorTime` を 10 秒あけて 2 回見る）。
 - 直し方: **ユーザーに**管理者の PowerShell で次を実行してもらう（システムの設定なので Claude は実行しない）。
   設定済み（2026-09-27）。戻すときは `disable` を `reset` に。
@@ -46,8 +74,7 @@ Bash ツールで起動するときは、起動と待ちを 1 回の呼び出し
   powercfg /powerthrottling disable /path "C:\Users\yoichi\AppData\Local\Android\Sdk\emulator\qemu\windows-x86_64\qemu-system-x86_64.exe"
   ```
 
-- AVD（`D:\dev\avd\Pixel_10_API36.avd\config.ini`）は `hw.ramSize=4096M`・`hw.gpu.enabled=yes`・`hw.gpu.mode=host`。
-  2G・GPU なしだった頃はスクリーンショットが真っ白になることがあった。
+- AVD は `hw.gpu.enabled=yes`・`hw.gpu.mode=host`。メモリ 2G・GPU なしだった頃はスクリーンショットが真っ白になることがあった。
 - 効いていれば、起動（`boot_completed` まで）は 30 秒前後、落ち着いた後の負荷は 2 前後。
 - **起動したままのエミュレータは、PC のスリープ明けに固まっていることがある**（qemu の CPU 時間が 0 のまま、
   `adb shell` も戻らない。2026-11-18）。`run-instrumented.sh` は始める前にこれを見て、起動し直す。
@@ -61,7 +88,8 @@ Bash ツールで起動するときは、起動と待ちを 1 回の呼び出し
 # 1 クラスだけ: .claude/skills/emulator-check/run-instrumented.sh -Pandroid.testInstrumentationRunnerArguments.class=com.pathly.xxx.YyyTest
 ```
 
-- 始める前に、エミュレータが応答して起動し終えているかを見る。応答しなければ止めて起動し直す。起動していなければ起動する。
+- テスト用の AVD をスナップショット `pathly_test` から起動する。動いていればスナップショットに戻す（前のテストの名残を残さない）。
+  応答しない・別の AVD が動いているなら止めて起動し直す。冷えた起動になったら警告を出し、落ち着くまで待ってから始める。
 - 別のブランチの開発版が入っていれば、アンインストールしてから始める（versionCode が下がって入らないことがあるため）。
 - テスト中は 1 分ごとに、adb が応答するかと、終わったテストの数（logcat の `TestRunner` の `finished:`）が
   増えているかを見る。どちらかが 3 回続けて駄目なら、gradle とエミュレータを止めて

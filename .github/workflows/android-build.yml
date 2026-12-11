@@ -108,14 +108,24 @@ jobs:
           sudo udevadm control --reload-rules
           sudo udevadm trigger --name-match=kvm
 
+      # ランナーに入っている cmdline-tools は古く、pixel_10a の端末定義が無い（avdmanager が AVD を作れない）。
+      # emulator-runner は cmdline-tools/latest の avdmanager を使うので、そこを手元と同じ 23.0 に置き換える
+      - name: Update cmdline-tools
+        run: |
+          curl -sSfL -o "$RUNNER_TEMP/cmdline-tools.zip" https://dl.google.com/android/repository/commandlinetools-linux-16111833_latest.zip
+          unzip -q "$RUNNER_TEMP/cmdline-tools.zip" -d "$RUNNER_TEMP/cmdline-tools"
+          rm -rf "$ANDROID_HOME/cmdline-tools/latest"
+          mv "$RUNNER_TEMP/cmdline-tools/cmdline-tools" "$ANDROID_HOME/cmdline-tools/latest"
+          "$ANDROID_HOME/cmdline-tools/latest/bin/avdmanager" list device -c | grep -x pixel_10a
+
       - name: Run instrumented tests
         uses: reactivecircus/android-emulator-runner@v2
         with:
           api-level: 36
           target: google_apis
           arch: x86_64
-          # 既定の端末は画面が小さく、UI テストで下のほうの要素が画面外になって落ちる。手元と同じく Pixel 相当にする
-          profile: pixel_7
+          # 既定の端末は画面が小さく、UI テストで下のほうの要素が画面外になって落ちる。使っているスマホ・手元の AVD と同じにする
+          profile: pixel_10a
           disable-animations: true
           emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
           working-directory: android
