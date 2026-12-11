@@ -64,7 +64,7 @@
 
 - **再解析**: `detectMissingStops(trackId)` が保存済みの補正点列を `StopDetector` にかけ、
   **既存の立ち寄りと時間帯が重ならない候補**（`StopCandidate` ＝検出＋表示名）を返す。永続化しない。
-  選ばれた分を `addStops(trackId, 選択分)` で保存する。
+  選ばれた分を `StopEditUseCase.addCandidates(trackId, 選択分)` で経路に足して保存する。
   - 候補の名前は、近くに命名済み place があれば**再利用（無料）**、無ければオンライン時のみ Places を 1 回。
     追加時はその名前を焼き込むので **Places を二度叩かない**。
   - **候補が施設 ID を持っていれば、place の同定もそれで行う**（`findOrCreateByGooglePlaceId`）。
@@ -74,14 +74,13 @@
   - **記録中は候補を境界以前に絞る**。`detectMissingStops` は `detectionHighWaterMillis` に境界エントリが
     あれば `departure <= 境界` で絞り、ライブ検出が受け持つ末尾・滞在中を外して二重登録を防ぐ。
     終了済みの経路は境界エントリが無いので全点が対象。境界は削除で下がらないため、消した過去は候補に残る。
-- **立ち寄りを追加**: `addManualStop(trackId, lat, lng, arrival, departure, name, googlePlaceId, googleName)`。
-  到着/出発は指した地点の最寄り軌跡点から導出する。近接確認の要否判断まで含めた手順は
-  `domain/usecase/AddManualStopUseCase`（記録画面と共有）。
+- **立ち寄りを追加**: `AddManualStopUseCase.addWithNearbyCheck`（記録画面と共有）。近接確認の要否を決め、場所を決めて（`StopPlaces.placeForManualStop`）
+  経路に立ち寄りを足す。到着/出発は指した地点の最寄り軌跡点から導出する。
   - 地図の空き地点（`ManualStopOrigin.MapPoint`）から足すときは、近接確認を通ったら `forceNewPlace = true`
     （近くの登録済みの場所とは別の場所にする。場所の登録と同じ）。「今ここ」は GPS の誤差があるので `false`（30m の座標同定）。
-  - **手動追加した立ち寄りは自動命名しない。** `addManualStop` は常に `place_resolutions` 行を残すので、
+  - **手動追加した立ち寄りは自動命名しない。** 手動追加の場所は常に `place_resolutions` 行を残すので、
     ライブ検出の自動命名がユーザーの入力（または「名前なし」の選択）を上書きしない。
-- **既存の場所へ紐付け**: `addManualStopForPlace`。新規 place を作らずに訪問だけ足す。
+- **既存の場所へ紐付け**: `AddManualStopUseCase.addForExistingPlace`。新規 place を作らずに訪問だけ足す。
 - **名前で探して足す**: `presentation/common/PlaceNameSearchField`（キーワード検索の共通部品）で
   施設を選べる。座標だけを頼りにすると、地図に POI が出ていない場所・代表点が敷地の中心にある広い施設は
   選べないため。出す場所は 2 つ。
@@ -91,17 +90,17 @@
   - **入力シート（`ManualStopSheet`）**: 施設がまだ決まっていない起点（地図の空き地点・「今ここ」）だけ。
     POI 起点・既存の場所への紐付けは施設が確定済みなので出さない。
     どちらも選ぶと `googlePlaceId` と**施設の座標**が確定する。
-- **選び直し（この訪問だけ付け替え）**: `reassignStopPlace`。POI 候補を選べば施設の同一性で同定した place へ、
+- **選び直し（この訪問だけ付け替え）**: `StopEditUseCase.reassign`。POI 候補を選べば施設の同一性で同定した place へ、
   名前だけ手入力なら元の座標で新しい USER 場所を作る。**他の経路・訪問は不変**
   （→ [ADR-0007](../adr/0007-reassign-stop-this-visit-only.md)）。
   - ダイアログの中身は場所詳細の「Google で情報を取得」と**同じ** `NearbyCandidatePickerDialog`。
     近くの候補に出ない施設のために**名前での検索**も出す（両画面とも同じ `PlaceNameSearchField`）。
     テキスト欄が2つ並ぶが役目は別で、上は**自分で付ける名前**、下は**施設の検索**。
-- **滞在期間の編集**: `updateStopDuration(stopId, arrival, departure)` が `stops` の到着・出発だけを
-  更新する。**GPS 点・補正後の点は触らない**（観測した事実は変えない）。到着が出発以降になる指定は
-  書かずに捨てる。画面は手動追加と同じ `StopRangeEditor`（軌跡点のインデックスで調整）を使うので、
+- **滞在期間の編集**: `StopEditUseCase.changePeriod(trackId, stopId, arrival, departure)` が立ち寄りの到着・出発だけを
+  変える。**GPS 点・補正後の点は触らない**（観測した事実は変えない）。出発が到着より前になる指定は
+  書かずに捨てる（同じ時刻は書く。期間の決まりは `StayPeriod`）。画面は手動追加と同じ `StopRangeEditor`（軌跡点のインデックスで調整）を使うので、
   保存される時刻は必ず**実在する点の時刻**になる。
-- **統合**: `mergeStops(stopIds)` が選んだ立ち寄りを 1 件にする。残すのは**到着が最も早い 1 件**
+- **統合**: `StopEditUseCase.merge(trackId, stopIds)`（決まりは `Track.mergeStops`）が選んだ立ち寄りを 1 件にする。残すのは**到着が最も早い 1 件**
   （id が変わらないので地図・一覧の対応が飛ばない）。期間は最も早い到着〜最も遅い出発、メモは
   到着順に連結（空白だけのメモは落とす）。**間に挟まっていた別の場所の立ち寄りは消さない**
   （その期間の内側に残る）。
@@ -121,8 +120,7 @@
 その結果として**期間の重なり（完全に含む「入れ子」を含む）が生じるが、これを禁止しない**。
 モールの中のカフェ、園内の施設という入れ子は現実に起きるので、禁止すると表せなくなる。
 
-- スキーマは変えない（`stops` の更新・削除だけ）。取り消しは削除と**同じ 1 スロット**に載せる
-  （`undoLastStopChange`）。
+- スキーマは変えない（`stops` の更新・削除だけ）。取り消しは削除と**同じ 1 スロット**（Unit of Work の控え）に載せる。
 - 手で編集した立ち寄りは、`detectMissingStops` の「既存と時間帯が重なる候補は除外」によって
   再解析の候補から自然に外れる。**「編集済み」フラグは持たせない。**
 
@@ -130,34 +128,31 @@
 
 ## 削除と孤立回収
 
-削除は単体・複数とも `deleteStops(stopIds)` に集約し、常に**訪問（stop）を消す**動作にする。
+削除は単体・複数とも `StopEditUseCase.delete(trackId, stopIds)` に集約し、常に**訪問（stop）を消す**動作にする。
 消した結果どこからも参照されなくなった place のうち、**検出由来（`DETECTED`）だけ**を回収する
 （条件は「残る stop がゼロ かつ wishlist 登録も行きたいの履歴もゼロ」）。由来の扱いは [places.md](places.md)。
 
-取り消しのために、削除前に **stop・回収する place・解決ログの実体を 1 件分だけ控える**。
-取り消し時は**元の id のまま再挿入**して復元する（`undoLastStopChange`）。
-
-この控えは**削除と統合で共用する**（スナックバーは常に最新の 1 件しか出さないので単一スロットで足りる）。
-統合は「消した行」に加えて「書き換えた行（残した 1 件の変更前）」を控え、取り消しでは再挿入と
-上書きの両方を行う。
+削除・統合は Unit of Work の `runUndoable` で書き、画面は返った `UndoToken` で取り消す。控えは書いた集約（経路・行きたいの変わった場所・
+回収した場所）の前の姿で、取り消しは**元の id のまま**保存し直す（→ [domain-model.md](domain-model.md) の「取り消し」）。
+控えは最新の 1 件だけで、記録中の検出などが同じ経路に立ち寄りを足したら捨てる（足した立ち寄りを取り消しで消さない）。
 
 ---
 
 ## 実装マップ
 
-| 要素                     | ファイル                                                                                                           |
-| ------------------------ | ------------------------------------------------------------------------------------------------------------------ |
-| 検出                     | `domain/model/StopDetector.kt`（返り値は `DetectedStop`・しきい値の定数もここ）                                    |
-| ドメイン                 | `domain/model/Stop.kt`, `DetectedStop.kt`                                                                          |
-| Entity / DAO             | `data/local/entity/StopEntity.kt`, `StopWithPlace.kt` / `data/local/dao/StopDao.kt`                                |
-| 記録中の検出・保存       | `service/LocationTrackingService.kt` → `LiveStopRepository.updateStopsForTrack`                                    |
-| ライブ立ち寄り中         | 記録中サービスの `StateFlow`（非永続）→ `data/tracking/TrackingController` → `presentation/tracking/`              |
-| 再解析                   | `StopRepository.detectMissingStops` / `addStops`                                                                   |
-| 手動追加                 | `addManualStop` / `domain/usecase/AddManualStopUseCase.kt` ＋ `presentation/stops/ManualStopSheet.kt`              |
-| 手動追加・付け替えの部品 | `presentation/stops/ManualStopActions.kt`（確認待ち・結果の一言まで含めて記録画面と経路詳細で共有）                |
-| 手動追加・付け替えの UI  | `presentation/stops/ManualStopHost.kt`（`ManualStopUi`・追加のシートと近接確認・選び直しのつなぎ込み）             |
-| 施設の名前検索           | `presentation/common/PlaceNameSearchField.kt`（追加シート・選び直し・場所詳細の紐付けで共用）                      |
-| 付け替え                 | `reassignStopPlace` ＋ `presentation/stops/StopReassignDialog.kt`                                                  |
-| 期間の編集               | `updateStopDuration` ＋ `presentation/stops/StopDurationSheet.kt`（区間UIは `ManualStopRange.kt` と共用）          |
-| 統合                     | `mergeStops` ＋ `presentation/history/TrackDetailSheet.kt` の選択バー（「まとめる」）                              |
-| 画面                     | `presentation/history/`（`TrackDetailScreen` / `TrackDetailMapLayer` / `TrackDetailSheet` / `TrackDetailDialogs`） |
+| 要素                     | ファイル                                                                                                            |
+| ------------------------ | ------------------------------------------------------------------------------------------------------------------- |
+| 検出                     | `domain/model/StopDetector.kt`（返り値は `DetectedStop`・しきい値の定数もここ）                                     |
+| ドメイン                 | `domain/track/Track.kt`（経路の集約と立ち寄りの決まり）, `domain/model/Stop.kt`（読み出し）, `DetectedStop.kt`      |
+| Entity / DAO             | `data/local/entity/StopEntity.kt`, `StopWithPlace.kt` / `data/local/dao/StopDao.kt`                                 |
+| 記録中の検出・保存       | `service/LocationTrackingService.kt` → `LiveStopRepository.updateStopsForTrack`                                     |
+| ライブ立ち寄り中         | 記録中サービスの `StateFlow`（非永続）→ `data/tracking/TrackingController` → `presentation/tracking/`               |
+| 再解析                   | `StopRepository.detectMissingStops` / `StopEditUseCase.addCandidates`                                               |
+| 手動追加                 | `domain/usecase/AddManualStopUseCase.kt` ＋ `presentation/stops/ManualStopSheet.kt`                                 |
+| 手動追加・付け替えの部品 | `presentation/stops/ManualStopActions.kt`（確認待ち・結果の一言まで含めて記録画面と経路詳細で共有）                 |
+| 手動追加・付け替えの UI  | `presentation/stops/ManualStopHost.kt`（`ManualStopUi`・追加のシートと近接確認・選び直しのつなぎ込み）              |
+| 施設の名前検索           | `presentation/common/PlaceNameSearchField.kt`（追加シート・選び直し・場所詳細の紐付けで共用）                       |
+| 付け替え                 | `StopEditUseCase.reassign` ＋ `presentation/stops/StopReassignDialog.kt`                                            |
+| 期間の編集               | `StopEditUseCase.changePeriod` ＋ `presentation/stops/StopDurationSheet.kt`（区間UIは `ManualStopRange.kt` と共用） |
+| 統合                     | `StopEditUseCase.merge` ＋ `presentation/history/TrackDetailSheet.kt` の選択バー（「まとめる」）                    |
+| 画面                     | `presentation/history/`（`TrackDetailScreen` / `TrackDetailMapLayer` / `TrackDetailSheet` / `TrackDetailDialogs`）  |

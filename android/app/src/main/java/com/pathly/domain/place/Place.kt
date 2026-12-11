@@ -9,6 +9,7 @@ import com.pathly.domain.shared.Coordinate
 import com.pathly.domain.shared.Note
 import com.pathly.domain.shared.PlaceId
 import com.pathly.domain.shared.PlaceName
+import com.pathly.domain.shared.StopId
 import com.pathly.domain.shared.VisitDate
 import java.time.Instant
 import java.time.ZoneId
@@ -189,6 +190,19 @@ class Place(
       }
     }
     return changed
+  }
+
+  /**
+   * 立ち寄りをまとめたとき、吸い込まれる立ち寄り（[absorbed]）で終わった回を、残る立ち寄り（[survivor]）で終わったことにする
+   * （訪問は残るので、履歴も残す → adr/0065）。立ち寄りが変わった後の見直し（[reconcileWithStops]）より先に呼ぶ。
+   * 見直しに任せると、後の回がある回は「戻せない回」として履歴から消えてしまう。
+   *
+   * @return 指し直した回があれば true（保存が要る）。
+   */
+  fun repointFulfillments(absorbed: Set<StopId>, survivor: StopId): Boolean {
+    if (fulfillments.none { it.stopId in absorbed }) return false
+    fulfillments = fulfillments.map { if (it.stopId in absorbed) it.copy(stopId = survivor) else it }
+    return true
   }
 
   /** 立ち寄りで終わった回で、終わらせた立ち寄りがもう無い（消えた・ほかの場所へ移った・到着が入れた日時より前になった）。 */

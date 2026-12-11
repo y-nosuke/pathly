@@ -1,0 +1,209 @@
+package com.pathly.domain.track
+
+import com.pathly.domain.shared.Note
+import com.pathly.domain.shared.PlaceId
+import com.pathly.domain.shared.StayPeriod
+import com.pathly.domain.shared.StopId
+import com.pathly.domain.shared.TrackId
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+/** 経路の集約の決まり（→ docs/specs/stops.md の「直す」「消す」・docs/designs/domain-model.md の「経路」）。 */
+class TrackTest {
+
+  private fun Track.events() = pullEvents()
+
+  // ---- 足す ----
+
+  @Test
+  fun addStop_appendsWithoutId_andReportsThePlace() {
+    val track = testTrack()
+    track.addStop(PlaceId(5), StayPeriod(at(10), at(20)), Note.of(" メモ "), at(30))
+
+    val stop = track.stops.single()
+    assertNull("保存すると id が付く", stop.id)
+    assertEquals(PlaceId(5), stop.placeId)
+    assertEquals("メモ", stop.note?.value)
+    assertEquals(listOf(StopsChanged(setOf(PlaceId(5)))), track.events())
+  }
+
+  @Test
+  fun addStop_sameArrivalAndDeparture_isAllowed() {
+    // 押してすぐ離れた「今ここを立ち寄り」（→ docs/specs/stops.md）。
+    val track = testTrack()
+    track.addStop(PlaceId(5), StayPeriod(at(10), at(10)), null, at(10))
+    assertEquals(1, track.stops.size)
+  }
+
+  // ---- 消す ----
+
+  @Test
+  fun removeStops_removesOnlyGivenIds_andReportsTheirPlaces() {
+    val track = testTrack(stops = listOf(testStop(1, 10, 0), testStop(2, 20, 30), testStop(3, 20, 60)))
+
+    val removed = track.removeStops(listOf(StopId(1), StopId(2), StopId(99)))
+
+    assertEquals(listOf(StopId(1), StopId(2)), removed.map { it.id })
+    assertEquals(listOf(StopId(3)), track.stops.map { it.id })
+    assertEquals(listOf(StopsChanged(setOf(PlaceId(10), PlaceId(20)))), track.events())
+  }
+
+  @Test
+  fun removeStops_unknownIds_changesNothing() {
+    val track = testTrack(stops = listOf(testStop(1, 10, 0)))
+    assertTrue(track.removeStops(listOf(StopId(99))).isEmpty())
+    assertEquals(1, track.stops.size)
+    assertTrue(track.events().isEmpty())
+  }
+
+  // ---- まとめる ----
+
+  @Test
+  fun mergeStops_keepsEarliest_coversWholeRange_andJoinsNotesInArrivalOrder() {
+    val track = testTrack(
+      stops = listOf(
+        testStop(2, 10, arrivalMin = 30, departureMin = 50, note = "後"),
+        testStop(1, 10, arrivalMin = 0, departureMin = 20, note = "先"),
+        testStop(3, 10, arrivalMin = 40, departureMin = 45),
+      ),
+    )
+
+    val merge = track.mergeStops(listOf(StopId(1), StopId(2), StopId(3)))!!
+
+    assertEquals(StopId(1), merge.survivorId)
+    assertEquals(setOf(StopId(2), StopId(3)), merge.absorbedIds)
+    assertEquals(3, merge.count)
+    val survivor = track.stops.single()
+    assertEquals(StayPeriod(at(0), at(50)), survivor.period)
+    assertEquals("先\n後", survivor.note?.value)
+    assertEquals(listOf(StopsChanged(setOf(PlaceId(10)))), track.events())
+  }
+
+  @Test
+  fun mergeStops_differentPlaces_isRefused() {
+    val track = testTrack(stops = listOf(testStop(1, 10, 0), testStop(2, 20, 30)))
+    assertNull(track.mergeStops(listOf(StopId(1), StopId(2))))
+    assertEquals(2, track.stops.size)
+    assertTrue(track.events().isEmpty())
+  }
+
+  @Test
+  fun mergeStops_singleStop_isRefused() {
+    val track = testTrack(stops = listOf(testStop(1, 10, 0), testStop(2, 10, 30)))
+    assertNull(track.mergeStops(listOf(StopId(1))))
+    assertTrue(track.events().isEmpty())
+  }
+
+  @Test
+  fun mergeStops_withIdNotOnThisTrack_isRefused() {
+    val track = testTrack(stops = listOf(testStop(1, 10, 0), testStop(2, 10, 30)))
+    assertNull(track.mergeStops(listOf(StopId(1), StopId(2), StopId(99))))
+    assertEquals(2, track.stops.size)
+    assertTrue(track.events().isEmpty())
+  }
+
+  // ---- 付け替える・期間・メモ ----
+
+  @Test
+  fun reassignStop_reportsBothOldAndNewPlace() {
+    val track = testTrack(stops = listOf(testStop(1, 10, 0)))
+
+    assertEquals(PlaceId(10), track.reassignStop(StopId(1), PlaceId(20)))
+
+    assertEquals(PlaceId(20), track.stops.single().placeId)
+    assertEquals(listOf(StopsChanged(setOf(PlaceId(10), PlaceId(20)))), track.events())
+  }
+
+  @Test
+  fun reassignStop_samePlace_isNoOp() {
+    val track = testTrack(stops = listOf(testStop(1, 10, 0)))
+    assertNull(track.reassignStop(StopId(1), PlaceId(10)))
+    assertTrue(track.events().isEmpty())
+  }
+
+  @Test
+  fun changeStopPeriod_rewritesOnlyThatStop_andReportsThePlace() {
+    val track = testTrack(stops = listOf(testStop(1, 10, 0), testStop(2, 20, 30)))
+
+    track.changeStopPeriod(StopId(2), StayPeriod(at(25), at(70)))
+
+    assertEquals(StayPeriod(at(25), at(70)), track.stops.first { it.id == StopId(2) }.period)
+    assertEquals(StayPeriod(at(0), at(10)), track.stops.first { it.id == StopId(1) }.period)
+    assertEquals(listOf(StopsChanged(setOf(PlaceId(20)))), track.events())
+  }
+
+  @Test
+  fun editStopNote_doesNotReportStopsChanged() {
+    // メモは立ち寄りの事実（どこにいつ着いたか）を変えないので、行きたいの見直しは要らない。
+    val track = testTrack(stops = listOf(testStop(1, 10, 0)))
+    track.editStopNote(StopId(1), Note.of("  夕飯  "))
+    assertEquals("夕飯", track.stops.single().note?.value)
+    assertTrue(track.events().isEmpty())
+  }
+
+  // ---- 経路 ----
+
+  @Test
+  fun rename_trimsAndBlankMeansUnnamed() {
+    val track = testTrack(name = "前")
+    track.rename("  鎌倉  ", at(1))
+    assertEquals("鎌倉", track.name)
+    track.rename("   ", at(2))
+    assertNull(track.name)
+    assertEquals(at(2), track.updatedAt)
+    assertEquals(listOf(TrackEdited(TrackId(1)), TrackEdited(TrackId(1))), track.events())
+  }
+
+  @Test
+  fun rename_sameName_isNoOp() {
+    val track = testTrack(name = "鎌倉")
+    track.rename("鎌倉 ", at(1))
+    assertEquals(T0, track.updatedAt)
+    assertTrue(track.events().isEmpty())
+  }
+
+  @Test
+  fun changeFavorite_reportsTrackEdited() {
+    val track = testTrack()
+    track.changeFavorite(true, at(1))
+    track.changeFavorite(true, at(2))
+    assertTrue(track.favorite)
+    assertEquals(listOf(TrackEdited(TrackId(1))), track.events())
+  }
+
+  @Test
+  fun start_thenFinish_closesOnce() {
+    val track = Track.start(T0)
+    assertTrue(track.recording)
+    assertNull(track.id)
+
+    val saved = testTrack(recording = true)
+    saved.finish(at(90), at(91))
+    saved.finish(at(120), at(121))
+
+    assertFalse(saved.recording)
+    assertEquals("2 回目は何もしない", at(90), saved.endTime)
+    assertEquals(listOf(TrackFinalized(TrackId(1))), saved.events())
+  }
+
+  @Test
+  fun bakeDistance_keepsName() {
+    val track = testTrack(name = "鎌倉")
+    track.bakeDistance(1234.5)
+    assertEquals(1234.5, track.totalDistanceMeters!!, 0.0)
+    assertEquals("鎌倉", track.name)
+  }
+
+  @Test
+  fun delete_reportsPlacesAndStopsThatGoAway() {
+    val track = testTrack(stops = listOf(testStop(1, 10, 0), testStop(2, 20, 30), testStop(3, 10, 60)))
+    track.delete()
+    assertEquals(
+      listOf(TrackDeleted(TrackId(1), setOf(PlaceId(10), PlaceId(20)), setOf(StopId(1), StopId(2), StopId(3)))),
+      track.events(),
+    )
+  }
+}

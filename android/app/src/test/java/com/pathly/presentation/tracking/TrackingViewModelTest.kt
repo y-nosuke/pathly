@@ -14,6 +14,9 @@ import com.pathly.domain.repository.StopRepository
 import com.pathly.domain.repository.WishlistRepository
 import com.pathly.domain.usecase.AddManualStopUseCase
 import com.pathly.domain.usecase.PlaceEditUseCase
+import com.pathly.domain.usecase.StopEditUseCase
+import com.pathly.domain.usecase.TrackEditUseCase
+import com.pathly.domain.usecase.TrackRecordingUseCase
 import io.mockk.coEvery
 import io.mockk.coVerify
 import io.mockk.every
@@ -58,6 +61,9 @@ class TrackingViewModelTest {
   private val mockWishlistRepository = mockk<WishlistRepository>(relaxed = true)
   private val mockPlaceEditUseCase = mockk<PlaceEditUseCase>(relaxed = true)
   private val mockAddManualStopUseCase = mockk<AddManualStopUseCase>(relaxed = true)
+  private val mockStopEditUseCase = mockk<StopEditUseCase>(relaxed = true)
+  private val mockTrackEditUseCase = mockk<TrackEditUseCase>(relaxed = true)
+  private val mockTrackRecording = mockk<TrackRecordingUseCase>(relaxed = true)
   private val mockPlaceSearchRepository = mockk<PlaceSearchRepository>(relaxed = true)
   private val mockSettingsRepository = mockk<SettingsRepository>(relaxed = true).also {
     every { it.showRegisteredPlaces(any()) } returns MutableStateFlow(false)
@@ -99,6 +105,9 @@ class TrackingViewModelTest {
     mockSettingsRepository,
     mockPlaceEditUseCase,
     mockAddManualStopUseCase,
+    mockStopEditUseCase,
+    mockTrackEditUseCase,
+    mockTrackRecording,
     mockPlaceSearchRepository,
   ).also { testDispatcher.scheduler.advanceUntilIdle() }
 
@@ -292,7 +301,7 @@ class TrackingViewModelTest {
 
     // 閉じてしまうと START_STICKY による自己回復（再起動したサービスが続きを記録する）が
     // 成立しなくなるため、finishTrack は呼ばない。
-    coVerify(exactly = 0) { mockRepository.finishTrack(any(), any()) }
+    coVerify(exactly = 0) { mockTrackRecording.finish(any(), any()) }
     assertNotNull("突き合わせが走ること", viewModel.uiState.value)
   }
 
@@ -358,7 +367,7 @@ class TrackingViewModelTest {
     // 素通しで閉じると、確定できていない経路が確定済みの顔で履歴に並ぶ。
     coVerify { mockRepository.updateSmoothedForTrack(9L, true) }
     coVerify { mockLiveStopRepository.updateStopsForTrack(9L, true) }
-    coVerify { mockRepository.finishTrack(9L, any()) }
+    coVerify { mockTrackRecording.finish(9L, any()) }
     val state = viewModel.uiState.value
     assertNull("中断ダイアログは閉じる", state.interruptedTrack)
     assertFalse("保存中の表示も戻る", state.isFinalizing)

@@ -48,12 +48,6 @@ interface StopDao {
   )
   fun observeStopRegionsByTrack(): Flow<List<TrackStopRegion>>
 
-  @Query("DELETE FROM stops WHERE trackId = :trackId")
-  suspend fun deleteByTrack(trackId: Long)
-
-  @Query("DELETE FROM stops WHERE id IN (:stopIds)")
-  suspend fun deleteByIds(stopIds: List<Long>)
-
   /** 指定した立ち寄りの実体（削除前のスナップショット取得・取り消し復元に使う）。 */
   @Query("SELECT * FROM stops WHERE id IN (:stopIds)")
   suspend fun getByIds(stopIds: List<Long>): List<StopEntity>
@@ -65,25 +59,6 @@ interface StopDao {
   /** その場所への訪問の総数（経路を問わない）。0 かつ行きたい登録も無ければ場所ごと回収してよい。 */
   @Query("SELECT COUNT(*) FROM stops WHERE placeId = :placeId")
   suspend fun countByPlace(placeId: Long): Int
-
-  /** 立ち寄り（訪問）のメモを更新する（stop 単位。null/空=メモ無し）。 */
-  @Query("UPDATE stops SET note = :note WHERE id = :stopId")
-  suspend fun updateNote(stopId: Long, note: String?)
-
-  /**
-   * 滞在期間（到着・出発）を書き換える。GPS 点・補正後の点は触らない（→ adr/0024）。
-   * 他の立ち寄りとの重なり（入れ子を含む）は禁止しない。
-   */
-  @Query("UPDATE stops SET arrivalTime = :arrivalTime, departureTime = :departureTime WHERE id = :stopId")
-  suspend fun updateDuration(stopId: Long, arrivalTime: Date, departureTime: Date)
-
-  /** 実体をそのまま上書きする（統合の取り消しで、変更前の行に戻すのに使う）。 */
-  @Update
-  suspend fun update(stop: StopEntity)
-
-  /** その立ち寄り（訪問）が指す場所を付け替える（誤検知の「この訪問だけ選び直し」）。 */
-  @Query("UPDATE stops SET placeId = :placeId WHERE id = :stopId")
-  suspend fun updatePlace(stopId: Long, placeId: Long)
 
   /**
    * ある場所を指す立ち寄りを**まとめて**別の場所へ付け替える（同じ施設と分かった place の統合）。

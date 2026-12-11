@@ -4,20 +4,23 @@ import com.pathly.domain.model.SameFacilityPending
 import com.pathly.domain.model.Stop
 import com.pathly.domain.repository.LiveStopRepository
 import com.pathly.domain.repository.PlaceRepository
-import com.pathly.domain.repository.StopRepository
+import com.pathly.domain.shared.UndoToken
 import com.pathly.domain.usecase.PlaceEditUseCase
+import com.pathly.domain.usecase.StopEditUseCase
 import com.pathly.presentation.common.failureMessage
 import com.pathly.presentation.history.SameFacilityReview
 import com.pathly.presentation.history.TrackStopActions
 import com.pathly.presentation.places.PlaceEditActions
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
@@ -38,7 +41,7 @@ import java.util.Date
 class StopEditActions internal constructor(
   private val scope: CoroutineScope,
   private val placeRepository: PlaceRepository,
-  private val stopRepository: StopRepository,
+  private val stopEditUseCase: StopEditUseCase,
   private val liveStopRepository: LiveStopRepository,
   private val placeEditUseCase: PlaceEditUseCase,
   trackId: Flow<Long?>,
@@ -46,6 +49,12 @@ class StopEditActions internal constructor(
   private val onError: (String) -> Unit,
 ) {
   private val trackId: StateFlow<Long?> = trackId.distinctUntilChanged().stateIn(scope, SharingStarted.Eagerly, null)
+
+  /**
+   * 立ち寄りを直す先の経路（最後に出していた経路）。記録を止めて [trackId] が null になった後も、開いたままの行の操作を
+   * その経路へ向ける（立ち寄りの id はその経路のもの）。
+   */
+  private val editTrackId: StateFlow<Long?> = trackId.filterNotNull().stateIn(scope, SharingStarted.Eagerly, null)
 
   /** 未取得（googlePlaceId 無し）の place 件数。「場所を取得」の帯を出すのに使う。 */
   val unresolvedCount: StateFlow<Int> = this.trackId
@@ -58,6 +67,12 @@ class StopEditActions internal constructor(
     .stateIn(scope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
   private val _sameFacilityDialogOpen = MutableStateFlow(false)
+
+  /** 直近の削除・統合の取り消しの番号（スナックバーの「取り消す」で使う。もっと新しい控えがあれば、取り消しは何もしない）。 */
+  private var lastUndoToken: UndoToken? = null
+
+  /** 実行中の削除・統合（取り消しは、これが終わって番号が決まってから行う）。 */
+  private var pendingChange: Job? = null
 
   /** 確認待ちを 1 件ずつ聞くダイアログを出しているか。 */
   val sameFacilityDialogOpen: StateFlow<Boolean> = _sameFacilityDialogOpen.asStateFlow()
@@ -108,7 +123,8 @@ class StopEditActions internal constructor(
 
   /** 立ち寄り（訪問）のメモを更新する（stop 単位。空文字なら消す）。 */
   fun updateStopNote(stopId: Long, note: String?) {
-    scope.launch { stopRepository.updateStopNote(stopId, note) }
+    val id = editTrackId.value ?: return
+    scope.launch { stopEditUseCase.editNote(id, stopId, note) }
   }
 
   /**
@@ -131,7 +147,8 @@ class StopEditActions internal constructor(
    * 他の立ち寄りと期間が重なっても（入れ子でも）そのまま保存する。
    */
   fun updateStopDuration(stopId: Long, arrivalTime: Date, departureTime: Date) {
-    scope.launch { stopRepository.updateStopDuration(stopId, arrivalTime, departureTime) }
+    val id = editTrackId.value ?: return
+    scope.launch { stopEditUseCase.changePeriod(id, stopId, arrivalTime, departureTime) }
   }
 
   /**
@@ -141,7 +158,9 @@ class StopEditActions internal constructor(
    */
   fun deleteStops(stopIds: List<Long>) {
     if (stopIds.isEmpty()) return
-    scope.launch { stopRepository.deleteStops(stopIds) }
+    val id = editTrackId.value ?: return
+    lastUndoToken = null
+    pendingChange = scope.launch { lastUndoToken = stopEditUseCase.delete(id, stopIds).undoToken }
   }
 
   /**
@@ -151,15 +170,26 @@ class StopEditActions internal constructor(
    */
   fun mergeStops(stopIds: List<Long>) {
     if (stopIds.size < 2) return
-    scope.launch {
-      val result = stopRepository.mergeStops(stopIds)
-      if (result == null) onError("同じ場所への立ち寄りだけまとめられます")
+    val id = editTrackId.value ?: return
+    lastUndoToken = null
+    pendingChange = scope.launch {
+      val result = stopEditUseCase.merge(id, stopIds)
+      if (result == null) onError("同じ場所への立ち寄りだけまとめられます") else lastUndoToken = result.undoToken
     }
   }
 
-  /** 直近の削除・統合を取り消して元に戻す（スナックバーの「取り消す」）。 */
+  /**
+   * 直近の削除・統合を取り消して元に戻す（スナックバーの「取り消す」）。削除・統合がまだ終わっていなければ、終わるのを待つ。
+   * 記録中の検出などが同じ経路を書いた後は戻せない（戻すと新しい立ち寄りを消す）ので、そう知らせる。
+   */
   fun undoStopChange() {
-    scope.launch { stopRepository.undoLastStopChange() }
+    val pending = pendingChange
+    scope.launch {
+      pending?.join()
+      val token = lastUndoToken ?: return@launch
+      lastUndoToken = null
+      if (!stopEditUseCase.undo(token)) onError("元に戻せませんでした（その後に経路が変わりました）")
+    }
   }
 
   /**

@@ -10,6 +10,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.pathly.domain.model.GpsTrack
 import com.pathly.domain.repository.GpsTrackRepository
+import com.pathly.domain.usecase.TrackEditUseCase
 import com.pathly.util.DateFormatters
 import com.pathly.util.Logger
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -39,6 +40,7 @@ import javax.inject.Singleton
 @Singleton
 class TrackDeletionQueue @Inject constructor(
   private val gpsTrackRepository: GpsTrackRepository,
+  private val trackEditUseCase: TrackEditUseCase,
 ) {
   /** 取り消しを待っている削除。[label] はスナックバーに出す経路の呼び名。 */
   data class Pending(val track: GpsTrack, val label: String)
@@ -90,7 +92,7 @@ class TrackDeletionQueue @Inject constructor(
     _pending.value = null
     scope.launch {
       try {
-        gpsTrackRepository.deleteTrack(pending.track)
+        trackEditUseCase.delete(pending.track.id)
         // 消えたことが一覧の元（DB の Flow）に届くまで隠したままにする。先に外すと、古い一覧で一瞬だけ行が戻って見える。
         withTimeoutOrNull(DB_UPDATE_WAIT_MS) {
           gpsTrackRepository.getAllTracks().first { tracks -> tracks.none { it.id == trackId } }

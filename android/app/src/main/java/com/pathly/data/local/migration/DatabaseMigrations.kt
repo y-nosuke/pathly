@@ -701,6 +701,40 @@ object DatabaseMigrations {
     db.execSQL("DELETE FROM wishlist_fulfillments WHERE id IN (SELECT f.id FROM wishlist_fulfillments f WHERE $lost)")
   }
 
+  /**
+   * v26 → v27（→ adr/0070・#365）: 行きたいの履歴が指す立ち寄り（`wishlist_fulfillments.stopId`）の外部キーを、
+   * SET NULL から確認を遅らせた NO ACTION（`DEFERRABLE INITIALLY DEFERRED`）にする。
+   * 立ち寄りを消しても DB は履歴を書き換えず、行きたいの見直しのポリシーが同じトランザクションで履歴を直す。
+   * 直し忘れた道があれば、コミットのときに外部キーの違反になって全部戻る。
+   * SQLite は外部キーを ALTER で変えられないので、表を作り直して行を移す（id も中身もそのまま）。
+   */
+  val MIGRATION_26_27 = loggedMigration(26, 27) { db ->
+    db.execSQL(
+      "CREATE TABLE IF NOT EXISTS `wishlist_fulfillments_new` (" +
+        "`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, " +
+        "`placeId` INTEGER NOT NULL, " +
+        "`priority` INTEGER NOT NULL, " +
+        "`wishedAt` INTEGER NOT NULL, " +
+        "`fulfilledAt` INTEGER, " +
+        "`source` TEXT NOT NULL, " +
+        "`stopId` INTEGER, " +
+        "FOREIGN KEY(`placeId`) REFERENCES `places`(`id`) ON UPDATE NO ACTION ON DELETE CASCADE , " +
+        "FOREIGN KEY(`stopId`) REFERENCES `stops`(`id`) ON UPDATE NO ACTION ON DELETE NO ACTION DEFERRABLE INITIALLY DEFERRED)",
+    )
+    db.execSQL(
+      "INSERT INTO `wishlist_fulfillments_new` (`id`, `placeId`, `priority`, `wishedAt`, `fulfilledAt`, `source`, `stopId`) " +
+        "SELECT `id`, `placeId`, `priority`, `wishedAt`, `fulfilledAt`, `source`, `stopId` FROM `wishlist_fulfillments`",
+    )
+    db.execSQL("DROP TABLE `wishlist_fulfillments`")
+    db.execSQL("ALTER TABLE `wishlist_fulfillments_new` RENAME TO `wishlist_fulfillments`")
+    db.execSQL(
+      "CREATE INDEX IF NOT EXISTS `index_wishlist_fulfillments_placeId` ON `wishlist_fulfillments` (`placeId`)",
+    )
+    db.execSQL(
+      "CREATE INDEX IF NOT EXISTS `index_wishlist_fulfillments_stopId` ON `wishlist_fulfillments` (`stopId`)",
+    )
+  }
+
   val ALL_MIGRATIONS = arrayOf(
     MIGRATION_1_2,
     MIGRATION_2_3,
@@ -727,6 +761,7 @@ object DatabaseMigrations {
     MIGRATION_23_24,
     MIGRATION_24_25,
     MIGRATION_25_26,
+    MIGRATION_26_27,
     // 将来のマイグレーションをここに追加
   )
 }

@@ -2,7 +2,14 @@ package com.pathly.domain.usecase
 
 import com.pathly.domain.model.RegisteredPlace
 import com.pathly.domain.repository.PlaceRepository
-import com.pathly.domain.repository.StopRepository
+import com.pathly.domain.shared.PlaceId
+import com.pathly.domain.shared.StayPeriod
+import com.pathly.domain.shared.TrackId
+import com.pathly.domain.shared.UnitOfWork
+import com.pathly.domain.shared.UnitOfWorkScope
+import com.pathly.domain.track.TrackRepository
+import com.pathly.util.Logger
+import java.time.Clock
 import java.util.Date
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -13,12 +20,20 @@ import javax.inject.Singleton
  * 「近くに既存の場所があれば紐付けるか確認する」という判断が、記録画面と経路詳細の
  * Composable にそれぞれ書かれていた（保留内容を持つ private data class も別々に定義されていた）。
  * 場所登録側（[PlaceEditUseCase.registerWithNearbyCheck]）と同じ形でここに集約する。
+ *
+ * 足すのは Unit of Work の中で、場所を決める（[StopPlaces]）→ 経路の集約に立ち寄りを足して保存する。行きたいの見直しは、集約が出す
+ * `StopsChanged` を受けたポリシーが行う。
  */
 @Singleton
 class AddManualStopUseCase @Inject constructor(
   private val placeRepository: PlaceRepository,
-  private val stopRepository: StopRepository,
+  private val unitOfWork: UnitOfWork,
+  private val tracks: TrackRepository,
+  private val stopPlaces: StopPlaces,
+  private val clock: Clock,
 ) {
+
+  private val logger = Logger("AddManualStopUseCase")
 
   /** 追加の結果。 */
   sealed interface AddResult {
@@ -63,18 +78,17 @@ class AddManualStopUseCase @Inject constructor(
         .firstOrNull { !isShownOnMap(it) }
         ?.let { return AddResult.NearbyFound(it) }
     }
-    val stopId = stopRepository.addManualStop(
-      trackId,
-      latitude,
-      longitude,
-      arrivalTime,
-      departureTime,
-      name,
-      googlePlaceId,
-      // 施設（googlePlaceId あり）は施設の同一性で同定するので、新規にはしない。
-      forceNewPlace = pointedOnMap && googlePlaceId == null,
-      googleName = googleName,
-    )
+    val stopId = addStop(trackId, arrivalTime, departureTime) {
+      stopPlaces.placeForManualStop(
+        latitude,
+        longitude,
+        name,
+        googlePlaceId,
+        googleName,
+        // 施設（googlePlaceId あり）は施設の同一性で同定するので、新規にはしない。
+        forceNewPlace = pointedOnMap && googlePlaceId == null,
+      )
+    }
     return AddResult.Added(stopId)
   }
 
@@ -87,16 +101,9 @@ class AddManualStopUseCase @Inject constructor(
     departureTime: Date,
     name: String?,
   ): AddResult.Added = AddResult.Added(
-    stopRepository.addManualStop(
-      trackId,
-      latitude,
-      longitude,
-      arrivalTime,
-      departureTime,
-      name,
-      googlePlaceId = null,
-      forceNewPlace = true,
-    ),
+    addStop(trackId, arrivalTime, departureTime) {
+      stopPlaces.placeForManualStop(latitude, longitude, name, googlePlaceId = null, googleName = null, forceNewPlace = true)
+    },
   )
 
   /**
@@ -108,5 +115,25 @@ class AddManualStopUseCase @Inject constructor(
     placeId: Long,
     arrivalTime: Date,
     departureTime: Date,
-  ): AddResult.Added = AddResult.Added(stopRepository.addManualStopForPlace(trackId, placeId, arrivalTime, departureTime))
+  ): AddResult.Added = AddResult.Added(addStop(trackId, arrivalTime, departureTime) { PlaceId(placeId) })
+
+  /**
+   * Unit of Work の中で場所を決め（[placeOf]）、経路に立ち寄りを足して保存し、足した立ち寄りの id を返す。
+   * 到着が出発より後なら作れない（[StayPeriod]）。経路が無ければ例外（画面が持つ経路が消えた）。
+   */
+  private suspend fun addStop(trackId: Long, arrivalTime: Date, departureTime: Date, placeOf: suspend UnitOfWorkScope.() -> PlaceId): Long {
+    val period = StayPeriod.of(arrivalTime, departureTime)
+    val id = TrackId(trackId)
+    return unitOfWork.run {
+      val track = checkNotNull(load(tracks, id)) { "経路 $trackId が無い" }
+      val before = track.stops.mapNotNull { it.id }.toSet()
+      val placeId = placeOf()
+      track.addStop(placeId, period, note = null, clock.instant())
+      save(tracks, track)
+      // 足した立ち寄りの id は保存で決まるので、読み直して新しい 1 件を取る。
+      val stopId = checkNotNull(load(tracks, id)).stops.mapNotNull { it.id }.single { it !in before }
+      logger.i("Added manual stop ${stopId.value} (place ${placeId.value}) for track $trackId")
+      stopId.value
+    }
+  }
 }

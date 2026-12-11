@@ -4,8 +4,8 @@ import com.pathly.domain.model.NearbyStopPrompt
 import com.pathly.domain.model.PlaceSearchResult
 import com.pathly.domain.model.RegisteredPlace
 import com.pathly.domain.repository.LiveStopRepository
-import com.pathly.domain.repository.StopRepository
 import com.pathly.domain.usecase.AddManualStopUseCase
+import com.pathly.domain.usecase.StopEditUseCase
 import com.pathly.presentation.common.failureMessage
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -26,7 +26,7 @@ import java.util.Date
 class ManualStopActions internal constructor(
   private val scope: CoroutineScope,
   private val addManualStopUseCase: AddManualStopUseCase,
-  private val stopRepository: StopRepository,
+  private val stopEditUseCase: StopEditUseCase,
   private val liveStopRepository: LiveStopRepository,
   private val trackId: () -> Long?,
   private val shownOnMap: () -> (RegisteredPlace) -> Boolean,
@@ -145,9 +145,10 @@ class ManualStopActions internal constructor(
 
   /** 誤検知の訂正: この訪問だけを、選んだ候補／手入力名の場所へ付け替える。 */
   override fun reassignStop(stopId: Long, chosen: PlaceSearchResult?, customName: String?) {
+    val id = trackId() ?: return
     scope.launch {
       try {
-        stopRepository.reassignStopPlace(stopId, chosen, customName)
+        stopEditUseCase.reassign(id, stopId, chosen, customName)
       } catch (e: Exception) {
         onError(failureMessage("場所を選び直せませんでした", e))
       }

@@ -15,6 +15,7 @@ import com.pathly.domain.repository.GpsTrackRepository
 import com.pathly.domain.repository.PlaceRepository
 import com.pathly.domain.repository.SettingsRepository
 import com.pathly.domain.repository.StopRepository
+import com.pathly.domain.usecase.TrackEditUseCase
 import com.pathly.presentation.common.ListMapMode
 import com.pathly.presentation.common.failureMessage
 import com.pathly.presentation.common.toggled
@@ -39,6 +40,7 @@ class HistoryViewModel @Inject constructor(
   private val stopRepository: StopRepository,
   private val settingsRepository: SettingsRepository,
   private val trackDeletionQueue: TrackDeletionQueue,
+  private val trackEditUseCase: TrackEditUseCase,
   private val savedStateHandle: SavedStateHandle,
 ) : ViewModel() {
 
@@ -263,7 +265,7 @@ class HistoryViewModel @Inject constructor(
   fun toggleFavorite(track: GpsTrack) {
     viewModelScope.launch {
       try {
-        gpsTrackRepository.setFavorite(track.id, !track.isFavorite)
+        trackEditUseCase.setFavorite(track.id, !track.isFavorite)
       } catch (e: Exception) {
         _uiState.update {
           it.copy(
@@ -278,7 +280,7 @@ class HistoryViewModel @Inject constructor(
   fun renameTrack(trackId: Long, name: String) {
     viewModelScope.launch {
       try {
-        gpsTrackRepository.renameTrack(trackId, name)
+        trackEditUseCase.rename(trackId, name)
       } catch (e: Exception) {
         _uiState.update {
           it.copy(

@@ -12,13 +12,11 @@ import com.pathly.domain.model.GpsPoint
 import com.pathly.domain.model.GpsTrack
 import com.pathly.domain.model.PlaceCategoryFacet
 import com.pathly.domain.model.PlaceRegion
-import com.pathly.domain.model.PlanStatusReason
 import com.pathly.domain.model.SmoothingParams
 import com.pathly.domain.model.TrackSegments
 import com.pathly.domain.model.TrackSmoother
-import com.pathly.domain.policy.ReconcileWishesPolicy
 import com.pathly.domain.repository.GpsTrackRepository
-import com.pathly.domain.shared.UnitOfWork
+import com.pathly.domain.usecase.TrackRecordingUseCase
 import com.pathly.util.Logger
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.catch
@@ -36,11 +34,9 @@ class GpsTrackRepositoryImpl @Inject constructor(
   private val gpsPointDao: GpsPointDao,
   private val smoothedPointDao: SmoothedPointDao,
   private val stopDao: StopDao,
-  // 結び付いた計画の状態を求め直す（経路の削除・記録の停止は計画の側のコードを通らないため → adr/0054）。
-  private val planHistory: PlanHistory,
-  // 経路を消すと立ち寄りも CASCADE で消えるので、行きたいを終えた立ち寄りが無くなったものを見直す（→ adr/0065）。
-  private val unitOfWork: UnitOfWork,
-  private val reconcileWishesPolicy: ReconcileWishesPolicy,
+  // 総移動距離は経路の集約を通して焼き込む（`gps_tracks` を書くのは経路の集約の Repository だけ）。
+  // 補正のロック（smoothingMutex）の中から Unit of Work のロックを取る。逆の順で取る道は作らない。
+  private val trackRecording: TrackRecordingUseCase,
 ) : GpsTrackRepository {
 
   private val logger = Logger("GpsTrackRepositoryImpl")
@@ -141,64 +137,6 @@ class GpsTrackRepositoryImpl @Inject constructor(
     }
   }
 
-  override suspend fun deleteTrack(track: GpsTrack) {
-    try {
-      val entity = GpsTrackEntity(
-        id = track.id,
-        startTime = track.startTime,
-        endTime = track.endTime,
-        isActive = track.isActive,
-        createdAt = track.createdAt,
-        updatedAt = track.updatedAt,
-      )
-      // 結び付きは CASCADE で消えるので、消す前に計画を控えて、消した後で状態を求め直す。
-      val planId = planHistory.planIdOfTrack(track.id)
-      // 経路を消すことと行きたいの見直しを 1 つの Unit of Work で行う（途中で落ちても、消えたのに行きたいが戻らない姿を残さない）。
-      // 経路の集約が `TrackDeleted` を出すようになったら（#365）、見直しはポリシーに任せる。
-      unitOfWork.run {
-        gpsTrackDao.deleteTrack(entity)
-        reconcileWishesPolicy.reconcileAll(this)
-      }
-      logger.i("Successfully deleted track ${track.id}")
-      planId?.let { planHistory.recompute(it, PlanStatusReason.TRACK_DELETED) }
-    } catch (e: Exception) {
-      logger.e("Repository operation failed", e)
-      throw e
-    }
-  }
-
-  override suspend fun finishTrack(trackId: Long, endTime: java.util.Date) {
-    try {
-      gpsTrackDao.finishTrack(trackId, endTime)
-      logger.i("Successfully finished track $trackId")
-    } catch (e: Exception) {
-      logger.e("Repository operation failed", e)
-      throw e
-    }
-    // 記録を止めても計画の状態は変わらない（完了は自動では付けず、止めたときに聞く → adr/0060）。
-  }
-
-  override suspend fun renameTrack(trackId: Long, name: String?) {
-    try {
-      // 空白のみは未命名（null）に正規化する。
-      gpsTrackDao.updateName(trackId, name?.trim()?.ifEmpty { null })
-      logger.i("Renamed track $trackId")
-    } catch (e: Exception) {
-      logger.e("Repository operation failed", e)
-      throw e
-    }
-  }
-
-  override suspend fun setFavorite(trackId: Long, favorite: Boolean) {
-    try {
-      gpsTrackDao.updateFavorite(trackId, favorite)
-      logger.i("Set favorite=$favorite for track $trackId")
-    } catch (e: Exception) {
-      logger.e("Repository operation failed", e)
-      throw e
-    }
-  }
-
   // 範囲（座標）はログに出さない（docs/designs/logging.md）。件数だけ残す。
   override suspend fun getFinishedTrackIdsInBounds(bounds: GeoBounds): Set<Long> {
     val ids = gpsTrackDao.getFinishedTrackIdsInBounds(bounds.south, bounds.west, bounds.north, bounds.east).toSet()
@@ -230,13 +168,13 @@ class GpsTrackRepositoryImpl @Inject constructor(
     val raw = gpsPointDao.getPointsByTrackIdSync(trackId).map { it.toGpsPoint() }
     if (raw.size < 2) {
       // 点が無い／1点だけの経路も距離を確定させる（一覧が未計算のまま残らないように）。
-      if (isFinal) gpsTrackDao.updateTotalDistance(trackId, 0.0)
+      if (isFinal) trackRecording.bakeDistance(trackId, 0.0)
       return
     }
 
     val smoothed = TrackSmoother.smooth(raw)
     // 確定時に総移動距離を焼き込む。一覧はこの値だけを読み、点をロードしない。
-    if (isFinal) gpsTrackDao.updateTotalDistance(trackId, TrackSmoother.totalDistanceMeters(smoothed))
+    if (isFinal) trackRecording.bakeDistance(trackId, TrackSmoother.totalDistanceMeters(smoothed))
     val half = SmoothingParams().window / 2
     val finalizedCount = if (isFinal) smoothed.size else (smoothed.size - half).coerceAtLeast(0)
 
@@ -261,7 +199,7 @@ class GpsTrackRepositoryImpl @Inject constructor(
       for (trackId in ids) {
         val smoothed = smoothedPointDao.getByTrack(trackId).map { it.toGpsPoint() }
           .ifEmpty { TrackSmoother.smooth(gpsPointDao.getPointsByTrackIdSync(trackId).map { it.toGpsPoint() }) }
-        gpsTrackDao.updateTotalDistance(trackId, TrackSmoother.totalDistanceMeters(smoothed))
+        trackRecording.bakeDistance(trackId, TrackSmoother.totalDistanceMeters(smoothed))
       }
       logger.i("Backfilled total distance for ${ids.size} tracks")
     } catch (e: Exception) {
@@ -320,7 +258,7 @@ class GpsTrackRepositoryImpl @Inject constructor(
     if (raw.size < 2) return
 
     val smoothed = TrackSmoother.smooth(raw)
-    gpsTrackDao.updateTotalDistance(trackId, TrackSmoother.totalDistanceMeters(smoothed))
+    trackRecording.bakeDistance(trackId, TrackSmoother.totalDistanceMeters(smoothed))
     smoothedPointDao.replaceForTrack(
       trackId,
       smoothed.mapIndexed { seq, point -> smoothedRow(trackId, seq, point) },

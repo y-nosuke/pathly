@@ -19,6 +19,7 @@ import com.pathly.data.local.dao.PlaceResolutionDao
 import com.pathly.data.local.dao.PlanDao
 import com.pathly.data.local.dao.SmoothedPointDao
 import com.pathly.data.local.dao.StopDao
+import com.pathly.data.local.dao.TrackAggregateDao
 import com.pathly.data.local.dao.VisitedPlaceDao
 import com.pathly.data.local.dao.WishlistDao
 import com.pathly.data.local.dao.WishlistFulfillmentDao
@@ -73,6 +74,7 @@ abstract class PathlyDatabase : RoomDatabase() {
   abstract fun placeDao(): PlaceDao
   abstract fun placeAggregateDao(): PlaceAggregateDao
   abstract fun stopDao(): StopDao
+  abstract fun trackAggregateDao(): TrackAggregateDao
   abstract fun smoothedPointDao(): SmoothedPointDao
   abstract fun placeResolutionDao(): PlaceResolutionDao
   abstract fun placeMergeDao(): PlaceMergeDao
@@ -88,7 +90,7 @@ abstract class PathlyDatabase : RoomDatabase() {
     const val DATABASE_NAME = "pathly_database"
 
     /** スキーマのバージョン。上げるときは DatabaseMigrations にマイグレーションを足す。 */
-    const val VERSION = 26
+    const val VERSION = 27
     private val logger = Logger("PathlyDatabase")
 
     @Volatile

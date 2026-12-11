@@ -32,10 +32,6 @@ interface GpsTrackDao {
   )
   fun getTrackListRows(): Flow<List<TrackListRow>>
 
-  /** 確定した総移動距離（メートル）を焼き込む。 */
-  @Query("UPDATE gps_tracks SET totalDistanceMeters = :meters WHERE id = :trackId")
-  suspend fun updateTotalDistance(trackId: Long, meters: Double)
-
   /** 完了済み経路の ID（保存済みの補正点を作り直す対象。記録中の経路はサービスが書いているので含めない）。 */
   @Query("SELECT id FROM gps_tracks WHERE isActive = 0")
   suspend fun getFinishedTrackIds(): List<Long>
@@ -77,6 +73,10 @@ interface GpsTrackDao {
   @Query("SELECT * FROM gps_tracks WHERE isActive = 1 ORDER BY startTime DESC LIMIT 1")
   fun getActiveTrackWithPoints(): Flow<GpsTrackWithPoints?>
 
+  /**
+   * 経路の行を入れる。**アプリの書き込みは経路の集約（`RoomTrackRepository`）を通す**ので、ここはテストの下ごしらえ用
+   * （`gps_tracks` を集約の外で書くと、丸ごとの保存で消える）。
+   */
   @Insert
   suspend fun insertTrack(track: GpsTrackEntity): Long
 
@@ -85,32 +85,6 @@ interface GpsTrackDao {
 
   @Update
   suspend fun updateTrack(track: GpsTrackEntity)
-
-  @Delete
-  suspend fun deleteTrack(track: GpsTrackEntity)
-
-  @Query("UPDATE gps_tracks SET isActive = 0, endTime = :endTime, updatedAt = :updatedAt WHERE id = :trackId")
-  suspend fun finishTrack(
-    trackId: Long,
-    endTime: java.util.Date,
-    updatedAt: java.util.Date = java.util.Date(),
-  )
-
-  /** 経路名を更新する（null/空で未命名に戻す）。 */
-  @Query("UPDATE gps_tracks SET name = :name, updatedAt = :updatedAt WHERE id = :trackId")
-  suspend fun updateName(
-    trackId: Long,
-    name: String?,
-    updatedAt: java.util.Date = java.util.Date(),
-  )
-
-  /** お気に入りフラグを更新する。 */
-  @Query("UPDATE gps_tracks SET isFavorite = :favorite, updatedAt = :updatedAt WHERE id = :trackId")
-  suspend fun updateFavorite(
-    trackId: Long,
-    favorite: Boolean,
-    updatedAt: java.util.Date = java.util.Date(),
-  )
 
   @Query("SELECT COUNT(*) FROM gps_tracks")
   suspend fun getTrackCount(): Int

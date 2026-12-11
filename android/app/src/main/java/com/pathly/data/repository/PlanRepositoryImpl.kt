@@ -154,6 +154,12 @@ class PlanRepositoryImpl @Inject constructor(
     planHistory.recompute(planId, PlanStatusReason.UNLINKED)
   }
 
+  override suspend fun planIdOfTrack(trackId: Long): Long? = planHistory.planIdOfTrack(trackId)
+
+  override suspend fun recomputeAfterTrackDeleted(planId: Long) {
+    planHistory.recompute(planId, PlanStatusReason.TRACK_DELETED)
+  }
+
   override suspend fun loadPlan(planId: Long): PlanDetail? {
     val plan = planDao.getPlan(planId) ?: return null
     return PlanDetail(plan.toPlan(), planDao.getItemsWithPlace(planId).map { it.toPlanItem() })

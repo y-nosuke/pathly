@@ -24,11 +24,11 @@ import com.pathly.R
 import com.pathly.data.local.dao.GpsPointDao
 import com.pathly.data.local.dao.GpsTrackDao
 import com.pathly.data.local.entity.GpsPointEntity
-import com.pathly.data.local.entity.GpsTrackEntity
 import com.pathly.domain.model.LocationAccuracy
 import com.pathly.domain.repository.GpsTrackRepository
 import com.pathly.domain.repository.LiveStopRepository
 import com.pathly.domain.repository.SettingsRepository
+import com.pathly.domain.usecase.TrackRecordingUseCase
 import com.pathly.util.Logger
 import com.pathly.util.PermissionUtils
 import dagger.hilt.android.AndroidEntryPoint
@@ -96,6 +96,10 @@ class LocationTrackingService : Service() {
 
   @Inject
   lateinit var liveStopRepository: LiveStopRepository
+
+  // 経路の行を作る・閉じるのは経路の集約を通す（`gps_tracks` を書くのは経路の集約の Repository だけ）。
+  @Inject
+  lateinit var trackRecording: TrackRecordingUseCase
 
   private val logger = Logger("LocationService")
 
@@ -220,7 +224,7 @@ class LocationTrackingService : Service() {
       when (command) {
         is Command.Start -> {
           currentTrackId = command.resumeTrackId
-            ?: gpsTrackDao.insertTrack(GpsTrackEntity(startTime = Date(), isActive = true))
+            ?: trackRecording.start()
           logger.d("Tracking track $currentTrackId (resumed=${command.resumeTrackId != null})")
           // 中断中にたまった生点があれば追いつかせる（新規トラックなら点が無いので no-op）。
           currentTrackId?.let { advance(it, isFinal = false) }
@@ -241,8 +245,8 @@ class LocationTrackingService : Service() {
             // 確定が終わらなければ isActive = 1 のまま残り、次の起動で「再開する／完了にする」
             // として現れる＝失敗が隠れない。
             advance(trackId, isFinal = true)
-            // 閉じたら、結び付いた計画の状態も求め直す（最後の日の後に止めたら完了になる → adr/0054）。
-            gpsTrackRepository.finishTrack(trackId, Date())
+            // 閉じても計画の状態は変えない（完了は自動では付けず、止めたときに聞く → adr/0060）。
+            trackRecording.finish(trackId, Date())
           }
           currentTrackId = null
         }

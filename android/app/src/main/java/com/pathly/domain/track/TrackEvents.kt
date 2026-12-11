@@ -1,0 +1,23 @@
+package com.pathly.domain.track
+
+import com.pathly.domain.shared.DomainEvent
+import com.pathly.domain.shared.PlaceId
+import com.pathly.domain.shared.StopId
+import com.pathly.domain.shared.TrackId
+
+// 経路の集約（[Track]）が出すイベント（→ docs/designs/domain-model.md の「経路」）。立ち寄りの変化は [StopsChanged]。
+
+/** 名前・お気に入りを変えた。受けるポリシーはまだ無い（アウトボックスは #369）。 */
+data class TrackEdited(val trackId: TrackId) : DomainEvent
+
+/** 記録を終えた（→ adr/0021）。受けるポリシーはまだ無い（計画は #366、記録の集約は #368）。 */
+data class TrackFinalized(val trackId: TrackId) : DomainEvent
+
+/**
+ * 経路を消した（立ち寄りも一緒に消える）。行を消すのはポリシーを回し終えた後なので、ポリシーが読む DB にはまだ立ち寄りが残っている。
+ * 受け手は [stopIds] を事実から外して判断する。
+ *
+ * @property placeIds 消える立ち寄りが指していた場所（その場所の行きたいが戻りうる → adr/0065）。
+ * @property stopIds 消える立ち寄り。
+ */
+data class TrackDeleted(val trackId: TrackId, val placeIds: Set<PlaceId>, val stopIds: Set<StopId>) : DomainEvent
