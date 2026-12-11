@@ -127,13 +127,22 @@ main の ruleset で **`build` と `instrumented-test` の両方が必須**（�
 - **地図を描く UI テストはクラッシュする**（Play 開発者サービスの地図が、テスト環境で必要なクラスを欠く）。地図は
   `mapContent` のスロットにしてあり、テストでは空を渡す。本番の見た目は変わらない。
 - **CI のエミュレータの既定は画面が小さい**: 下のほうの要素が画面外になり、UI テストが「表示されていない」「タップできない」で落ちた。
-  CI は `profile: pixel_7` にしている。
+  CI は `profile: pixel_10a`（使っているスマホ。手元の AVD も同じ）にしている。
 
 ## エミュレータの準備（Windows）
 
-- SDK は `C:\Users\yoichi\AppData\Local\Android\Sdk`。手元の AVD は `Pixel_10_API36`（android-36・google_apis_playstore・x86_64）。
+- SDK は `C:\Users\yoichi\AppData\Local\Android\Sdk`、AVD は `D:\dev\avd`（`ANDROID_AVD_HOME`）。
+- 手元の AVD はテスト用の `Pathly_Test_API36` の 1 台で、画面を触って見るのにも使う。**CI と同じ構成**（Play なしの
+  `google_apis`・API 36・x86_64・`pixel_10a`（使っているスマホ）・アニメーションなし）にして、手元と CI で結果がずれないようにしている。
+  メモリ 6GB・6 コア、カメラと使わないセンサーは切る。
+- **起動の直後は重い**ので、落ち着いた状態をスナップショット（`pathly_test`）に保存し、テストは毎回そこから起動する。
+  Play ストア入り・4GB・4 コアの AVD を冷えた状態から使っていた頃は、起動の直後に load が 35 まで上がり、ランチャーや
+  systemui の「応答なし」が画面テストのフォーカスを奪って落ち、時間の測定も回ごとに数倍ぶれた（#364・#374）。
+- 作り方・作り直すときは、スクリプト `create-test-avd.sh` とスキル `emulator-check` の「テスト用の AVD とスナップショット」。
 - `avdmanager` / `sdkmanager` は JDK 25 だと「Java 17 以上が必要」と誤って止まる。`JAVA_HOME` を Android Studio の JBR
   （`C:\Program Files\Android\Android Studio\jbr`）に向けると動く。Gradle は自前の JDK で動くので影響しない。
+  Git Bash から `sdkmanager.bat` に `system-images;android-36;…` を渡すと `;` で別々の引数に分かれる。`/` 区切り
+  （`system-images/android-36/google_apis/x86_64`）で渡す。`avdmanager` の `-k` は `;` 区切りでないと読まない。
 - 起動・テスト・APK を入れて触る手順は、Claude のスキル `.claude/skills/emulator-check/` にまとめてある。
 
 ## テスト実行
