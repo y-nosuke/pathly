@@ -52,7 +52,7 @@ import com.pathly.domain.model.PlanItem
 import com.pathly.domain.model.PlanPlace
 import com.pathly.domain.model.PlanSummary
 import com.pathly.domain.model.Stop
-import com.pathly.domain.repository.PlanRepository
+import com.pathly.domain.query.PlanQueries
 import com.pathly.presentation.history.SameFacilityReview
 import com.pathly.presentation.places.PlaceDeleteUndo
 import com.pathly.presentation.places.PlaceEditActions
@@ -111,12 +111,12 @@ class TrackingScreenTest {
     mockOnRequestPermission = mockk(relaxed = true)
     mockViewModel = mockk(relaxed = true)
     overlayViewModel = TrackOverlayViewModel(mockk(relaxed = true), mockk(relaxed = true))
-    planLinkPromptViewModel = PlanLinkPromptViewModel(mockk(relaxed = true), mockk(relaxed = true))
+    planLinkPromptViewModel = PlanLinkPromptViewModel(mockk(relaxed = true), mockk(relaxed = true), mockk(relaxed = true))
     planCompletePromptViewModel = PlanCompletePromptViewModel(mockk(relaxed = true), mockk(relaxed = true))
     // 地図に重ねる計画。計画の一覧と中身は本物の値で返す（テストごとに足す）。
     plansFlow = MutableStateFlow(emptyList())
     planDetails = mutableMapOf()
-    val planRepository = mockk<PlanRepository>(relaxed = true)
+    val planRepository = mockk<PlanQueries>(relaxed = true)
     io.mockk.every { planRepository.observePlans() } returns plansFlow
     io.mockk.every { planRepository.observeDatedPlans() } returns plansFlow.map { list -> list.map { it.plan }.filter { it.startDate != null } }
     coEvery { planRepository.loadPlan(any()) } answers { planDetails[firstArg()] }

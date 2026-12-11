@@ -90,7 +90,7 @@ abstract class PathlyDatabase : RoomDatabase() {
     const val DATABASE_NAME = "pathly_database"
 
     /** スキーマのバージョン。上げるときは DatabaseMigrations にマイグレーションを足す。 */
-    const val VERSION = 27
+    const val VERSION = 28
     private val logger = Logger("PathlyDatabase")
 
     @Volatile

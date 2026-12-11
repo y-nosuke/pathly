@@ -5,7 +5,6 @@ import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.pathly.data.local.PathlyDatabase
-import com.pathly.data.local.RoomTransactionRunner
 import com.pathly.data.local.entity.GpsTrackEntity
 import com.pathly.data.local.entity.PlaceEntity
 import com.pathly.domain.model.PlaceSource
@@ -18,12 +17,8 @@ import com.pathly.domain.model.newPlanDetail
 import com.pathly.domain.model.withDates
 import com.pathly.domain.model.withPlacesAdded
 import com.pathly.domain.model.withTitleAndNote
-import com.pathly.domain.repository.LiveStopRepository
 import com.pathly.domain.usecase.TrackEditUseCase
 import com.pathly.domain.usecase.TrackRecordingUseCase
-import io.mockk.every
-import io.mockk.mockk
-import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.runTest
@@ -44,7 +39,8 @@ class PlanStatusHistoryIntegrationTest {
 
   private lateinit var database: PathlyDatabase
   private lateinit var history: PlanHistory
-  private lateinit var plans: PlanRepositoryImpl
+  private lateinit var plans: PlanTestWindow
+  private val clock = MutableTestClock()
   private lateinit var trackRecording: TrackRecordingUseCase
   private lateinit var trackEdit: TrackEditUseCase
   private var nextId = -1L
@@ -57,13 +53,12 @@ class PlanStatusHistoryIntegrationTest {
     database = Room.inMemoryDatabaseBuilder(context, PathlyDatabase::class.java)
       .allowMainThreadQueries()
       .build()
-    history = PlanHistory(database.planDao())
+    val kit = PlaceAggregateTestKit(database, clock = clock)
+    history = kit.planHistory
     setNow(today, 12)
-    val liveStops = mockk<LiveStopRepository>(relaxed = true).also { every { it.currentStop } returns MutableStateFlow(null) }
-    plans = PlanRepositoryImpl(database.planDao(), liveStops, history, RoomTransactionRunner(database))
-    val kit = PlaceAggregateTestKit(database)
+    plans = kit.planWindow
     trackRecording = TrackRecordingUseCase(kit.unitOfWork, kit.tracks, kit.clock)
-    trackEdit = TrackEditUseCase(kit.unitOfWork, kit.tracks, plans, kit.clock)
+    trackEdit = TrackEditUseCase(kit.unitOfWork, kit.tracks, kit.clock)
   }
 
   @After
@@ -285,6 +280,7 @@ class PlanStatusHistoryIntegrationTest {
   private fun setNow(day: LocalDate, hour: Int) {
     val instant = day.atTime(hour, 0).atZone(zone).toInstant()
     history.now = { instant }
+    clock.now = instant
   }
 
   private suspend fun statusOf(planId: Long): PlanStatus = PlanStatus.of(database.planDao().getPlan(planId)!!.status)

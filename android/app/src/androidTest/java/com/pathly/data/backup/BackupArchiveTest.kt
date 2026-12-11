@@ -146,13 +146,13 @@ class BackupArchiveTest {
       PlanItemEntity(planId = planId, dayIndex = 2, position = 0, title = "昼ごはん", note = "駅前"),
     )
     planDao.insertItems(items)
-    planDao.upsertDraft(PlanDraftEntity(planId = planId, json = "{\"draft\":1}"))
-    planDao.upsertDraft(PlanDraftEntity(json = "{\"draft\":2}"))
+    val draftOfPlan = planDao.insertDraft(PlanDraftEntity(planId = planId, json = "{\"draft\":1}"))
+    planDao.insertDraft(PlanDraftEntity(json = "{\"draft\":2}"))
     // 結び付いた経路（v23）。
     val trackId = db.gpsTrackDao().insertTrack(GpsTrackEntity(startTime = Date(0), endTime = Date(1), isActive = false))
-    planDao.upsertPlanTrack(PlanTrackEntity(trackId = trackId, planId = planId, source = "START"))
+    planDao.insertPlanTracks(listOf(PlanTrackEntity(trackId = trackId, planId = planId, source = "START")))
     // 状態と変更の履歴（v24）。
-    planDao.updateStatus(planId, "CANCELLED", changedAt = Date(5))
+    planDao.updatePlan(planDao.getPlan(planId)!!.copy(status = "CANCELLED", statusChangedAt = Date(5)))
     val versionId = planDao.insertVersion(PlanVersionEntity(planId = planId, createdAt = Date(3), json = "{\"v\":1}"))
     val change = PlanStatusChangeEntity(planId = planId, changedAt = Date(5), status = "CANCELLED", reason = "MANUAL", versionId = versionId)
     planDao.insertStatusChange(change)
@@ -160,6 +160,8 @@ class BackupArchiveTest {
     val bytes = exportBytes(db)
 
     // 書き出したあとに計画を消す（読み込めば書き出した時点に戻るはず）。
+    // 下書きは別の集約なので、計画より先に消す（v28 の外部キーはコミットのときに確かめる）。
+    planDao.deleteDraft(draftOfPlan)
     planDao.deletePlan(planId)
     assertEquals(null, planDao.getPlan(planId))
 

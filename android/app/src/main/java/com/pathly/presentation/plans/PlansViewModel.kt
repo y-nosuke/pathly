@@ -5,7 +5,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.pathly.domain.model.PlanGroup
 import com.pathly.domain.model.PlanSummary
-import com.pathly.domain.repository.PlanRepository
+import com.pathly.domain.query.PlanQueries
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -28,7 +28,7 @@ data class PlansUiState(
 /** 計画の一覧（→ docs/specs/plans.md の「計画の一覧」）。 */
 @HiltViewModel
 class PlansViewModel @Inject constructor(
-  private val planRepository: PlanRepository,
+  private val planQueries: PlanQueries,
   private val savedStateHandle: SavedStateHandle,
 ) : ViewModel() {
 
@@ -36,7 +36,7 @@ class PlansViewModel @Inject constructor(
   private val collapsed = savedStateHandle.getStateFlow<List<String>>(KEY_COLLAPSED, arrayListOf(PlanGroup.FINISHED.name))
   private val query = savedStateHandle.getStateFlow(KEY_QUERY, "")
 
-  val uiState: StateFlow<PlansUiState> = combine(planRepository.observePlans(), query, collapsed) { plans, q, closed ->
+  val uiState: StateFlow<PlansUiState> = combine(planQueries.observePlans(), query, collapsed) { plans, q, closed ->
     val today = LocalDate.now()
     val matched = if (q.isBlank()) plans else plans.filter { it.plan.title.contains(q.trim(), ignoreCase = true) }
     val sections = groupPlans(matched, today).map { (group, sorted) ->

@@ -79,6 +79,7 @@ import com.pathly.domain.model.PlanItem
 import com.pathly.domain.model.PlanSlot
 import com.pathly.domain.model.PlanStatus
 import com.pathly.domain.model.PlanStatusRules
+import com.pathly.domain.shared.UndoToken
 import com.pathly.presentation.common.ConfirmDialog
 import com.pathly.presentation.common.DefaultMapLocation
 import com.pathly.presentation.common.FloatingSheet
@@ -137,7 +138,7 @@ import java.time.ZoneId
 fun PlanDetailRoute(
   viewModel: PlanDetailViewModel,
   onBack: () -> Unit,
-  onDeleted: (title: String) -> Unit,
+  onDeleted: (title: String, undoToken: UndoToken) -> Unit,
   onOpenPlace: (placeId: Long) -> Unit,
   onOpenTrack: (trackId: Long) -> Unit,
   /** ⋮ の「変更の履歴」（保存済みの計画だけ）。 */
@@ -152,7 +153,7 @@ fun PlanDetailRoute(
     viewModel.events.collect { event ->
       // スナックバーは出している間待つので、別に出す（待っている間に「画面を離れる」を取りこぼさないように）。
       when (event) {
-        is PlanDetailEvent.Deleted -> onDeleted(event.title)
+        is PlanDetailEvent.Deleted -> onDeleted(event.title, event.undoToken)
 
         PlanDetailEvent.Leave -> onBack()
 

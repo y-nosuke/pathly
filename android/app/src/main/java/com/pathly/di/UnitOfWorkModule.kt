@@ -1,13 +1,21 @@
 package com.pathly.di
 
+import com.pathly.data.repository.PlanHistory
 import com.pathly.data.repository.RoomPlaceRepository
 import com.pathly.data.repository.RoomPlaceStopsQueries
+import com.pathly.data.repository.RoomPlanDraftRepository
+import com.pathly.data.repository.RoomPlanRepository
 import com.pathly.data.repository.RoomStopPlaces
 import com.pathly.data.repository.RoomTrackRepository
 import com.pathly.data.repository.SessionWriteLock
 import com.pathly.domain.place.PlaceRepository
+import com.pathly.domain.plan.PlanDraftRepository
+import com.pathly.domain.plan.PlanHistoryWriter
+import com.pathly.domain.plan.PlanRepository
+import com.pathly.domain.policy.PlanHistoryProjection
 import com.pathly.domain.policy.Policy
 import com.pathly.domain.policy.ReconcileWishesPolicy
+import com.pathly.domain.policy.UnlinkDeletedTrackPolicy
 import com.pathly.domain.query.PlaceStopsQueries
 import com.pathly.domain.shared.WriteLock
 import com.pathly.domain.track.TrackRepository
@@ -58,8 +66,28 @@ abstract class UnitOfWorkModule {
   abstract fun bindStopPlaces(stopPlaces: RoomStopPlaces): StopPlaces
 
   @Binds
+  @Singleton
+  abstract fun bindPlanRepository(repository: RoomPlanRepository): PlanRepository
+
+  @Binds
+  @Singleton
+  abstract fun bindPlanDraftRepository(repository: RoomPlanDraftRepository): PlanDraftRepository
+
+  @Binds
+  @Singleton
+  abstract fun bindPlanHistoryWriter(history: PlanHistory): PlanHistoryWriter
+
+  @Binds
   @IntoSet
   abstract fun bindReconcileWishesPolicy(policy: ReconcileWishesPolicy): Policy
+
+  @Binds
+  @IntoSet
+  abstract fun bindUnlinkDeletedTrackPolicy(policy: UnlinkDeletedTrackPolicy): Policy
+
+  @Binds
+  @IntoSet
+  abstract fun bindPlanHistoryProjection(projection: PlanHistoryProjection): Policy
 
   companion object {
     /** 集約・ポリシーに渡す「今」（テストでは決まった時刻の Clock に差し替える）。 */

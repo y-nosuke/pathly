@@ -15,7 +15,6 @@ import com.pathly.domain.shared.TrackId
 import com.pathly.domain.track.Track
 import com.pathly.domain.usecase.TrackEditUseCase
 import com.pathly.domain.usecase.TrackRecordingUseCase
-import io.mockk.mockk
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.runBlocking
@@ -146,7 +145,7 @@ class RoomTrackRepositoryTest {
     // 記録を止めた後の補正（距離の焼き込み）と名前の変更・記録の終わりが重なっても、どれも経路の集約を Unit of Work のロックの中で
     // 読み書きするので、互いの値を上書きしない（→ #365）。
     val recording = TrackRecordingUseCase(kit.unitOfWork, kit.tracks, kit.clock)
-    val edit = TrackEditUseCase(kit.unitOfWork, kit.tracks, mockk(relaxed = true), kit.clock)
+    val edit = TrackEditUseCase(kit.unitOfWork, kit.tracks, kit.clock)
     val id = recording.start()
 
     listOf(

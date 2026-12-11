@@ -6,9 +6,9 @@ import com.pathly.domain.model.PlanActuals
 import com.pathly.domain.model.PlanTrackLink
 import com.pathly.domain.model.PlanTrackSource
 import com.pathly.domain.model.Stop
+import com.pathly.domain.query.PlanQueries
 import com.pathly.domain.repository.GpsTrackRepository
 import com.pathly.domain.repository.LiveStopRepository
-import com.pathly.domain.repository.PlanRepository
 import com.pathly.domain.repository.StopRepository
 import com.pathly.util.Logger
 import kotlinx.coroutines.CancellationException
@@ -80,7 +80,7 @@ internal class PlanDetailActuals(
   savedPlanId: Flow<Long>,
   /** 保存までの結び付きの予定（実際に結び付ける・外すのは保存のとき）。 */
   pendingLinks: Flow<PendingLinks>,
-  private val planRepository: PlanRepository,
+  private val planQueries: PlanQueries,
   private val gpsTrackRepository: GpsTrackRepository,
   private val stopRepository: StopRepository,
   private val liveStopRepository: LiveStopRepository,
@@ -91,11 +91,11 @@ internal class PlanDetailActuals(
   private val logger = Logger("PlanDetailActuals")
 
   private val links: Flow<List<PlanTrackLink>> = savedPlanId.distinctUntilChanged().flatMapLatest { id ->
-    if (id == 0L) flowOf(emptyList()) else planRepository.observePlanTracks(id)
+    if (id == 0L) flowOf(emptyList()) else planQueries.observePlanTracks(id)
   }
 
   /** 経路が結び付いている計画（経路の id → 計画の id と名前）。結び付ける画面で、ほかの計画からの付け替えを添える。 */
-  val trackPlans: StateFlow<Map<Long, Pair<Long, String>>> = planRepository.observeTrackPlans()
+  val trackPlans: StateFlow<Map<Long, Pair<Long, String>>> = planQueries.observeTrackPlans()
     .stateIn(scope, SharingStarted.WhileSubscribed(5_000), emptyMap())
 
   /** すべての経路（結び付ける画面の一覧と、結び付いた経路の名前・距離）。 */
@@ -104,8 +104,8 @@ internal class PlanDetailActuals(
 
   val state: StateFlow<PlanActualsState> = combine(
     links,
-    planRepository.observeTrackStarts(),
-    planRepository.observeTrackVisits(),
+    planQueries.observeTrackStarts(),
+    planQueries.observeTrackVisits(),
     gpsTrackRepository.getAllTracks(),
     pendingLinks,
   ) { links, starts, visits, tracks, pending ->

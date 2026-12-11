@@ -29,7 +29,7 @@ flowchart LR
 ## domain のパッケージ構成
 
 移した後の姿（まだ無いパッケージを含む）。今のパッケージ構成は [android/README.md](../../android/README.md) が正で、
-移し終えたらそちらの図に入れ、ここからは消す。`usecase/`・`place/`・`track/`・`policy/`・`query/`・`shared/` はもうある。
+移し終えたらそちらの図に入れ、ここからは消す。`usecase/`・`place/`・`track/`・`plan/`・`policy/`・`query/`・`shared/` はもうある。
 
 ```text
 com/pathly/domain/
@@ -277,14 +277,28 @@ classDiagram
 | 結び付いた経路（経路の id と結び付き方）   | `plan_tracks` |
 | 下書き（別の集約）                         | `plan_drafts` |
 
-| コマンド（例）                             | 出すイベント                |
-| ------------------------------------------ | --------------------------- |
-| 保存する（中身・結び付き）                 | `PlanSaved`（版を書く）     |
-| 完了・中止・取り消し                       | `PlanStatusChanged`         |
-| 状態を求め直す（ポリシーから）             | `PlanStatusChanged`         |
-| 場所の行を付け替える・消す（ポリシーから） | `PlanSaved`（理由付きの版） |
+| コマンド（例）                                       | 出すイベント                                      |
+| ---------------------------------------------------- | ------------------------------------------------- |
+| 保存する（中身・結び付き）                           | `PlanSaved`（その保存で状態が変わったら、それも） |
+| 経路を結び付ける（記録の開始）・外す（ポリシーから） | `PlanStatusChanged`（状態が変わったときだけ）     |
+| 完了・中止・取り消し                                 | `PlanStatusChanged`                               |
+| 消す                                                 | `PlanDeleted`                                     |
+| 場所の行を付け替える・消す（ポリシーから・#367）     | `PlanSaved`（理由付きの版）                       |
 
-- 版（`plan_versions`）と状態の変化（`plan_status_changes`）は集約の外。`PlanSaved`・`PlanStatusChanged` を受けて書き足す。
+- 版（`plan_versions`）と状態の変化（`plan_status_changes`）は集約の外。投影（`PlanHistoryProjection`）が `PlanSaved`・`PlanStatusChanged` を受けて書き足す。
+  保存で状態も変わったら、その変化を `PlanSaved` に入れ、投影が版を書いてから、状態の変化をその版にひも付ける（2 つのイベントの順番に頼らない）。
+  中身が前の版と同じなら版は作らない。
+- 自動の状態は「結び付いた経路があるか」だけで決まる（ADR-0060）。立ち寄りの変化（`StopsChanged`）では変わらないので、計画は受けない。
+  完了・中止は手で付けたもので、自動では変えない。
+- **1 つの経路は 1 つの計画にだけ結び付く**（`plan_tracks` の主キーが経路の id）。ほかの計画に付いていた経路を結び付けるときは、
+  アプリケーションサービス（`PlanEditUseCase`）が元の計画を読み、外して保存してから、結び付ける計画を保存する（元の計画の状態も求め直す）。
+  ポリシーにしないのは、結び付ける計画を保存する時点で元の計画から外れている必要があり、保存の後に走るポリシーでは間に合わないため。
+- 新しい計画は、空の計画を作って id を振ってから中身を入れる（イベントに計画の id が要るため）。
+- 書き込みの中で引く集約をまたぐつながり（経路が結び付いた計画・計画の下書き・今もある経路）は `PlanLinkQueries` で引く。
+  画面の読み出し（`PlanQueries`）は記録中の立ち寄りを読むため Unit of Work に依存するので、ポリシーが使うものは分けて DAO だけに依存させる。
+- 下書きは別の集約で、計画の決まりを守らなくてよい（編集の途中の姿を残す）。計画を保存したら、同じ書き込みで下書きを消す。
+  計画を消すときも、アプリケーションサービスが下書きを一緒に消す。
+- 計画の削除は取り消しの控えを取る。版と状態の変化は計画の CASCADE で消えるので、消す前に読み、`scope.onUndo` で入れ直す。
 
 ### 記録（`Recording`）
 
@@ -310,10 +324,10 @@ classDiagram
 | 記録     | `PointsRecorded`                 | 補正の点を足す（投影）                           | 補正後の点             |
 | 経路     | `StopsChanged`・`TrackDeleted`   | 変わった場所の行きたいを立ち寄りの事実に合わせる | 場所                   |
 | 経路     | `StopsChanged`・`TrackDeleted`   | どこからも使われない自動の場所を回収する         | 場所                   |
-| 経路     | `StopsChanged`・`TrackDeleted`   | 結び付いた計画の状態を求め直す                   | 計画                   |
+| 経路     | `TrackDeleted`                   | 結び付きを外して状態を求め直す                   | 計画                   |
 | 場所     | `PlaceMerged`                    | 立ち寄りを残る場所へ付け替える                   | 経路                   |
 | 場所     | `PlaceMerged`・`PlaceDeleted`    | 計画の行を付け替える・消す                       | 計画                   |
-| 計画     | `PlanSaved`・`PlanStatusChanged` | 版・状態の変化を書き足す                         | 版・状態の変化         |
+| 計画     | `PlanSaved`・`PlanStatusChanged` | 版・状態の変化を書き足す（投影）                 | 版・状態の変化         |
 
 - **輪を作らない**。ポリシーが出したイベントが、また元のポリシーを呼ばないようにする（例: 付け替えで出る `StopsChanged` は行きたいの見直しに進むが、
   場所の回収は `PlaceDeleted` を出しても、消える場所には立ち寄りも計画の行も無いので止まる）。ポリシーを足すときは、この表で流れをたどる。
@@ -330,12 +344,15 @@ DB は**コミットのときに参照が守れているかを確かめるだけ
 
 - DB が黙って書き換えないので、ポリシーの表だけで流れが分かり、ポリシーが読む集約も取り消しの控えも、書き換わる前の姿になる。
 - ポリシーを書き忘れたら、コミットで外部キーの違反になり全部戻る（宙に浮いた参照が黙って残らない）。
+- 確かめるのは COMMIT の直前（`RoomTransactionRunner` が確認を遅らせた外部キーのあるテーブルだけ `PRAGMA foreign_key_check` を引き、
+  違反なら例外で ROLLBACK させる）。COMMIT そのものが違反で失敗すると、SQLite はトランザクションを開いたまま残し、
+  Android はそれを ROLLBACK せずに接続を返すため（書いた変更が見えたまま残る）。Unit of Work を通らない書き込みは、この確認を通らない。
 
 | 外部キー                                 | 今                  | 直すポリシー（イベント）                                    | 移す Issue |
 | ---------------------------------------- | ------------------- | ----------------------------------------------------------- | ---------- |
 | `wishlist_fulfillments.stopId` → `stops` | NO ACTION・deferred | 行きたいの見直し（`StopsChanged`・`TrackDeleted`）          | 移した     |
-| `plan_tracks.trackId` → `gps_tracks`     | CASCADE             | 結び付きを外して求め直す（`TrackDeleted`）                  | #366       |
-| `plan_drafts.planId` → `plans`           | CASCADE             | 計画を消すアプリケーションサービスが下書きも消す            | #366       |
+| `plan_tracks.trackId` → `gps_tracks`     | NO ACTION・deferred | 結び付きを外して求め直す（`TrackDeleted`）                  | 移した     |
+| `plan_drafts.planId` → `plans`           | NO ACTION・deferred | 計画を消すアプリケーションサービスが下書きも消す            | 移した     |
 | `plan_items.placeId` → `places`          | CASCADE             | 計画の行を付け替える・消す（`PlaceMerged`・`PlaceDeleted`） | #367       |
 | `stops.placeId` → `places`               | NO ACTION           | 立ち寄りを付け替える（`PlaceMerged`）                       | #367       |
 
@@ -392,10 +409,8 @@ DB は**コミットのときに参照が守れているかを確かめるだけ
 1 段ごとに動く状態を保つ。新しい作りに移した書き込みは、前の Repository のメソッドを消す（新旧で同じ表を別々に書き続けない）。
 移し終えた段は、ここから消す（終わった作業の記録は残さない）。
 
-番号は Issue から指すので、消した段の番号は詰めない（1 の土台・2 の場所の集約・3 の経路の集約は入れ終えた）。
+番号は Issue から指すので、消した段の番号は詰めない（1 の土台・2 の場所の集約・3 の経路の集約・4 の計画の集約は入れ終えた）。
 
-4. **計画の集約**: 計画の保存・状態・下書きを `Plan`・`PlanDraft` に移す。状態の求め直しをポリシーにする。
-   `plan_tracks.trackId`・`plan_drafts.planId` の外部キーを変える（DB を変える）。
 5. **場所をまとめる・消す**: 集約をまたぐ操作をポリシーで組み直す（`PlaceMergeDao` の手順を移す）。
    `plan_items.placeId`・`stops.placeId` の外部キーを変える（DB を変える）。
 6. **記録の集約**: `PlaceStopSession` の記録中の状態を `Recording` に移す。

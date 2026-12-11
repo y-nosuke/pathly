@@ -8,7 +8,7 @@ import com.pathly.domain.model.PlanGroup
 import com.pathly.domain.model.PlanItem
 import com.pathly.domain.model.PlanPlace
 import com.pathly.domain.model.PlanSummary
-import com.pathly.domain.repository.PlanRepository
+import com.pathly.domain.query.PlanQueries
 import com.pathly.presentation.plans.groupPlans
 import com.pathly.util.Logger
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -69,7 +69,7 @@ data class PlanOverlayUiState(
 @OptIn(ExperimentalCoroutinesApi::class)
 @HiltViewModel
 class PlanOverlayViewModel @Inject constructor(
-  private val planRepository: PlanRepository,
+  private val planQueries: PlanQueries,
 ) : ViewModel() {
 
   private val logger = Logger("PlanOverlayViewModel")
@@ -90,7 +90,7 @@ class PlanOverlayViewModel @Inject constructor(
   }.distinctUntilChanged()
 
   /** 自動で重ねる計画の id と、保存済みの計画（id → 一覧の行）。 */
-  private val sources = combine(planRepository.observePlans(), planRepository.observeDatedPlans(), today) { summaries, dated, day ->
+  private val sources = combine(planQueries.observePlans(), planQueries.observeDatedPlans(), today) { summaries, dated, day ->
     val saved = summaries.filter { it.plan.id != 0L }
     val auto = autoOverlayPlanIds(dated, saved.filter { it.isRecording }.map { it.plan }, day)
     Sources(day, saved, dated.associateBy { it.id }, auto)
@@ -130,7 +130,7 @@ class PlanOverlayViewModel @Inject constructor(
   init {
     // 消した計画は、手で重ねた計画から抜く。
     viewModelScope.launch {
-      planRepository.observePlans().collect { plans ->
+      planQueries.observePlans().collect { plans ->
         val ids = plans.mapTo(HashSet()) { it.plan.id }
         selection.update { it.prune(ids) }
       }
@@ -156,7 +156,7 @@ class PlanOverlayViewModel @Inject constructor(
   }
 
   private suspend fun load(planId: Long): PlanDetail? = try {
-    planRepository.loadPlan(planId)
+    planQueries.loadPlan(planId)
   } catch (e: CancellationException) {
     throw e
   } catch (e: Exception) {

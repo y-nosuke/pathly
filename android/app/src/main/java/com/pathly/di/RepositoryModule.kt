@@ -7,15 +7,17 @@ import com.pathly.data.places.PlacesTextSearcher
 import com.pathly.data.repository.GpsTrackRepositoryImpl
 import com.pathly.data.repository.LiveStopRepositoryImpl
 import com.pathly.data.repository.PlaceRepositoryImpl
-import com.pathly.data.repository.PlanRepositoryImpl
+import com.pathly.data.repository.RoomPlanLinkQueries
+import com.pathly.data.repository.RoomPlanQueries
 import com.pathly.data.repository.StopRepositoryImpl
 import com.pathly.data.repository.WishlistRepositoryImpl
 import com.pathly.data.settings.SettingsRepositoryImpl
+import com.pathly.domain.query.PlanLinkQueries
+import com.pathly.domain.query.PlanQueries
 import com.pathly.domain.repository.GpsTrackRepository
 import com.pathly.domain.repository.LiveStopRepository
 import com.pathly.domain.repository.PlaceRepository
 import com.pathly.domain.repository.PlaceSearchRepository
-import com.pathly.domain.repository.PlanRepository
 import com.pathly.domain.repository.SettingsRepository
 import com.pathly.domain.repository.StopRepository
 import com.pathly.domain.repository.TransactionRunner
@@ -80,9 +82,15 @@ abstract class RepositoryModule {
 
   @Binds
   @Singleton
-  abstract fun bindPlanRepository(
-    planRepositoryImpl: PlanRepositoryImpl,
-  ): PlanRepository
+  abstract fun bindPlanQueries(
+    planQueries: RoomPlanQueries,
+  ): PlanQueries
+
+  @Binds
+  @Singleton
+  abstract fun bindPlanLinkQueries(
+    planLinkQueries: RoomPlanLinkQueries,
+  ): PlanLinkQueries
 
   @Binds
   @Singleton

@@ -2,7 +2,6 @@ package com.pathly.data.local.dao
 
 import androidx.room.Dao
 import androidx.room.Insert
-import androidx.room.OnConflictStrategy
 import androidx.room.Query
 import androidx.room.Transaction
 import androidx.room.Update
@@ -70,18 +69,7 @@ abstract class PlanDao {
   @Query("SELECT planId FROM plan_tracks WHERE trackId = :trackId")
   abstract suspend fun planIdOfTrack(trackId: Long): Long?
 
-  /** 経路の始まり（状態を求め直すため）。 */
-  @Query("SELECT id, startTime, isActive FROM gps_tracks WHERE id IN (:trackIds)")
-  abstract suspend fun getTrackStarts(trackIds: List<Long>): List<TrackStartRow>
-
   // ---- 状態と変更の履歴（→ adr/0054） ----
-
-  @Query("UPDATE plans SET status = :status, statusChangedAt = :changedAt WHERE id = :planId")
-  abstract suspend fun updateStatus(planId: Long, status: String, changedAt: Date)
-
-  /** 「完了にしますか？」を、この計画ではもう聞かない。 */
-  @Query("UPDATE plans SET completionPromptOff = 1 WHERE id = :planId")
-  abstract suspend fun turnOffCompletionPrompt(planId: Long)
 
   @Insert
   abstract suspend fun insertStatusChange(change: PlanStatusChangeEntity): Long
@@ -103,10 +91,13 @@ abstract class PlanDao {
   abstract suspend fun deleteVersions(versionIds: List<Long>)
 
   @Insert
-  protected abstract suspend fun insertVersions(versions: List<PlanVersionEntity>)
+  abstract suspend fun insertVersions(versions: List<PlanVersionEntity>)
 
   @Insert
-  protected abstract suspend fun insertStatusChanges(changes: List<PlanStatusChangeEntity>)
+  abstract suspend fun insertStatusChanges(changes: List<PlanStatusChangeEntity>)
+
+  @Query("DELETE FROM plan_status_changes WHERE id IN (:changeIds)")
+  abstract suspend fun deleteStatusChanges(changeIds: List<Long>)
 
   /**
    * 版を足す。[jsonFor] は最新の版の中身（無ければ null）を受けて、足す版の中身を返す（同じ中身なら null を返して作らない）。
@@ -118,15 +109,15 @@ abstract class PlanDao {
     return insertVersion(PlanVersionEntity(planId = planId, createdAt = createdAt, reason = reason, json = json))
   }
 
-  /** 結び付ける（経路がほかの計画に結び付いていれば付け替える）。 */
-  @Insert(onConflict = OnConflictStrategy.REPLACE)
-  abstract suspend fun upsertPlanTrack(link: PlanTrackEntity)
-
-  @Insert(onConflict = OnConflictStrategy.IGNORE)
+  /** 結び付きを足す（1 つの経路は 1 つの計画にだけ。ほかの計画に付いていれば主キーで落ちる）。 */
+  @Insert
   abstract suspend fun insertPlanTracks(links: List<PlanTrackEntity>)
 
-  @Query("DELETE FROM plan_tracks WHERE planId = :planId AND trackId = :trackId")
-  abstract suspend fun deletePlanTrack(planId: Long, trackId: Long)
+  @Update
+  abstract suspend fun updatePlanTracks(links: List<PlanTrackEntity>)
+
+  @Query("DELETE FROM plan_tracks WHERE planId = :planId AND trackId IN (:trackIds)")
+  abstract suspend fun deletePlanTracks(planId: Long, trackIds: List<Long>)
 
   @Query(
     "SELECT p.*, (SELECT COUNT(*) FROM plan_items i WHERE i.planId = p.id AND i.placeId IS NOT NULL) AS placeCount " +
@@ -184,8 +175,22 @@ abstract class PlanDao {
   @Insert
   abstract suspend fun insertItems(items: List<PlanItemEntity>)
 
-  @Query("DELETE FROM plan_items WHERE planId = :planId")
-  protected abstract suspend fun deleteItemsOf(planId: Long)
+  @Update
+  abstract suspend fun updateItems(items: List<PlanItemEntity>)
+
+  @Query("DELETE FROM plan_items WHERE id IN (:itemIds)")
+  abstract suspend fun deleteItems(itemIds: List<Long>)
+
+  // ---- 計画の集約（`RoomPlanRepository`）がまとめて読む ----
+
+  @Query("SELECT * FROM plans WHERE id IN (:planIds)")
+  abstract suspend fun getPlans(planIds: List<Long>): List<PlanEntity>
+
+  @Query("SELECT * FROM plan_items WHERE planId IN (:planIds) ORDER BY planId, dayIndex, position, id")
+  abstract suspend fun getItemsOf(planIds: List<Long>): List<PlanItemEntity>
+
+  @Query("SELECT * FROM plan_tracks WHERE planId IN (:planIds)")
+  abstract suspend fun getTracksOf(planIds: List<Long>): List<PlanTrackEntity>
 
   // ---- 下書き ----
 
@@ -195,68 +200,19 @@ abstract class PlanDao {
   @Query("SELECT * FROM plan_drafts WHERE planId = :planId")
   abstract suspend fun getDraftOfPlan(planId: Long): PlanDraftEntity?
 
-  @Insert(onConflict = OnConflictStrategy.REPLACE)
-  abstract suspend fun upsertDraft(draft: PlanDraftEntity): Long
+  @Query("SELECT * FROM plan_drafts WHERE id IN (:draftIds)")
+  abstract suspend fun getDrafts(draftIds: List<Long>): List<PlanDraftEntity>
+
+  @Insert
+  abstract suspend fun insertDraft(draft: PlanDraftEntity): Long
+
+  @Update
+  abstract suspend fun updateDraft(draft: PlanDraftEntity)
 
   @Query("DELETE FROM plan_drafts WHERE id = :draftId")
   abstract suspend fun deleteDraft(draftId: Long)
 
-  /**
-   * 計画を保存する（新しければ作る）。行は丸ごと入れ替える。[draftId] の下書きは消す。
-   * 状態の列は保存では変えない（今の値を残す）。[versionJsonFor] で版を足す（→ [addVersion]・adr/0054）。
-   */
-  @Transaction
-  open suspend fun savePlan(plan: PlanEntity, items: List<PlanItemEntity>, draftId: Long?, versionJsonFor: ((latest: String?) -> String?)? = null): SavedPlan {
-    val planId = if (plan.id == 0L) {
-      insertPlan(plan)
-    } else {
-      val current = getPlan(plan.id)
-      updatePlan(
-        if (current != null) {
-          plan.copy(
-            status = current.status,
-            statusChangedAt = current.statusChangedAt,
-            completionPromptOff = current.completionPromptOff,
-          )
-        } else {
-          plan
-        },
-      )
-      plan.id
-    }
-    deleteItemsOf(planId)
-    if (items.isNotEmpty()) insertItems(items.map { it.copy(id = 0, planId = planId) })
-    if (draftId != null) deleteDraft(draftId)
-    val versionId = versionJsonFor?.let { addVersion(planId, plan.updatedAt, reason = null, jsonFor = it) }
-    return SavedPlan(planId, versionId)
-  }
-
-  /** 保存した計画の id と、その保存でできた版の id（中身が前の版と同じなら null）。 */
-  data class SavedPlan(val planId: Long, val versionId: Long?)
-
+  /** [trackIds] のうち、今もある経路。 */
   @Query("SELECT id FROM gps_tracks WHERE id IN (:trackIds)")
-  protected abstract suspend fun existingTrackIds(trackIds: List<Long>): List<Long>
-
-  /**
-   * 消した計画を、元の id のまま行・下書き・結び付けた経路・版・状態の変化ごと戻す（その間に消えた経路の結び付きは戻さない）。
-   */
-  @Transaction
-  open suspend fun restore(
-    plan: PlanEntity,
-    items: List<PlanItemEntity>,
-    draft: PlanDraftEntity?,
-    tracks: List<PlanTrackEntity> = emptyList(),
-    versions: List<PlanVersionEntity> = emptyList(),
-    statusChanges: List<PlanStatusChangeEntity> = emptyList(),
-  ) {
-    insertPlan(plan)
-    if (items.isNotEmpty()) insertItems(items)
-    if (draft != null) upsertDraft(draft)
-    if (versions.isNotEmpty()) insertVersions(versions)
-    if (statusChanges.isNotEmpty()) insertStatusChanges(statusChanges)
-    if (tracks.isNotEmpty()) {
-      val existing = existingTrackIds(tracks.map { it.trackId }).toSet()
-      insertPlanTracks(tracks.filter { it.trackId in existing })
-    }
-  }
+  abstract suspend fun existingTrackIds(trackIds: List<Long>): List<Long>
 }

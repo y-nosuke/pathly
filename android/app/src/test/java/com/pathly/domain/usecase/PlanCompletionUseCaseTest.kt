@@ -9,7 +9,7 @@ import com.pathly.domain.model.PlanTrackLink
 import com.pathly.domain.model.PlanTrackSource
 import com.pathly.domain.model.TrackStart
 import com.pathly.domain.model.TrackVisit
-import com.pathly.domain.repository.PlanRepository
+import com.pathly.domain.query.PlanQueries
 import io.mockk.coEvery
 import io.mockk.coVerify
 import io.mockk.every
@@ -28,10 +28,11 @@ import java.util.Date
 class PlanCompletionUseCaseTest {
 
   private val today = LocalDate.now()
-  private val repository = mockk<PlanRepository>(relaxed = true)
+  private val repository = mockk<PlanQueries>(relaxed = true)
   private val visits = MutableStateFlow<List<TrackVisit>>(emptyList())
   private val starts = MutableStateFlow(listOf(TrackStart(7L, Date(), isActive = false)))
-  private val useCase = PlanCompletionUseCase(repository)
+  private val planEdit = mockk<PlanEditUseCase>(relaxed = true)
+  private val useCase = PlanCompletionUseCase(repository, planEdit)
 
   private fun item(id: Long, placeId: Long, name: String) = PlanItem(id, 1L, 1, id.toInt(), PlanPlace(placeId, name, 35.0, 139.0), null, null, null, null)
 
@@ -94,9 +95,8 @@ class PlanCompletionUseCaseTest {
   @Test
   fun answer_completesAndOrStopsAsking() = runTest {
     useCase.answer(1L, complete = true, stopAsking = false)
-    coVerify { repository.setPlanStatus(1L, PlanStatus.DONE) }
-    coVerify(exactly = 0) { repository.turnOffCompletionPrompt(any()) }
+    coVerify { planEdit.answerCompletion(1L, complete = true, stopAsking = false) }
     useCase.answer(1L, complete = false, stopAsking = true)
-    coVerify { repository.turnOffCompletionPrompt(1L) }
+    coVerify { planEdit.answerCompletion(1L, complete = false, stopAsking = true) }
   }
 }

@@ -2,7 +2,7 @@ package com.pathly.presentation.tracking
 
 import com.pathly.domain.model.PlanCompletePrompt
 import com.pathly.domain.model.TrackStart
-import com.pathly.domain.repository.PlanRepository
+import com.pathly.domain.query.PlanQueries
 import com.pathly.domain.usecase.PlanCompletionUseCase
 import io.mockk.coEvery
 import io.mockk.coVerify
@@ -30,7 +30,7 @@ import java.util.Date
 class PlanCompletePromptViewModelTest {
 
   private val testDispatcher = StandardTestDispatcher()
-  private val planRepository = mockk<PlanRepository>(relaxed = true)
+  private val planRepository = mockk<PlanQueries>(relaxed = true)
   private val completion = mockk<PlanCompletionUseCase>(relaxed = true)
   private val today = LocalDate.of(2026, 11, 30)
   private val trackPlans = MutableStateFlow<Map<Long, Pair<Long, String>>>(mapOf(40L to (1L to "鎌倉散歩")))

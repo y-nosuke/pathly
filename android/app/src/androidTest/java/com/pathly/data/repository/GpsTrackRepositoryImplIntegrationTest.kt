@@ -8,10 +8,8 @@ import com.pathly.data.local.PathlyDatabase
 import com.pathly.data.local.entity.GpsPointEntity
 import com.pathly.data.local.entity.GpsTrackEntity
 import com.pathly.domain.model.GpsTrack
-import com.pathly.domain.repository.PlanRepository
 import com.pathly.domain.usecase.TrackEditUseCase
 import com.pathly.domain.usecase.TrackRecordingUseCase
-import io.mockk.mockk
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.runTest
 import org.junit.After
@@ -324,7 +322,7 @@ class GpsTrackRepositoryImplIntegrationTest {
     )
 
     // When
-    TrackEditUseCase(kit.unitOfWork, kit.tracks, mockk<PlanRepository>(relaxed = true), kit.clock).delete(trackId)
+    TrackEditUseCase(kit.unitOfWork, kit.tracks, kit.clock).delete(trackId)
 
     // Then
     assertNull("トラックが削除される", database.gpsTrackDao().getTrackById(trackId))

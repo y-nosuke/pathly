@@ -5,8 +5,7 @@ import com.pathly.domain.model.PlanCompletePrompt
 import com.pathly.domain.model.PlanCompletion
 import com.pathly.domain.model.PlanCompletionCheck
 import com.pathly.domain.model.PlanDetail
-import com.pathly.domain.model.PlanStatus
-import com.pathly.domain.repository.PlanRepository
+import com.pathly.domain.query.PlanQueries
 import kotlinx.coroutines.flow.first
 import java.time.LocalDate
 import javax.inject.Inject
@@ -20,7 +19,8 @@ import javax.inject.Inject
  * どちらも、完了の候補（旅行中で、記録中でない）で、「もう聞かない」にしていない計画だけ。
  */
 class PlanCompletionUseCase @Inject constructor(
-  private val planRepository: PlanRepository,
+  private val planQueries: PlanQueries,
+  private val planEdit: PlanEditUseCase,
 ) {
 
   /** 記録を止めたとき: 条件に当たっていれば見せる中身。当たらなければ null。 */
@@ -43,8 +43,7 @@ class PlanCompletionUseCase @Inject constructor(
 
   /** 答えを書く: [complete] なら完了にする（手で付ける完了と同じ）。[stopAsking] なら、この計画ではもう聞かない。 */
   suspend fun answer(planId: Long, complete: Boolean, stopAsking: Boolean) {
-    if (stopAsking) planRepository.turnOffCompletionPrompt(planId)
-    if (complete) planRepository.setPlanStatus(planId, PlanStatus.DONE)
+    planEdit.answerCompletion(planId, complete, stopAsking)
   }
 
   private class Loaded(val detail: PlanDetail, val visited: Set<Long>, val check: PlanCompletionCheck?) {
@@ -61,10 +60,10 @@ class PlanCompletionUseCase @Inject constructor(
   }
 
   private suspend fun load(planId: Long, today: LocalDate): Loaded? {
-    val detail = planRepository.loadPlan(planId) ?: return null
-    val linked = planRepository.observePlanTracks(planId).first().mapTo(HashSet()) { it.trackId }
-    val starts = planRepository.observeTrackStarts().first()
-    val visits = planRepository.observeTrackVisits().first()
+    val detail = planQueries.loadPlan(planId) ?: return null
+    val linked = planQueries.observePlanTracks(planId).first().mapTo(HashSet()) { it.trackId }
+    val starts = planQueries.observeTrackStarts().first()
+    val visits = planQueries.observeTrackVisits().first()
     return Loaded(detail, PlanActuals.visitedPlaceIds(linked, visits), PlanCompletion.check(detail, linked, starts, visits, today))
   }
 }
