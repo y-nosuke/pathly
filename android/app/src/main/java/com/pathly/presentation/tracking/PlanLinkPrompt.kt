@@ -30,8 +30,9 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.pathly.domain.model.Plan
 import com.pathly.domain.model.PlanTrackSource
+import com.pathly.domain.query.PlanQueries
 import com.pathly.domain.repository.GpsTrackRepository
-import com.pathly.domain.repository.PlanRepository
+import com.pathly.domain.usecase.PlanEditUseCase
 import com.pathly.presentation.common.LIST_SEPARATOR
 import com.pathly.presentation.plans.dayCountLabel
 import com.pathly.presentation.plans.formatPlanDate
@@ -63,7 +64,8 @@ data class PlanLinkPrompt(val trackId: Long, val plans: List<Plan>, val today: L
  */
 @HiltViewModel
 class PlanLinkPromptViewModel @Inject constructor(
-  private val planRepository: PlanRepository,
+  private val planQueries: PlanQueries,
+  private val planEdit: PlanEditUseCase,
   private val gpsTrackRepository: GpsTrackRepository,
 ) : ViewModel() {
 
@@ -79,7 +81,7 @@ class PlanLinkPromptViewModel @Inject constructor(
     job?.cancel()
     job = viewModelScope.launch {
       try {
-        val plans = planRepository.plansOn(today)
+        val plans = planQueries.plansOn(today)
         if (plans.isEmpty()) return@launch
         // 経路はサービスが作るので、記録中の経路が出てくるのを待つ（開始できなかったら出てこないので、待つのをやめる）。
         val trackId = withTimeoutOrNull(TRACK_WAIT_MILLIS) {
@@ -102,7 +104,7 @@ class PlanLinkPromptViewModel @Inject constructor(
   fun choose(planId: Long) {
     val prompt = _prompt.value ?: return
     _prompt.value = null
-    write("Failed to link track to plan") { planRepository.linkTrack(planId, prompt.trackId, PlanTrackSource.START) }
+    write("Failed to link track to plan") { planEdit.linkTrack(planId, prompt.trackId, PlanTrackSource.START) }
   }
 
   /** 結び付けずに閉じる（「結び付けない」・外を押して閉じた）。 */

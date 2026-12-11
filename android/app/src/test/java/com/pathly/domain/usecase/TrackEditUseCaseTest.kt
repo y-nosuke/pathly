@@ -1,12 +1,23 @@
 package com.pathly.domain.usecase
 
+import com.pathly.domain.model.PlanStatus
+import com.pathly.domain.model.PlanStatusReason
+import com.pathly.domain.model.PlanTrackSource
 import com.pathly.domain.model.Priority
 import com.pathly.domain.model.WishFulfillmentSource
 import com.pathly.domain.place.FakePlaceRepository
 import com.pathly.domain.place.WishFulfillment
 import com.pathly.domain.place.testPlace
+import com.pathly.domain.plan.FakePlanDraftRepository
+import com.pathly.domain.plan.FakePlanHistoryWriter
+import com.pathly.domain.plan.FakePlanLinkQueries
+import com.pathly.domain.plan.FakePlanRepository
+import com.pathly.domain.plan.PlanStatusTransition
+import com.pathly.domain.plan.PlanTrack
+import com.pathly.domain.plan.testPlan
+import com.pathly.domain.policy.PlanHistoryProjection
 import com.pathly.domain.policy.ReconcileWishesPolicy
-import com.pathly.domain.repository.PlanRepository
+import com.pathly.domain.policy.UnlinkDeletedTrackPolicy
 import com.pathly.domain.shared.PlaceId
 import com.pathly.domain.shared.StopId
 import com.pathly.domain.shared.TrackId
@@ -19,10 +30,6 @@ import com.pathly.domain.track.TrackEdited
 import com.pathly.domain.track.at
 import com.pathly.domain.track.testStop
 import com.pathly.domain.track.testTrack
-import io.mockk.coEvery
-import io.mockk.coVerify
-import io.mockk.coVerifyOrder
-import io.mockk.mockk
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
@@ -36,11 +43,18 @@ class TrackEditUseCaseTest {
 
   private val tracks = FakeTrackRepository()
   private val places = FakePlaceRepository()
-  private val planRepository = mockk<PlanRepository>(relaxed = true)
+  private val plans = FakePlanRepository()
+  private val planQueries = FakePlanLinkQueries(plans, FakePlanDraftRepository())
+  private val planHistory = FakePlanHistoryWriter(plans)
   private val clock = Clock.fixed(at(1000), ZoneOffset.UTC)
   private val recorded = RecordingPolicy()
-  private val unitOfWork = testUnitOfWork(ReconcileWishesPolicy(places, TrackBackedPlaceStopsQueries(tracks), clock), recorded)
-  private val useCase = TrackEditUseCase(unitOfWork, tracks, planRepository, clock)
+  private val unitOfWork = testUnitOfWork(
+    ReconcileWishesPolicy(places, TrackBackedPlaceStopsQueries(tracks), clock),
+    UnlinkDeletedTrackPolicy(plans, planQueries, clock),
+    PlanHistoryProjection(planHistory),
+    recorded,
+  )
+  private val useCase = TrackEditUseCase(unitOfWork, tracks, clock)
 
   @Test
   fun rename_andFavorite_areSavedWithTrackEdited() = runTest {
@@ -56,7 +70,7 @@ class TrackEditUseCaseTest {
   }
 
   @Test
-  fun delete_restoresWishesFinishedByItsStops_andRecomputesThePlan() = runTest {
+  fun delete_restoresWishesFinishedByItsStops_andUnlinksItFromThePlan() = runTest {
     // 経路を消すと、その経路の立ち寄りで終わった行きたいが戻る（行を消すのはポリシーの後なので、ポリシーは消える立ち寄りを外して判断する）。
     tracks.put(testTrack(stops = listOf(testStop(1, 10, arrivalMin = 90))))
     places.put(
@@ -65,7 +79,8 @@ class TrackEditUseCaseTest {
         fulfillments = listOf(WishFulfillment(701, Priority.HIGH, at(60), at(90), WishFulfillmentSource.STOP, StopId(1))),
       ),
     )
-    coEvery { planRepository.planIdOfTrack(1L) } returns 5L
+    plans.put(testPlan(5, status = PlanStatus.TRAVELING, tracks = listOf(PlanTrack(TrackId(1), PlanTrackSource.START), PlanTrack(TrackId(2), PlanTrackSource.MANUAL))))
+    plans.put(testPlan(6, status = PlanStatus.TRAVELING, tracks = listOf(PlanTrack(TrackId(3), PlanTrackSource.START))))
 
     useCase.delete(1L)
 
@@ -73,17 +88,41 @@ class TrackEditUseCaseTest {
     assertEquals(listOf(TrackDeleted(TrackId(1), setOf(PlaceId(10)), setOf(StopId(1)))), recorded.events.filterIsInstance<TrackDeleted>())
     assertTrue(places[10]!!.fulfillments.isEmpty())
     assertEquals(at(60), places[10]?.wish?.wishedAt)
-    coVerifyOrder {
-      planRepository.planIdOfTrack(1L)
-      planRepository.recomputeAfterTrackDeleted(5L)
-    }
+    // 計画から結び付きが外れる。ほかの経路が残っていれば旅行中のまま。
+    assertEquals(listOf(TrackId(2)), plans[5]!!.tracks.map { it.trackId })
+    assertEquals(PlanStatus.TRAVELING, plans[5]!!.status)
+    assertTrue(planHistory.statusChangesOf(5).isEmpty())
+  }
+
+  @Test
+  fun delete_theLastLinkedTrack_returnsThePlanToPlanning_withTheReason() = runTest {
+    tracks.put(testTrack())
+    plans.put(testPlan(5, status = PlanStatus.TRAVELING, tracks = listOf(PlanTrack(TrackId(1), PlanTrackSource.START))))
+
+    useCase.delete(1L)
+
+    assertTrue(plans[5]!!.tracks.isEmpty())
+    assertEquals(PlanStatus.PLANNING, plans[5]!!.status)
+    assertEquals(listOf(PlanStatusTransition(PlanStatus.PLANNING, PlanStatusReason.TRACK_DELETED, at(1000))), planHistory.statusChangesOf(5).map { it.transition })
+  }
+
+  @Test
+  fun stopChanges_doNotTouchThePlan() = runTest {
+    // 自動の状態は結び付きだけで決まる（→ adr/0060）。立ち寄りの変化（StopsChanged）では計画を読みも書きもしない。
+    tracks.put(testTrack(stops = listOf(testStop(1, 10, arrivalMin = 90))))
+    plans.put(testPlan(5, status = PlanStatus.TRAVELING, tracks = listOf(PlanTrack(TrackId(1), PlanTrackSource.START))))
+    val before = plans[5]!!
+
+    StopEditUseCase(unitOfWork, tracks, places, StopEditUseCaseTest.FakeStopPlaces(), clock).delete(1L, listOf(1L))
+
+    assertEquals(before.tracks, plans[5]!!.tracks)
+    assertEquals(PlanStatus.TRAVELING, plans[5]!!.status)
+    assertTrue(planHistory.statusChangesOf(5).isEmpty())
   }
 
   @Test
   fun delete_unknownTrack_isNoOp() = runTest {
-    coEvery { planRepository.planIdOfTrack(9L) } returns null
     useCase.delete(9L)
     assertTrue(recorded.events.isEmpty())
-    coVerify(exactly = 0) { planRepository.recomputeAfterTrackDeleted(any()) }
   }
 }

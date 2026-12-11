@@ -67,12 +67,13 @@ app/src/main/java/com/pathly/
 ├── domain/            # ドメイン層
 │   ├── model/         # ドメインモデル
 │   ├── repository/    # Repository の interface（設定・場所の検索も）
-│   ├── usecase/       # 書き込みの入口（場所の編集・立ち寄りを直す・経路を直す・記録の経路など）
+│   ├── usecase/       # 書き込みの入口（場所の編集・立ち寄りを直す・経路を直す・計画を書く・記録の経路など）
 │   ├── shared/        # 集約をまたぐ値オブジェクト・id の型・イベントと集約の土台・Unit of Work
 │   ├── place/         # 場所の集約（行きたい・訪問済み・履歴の決まり）・イベント・集約の Repository の interface
 │   ├── track/         # 経路の集約（立ち寄りの決まり）・イベント・集約の Repository の interface
-│   ├── query/         # 読み出しの interface（場所の立ち寄りの事実など）
-│   └── policy/        # ポリシー（イベントを受けて別の集約を直す）
+│   ├── plan/          # 計画の集約（行の並び・状態の決まり）と計画の下書きの集約・イベント・集約の Repository の interface
+│   ├── query/         # 読み出しの interface（計画の読み出し・場所の立ち寄りの事実など）
+│   └── policy/        # ポリシー（イベントを受けて別の集約を直す）・投影（版と状態の変化を書き足す）
 ├── presentation/      # プレゼン層（画面ごとの ViewModel・State・Screen）
 │   ├── tracking/      # 記録
 │   ├── history/       # 履歴・経路詳細

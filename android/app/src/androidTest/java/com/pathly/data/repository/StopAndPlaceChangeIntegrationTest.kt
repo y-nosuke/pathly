@@ -23,14 +23,12 @@ import com.pathly.domain.model.PlaceSource
 import com.pathly.domain.model.Priority
 import com.pathly.domain.model.WishFulfillmentSource
 import com.pathly.domain.model.WishlistFlag
-import com.pathly.domain.repository.PlanRepository
 import com.pathly.domain.shared.PlaceId
 import com.pathly.domain.shared.UndoToken
 import com.pathly.domain.shared.VisitDate
 import com.pathly.domain.usecase.AddManualStopUseCase
 import com.pathly.domain.usecase.StopEditUseCase
 import com.pathly.domain.usecase.TrackEditUseCase
-import io.mockk.mockk
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.runTest
@@ -120,7 +118,7 @@ class StopAndPlaceChangeIntegrationTest {
     )
     stopEdit = StopEditUseCase(kit.unitOfWork, kit.tracks, kit.places, stopPlaces, kit.clock)
     addManualStop = AddManualStopUseCase(placeRepository, kit.unitOfWork, kit.tracks, stopPlaces, kit.clock)
-    trackEdit = TrackEditUseCase(kit.unitOfWork, kit.tracks, mockk<PlanRepository>(relaxed = true), kit.clock)
+    trackEdit = TrackEditUseCase(kit.unitOfWork, kit.tracks, kit.clock)
     wishlistRepository = WishlistRepositoryImpl(
       database.wishlistDao(),
       database.visitedPlaceDao(),

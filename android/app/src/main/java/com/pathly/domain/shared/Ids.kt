@@ -19,3 +19,7 @@ value class TrackId(val value: Long)
 /** 計画の id（`plans.id`）。 */
 @JvmInline
 value class PlanId(val value: Long)
+
+/** 計画の下書きの id（`plan_drafts.id`）。 */
+@JvmInline
+value class PlanDraftId(val value: Long)

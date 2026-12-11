@@ -696,6 +696,77 @@ class MigrationTest {
   }
 
   @Test
+  fun migrate27To28_defersPlanTrackAndDraftForeignKeys_keepingRows() {
+    helper.createDatabase(TEST_DB, 27).apply {
+      execSQL("INSERT INTO plans (id, title, note, startDate, dayCount, createdAt, updatedAt, status, statusChangedAt, completionPromptOff) VALUES (3, '旅行', NULL, NULL, 1, 0, 0, 'TRAVELING', 5, 0)")
+      execSQL("INSERT INTO gps_tracks (id, startTime, endTime, isActive, isFavorite, createdAt, updatedAt) VALUES (10, 0, 1, 0, 0, 0, 0)")
+      execSQL("INSERT INTO gps_tracks (id, startTime, endTime, isActive, isFavorite, createdAt, updatedAt) VALUES (11, 2, 3, 0, 0, 0, 0)")
+      execSQL("INSERT INTO plan_tracks (trackId, planId, source) VALUES (10, 3, 'START')")
+      execSQL("INSERT INTO plan_drafts (id, planId, json, updatedAt) VALUES (4, 3, '{\"title\":\"下書き\"}', 7)")
+      execSQL("INSERT INTO plan_drafts (id, planId, json, updatedAt) VALUES (5, NULL, '{\"title\":\"新しい計画\"}', 8)")
+      close()
+    }
+
+    // 外部キーの向き・ON DELETE が Room の生成物とずれていればここで失敗する（確認を遅らせるかは見ないので、下で確かめる）。
+    val db = helper.runMigrationsAndValidate(TEST_DB, 28, true, DatabaseMigrations.MIGRATION_27_28)
+
+    db.query("SELECT trackId, planId, source FROM plan_tracks").use {
+      assertTrue(it.moveToFirst())
+      assertEquals(10L, it.getLong(0))
+      assertEquals(3L, it.getLong(1))
+      assertEquals("START", it.getString(2))
+      assertFalse(it.moveToNext())
+    }
+    db.query("SELECT id, planId, json, updatedAt FROM plan_drafts ORDER BY id").use {
+      assertTrue(it.moveToFirst())
+      assertEquals("id もそのまま", 4L, it.getLong(0))
+      assertEquals(3L, it.getLong(1))
+      assertEquals("{\"title\":\"下書き\"}", it.getString(2))
+      assertEquals(7L, it.getLong(3))
+      assertTrue(it.moveToNext())
+      assertEquals(5L, it.getLong(0))
+      assertTrue("一度も保存していない計画の下書きもそのまま", it.isNull(1))
+      assertFalse(it.moveToNext())
+    }
+    for (table in listOf("plan_tracks", "plan_drafts")) {
+      db.query("SELECT sql FROM sqlite_master WHERE name = '$table'").use {
+        assertTrue(it.moveToFirst())
+        assertTrue("$table は確認を遅らせた外部キー", it.getString(0).contains("DEFERRABLE INITIALLY DEFERRED"))
+      }
+    }
+    db.execSQL("PRAGMA foreign_keys = ON")
+    // 結び付きを外さずに経路を消すと、コミットで外部キーの違反になる（DB は黙って書き換えない → adr/0070）。
+    assertThrows(android.database.sqlite.SQLiteConstraintException::class.java) {
+      db.execSQL("DELETE FROM gps_tracks WHERE id = 10")
+    }
+    // 下書きを消さずに計画を消しても同じ。
+    assertThrows(android.database.sqlite.SQLiteConstraintException::class.java) {
+      db.execSQL("DELETE FROM plans WHERE id = 3")
+    }
+    // 同じトランザクションで結び付きと下書きを直せば、経路も計画も消せる（計画の中の結び付きは CASCADE のまま）。
+    db.beginTransaction()
+    try {
+      db.execSQL("DELETE FROM plan_tracks WHERE trackId = 10")
+      db.execSQL("DELETE FROM gps_tracks WHERE id = 10")
+      db.execSQL("INSERT INTO plan_tracks (trackId, planId, source) VALUES (11, 3, 'MANUAL')")
+      db.execSQL("DELETE FROM plan_drafts WHERE planId = 3")
+      db.execSQL("DELETE FROM plans WHERE id = 3")
+      db.setTransactionSuccessful()
+    } finally {
+      db.endTransaction()
+    }
+    db.query("SELECT COUNT(*) FROM plan_tracks").use {
+      assertTrue(it.moveToFirst())
+      assertEquals("計画を消すと結び付きも消える", 0, it.getInt(0))
+    }
+    db.query("SELECT COUNT(*) FROM gps_tracks WHERE id = 11").use {
+      assertTrue(it.moveToFirst())
+      assertEquals("計画を消しても経路は残る", 1, it.getInt(0))
+    }
+    db.close()
+  }
+
+  @Test
   fun migrate26To27_defersStopForeignKey_keepingHistory() {
     helper.createDatabase(TEST_DB, 26).apply {
       execSQL("INSERT INTO places (id, name, latitude, longitude, note, source, createdAt, updatedAt) VALUES (1, '場所', 35.0, 135.0, NULL, 'USER', 0, 0)")

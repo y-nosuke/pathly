@@ -1,6 +1,5 @@
 package com.pathly.domain.usecase
 
-import com.pathly.domain.repository.PlanRepository
 import com.pathly.domain.shared.TrackId
 import com.pathly.domain.shared.UnitOfWork
 import com.pathly.domain.track.Track
@@ -17,7 +16,6 @@ import javax.inject.Singleton
 class TrackEditUseCase @Inject constructor(
   private val unitOfWork: UnitOfWork,
   private val tracks: TrackRepository,
-  private val planRepository: PlanRepository,
   private val clock: Clock,
 ) {
 
@@ -36,19 +34,16 @@ class TrackEditUseCase @Inject constructor(
   }
 
   /**
-   * 経路を消す（立ち寄り・点も一緒に消える）。その経路の立ち寄りで終わった行きたいは、`TrackDeleted` を受けたポリシーが戻す。
-   *
-   * 結び付いた計画の状態の求め直しは、#366 で `TrackDeleted` のポリシーにするまで、ここで消す前に計画を引いて、消した後に行う（つなぎ）。
+   * 経路を消す（立ち寄り・点も一緒に消える）。`TrackDeleted` を受けたポリシーが、同じトランザクションで、その経路の立ち寄りで終わった行きたいを戻し、
+   * 結び付いていた計画から結び付きを外して状態を求め直す。
    */
   suspend fun delete(trackId: Long) {
-    val planId = planRepository.planIdOfTrack(trackId)
     unitOfWork.run {
       val track = load(tracks, TrackId(trackId)) ?: return@run
       track.delete()
       delete(tracks, track)
     }
     logger.i("Deleted track $trackId")
-    planId?.let { planRepository.recomputeAfterTrackDeleted(it) }
   }
 
   private suspend fun edit(trackId: Long, change: (Track) -> Unit) {

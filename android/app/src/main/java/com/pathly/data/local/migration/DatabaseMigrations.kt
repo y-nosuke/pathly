@@ -735,6 +735,42 @@ object DatabaseMigrations {
     )
   }
 
+  /**
+   * v27 → v28（→ adr/0070・#366）: 計画をまたぐ 2 本の外部キーを、CASCADE から確認を遅らせた NO ACTION（`DEFERRABLE INITIALLY DEFERRED`）にする。
+   * - `plan_tracks.trackId` → `gps_tracks`: 経路を消しても DB は結び付きを消さず、結び付きを外すポリシーが同じトランザクションで外す。
+   * - `plan_drafts.planId` → `plans`: 計画を消しても DB は下書きを消さず、計画を消すアプリケーションサービスが下書きも消す。
+   * 外し忘れ・消し忘れた道があれば、コミットのときに外部キーの違反になって全部戻る。
+   * SQLite は外部キーを ALTER で変えられないので、表を作り直して行を移す（id も中身もそのまま）。
+   */
+  val MIGRATION_27_28 = loggedMigration(27, 28) { db ->
+    db.execSQL(
+      "CREATE TABLE IF NOT EXISTS `plan_tracks_new` (" +
+        "`trackId` INTEGER NOT NULL, " +
+        "`planId` INTEGER NOT NULL, " +
+        "`source` TEXT NOT NULL, " +
+        "PRIMARY KEY(`trackId`), " +
+        "FOREIGN KEY(`trackId`) REFERENCES `gps_tracks`(`id`) ON UPDATE NO ACTION ON DELETE NO ACTION DEFERRABLE INITIALLY DEFERRED, " +
+        "FOREIGN KEY(`planId`) REFERENCES `plans`(`id`) ON UPDATE NO ACTION ON DELETE CASCADE )",
+    )
+    db.execSQL("INSERT INTO `plan_tracks_new` (`trackId`, `planId`, `source`) SELECT `trackId`, `planId`, `source` FROM `plan_tracks`")
+    db.execSQL("DROP TABLE `plan_tracks`")
+    db.execSQL("ALTER TABLE `plan_tracks_new` RENAME TO `plan_tracks`")
+    db.execSQL("CREATE INDEX IF NOT EXISTS `index_plan_tracks_planId` ON `plan_tracks` (`planId`)")
+
+    db.execSQL(
+      "CREATE TABLE IF NOT EXISTS `plan_drafts_new` (" +
+        "`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, " +
+        "`planId` INTEGER, " +
+        "`json` TEXT NOT NULL, " +
+        "`updatedAt` INTEGER NOT NULL, " +
+        "FOREIGN KEY(`planId`) REFERENCES `plans`(`id`) ON UPDATE NO ACTION ON DELETE NO ACTION DEFERRABLE INITIALLY DEFERRED)",
+    )
+    db.execSQL("INSERT INTO `plan_drafts_new` (`id`, `planId`, `json`, `updatedAt`) SELECT `id`, `planId`, `json`, `updatedAt` FROM `plan_drafts`")
+    db.execSQL("DROP TABLE `plan_drafts`")
+    db.execSQL("ALTER TABLE `plan_drafts_new` RENAME TO `plan_drafts`")
+    db.execSQL("CREATE UNIQUE INDEX IF NOT EXISTS `index_plan_drafts_planId` ON `plan_drafts` (`planId`)")
+  }
+
   val ALL_MIGRATIONS = arrayOf(
     MIGRATION_1_2,
     MIGRATION_2_3,
@@ -762,6 +798,7 @@ object DatabaseMigrations {
     MIGRATION_24_25,
     MIGRATION_25_26,
     MIGRATION_26_27,
+    MIGRATION_27_28,
     // 将来のマイグレーションをここに追加
   )
 }

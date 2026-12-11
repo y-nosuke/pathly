@@ -25,9 +25,9 @@
 | 行きたい                     | wishlist            | いま行きたい場所（[places.md](places.md) の「行きたい」）                                                                                               | `wishlist`（`isWishlisted`）                                                                 |
 | 行きたいで行った（行けた）   | fulfilled wish      | 行きたいだった場所へ行き、行きたいが終わったこと。その履歴と回数。**訪問済みとは別のもの**（訪問済みでも行きたいで行ったとは限らない）                  | `wishlist_fulfillments`（`WishFulfillment`・`fulfilledWishCount`・`WishlistFlag.FULFILLED`） |
 | 解決記録（名前の問い合わせ） | resolution (record) | 場所の名前を Google に問い合わせた記録                                                                                                                  | `PlaceResolution` / `place_resolutions`                                                      |
-| 計画                         | plan                | これからのお出掛けの予定（[plans.md](plans.md)）                                                                                                        | `Plan` / `plans`                                                                             |
+| 計画                         | plan                | これからのお出掛けの予定（[plans.md](plans.md)）                                                                                                        | `Plan` / `Plan`（集約） / `plans`                                                            |
 | 計画の行                     | plan item           | 計画に並ぶ 1 行。**場所の行**（場所を指す）か**予定の行**（内容だけ・地図に出ない）                                                                     | `PlanItem` / `plan_items`                                                                    |
-| 計画の下書き                 | plan draft          | 保存していない計画の編集の途中                                                                                                                          | `plan_drafts`                                                                                |
+| 計画の下書き                 | plan draft          | 保存していない計画の編集の途中                                                                                                                          | `PlanDraft`（集約） / `plan_drafts`                                                          |
 | 結び付いた経路               | linked track        | 計画の実績として計画に結び付けた経路                                                                                                                    | `plan_tracks`                                                                                |
 | 計画の版                     | plan version        | 保存したときの計画の中身の写し                                                                                                                          | `PlanVersion` / `plan_versions`                                                              |
 | 計画の状態の変化             | plan status change  | 計画の状態が変わったこと                                                                                                                                | `PlanStatusChange` / `plan_status_changes`                                                   |
@@ -128,26 +128,29 @@
 
 ドメイン層の作り（[ADR-0067](../adr/0067-domain-driven-design-with-cqrs-and-events.md)）で使う言葉。置き場と流れは [designs/domain-model.md](../designs/domain-model.md)。
 
-| 日本語               | 英語（コード）      | 意味                                                                                           | 実体                                     |
-| -------------------- | ------------------- | ---------------------------------------------------------------------------------------------- | ---------------------------------------- |
-| 集約                 | aggregate           | 一緒に読み書きし、決まりを守る単位（場所・経路・計画・記録）。ほかの集約は id で指す           | `AggregateRoot`                          |
-| 集約の Repository    | aggregate repo      | 集約を丸ごと読む・保存する・消すだけの窓口。Unit of Work を通してしか呼べない                  | `AggregateRepository`                    |
-| ドメインイベント     | domain event        | 集約の中で起きたこと（過去形で名付ける）。保存のときにポリシーへ回る                           | `DomainEvent`                            |
-| ポリシー             | policy              | イベントを受け、同じトランザクションで別の集約を直す、集約をまたぐ決まり                       | `Policy`（`〜Policy`）                   |
-| Unit of Work         | unit of work        | 1 つのロックと 1 つのトランザクションを 1 組にした書き込みの単位。中でイベントをポリシーへ回す | `UnitOfWork` / `UnitOfWorkScope`         |
-| 取り消しの控え       | undo record         | 書き込みで書いた集約の前の姿。最新の 1 件だけ持ち、取り消しで戻す。画面は控えの番号を持つ      | `UndoToken`                              |
-| 座標                 | coordinate          | 緯度・経度の組（範囲の外は作れない）                                                           | `Coordinate`                             |
-| 場所の名前           | place name          | 自分で付けた名前（前後の空白を落とし、空なら名前なし）                                         | `PlaceName`                              |
-| メモ（値）           | note                | 場所・立ち寄りのメモ（前後の空白を落とし、空ならメモなし）                                     | `Note`                                   |
-| 期間（滞在）         | stay period         | 立ち寄りの到着〜出発（到着 ≤ 出発）                                                            | `StayPeriod`                             |
-| 行った日             | visit date          | 記録なしで行った日（今日以前。分からなければ無し）                                             | `VisitDate`                              |
-| id（種類ごとの型）   | id                  | 場所・立ち寄り・経路・計画の id。種類ごとに別の型                                              | `PlaceId`・`StopId`・`TrackId`・`PlanId` |
-| 場所（集約）         | place               | 名前・メモ・地域・施設の紐付け・行きたい・訪問済みの印・行きたいの履歴を一緒に持つ集約         | `Place`                                  |
-| 行きたい（集約の中） | wish                | 場所のいまの行きたい（優先度・入れた日時）。1 つの場所に最大 1 件                              | `Wish`                                   |
-| 行きたいの回         | wish fulfillment    | 行きたいで行った 1 回（立ち寄りで終わった／記録なしで行った）                                  | `WishFulfillment`                        |
-| 施設の紐付け         | facility link       | 場所に紐付けた Google の施設（id・名前・住所・業種・座標）                                     | `FacilityLink`                           |
-| 施設の解決の記録     | facility resolution | 施設を確かめた日時・同じ施設の相手・別の場所として残すと決めたか                               | `FacilityResolution`                     |
-| 立ち寄りの事実       | stop facts          | 場所の立ち寄りの id と到着時刻の一覧。場所の集約が行きたい・訪問済みの判断に使う               | `PlaceStops`・`StopFact`                 |
+| 日本語               | 英語（コード）      | 意味                                                                                               | 実体                                                    |
+| -------------------- | ------------------- | -------------------------------------------------------------------------------------------------- | ------------------------------------------------------- |
+| 集約                 | aggregate           | 一緒に読み書きし、決まりを守る単位（場所・経路・計画・記録）。ほかの集約は id で指す               | `AggregateRoot`                                         |
+| 集約の Repository    | aggregate repo      | 集約を丸ごと読む・保存する・消すだけの窓口。Unit of Work を通してしか呼べない                      | `AggregateRepository`                                   |
+| ドメインイベント     | domain event        | 集約の中で起きたこと（過去形で名付ける）。保存のときにポリシーへ回る                               | `DomainEvent`                                           |
+| ポリシー             | policy              | イベントを受け、同じトランザクションで別の集約を直す、集約をまたぐ決まり                           | `Policy`（`〜Policy`）                                  |
+| Unit of Work         | unit of work        | 1 つのロックと 1 つのトランザクションを 1 組にした書き込みの単位。中でイベントをポリシーへ回す     | `UnitOfWork` / `UnitOfWorkScope`                        |
+| 取り消しの控え       | undo record         | 書き込みで書いた集約の前の姿。最新の 1 件だけ持ち、取り消しで戻す。画面は控えの番号を持つ          | `UndoToken`                                             |
+| 座標                 | coordinate          | 緯度・経度の組（範囲の外は作れない）                                                               | `Coordinate`                                            |
+| 場所の名前           | place name          | 自分で付けた名前（前後の空白を落とし、空なら名前なし）                                             | `PlaceName`                                             |
+| メモ（値）           | note                | 場所・立ち寄りのメモ（前後の空白を落とし、空ならメモなし）                                         | `Note`                                                  |
+| 期間（滞在）         | stay period         | 立ち寄りの到着〜出発（到着 ≤ 出発）                                                                | `StayPeriod`                                            |
+| 行った日             | visit date          | 記録なしで行った日（今日以前。分からなければ無し）                                                 | `VisitDate`                                             |
+| 投影                 | projection          | イベントを受け、集約の外の記録（計画の版・状態の変化など）を同じトランザクションで書き足すポリシー | `PlanHistoryProjection`                                 |
+| id（種類ごとの型）   | id                  | 場所・立ち寄り・経路・計画・計画の下書きの id。種類ごとに別の型                                    | `PlaceId`・`StopId`・`TrackId`・`PlanId`・`PlanDraftId` |
+| 場所（集約）         | place               | 名前・メモ・地域・施設の紐付け・行きたい・訪問済みの印・行きたいの履歴を一緒に持つ集約             | `Place`                                                 |
+| 行きたい（集約の中） | wish                | 場所のいまの行きたい（優先度・入れた日時）。1 つの場所に最大 1 件                                  | `Wish`                                                  |
+| 行きたいの回         | wish fulfillment    | 行きたいで行った 1 回（立ち寄りで終わった／記録なしで行った）                                      | `WishFulfillment`                                       |
+| 施設の紐付け         | facility link       | 場所に紐付けた Google の施設（id・名前・住所・業種・座標）                                         | `FacilityLink`                                          |
+| 施設の解決の記録     | facility resolution | 施設を確かめた日時・同じ施設の相手・別の場所として残すと決めたか                                   | `FacilityResolution`                                    |
+| 立ち寄りの事実       | stop facts          | 場所の立ち寄りの id と到着時刻の一覧。場所の集約が行きたい・訪問済みの判断に使う                   | `PlaceStops`・`StopFact`                                |
+| 計画（集約）         | plan                | 中身・状態・「完了にしますか？」を聞くか・結び付いた経路を一緒に持つ集約。下書きは別の集約         | `Plan`・`PlanDraft`                                     |
+| 計画の中身           | plan content        | 題名・メモ・日付・日数・行。計画と下書きが持つ                                                     | `PlanContent`                                           |
 
 ---
 

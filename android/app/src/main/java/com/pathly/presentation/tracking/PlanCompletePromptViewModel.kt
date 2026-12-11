@@ -3,7 +3,7 @@ package com.pathly.presentation.tracking
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.pathly.domain.model.PlanCompletePrompt
-import com.pathly.domain.repository.PlanRepository
+import com.pathly.domain.query.PlanQueries
 import com.pathly.domain.usecase.PlanCompletionUseCase
 import com.pathly.util.Logger
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -23,7 +23,7 @@ import javax.inject.Inject
  */
 @HiltViewModel
 class PlanCompletePromptViewModel @Inject constructor(
-  private val planRepository: PlanRepository,
+  private val planQueries: PlanQueries,
   private val completion: PlanCompletionUseCase,
 ) : ViewModel() {
 
@@ -39,9 +39,9 @@ class PlanCompletePromptViewModel @Inject constructor(
   fun onTrackingStopped(trackId: Long, today: () -> LocalDate = LocalDate::now) {
     viewModelScope.launch {
       try {
-        val planId = planRepository.observeTrackPlans().first()[trackId]?.first ?: return@launch
+        val planId = planQueries.observeTrackPlans().first()[trackId]?.first ?: return@launch
         withTimeoutOrNull(FINISH_WAIT_MILLIS) {
-          planRepository.observeTrackStarts().first { starts -> starts.none { it.trackId == trackId && it.isActive } }
+          planQueries.observeTrackStarts().first { starts -> starts.none { it.trackId == trackId && it.isActive } }
         } ?: return@launch
         _prompt.value = completion.checkOnStop(planId, today()) ?: return@launch
       } catch (e: CancellationException) {

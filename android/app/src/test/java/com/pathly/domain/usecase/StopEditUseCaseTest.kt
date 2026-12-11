@@ -309,7 +309,7 @@ class StopEditUseCaseTest {
   )
 
   /** 場所を決める・片付ける今の道の偽物。 */
-  private class FakeStopPlaces : StopPlaces {
+  class FakeStopPlaces : StopPlaces {
     var nextPlace = PlaceId(1)
     var disposable: Set<PlaceId> = emptySet()
     val namedPlaces = mutableListOf<Pair<PlaceId, String>>()

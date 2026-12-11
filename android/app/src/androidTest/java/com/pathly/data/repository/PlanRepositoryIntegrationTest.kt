@@ -22,6 +22,7 @@ import com.pathly.domain.model.withMemoAdded
 import com.pathly.domain.model.withPlacesAdded
 import com.pathly.domain.model.withTitleAndNote
 import com.pathly.domain.repository.LiveStopRepository
+import com.pathly.domain.usecase.TrackEditUseCase
 import io.mockk.every
 import io.mockk.mockk
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -46,7 +47,8 @@ import java.util.Date
 class PlanRepositoryIntegrationTest {
 
   private lateinit var database: PathlyDatabase
-  private lateinit var repository: PlanRepositoryImpl
+  private lateinit var repository: PlanTestWindow
+  private lateinit var kit: PlaceAggregateTestKit
   private lateinit var history: PlanHistory
   private var nextId = -1L
 
@@ -60,8 +62,9 @@ class PlanRepositoryIntegrationTest {
     database = Room.inMemoryDatabaseBuilder(context, PathlyDatabase::class.java)
       .allowMainThreadQueries()
       .build()
-    history = PlanHistory(database.planDao())
-    repository = PlanRepositoryImpl(database.planDao(), liveStops, history, RoomTransactionRunner(database))
+    kit = PlaceAggregateTestKit(database, liveStops = liveStops)
+    history = kit.planHistory
+    repository = kit.planWindow
   }
 
   @After
@@ -323,8 +326,11 @@ class PlanRepositoryIntegrationTest {
     repository.linkTrack(planId, kept, PlanTrackSource.START)
     repository.linkTrack(planId, removed, PlanTrackSource.MANUAL)
 
-    database.trackAggregateDao().deleteTrack(removed)
-    assertEquals("経路を消すと結び付きも消える", listOf(kept), repository.observePlanTracks(planId).first().map { it.trackId })
+    TrackEditUseCase(kit.unitOfWork, kit.tracks, kit.clock).delete(removed)
+    assertEquals("経路を消すと結び付きも外れる", listOf(kept), repository.observePlanTracks(planId).first().map { it.trackId })
+    // 古い結び付きを持ったまま保存して、外部キーで落ちることがない。
+    repository.savePlan(repository.loadPlan(planId)!!.withTitleAndNote("旅行2", null), null)
+    assertEquals(listOf(kept), repository.observePlanTracks(planId).first().map { it.trackId })
 
     repository.deletePlan(planId)
     assertTrue(database.planDao().getPlanTracks(planId).isEmpty())
@@ -332,6 +338,67 @@ class PlanRepositoryIntegrationTest {
 
     assertTrue(repository.undoDeletePlan())
     assertEquals("取り消すと結び付きも戻る", listOf(PlanTrackLink(kept, planId, PlanTrackSource.START)), repository.observePlanTracks(planId).first())
+  }
+
+  @Test
+  fun deletingALinkedTrackWithoutThePolicy_failsAtCommit() = runTest {
+    // 結び付きを外すのはポリシーの役目。DB は書き換えず、外し忘れた道はコミットのときに外部キーの違反になって全部戻る（→ adr/0070）。
+    val planId = repository.savePlan(newPlanDetail("旅行"), null)
+    val track = insertTrack(LocalDate.of(2026, 1, 1))
+    repository.linkTrack(planId, track, PlanTrackSource.START)
+
+    val failed = runCatching { RoomTransactionRunner(database).run { database.trackAggregateDao().deleteTrack(track) } }
+
+    assertTrue(failed.isFailure)
+    assertFalse("トランザクションを開いたまま残さない", database.inTransaction())
+    assertNotNull("経路は残る", database.gpsTrackDao().getTrackById(track))
+    assertEquals(listOf(track), repository.observePlanTracks(planId).first().map { it.trackId })
+    // 続く書き込みはふつうに入る。
+    repository.savePlan(repository.loadPlan(planId)!!.withTitleAndNote("旅行2", null), null)
+    assertEquals("旅行2", repository.loadPlan(planId)!!.plan.title)
+  }
+
+  @Test
+  fun anOrphanRowFromBefore_doesNotBlockLaterWrites() = runTest {
+    // 前からある違反（古い書き出しの読み込みなど）は、このトランザクションで増えたものではないので止めない。
+    val planId = repository.savePlan(newPlanDetail("旅行"), null)
+    val track = insertTrack(LocalDate.of(2026, 1, 1))
+    repository.linkTrack(planId, track, PlanTrackSource.START)
+    database.openHelper.writableDatabase.apply {
+      execSQL("PRAGMA foreign_keys = OFF")
+      execSQL("DELETE FROM gps_tracks WHERE id = $track")
+      execSQL("PRAGMA foreign_keys = ON")
+    }
+
+    repository.savePlan(repository.loadPlan(planId)!!.withTitleAndNote("旅行2", null), null)
+
+    assertEquals("旅行2", repository.loadPlan(planId)!!.plan.title)
+  }
+
+  @Test
+  fun deletingAPlanWithoutItsDraft_failsAtCommit() = runTest {
+    // 下書きは別の集約。計画を消すアプリケーションサービスが一緒に消す。消し忘れた道は外部キーの違反になる。
+    val planId = repository.savePlan(newPlanDetail("旅行"), null)
+    val draftId = repository.saveDraft(null, repository.loadPlan(planId)!!.withTitleAndNote("下書き", null))
+
+    val failed = runCatching { RoomTransactionRunner(database).run { database.planDao().deletePlan(planId) } }
+
+    assertTrue(failed.isFailure)
+    assertNotNull("計画は残る", repository.loadPlan(planId))
+    assertNotNull("下書きも残る", database.planDao().getDraft(draftId))
+  }
+
+  @Test
+  fun undoingThePlanDeletion_afterItsTrackWasDeleted_failsWithoutChangingAnything() = runTest {
+    // 取り消しはポリシーを走らせないので、消えた経路への結び付きは戻せない。戻せなかったら何も戻さない（画面は「戻せなかった」）。
+    val planId = repository.savePlan(newPlanDetail("旅行"), null)
+    val track = insertTrack(LocalDate.of(2026, 1, 1))
+    repository.linkTrack(planId, track, PlanTrackSource.START)
+    repository.deletePlan(planId)
+    TrackEditUseCase(kit.unitOfWork, kit.tracks, kit.clock).delete(track)
+
+    assertFalse(repository.undoDeletePlan())
+    assertNull(repository.loadPlan(planId))
   }
 
   private suspend fun summaryOf(title: String) = repository.observePlans().first().single { it.plan.title == title }

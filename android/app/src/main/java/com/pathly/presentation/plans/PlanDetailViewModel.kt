@@ -28,14 +28,16 @@ import com.pathly.domain.model.withMemoAdded
 import com.pathly.domain.model.withOrder
 import com.pathly.domain.model.withPlacesAdded
 import com.pathly.domain.model.withTitleAndNote
+import com.pathly.domain.query.PlanQueries
 import com.pathly.domain.repository.GpsTrackRepository
 import com.pathly.domain.repository.LiveStopRepository
 import com.pathly.domain.repository.PlaceSearchRepository
-import com.pathly.domain.repository.PlanRepository
 import com.pathly.domain.repository.StopRepository
 import com.pathly.domain.repository.WishlistRepository
+import com.pathly.domain.shared.UndoToken
 import com.pathly.domain.usecase.PlaceEditUseCase
 import com.pathly.domain.usecase.PlanCompletionUseCase
+import com.pathly.domain.usecase.PlanEditUseCase
 import com.pathly.presentation.places.PlaceEditActions
 import com.pathly.presentation.tracking.MapSearchMode
 import com.pathly.presentation.tracking.RegionMarkerActions
@@ -180,8 +182,8 @@ sealed interface PlanDetailEvent {
   /** 新しく登録した場所を [day] 日目に足した（シートをその日へ寄せる）。 */
   data class PlaceAdded(val day: Int) : PlanDetailEvent
 
-  /** 計画を消した（一覧に戻って取り消しを出す）。 */
-  data class Deleted(val title: String) : PlanDetailEvent
+  /** 計画を消した（一覧に戻って取り消しを出す。[undoToken] で取り消す）。 */
+  data class Deleted(val title: String, val undoToken: UndoToken) : PlanDetailEvent
 
   /** 保存・下書き・破棄を済ませて、画面を離れる。 */
   data object Leave : PlanDetailEvent
@@ -190,7 +192,8 @@ sealed interface PlanDetailEvent {
 /** 計画の詳細（→ docs/specs/plans.md の「計画の詳細」）。 */
 @HiltViewModel
 class PlanDetailViewModel @Inject constructor(
-  private val planRepository: PlanRepository,
+  private val planQueries: PlanQueries,
+  private val planEdit: PlanEditUseCase,
   private val savedStateHandle: SavedStateHandle,
   placeEditUseCase: PlaceEditUseCase,
   wishlistRepository: WishlistRepository,
@@ -212,7 +215,7 @@ class PlanDetailViewModel @Inject constructor(
   val state: StateFlow<PlanDetailState> = _state.asStateFlow()
 
   /** 場所の名前とアンカーの座標（足した場所を名前・地図に出すのに使う）。 */
-  val places: StateFlow<Map<Long, PlanPlace>> = planRepository.observePlanPlaces()
+  val places: StateFlow<Map<Long, PlanPlace>> = planQueries.observePlanPlaces()
     .stateIn(viewModelScope, SharingStarted.Eagerly, emptyMap())
 
   /**
@@ -222,7 +225,7 @@ class PlanDetailViewModel @Inject constructor(
   internal val actuals = PlanDetailActuals(
     savedPlanId = _state.map { (it as? PlanDetailState.Loaded)?.edit?.saved?.plan?.id ?: 0L },
     pendingLinks = _state.map { s -> (s as? PlanDetailState.Loaded)?.edit?.let { PendingLinks(it.linkTrackIds, it.unlinkTrackIds) } ?: PendingLinks() },
-    planRepository = planRepository,
+    planQueries = planQueries,
     gpsTrackRepository = gpsTrackRepository,
     stopRepository = stopRepository,
     liveStopRepository = liveStopRepository,
@@ -313,8 +316,8 @@ class PlanDetailViewModel @Inject constructor(
 
   private fun load() {
     viewModelScope.launch {
-      val saved = if (planIdArg != 0L) planRepository.loadPlan(planIdArg) else null
-      val draft = if (planIdArg != 0L || draftIdArg != null) planRepository.loadDraft(planIdArg, draftIdArg) else null
+      val saved = if (planIdArg != 0L) planQueries.loadPlan(planIdArg) else null
+      val draft = if (planIdArg != 0L || draftIdArg != null) planQueries.loadDraft(planIdArg, draftIdArg) else null
       _state.value = when {
         draft != null -> {
           PlanDetailState.Loaded(
@@ -377,7 +380,7 @@ class PlanDetailViewModel @Inject constructor(
   fun updateTitleAndNote(title: String, note: String?) = change { it.withTitleAndNote(title.trim().ifEmpty { NEW_PLAN_TITLE }, note?.trim()) }
 
   /** 日付のある保存済みの計画（日付の重なりを見るため。中止の計画は関係しない → docs/specs/plans.md の「計画の日付の重なり」）。 */
-  private val datedPlans: StateFlow<List<Plan>> = planRepository.observeDatedPlans()
+  private val datedPlans: StateFlow<List<Plan>> = planQueries.observeDatedPlans()
     .map { plans -> plans.filter { it.status != PlanStatus.CANCELLED } }
     .stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
 
@@ -388,7 +391,7 @@ class PlanDetailViewModel @Inject constructor(
   @OptIn(ExperimentalCoroutinesApi::class)
   val savedPlan: StateFlow<Plan?> = _state.map { (it as? PlanDetailState.Loaded)?.edit?.saved?.plan?.id ?: 0L }
     .distinctUntilChanged()
-    .flatMapLatest { id -> if (id == 0L) flowOf(null) else planRepository.observePlan(id) }
+    .flatMapLatest { id -> if (id == 0L) flowOf(null) else planQueries.observePlan(id) }
     .stateIn(viewModelScope, SharingStarted.Eagerly, null)
 
   /**
@@ -401,10 +404,10 @@ class PlanDetailViewModel @Inject constructor(
     savedPlan,
     _state.map { (it as? PlanDetailState.Loaded)?.edit?.saved?.items }.distinctUntilChanged(),
     savedPlan.map { it?.id ?: 0L }.distinctUntilChanged().flatMapLatest { id ->
-      if (id == 0L) flowOf(emptySet()) else planRepository.observePlanTracks(id).map { links -> links.mapTo(HashSet()) { it.trackId } }
+      if (id == 0L) flowOf(emptySet()) else planQueries.observePlanTracks(id).map { links -> links.mapTo(HashSet()) { it.trackId } }
     },
-    planRepository.observeTrackStarts(),
-    planRepository.observeTrackVisits(),
+    planQueries.observeTrackStarts(),
+    planQueries.observeTrackVisits(),
   ) { plan, items, linked, starts, visits ->
     if (plan == null || items == null) null else PlanCompletion.check(PlanDetail(plan, items), linked, starts, visits, LocalDate.now())?.message
   }.stateIn(viewModelScope, SharingStarted.Eagerly, null)
@@ -412,14 +415,14 @@ class PlanDetailViewModel @Inject constructor(
   /** 手で完了・中止にする（保存を待たず、すぐ入る。確認もスナックバーも出さない → docs/specs/plans.md の「手で完了・中止にする」）。 */
   fun setStatus(status: PlanStatus) {
     val planId = edit?.saved?.plan?.id ?: return
-    io("状態を変えられませんでした") { planRepository.setPlanStatus(planId, status) }
+    io("状態を変えられませんでした") { planEdit.setStatus(planId, status) }
   }
 
   /** 手で付けた完了・中止を取り消す。中止を取り消すと日付が重なるときは取り消さない（画面は押せなくしている）。 */
   fun undoStatus() {
     val plan = savedPlan.value ?: return
     if (plan.status == PlanStatus.CANCELLED && cancelUndoOverlap() != null) return
-    io("取り消せませんでした") { planRepository.undoPlanStatus(plan.id) }
+    io("取り消せませんでした") { planEdit.undoStatus(plan.id) }
   }
 
   /** 中止を取り消すと日付が重なるほかの計画（無ければ null。保存済みの日付で見る）。 */
@@ -543,11 +546,11 @@ class PlanDetailViewModel @Inject constructor(
         val today = LocalDate.now()
         val before = if (leave) null else completion.before(e.saved?.plan?.id ?: 0L, today)
         // 結び付ける・外す予定も、保存と一緒に入れる（状態は入れた後で一度だけ求め直す）。
-        val planId = planRepository.savePlan(e.detail, e.draftId, e.unlinkTrackIds, e.linkTrackIds)
+        val planId = planEdit.savePlan(e.detail, e.draftId, e.unlinkTrackIds, e.linkTrackIds)
         // 新しい計画を保存したら、この画面はその計画を指す（アプリが裏で落とされて戻ったときに、保存した計画を開くように）。
         savedStateHandle[ARG_PLAN_ID] = planId
         savedStateHandle[ARG_DRAFT_ID] = 0L
-        val saved = planRepository.loadPlan(planId) ?: return@launch
+        val saved = planQueries.loadPlan(planId) ?: return@launch
         // 保存した中身で作り直す（書いている間は編集を受け付けていないので、捨てる編集は無い）。
         _state.value = PlanDetailState.Loaded(PlanEditState(saved, saved, saved))
         _events.tryEmit(if (leave) PlanDetailEvent.Leave else PlanDetailEvent.Message("保存しました"))
@@ -588,7 +591,7 @@ class PlanDetailViewModel @Inject constructor(
     // 保存を書いている間は下書きに書かない（保存と入れ違いになる）。
     if (e.isSaving) return
     io("下書きに残せませんでした") {
-      val draftId = planRepository.saveDraft(e.draftId, e.detail, e.unlinkTrackIds, e.linkTrackIds)
+      val draftId = planEdit.saveDraft(e.draftId, e.detail, e.unlinkTrackIds, e.linkTrackIds)
       savedStateHandle[ARG_DRAFT_ID] = draftId
       // 書いている間に続けた編集は残す（detail は今のまま、persisted だけ書いた中身にする）。
       _state.update { s ->
@@ -604,7 +607,7 @@ class PlanDetailViewModel @Inject constructor(
     val e = edit ?: return
     if (e.isSaving) return
     io("下書きを捨てられませんでした") {
-      e.draftId?.let { planRepository.deleteDraft(it) }
+      e.draftId?.let { planEdit.deleteDraft(it) }
       val saved = e.saved
       if (saved == null) {
         _events.tryEmit(PlanDetailEvent.Leave)
@@ -645,7 +648,7 @@ class PlanDetailViewModel @Inject constructor(
     val planId = planIdArg.takeIf { it != 0L } ?: return
     viewModelScope.launch {
       try {
-        _history.value = planRepository.loadHistory(planId)
+        _history.value = planQueries.loadHistory(planId)
         _historyFailed.value = false
       } catch (e: CancellationException) {
         throw e
@@ -702,8 +705,8 @@ class PlanDetailViewModel @Inject constructor(
     val e = edit ?: return
     val saved = e.saved ?: return
     io("削除できませんでした") {
-      planRepository.deletePlan(saved.plan.id)
-      _events.tryEmit(PlanDetailEvent.Deleted(e.detail.plan.title))
+      val undoToken = planEdit.deletePlan(saved.plan.id) ?: return@io
+      _events.tryEmit(PlanDetailEvent.Deleted(e.detail.plan.title, undoToken))
     }
   }
 

@@ -39,6 +39,7 @@ import androidx.navigation.compose.navigation
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
 import com.pathly.R
+import com.pathly.domain.shared.UndoToken
 import com.pathly.presentation.common.MapRegisteredPlaces
 import com.pathly.presentation.common.SwipeDismissSnackbarHost
 import com.pathly.presentation.history.HistoryScreen
@@ -253,7 +254,7 @@ private fun NavGraphBuilder.placesGraph(navController: NavController) {
 }
 
 /** 「計画」タブのネストグラフ（→ docs/specs/plans.md）。 */
-private fun NavGraphBuilder.plansGraph(navController: NavController, onPlanDeleted: (title: String) -> Unit) {
+private fun NavGraphBuilder.plansGraph(navController: NavController, onPlanDeleted: (title: String, undoToken: UndoToken) -> Unit) {
   navigation(startDestination = Routes.PLANS_LIST, route = Routes.PLANS_GRAPH) {
     composable(Routes.PLANS_LIST) {
       BackToStartTab(navController)
@@ -277,8 +278,8 @@ private fun NavGraphBuilder.plansGraph(navController: NavController, onPlanDelet
       PlanDetailRoute(
         viewModel = hiltViewModel<PlanDetailViewModel>(),
         onBack = { navController.popBackStack() },
-        onDeleted = { title ->
-          onPlanDeleted(title)
+        onDeleted = { title, undoToken ->
+          onPlanDeleted(title, undoToken)
           navController.popBackStack()
         },
         onOpenPlace = { placeId -> navController.navigate(Routes.placeDetail(placeId)) },

@@ -26,7 +26,7 @@ class TrackRecordingUseCaseTest {
   private val recorded = RecordingPolicy()
   private val unitOfWork = testUnitOfWork(recorded)
   private val useCase = TrackRecordingUseCase(unitOfWork, tracks, clock)
-  private val editUseCase = TrackEditUseCase(unitOfWork, tracks, io.mockk.mockk(relaxed = true), clock)
+  private val editUseCase = TrackEditUseCase(unitOfWork, tracks, clock)
 
   @Test
   fun start_createsRecordingTrack_thenFinishClosesIt() = runTest {
