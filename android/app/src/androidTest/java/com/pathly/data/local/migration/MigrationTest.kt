@@ -767,6 +767,96 @@ class MigrationTest {
   }
 
   @Test
+  fun migrate28To29_defersStopAndPlanItemPlaceForeignKeys_keepingRows() {
+    helper.createDatabase(TEST_DB, 28).apply {
+      execSQL("INSERT INTO places (id, name, latitude, longitude, note, source, createdAt, updatedAt) VALUES (1, '場所', 35.0, 135.0, NULL, 'USER', 0, 0)")
+      execSQL("INSERT INTO places (id, name, latitude, longitude, note, source, createdAt, updatedAt) VALUES (2, '相手', 35.0, 135.0, NULL, 'USER', 0, 0)")
+      execSQL("INSERT INTO gps_tracks (id, startTime, endTime, isActive, isFavorite, createdAt, updatedAt) VALUES (10, 0, 1, 0, 0, 0, 0)")
+      execSQL("INSERT INTO stops (id, placeId, trackId, arrivalTime, departureTime, note, createdAt) VALUES (21, 1, 10, 150, 160, 'メモ', 5)")
+      execSQL("INSERT INTO wishlist_fulfillments (id, placeId, priority, wishedAt, fulfilledAt, source, stopId) VALUES (7, 1, 2, 100, 150, 'STOP', 21)")
+      execSQL("INSERT INTO plans (id, title, note, startDate, dayCount, createdAt, updatedAt, status, statusChangedAt, completionPromptOff) VALUES (3, '旅行', NULL, NULL, 2, 0, 0, 'PLANNING', 0, 0)")
+      execSQL("INSERT INTO plan_items (id, planId, dayIndex, position, placeId, title, note, plannedTime, stayMinutes) VALUES (31, 3, 1, 0, 1, NULL, '行のメモ', 600, 30)")
+      execSQL("INSERT INTO plan_items (id, planId, dayIndex, position, placeId, title, note, plannedTime, stayMinutes) VALUES (32, 3, 2, 0, NULL, '昼食', NULL, NULL, NULL)")
+      close()
+    }
+
+    // 外部キーの向き・ON DELETE が Room の生成物とずれていればここで失敗する（確認を遅らせるかは見ないので、下で確かめる）。
+    val db = helper.runMigrationsAndValidate(TEST_DB, 29, true, DatabaseMigrations.MIGRATION_28_29)
+
+    db.query("SELECT id, placeId, trackId, arrivalTime, departureTime, note, createdAt FROM stops").use {
+      assertTrue(it.moveToFirst())
+      assertEquals("id もそのまま", 21L, it.getLong(0))
+      assertEquals(1L, it.getLong(1))
+      assertEquals(10L, it.getLong(2))
+      assertEquals(150L, it.getLong(3))
+      assertEquals(160L, it.getLong(4))
+      assertEquals("メモ", it.getString(5))
+      assertEquals(5L, it.getLong(6))
+      assertFalse(it.moveToNext())
+    }
+    db.query("SELECT id, planId, dayIndex, position, placeId, title, note, plannedTime, stayMinutes FROM plan_items ORDER BY id").use {
+      assertTrue(it.moveToFirst())
+      assertEquals(31L, it.getLong(0))
+      assertEquals(3L, it.getLong(1))
+      assertEquals(1, it.getInt(2))
+      assertEquals(0, it.getInt(3))
+      assertEquals(1L, it.getLong(4))
+      assertTrue(it.isNull(5))
+      assertEquals("行のメモ", it.getString(6))
+      assertEquals(600, it.getInt(7))
+      assertEquals(30, it.getInt(8))
+      assertTrue(it.moveToNext())
+      assertEquals(32L, it.getLong(0))
+      assertTrue("予定の行は場所を指さない", it.isNull(4))
+      assertEquals("昼食", it.getString(5))
+      assertFalse(it.moveToNext())
+    }
+    for (table in listOf("stops", "plan_items")) {
+      db.query("SELECT sql FROM sqlite_master WHERE name = '$table'").use {
+        assertTrue(it.moveToFirst())
+        assertTrue("$table は確認を遅らせた外部キー", it.getString(0).contains("DEFERRABLE INITIALLY DEFERRED"))
+      }
+    }
+    db.execSQL("PRAGMA foreign_keys = ON")
+    // 作り直した立ち寄りを、行きたいの履歴は今も指している（立ち寄りを消すとコミットで違反になる）。
+    assertThrows(android.database.sqlite.SQLiteConstraintException::class.java) {
+      db.execSQL("DELETE FROM stops WHERE id = 21")
+    }
+    // 立ち寄り・計画の行を付け替えずに場所を消すと、コミットで外部キーの違反になる（計画の行は黙って消えない → adr/0070）。
+    assertThrows(android.database.sqlite.SQLiteConstraintException::class.java) {
+      db.execSQL("DELETE FROM places WHERE id = 1")
+    }
+    // 同じトランザクションで立ち寄り・計画の行・履歴を付け替えれば、場所を消せる（場所をまとめるのと同じ流れ）。
+    db.beginTransaction()
+    try {
+      db.execSQL("UPDATE stops SET placeId = 2 WHERE placeId = 1")
+      db.execSQL("UPDATE plan_items SET placeId = 2 WHERE placeId = 1")
+      db.execSQL("DELETE FROM places WHERE id = 1")
+      db.setTransactionSuccessful()
+    } finally {
+      db.endTransaction()
+    }
+    db.query("SELECT COUNT(*) FROM plan_items WHERE placeId = 2").use {
+      assertTrue(it.moveToFirst())
+      assertEquals("計画の行は付け替えた先に残る", 1, it.getInt(0))
+    }
+    // 経路を消すと立ち寄りも消える（経路の中なので CASCADE のまま）。
+    db.beginTransaction()
+    try {
+      db.execSQL("DELETE FROM wishlist_fulfillments WHERE stopId = 21")
+      db.execSQL("DELETE FROM gps_tracks WHERE id = 10")
+      db.setTransactionSuccessful()
+    } finally {
+      db.endTransaction()
+    }
+    db.query("SELECT COUNT(*) FROM stops").use {
+      assertTrue(it.moveToFirst())
+      assertEquals(0, it.getInt(0))
+    }
+    db.close()
+  }
+
+  @Test
   fun migrate26To27_defersStopForeignKey_keepingHistory() {
     helper.createDatabase(TEST_DB, 26).apply {
       execSQL("INSERT INTO places (id, name, latitude, longitude, note, source, createdAt, updatedAt) VALUES (1, '場所', 35.0, 135.0, NULL, 'USER', 0, 0)")

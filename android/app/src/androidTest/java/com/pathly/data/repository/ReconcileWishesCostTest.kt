@@ -13,6 +13,7 @@ import com.pathly.data.local.entity.PlaceEntity
 import com.pathly.data.local.entity.StopEntity
 import com.pathly.data.local.entity.WishlistEntity
 import com.pathly.data.local.entity.WishlistFulfillmentEntity
+import com.pathly.domain.shared.PlaceId
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -39,7 +40,8 @@ class ReconcileWishesCostTest {
   @Test
   fun reconcileAll_readsDoNotGrowWithPlaces(): Unit = runBlocking {
     val small = countQueries(places = 100)
-    val large = countQueries(places = 1000)
+    // 見直す場所の id は 500 件ずつに分けて引くので、分けずに済む数どうしで比べる（場所が増えても 1 件ずつ読まないこと）。
+    val large = countQueries(places = 450)
     Log.i(TAG, "queries small=$small large=$large")
 
     assertEquals("読み出しの回数が場所の数で増えた（小 $small / 大 $large）", small.reads, large.reads)
@@ -52,8 +54,7 @@ class ReconcileWishesCostTest {
   @Test
   fun bothWays_endInTheSameState() = runBlocking {
     val byAggregate = withSeededDatabase { database ->
-      val kit = PlaceAggregateTestKit(database)
-      kit.unitOfWork.run { kit.reconcileWishesPolicy.reconcileAll(this) }
+      reconcileAll(PlaceAggregateTestKit(database), allPlaces(database))
       snapshot(database)
     }
     val bySql = withSeededDatabase { database ->
@@ -68,11 +69,16 @@ class ReconcileWishesCostTest {
   @Test
   fun measureReconcileTime(): Unit = runBlocking {
     assumeTrue("measureCost=true のときだけ測る", InstrumentationRegistry.getArguments().getString("measureCost") == "true")
-    val aggregate = List(RUNS) { measure { database -> PlaceAggregateTestKit(database).let { kit -> kit.unitOfWork.run { kit.reconcileWishesPolicy.reconcileAll(this) } } } }
+    val aggregate = List(RUNS) { measure { database -> reconcileAll(PlaceAggregateTestKit(database), allPlaces(database)) } }
     val sql = List(RUNS) { measure { database -> database.withTransaction { reconcileWithOldSql(database) } } }
 
     Log.i(TAG, "aggregate=${aggregate}ms median=${aggregate.sorted()[RUNS / 2]}ms / oldSql=${sql}ms median=${sql.sorted()[RUNS / 2]}ms")
   }
+
+  /** 全部の場所（見直しの対象を絞らずに、全部の場所を見直す）。 */
+  private suspend fun allPlaces(database: PathlyDatabase): List<PlaceId> = database.placeDao().getAll().map { PlaceId(it.id) }
+
+  private suspend fun reconcileAll(kit: PlaceAggregateTestKit, places: List<PlaceId>): Int = kit.unitOfWork.run { kit.reconcileWishesPolicy.reconcile(places, this) }
 
   private data class QueryCount(val reads: Int, val writes: Int, val changed: Int)
 
@@ -82,8 +88,9 @@ class ReconcileWishesCostTest {
     var counting = false
     return withSeededDatabase(places, onQuery = { sql -> if (counting) statements += sql }) { database ->
       val kit = PlaceAggregateTestKit(database)
+      val all = allPlaces(database)
       counting = true
-      val changed = kit.unitOfWork.run { kit.reconcileWishesPolicy.reconcileAll(this) }
+      val changed = reconcileAll(kit, all)
       counting = false
       // 変更の通知のために Room が裏で読む表は、回数がタイミングで変わるので数えない。
       val own = statements.filterNot { it.contains("room_table_modification_log") }.map { it.trimStart().substringBefore(' ').uppercase() }

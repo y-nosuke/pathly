@@ -1,5 +1,6 @@
 package com.pathly.domain.usecase
 
+import com.pathly.domain.model.PlaceSource
 import com.pathly.domain.model.PlanStatus
 import com.pathly.domain.model.PlanStatusReason
 import com.pathly.domain.model.PlanTrackSource
@@ -14,9 +15,12 @@ import com.pathly.domain.plan.FakePlanLinkQueries
 import com.pathly.domain.plan.FakePlanRepository
 import com.pathly.domain.plan.PlanStatusTransition
 import com.pathly.domain.plan.PlanTrack
+import com.pathly.domain.plan.testContent
+import com.pathly.domain.plan.testItem
 import com.pathly.domain.plan.testPlan
 import com.pathly.domain.policy.PlanHistoryProjection
 import com.pathly.domain.policy.ReconcileWishesPolicy
+import com.pathly.domain.policy.RecycleUnusedPlacesPolicy
 import com.pathly.domain.policy.UnlinkDeletedTrackPolicy
 import com.pathly.domain.shared.PlaceId
 import com.pathly.domain.shared.StopId
@@ -32,6 +36,7 @@ import com.pathly.domain.track.testStop
 import com.pathly.domain.track.testTrack
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -48,9 +53,11 @@ class TrackEditUseCaseTest {
   private val planHistory = FakePlanHistoryWriter(plans)
   private val clock = Clock.fixed(at(1000), ZoneOffset.UTC)
   private val recorded = RecordingPolicy()
+  private val liveStops = PlaceMergeDeleteFixture.FakeLiveStopPlaces()
   private val unitOfWork = testUnitOfWork(
     ReconcileWishesPolicy(places, TrackBackedPlaceStopsQueries(tracks), clock),
     UnlinkDeletedTrackPolicy(plans, planQueries, clock),
+    RecycleUnusedPlacesPolicy(places, TrackBackedPlaceStopsQueries(tracks), planQueries, liveStops),
     PlanHistoryProjection(planHistory),
     recorded,
   )
@@ -118,6 +125,38 @@ class TrackEditUseCaseTest {
     assertEquals(before.tracks, plans[5]!!.tracks)
     assertEquals(PlanStatus.TRAVELING, plans[5]!!.status)
     assertTrue(planHistory.statusChangesOf(5).isEmpty())
+  }
+
+  @Test
+  fun delete_recyclesDetectedPlacesNoLongerUsed_keepsTheOthers() = runTest {
+    // 経路を消すと、その経路にしか立ち寄りの無い検出由来の場所は回収される（→ docs/specs/places.md の「消す」）。
+    // 自分で作った場所・ほかの経路でも立ち寄った場所・計画に入れた場所は残る。
+    tracks.put(testTrack(1, stops = listOf(testStop(1, 10, arrivalMin = 90), testStop(2, 20, arrivalMin = 120), testStop(3, 30, arrivalMin = 150), testStop(4, 40, arrivalMin = 180))))
+    tracks.put(testTrack(2, stops = listOf(testStop(5, 20, arrivalMin = 300))))
+    places.put(testPlace(10, source = PlaceSource.DETECTED))
+    places.put(testPlace(20, source = PlaceSource.DETECTED))
+    places.put(testPlace(30, source = PlaceSource.USER))
+    places.put(testPlace(40, source = PlaceSource.DETECTED))
+    plans.put(testPlan(5, content = testContent(items = listOf(testItem(1, 0, placeId = 40)))))
+
+    useCase.delete(1L)
+
+    assertNull("この経路にしか立ち寄りの無い検出由来の場所は回収する", places[10])
+    assertNotNull("ほかの経路でも立ち寄った場所は残す", places[20])
+    assertNotNull("自分で作った場所は残す", places[30])
+    assertNotNull("計画に入れた場所は残す", places[40])
+  }
+
+  @Test
+  fun delete_keepsThePlaceHeldByTheStopBeingRecorded() = runTest {
+    // 記録中の滞在が覚えている場所（近くの場所を使い回した）は、立ち寄りの行がまだ無くても回収しない。
+    tracks.put(testTrack(1, stops = listOf(testStop(1, 10, arrivalMin = 90))))
+    places.put(testPlace(10, source = PlaceSource.DETECTED))
+    liveStops.live[TrackId(2)] = PlaceId(10)
+
+    useCase.delete(1L)
+
+    assertNotNull(places[10])
   }
 
   @Test

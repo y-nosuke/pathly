@@ -11,7 +11,11 @@ import com.pathly.domain.place.Place
 import com.pathly.domain.place.Wish
 import com.pathly.domain.place.WishFulfillment
 import com.pathly.domain.place.testPlace
+import com.pathly.domain.plan.FakePlanDraftRepository
+import com.pathly.domain.plan.FakePlanLinkQueries
+import com.pathly.domain.plan.FakePlanRepository
 import com.pathly.domain.policy.ReconcileWishesPolicy
+import com.pathly.domain.policy.RecycleUnusedPlacesPolicy
 import com.pathly.domain.shared.PlaceId
 import com.pathly.domain.shared.StayPeriod
 import com.pathly.domain.shared.StopId
@@ -37,7 +41,8 @@ import java.util.Date
 
 /**
  * 立ち寄りを直す手順（→ docs/specs/stops.md）。経路の集約・場所の集約はメモリの偽物で、行きたいの見直しは本物のポリシーが
- * 保存された立ち寄りを見て行う。操作ごとに `StopsChanged` が出て、行きたいが立ち寄りの事実に合うことを確かめる。
+ * 保存された立ち寄りを見て行う。操作ごとに `StopsChanged` が出て、行きたいが立ち寄りの事実に合うこと・使われなくなった自動の場所を
+ * 回収のポリシーが片付けることを確かめる。
  */
 class StopEditUseCaseTest {
 
@@ -46,7 +51,12 @@ class StopEditUseCaseTest {
   private val stopPlaces = FakeStopPlaces()
   private val clock = Clock.fixed(at(1000), ZoneOffset.UTC)
   private val recorded = RecordingPolicy()
-  private val unitOfWork = testUnitOfWork(ReconcileWishesPolicy(places, TrackBackedPlaceStopsQueries(tracks), clock), recorded)
+  private val plans = FakePlanRepository()
+  private val unitOfWork = testUnitOfWork(
+    ReconcileWishesPolicy(places, TrackBackedPlaceStopsQueries(tracks), clock),
+    RecycleUnusedPlacesPolicy(places, TrackBackedPlaceStopsQueries(tracks), FakePlanLinkQueries(plans, FakePlanDraftRepository()), PlaceMergeDeleteFixture.FakeLiveStopPlaces()),
+    recorded,
+  )
   private val useCase = StopEditUseCase(unitOfWork, tracks, places, stopPlaces, clock)
 
   /** 行きたい（[T0] から 60 分後に入れた）がある場所。 */
@@ -103,8 +113,7 @@ class StopEditUseCaseTest {
     places.put(fulfilledPlace(10, stopId = 1, arrivalMin = 90).withSource(PlaceSource.DETECTED))
     places.put(testPlace(20))
     stopPlaces.nextPlace = PlaceId(20)
-    // 行きたいが戻るので、前の場所は使われている（片付けない）。
-    stopPlaces.disposable = setOf()
+    // 行きたいが戻るので、前の場所は使われている（検出由来でも片付けない）。
 
     useCase.reassign(1L, 1L, chosen = facility(), customName = null)
 
@@ -113,13 +122,13 @@ class StopEditUseCaseTest {
     // 終わらせた立ち寄りがほかの場所へ移ったので、行きたいに戻る（→ adr/0065）。
     assertTrue(places[10]!!.fulfillments.isEmpty())
     assertEquals(at(60), places[10]?.wish?.wishedAt)
+    assertNotNull(places[10])
   }
 
   @Test
   fun reassign_disposesOldDetectedPlaceThatIsNoLongerUsed() = runTest {
     tracks.put(testTrack(stops = listOf(testStop(1, 10, arrivalMin = 90))))
     places.put(testPlace(10).withSource(PlaceSource.DETECTED))
-    stopPlaces.disposable = setOf(PlaceId(10))
 
     useCase.reassign(1L, 1L, chosen = null, customName = "  売店 ")
 
@@ -224,13 +233,10 @@ class StopEditUseCaseTest {
     places.put(fulfilledPlace(10, stopId = 1, arrivalMin = 90))
     places.put(testPlace(20).withSource(PlaceSource.DETECTED))
     places.put(testPlace(30))
-    stopPlaces.disposable = setOf(PlaceId(20))
 
     val result = useCase.delete(1L, listOf(1L, 2L)).result
 
     assertEquals(2, result.stopsDeleted)
-    assertEquals(1, result.placesDeleted)
-    assertEquals(1, result.placesKept)
     assertEquals(listOf(StopId(3)), tracks.stopsOf(1L).map { it.id })
     assertEquals(listOf(StopsChanged(setOf(PlaceId(10), PlaceId(20)))), stopsChanged())
     // 消した立ち寄りで終わった行きたいは戻る（→ adr/0065）。
@@ -245,7 +251,6 @@ class StopEditUseCaseTest {
     tracks.put(testTrack(stops = listOf(testStop(1, 10, arrivalMin = 90), testStop(2, 20, arrivalMin = 120))))
     places.put(fulfilledPlace(10, stopId = 1, arrivalMin = 90))
     places.put(testPlace(20).withSource(PlaceSource.DETECTED))
-    stopPlaces.disposable = setOf(PlaceId(20))
     val stopsBefore = tracks.stopsOf(1L)
     val place10Before = places[10]!!.fulfillments
 
@@ -311,7 +316,6 @@ class StopEditUseCaseTest {
   /** 場所を決める・片付ける今の道の偽物。 */
   class FakeStopPlaces : StopPlaces {
     var nextPlace = PlaceId(1)
-    var disposable: Set<PlaceId> = emptySet()
     val namedPlaces = mutableListOf<Pair<PlaceId, String>>()
     val resolvedTracks = mutableListOf<TrackId>()
 
@@ -332,8 +336,6 @@ class StopEditUseCaseTest {
       namedPlaces += near to name
       return PlaceId(99)
     }
-
-    override suspend fun isDisposable(placeId: PlaceId): Boolean = placeId in disposable
 
     override suspend fun resolveUnresolvedPlaces(trackId: TrackId) {
       resolvedTracks += trackId

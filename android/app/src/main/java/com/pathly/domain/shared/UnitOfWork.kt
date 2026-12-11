@@ -51,9 +51,9 @@ class UnitOfWork @Inject constructor(
 
   /**
    * ロックを持ったまま入る入口（つなぎ）。今の `PlaceStopSession.mutex` を持ったまま新しい道を呼ぶところ
-   * （`reconcileWishes()` の呼び出し口など）のためだけにある。そこから [run] を呼ぶとロックを二重に取って止まるため。
+   * （記録中の検出が立ち寄りを保存する・名前の解決で同じ施設の場所へ自動でまとめる など）のためだけにある。そこから [run] を呼ぶとロックを二重に取って止まるため。
    */
-  @Deprecated("PlaceStopSession.mutex を持ったままの今の呼び出し元のためのつなぎ。#365・#368 で消す。ほかは run を使う")
+  @Deprecated("PlaceStopSession.mutex を持ったままの今の呼び出し元のためのつなぎ。#368 で消す。ほかは run を使う")
   val whileHoldingLock: WhileHoldingLock = WhileHoldingLock()
 
   /** ロックを取り、[block] を 1 つのトランザクションで行う（上の 1〜8）。[block] の戻り値を返す。 */
@@ -91,15 +91,6 @@ class UnitOfWork @Inject constructor(
       return Undoable(result, checkNotNull(token))
     }
 
-    /**
-     * 取り消しの控えを捨てる（つなぎ）。Unit of Work を通らずに、控えの集約を書き換える今の道（場所をまとめると立ち寄りを付け替える
-     * `PlaceRepositoryImpl.mergePlaces`・名前の解決の自動まとめ）が呼ぶ。控えを捨てる判断は Unit of Work を通る書き込みしか見ないため、
-     * 捨てないと、取り消しが新しい変更を前の姿で上書きする。場所をまとめる道を移したら（#367）消す。
-     */
-    fun discardUndo() {
-      lastUndo = null
-    }
-
     suspend fun undo(token: UndoToken): Boolean {
       val record = lastUndo?.takeIf { it.token == token } ?: return false
       lastUndo = null
@@ -114,6 +105,7 @@ class UnitOfWork @Inject constructor(
         logger.w("取り消しを戻せなかった（控えは捨てた）", e)
         return false
       }
+      runHooks(record.afterUndoActions.asReversed(), "取り消しの後")
       return true
     }
   }
@@ -129,12 +121,12 @@ class UnitOfWork @Inject constructor(
       }
     } catch (e: Throwable) {
       scope.close()
-      scope.runHooks(scope.afterRollbackActions, "ロールバックの後")
+      runHooks(scope.afterRollbackActions, "ロールバックの後")
       throw e
     }
     scope.close()
     val token = keepUndo(scope, undoable)
-    scope.runHooks(scope.afterCommitActions, "コミットの後")
+    runHooks(scope.afterCommitActions, "コミットの後")
     return result to token
   }
 
@@ -144,7 +136,7 @@ class UnitOfWork @Inject constructor(
       val token = UndoToken(nextUndoToken++)
       // 何も書かなかったなら、前の控えを残す（その番号では何も戻らない）。
       if (scope.touched.isNotEmpty() || scope.undoSteps.isNotEmpty()) {
-        lastUndo = UndoRecord(token, scope.touched.values.toList(), scope.undoSteps.toList())
+        lastUndo = UndoRecord(token, scope.touched.values.toList(), scope.undoSteps.toList(), scope.afterUndoActions.toList())
       }
       return token
     }
@@ -153,12 +145,30 @@ class UnitOfWork @Inject constructor(
     return null
   }
 
+  private suspend fun runHooks(actions: List<suspend () -> Unit>, timing: String) {
+    for (action in actions) {
+      try {
+        action()
+      } catch (e: CancellationException) {
+        throw e
+      } catch (e: Exception) {
+        // 書き込みはもう確定（または戻し済み）なので、ここでの失敗で結果を変えない。
+        logger.e("${timing}の処理に失敗", e)
+      }
+    }
+  }
+
   private data class Key(val repository: AggregateRepository<*, *>, val id: Any)
 
   /** 書いた集約の前の姿と、それを戻す手順。 */
   private class Touched(val key: Key, val restore: suspend () -> Unit)
 
-  private class UndoRecord(val token: UndoToken, val touched: List<Touched>, val undoSteps: List<suspend () -> Unit>)
+  private class UndoRecord(
+    val token: UndoToken,
+    val touched: List<Touched>,
+    val undoSteps: List<suspend () -> Unit>,
+    val afterUndoActions: List<suspend () -> Unit>,
+  )
 
   private inner class Scope : UnitOfWorkScope {
     private var open = true
@@ -176,6 +186,7 @@ class UnitOfWork @Inject constructor(
     val undoSteps = mutableListOf<suspend () -> Unit>()
     val afterCommitActions = mutableListOf<suspend () -> Unit>()
     val afterRollbackActions = mutableListOf<suspend () -> Unit>()
+    val afterUndoActions = mutableListOf<suspend () -> Unit>()
 
     override suspend fun <ID : Any, A : AggregateRoot<ID>> load(repository: AggregateRepository<ID, A>, id: ID): A? {
       checkOpen()
@@ -229,6 +240,11 @@ class UnitOfWork @Inject constructor(
       afterRollbackActions += action
     }
 
+    override fun afterUndo(action: suspend () -> Unit) {
+      checkOpen()
+      afterUndoActions += action
+    }
+
     /** DB の今の姿。読んだときの写しがあればそれ、無ければ（読まずに書く・保存した後にまた書く）DB から読む。 */
     @Suppress("UNCHECKED_CAST")
     private suspend fun <ID : Any, A : AggregateRoot<ID>> storedImage(repository: AggregateRepository<ID, A>, id: ID): A? {
@@ -273,19 +289,6 @@ class UnitOfWork @Inject constructor(
 
     fun close() {
       open = false
-    }
-
-    suspend fun runHooks(actions: List<suspend () -> Unit>, timing: String) {
-      for (action in actions) {
-        try {
-          action()
-        } catch (e: CancellationException) {
-          throw e
-        } catch (e: Exception) {
-          // 書き込みはもう確定（または戻し済み）なので、ここでの失敗で結果を変えない。
-          logger.e("${timing}の処理に失敗", e)
-        }
-      }
     }
 
     private fun checkOpen() = check(open) { "Unit of Work を抜けた後に使った" }

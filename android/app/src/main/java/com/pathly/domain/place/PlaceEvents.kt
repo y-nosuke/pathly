@@ -4,7 +4,7 @@ import com.pathly.domain.shared.DomainEvent
 import com.pathly.domain.shared.PlaceId
 
 // 場所の集約（[Place]）が出すイベント（→ docs/designs/domain-model.md の「場所」）。
-// どれもまだ受けるポリシーは無い（場所をまとめる・消すは #367、アウトボックスは #369 が足す）。
+// 受けるポリシーは [PlaceMerged]・[PlaceDeleted] だけ（→ docs/designs/domain-model.md の「ポリシー」）。ほかはアウトボックス（#369）が足す。
 
 /** 場所の集約が出すイベント。 */
 sealed interface PlaceEvent : DomainEvent {
@@ -28,3 +28,15 @@ data class PlaceLinked(override val placeId: PlaceId) : PlaceEvent
 
 /** 地域を引いた。 */
 data class PlaceRegionResolved(override val placeId: PlaceId) : PlaceEvent
+
+/**
+ * ほかの場所（[into]）に吸い込まれた（→ adr/0037。[placeId] は消える方）。行を消すのはポリシーの後なので、
+ * 受けたポリシーは、まだ [placeId] を指している立ち寄り・計画の行を読んで [into] へ付け替える。
+ */
+data class PlaceMerged(override val placeId: PlaceId, val into: PlaceId) : PlaceEvent
+
+/**
+ * 消えた（手で消した・どこからも使われない自動の場所を回収した）。行を消すのはポリシーの後なので、
+ * 受けたポリシーは、まだ [placeId] を指している計画の行を読んで消す。立ち寄りのある場所は消えない（[Place.delete]）。
+ */
+data class PlaceDeleted(override val placeId: PlaceId) : PlaceEvent

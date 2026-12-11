@@ -8,7 +8,7 @@ import com.pathly.domain.shared.TrackId
 /**
  * 立ち寄りを足す・付け替えるときに、行き先の場所を決める・片付ける今の道（つなぎ。実装は data の `PlaceOperations`）。
  *
- * 場所を作る・施設を焼き込む・使われない場所を見つけるのは、まだ場所の集約に移っていない（場所の確保は #368、場所の回収のポリシーは #367）。
+ * 場所を作る・施設を焼き込むのは、まだ場所の集約に移っていない（場所の確保は #368）。使われない場所の回収はポリシー（`RecycleUnusedPlacesPolicy`）。
  * アプリケーションサービスが Unit of Work の中から呼ぶ（同じトランザクションで書く）。[resolveUnresolvedPlaces] だけはネットワークを呼ぶので、
  * Unit of Work の中では呼ばず、`afterCommit` かロックを持ったまま Unit of Work の外で呼ぶ。
  */
@@ -32,9 +32,6 @@ interface StopPlaces {
 
   /** 選び直しで名前だけ入れたとき、[near] の場所の座標で、その名前の新しい場所を作る（座標で寄せない）。 */
   suspend fun newNamedPlaceAt(near: PlaceId, name: String): PlaceId
-
-  /** 自動で片付けてよい場所か（検出が作った DETECTED で、立ち寄り・行きたい・行きたいの履歴・計画のどれからも使われていない）。 */
-  suspend fun isDisposable(placeId: PlaceId): Boolean
 
   /** [trackId] の立ち寄りの、まだ名前を引いていない場所を Places で引く（ネットワーク。オフラインなら後で引く）。 */
   suspend fun resolveUnresolvedPlaces(trackId: TrackId)

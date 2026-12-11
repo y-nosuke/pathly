@@ -1,7 +1,6 @@
 package com.pathly.data.repository
 
 import com.pathly.data.local.dao.PlaceDao
-import com.pathly.data.local.dao.PlaceMergeDao
 import com.pathly.data.local.dao.PlaceResolutionDao
 import com.pathly.data.local.entity.RegisteredPlaceRow
 import com.pathly.data.places.PlacesNameResolver
@@ -9,18 +8,15 @@ import com.pathly.domain.model.Geo
 import com.pathly.domain.model.PlaceSearchResult
 import com.pathly.domain.model.PlaceSource
 import com.pathly.domain.model.PlaceWithDistance
-import com.pathly.domain.model.PlanVersionReason
 import com.pathly.domain.model.RegisteredPlace
 import com.pathly.domain.model.SameFacilityPending
 import com.pathly.domain.model.SameFacilityPlace
 import com.pathly.domain.model.StopDetector
 import com.pathly.domain.repository.PlaceRepository
-import com.pathly.domain.shared.UnitOfWork
 import com.pathly.util.Logger
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.sync.withLock
-import java.util.Date
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -28,14 +24,9 @@ import javax.inject.Singleton
 class PlaceRepositoryImpl @Inject constructor(
   private val placeDao: PlaceDao,
   private val placeResolutionDao: PlaceResolutionDao,
-  private val placeMergeDao: PlaceMergeDao,
   private val placesNameResolver: PlacesNameResolver,
   private val places: PlaceOperations,
   private val session: PlaceStopSession,
-  // 場所をまとめて計画の行が付け替わったら、理由付きの版を残す（→ adr/0054）。
-  private val planHistory: PlanHistory,
-  // 場所をまとめると立ち寄りを付け替えるので、立ち寄りの取り消しの控えを捨てる（#367 までのつなぎ）。
-  private val unitOfWork: UnitOfWork,
 ) : PlaceRepository {
 
   private val logger = Logger("PlaceRepositoryImpl")
@@ -112,52 +103,6 @@ class PlaceRepositoryImpl @Inject constructor(
 
   override fun observeSameFacilityPending(trackId: Long): Flow<List<SameFacilityPending>> = placeDao.observeSameFacilityPendingForTrack(trackId).map { rows ->
     rows.map { SameFacilityPending(it.placeId, it.placeName, SameFacilityPlace(it.otherPlaceId, it.otherName)) }
-  }
-
-  override suspend fun mergePlaces(fromPlaceId: Long, intoPlaceId: Long): Boolean = mutex.withLock {
-    val snapshot = placeMergeDao.merge(fromPlaceId, intoPlaceId, Date()) ?: return@withLock false
-    // 滞在中に覚えていたのがまとめられた側なら、残る方に差し替える（消えた id で立ち寄りを作らない）。
-    // 取り消したときに戻せるよう、差し替えた経路を覚えておく。
-    session.lastMergeLiveTracks = session.liveTracksAt(fromPlaceId)
-    session.repointLiveStopPlace(fromPlaceId, intoPlaceId)
-    // 付け替えた立ち寄りが、残る方の行きたいを「行った」にすることがある（→ adr/0036）。
-    places.reconcileWishes()
-    session.lastPlaceMerge = snapshot
-    session.lastMergePlanVersionIds = if (snapshot.movedPlanItemIds.isEmpty()) {
-      emptyList()
-    } else {
-      planHistory.recordAutoVersions(placeMergeDao.planIdsOfItems(snapshot.movedPlanItemIds), PlanVersionReason.PLACE_MERGED)
-    }
-    // 立ち寄りの変更の控えは、消えた場所を指していることがあるので捨てる（Unit of Work を通らずに立ち寄りを付け替えたため）。
-    @Suppress("DEPRECATION")
-    unitOfWork.whileHoldingLock.discardUndo()
-    logger.i("Merged place $fromPlaceId into $intoPlaceId by user (${snapshot.movedStopIds.size} stops)")
-    true
-  }
-
-  override suspend fun undoLastPlaceMerge(): Boolean = mutex.withLock {
-    val snapshot = session.lastPlaceMerge ?: return@withLock false
-    placeMergeDao.restore(snapshot)
-    // まとめた後に消えた立ち寄りを指していた履歴は、ここで行きたいに戻す（→ adr/0065）。
-    places.reconcileWishes()
-    // まとめたときに差し替えた滞在中の place を、元の場所へ戻す。
-    val fromPlaceId = snapshot.from.place.id
-    val intoPlaceId = snapshot.into.place.id
-    for (trackId in session.lastMergeLiveTracks) {
-      session.liveStopPlaces[trackId]?.takeIf { it.placeId == intoPlaceId }?.let { live ->
-        session.liveStopPlaces[trackId] = PlaceStopSession.LiveStopPlace(live.arrivalMillis, fromPlaceId)
-      }
-      session.manualLiveStops[trackId]?.takeIf { it.placeId == intoPlaceId }?.let { live ->
-        session.manualLiveStops[trackId] = live.copy(placeId = fromPlaceId)
-      }
-    }
-    session.lastMergeLiveTracks = emptySet()
-    session.lastPlaceMerge = null
-    // まとめたことで残した版は消す（取り消し＝無かったことにする）。
-    planHistory.deleteVersions(session.lastMergePlanVersionIds)
-    session.lastMergePlanVersionIds = emptyList()
-    logger.i("Undid place merge: restored $fromPlaceId")
-    true
   }
 
   override suspend fun keepAsSeparatePlace(placeId: Long) {

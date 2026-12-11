@@ -58,36 +58,26 @@ class PlaceEditSaveTransactionTest {
       database.googlePlaceDao(),
       database.googlePlaceCategoryDao(),
       database.wishlistDao(),
-      database.visitedPlaceDao(),
       database.wishlistFulfillmentDao(),
       database.planDao(),
       resolver,
-      session,
       kit.unitOfWork,
-      kit.reconcileWishesPolicy,
+      kit.mergePlaces,
     )
     val placeRepository = PlaceRepositoryImpl(
       database.placeDao(),
       database.placeResolutionDao(),
-      database.placeMergeDao(),
       resolver,
       placeOperations,
       session,
-      PlanHistory(database.planDao()),
-      kit.unitOfWork,
     )
     wishlistRepository = WishlistRepositoryImpl(
-      database.wishlistDao(),
-      database.visitedPlaceDao(),
       database.wishlistFulfillmentDao(),
       database.placeDao(),
-      database.placeResolutionDao(),
       database.googlePlaceDao(),
       database.stopDao(),
-      database.planDao(),
       placeRepository,
       PlacesTextSearcher(context),
-      PlanHistory(database.planDao()),
     )
     placeId = database.placeDao().insert(PlaceEntity(name = "前の名前", latitude = 35.0, longitude = 139.0, note = "前のメモ"))
   }
@@ -98,7 +88,16 @@ class PlaceEditSaveTransactionTest {
   }
 
   // saveEdits は今の PlaceRepository を使わない。
-  private fun useCase(places: PlaceAggregateRepository = kit.places) = PlaceEditUseCase(wishlistRepository, mockk<PlaceRepository>(), kit.unitOfWork, places, kit.placeStops, kit.clock)
+  private fun useCase(places: PlaceAggregateRepository = kit.places) = PlaceEditUseCase(
+    wishlistRepository,
+    mockk<PlaceRepository>(),
+    kit.unitOfWork,
+    places,
+    kit.placeStops,
+    kit.mergePlaces,
+    kit.deletePlace,
+    kit.clock,
+  )
 
   @Test
   fun `途中の書き込みで失敗したら どの項目も保存されない`() = runTest {

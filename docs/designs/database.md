@@ -59,10 +59,13 @@ erDiagram
 決まりそのもの（何を消すと何が残るか・行きたいがいつ終わるか）は [specs/model.md](../specs/model.md) の「決まり」と、そこから辿る各仕様。ここはそれをどう持つか。
 
 - **CASCADE で消すもの**: `gps_tracks` → `gps_points`・`smoothed_points`・`stops`。`places` → `place_resolutions`・`google_places`・
-  `wishlist`・`visited_places`・`wishlist_fulfillments`・`plan_items`。`plans` → `plan_items`・`plan_versions`・`plan_status_changes`・`plan_drafts`。
-  `plan_tracks` は `plans`・`gps_tracks` のどちらを消しても消える。
+  `wishlist`・`visited_places`・`wishlist_fulfillments`。`plans` → `plan_items`・`plan_versions`・`plan_status_changes`・`plan_drafts`。
+  `plan_tracks` は `plans` を消すと消える。
+- **集約をまたぐ参照は CASCADE にしない**（NO ACTION・確認を遅らせる）: `stops.placeId`・`plan_items.placeId` → `places`、
+  `plan_tracks.trackId` → `gps_tracks`、`wishlist_fulfillments.stopId` → `stops`、`plan_drafts.planId` → `plans`。
+  相手を直すのはアプリのポリシーで、DB はコミットのときに参照が守れているかを確かめるだけ（→ [domain-model.md](domain-model.md) の「集約をまたぐ外部キー」）。
 - **CASCADE で消さないもの**: `stops` を消しても `places` は残る（場所は複数の立ち寄りで使う）。使われなくなった場所の回収は DB でなく
-  アプリ側で行う（どの `stops` からも参照されず、`wishlist`・`wishlist_fulfillments`・`plan_items` にも無い place）。
+  アプリ側で行う（どの `stops` からも参照されず、`wishlist`・`wishlist_fulfillments`・`plan_items` にも無い、検出で作った place）。
 - `google_place_categories` は `google_places` より長生きする**マスタ**（NO ACTION）。業種の同一性は `code`（Google の `primaryType`）の
   UNIQUE で持ち、判定は必ず `code` で行う（`displayName` はロケール依存の表示専用）→ [ADR-0017](../adr/0017-normalize-place-category.md)。
 - **1 場所に 0..1 のもの**（`wishlist`・`visited_places`・`place_resolutions`・`google_places`）は `placeId` の UNIQUE（または主キー）で持つ。
@@ -70,10 +73,10 @@ erDiagram
 - **座標は 2 か所**（→ [ADR-0023](../adr/0023-place-identity-and-coordinate-anchor.md)）。`places` の座標はアンカー（非 null・同定に使う）、
   `google_places` の座標は施設の代表点（nullable・表示に使う）。表示は `COALESCE(google_places.latitude, places.latitude)`。
   Google 由来（名前・住所・業種・座標）を `google_places` に分け、`places` は自分の名前・メモ・アンカーだけを持つ（→ [ADR-0001](../adr/0001-place-data-separation.md)）。
-- `wishlist_fulfillments.stopId` は終わらせた立ち寄りを指す（stop を消すと NULL）。行きたいに戻すかは、指す stop が無い・ほかの place に移った・
+- `wishlist_fulfillments.stopId` は終わらせた立ち寄りを指す（stop を消す前に、行きたいの見直しのポリシーが履歴を直す）。行きたいに戻すかは、指す stop が無い・ほかの place に移った・
   到着が `wishedAt` より前になったかで判定する（→ [ADR-0065](../adr/0065-restore-wish-when-its-stop-is-lost.md)）。
 - `smoothed_points.sourcePointId` は由来の生点への参照（トレース用・任意）。外部キー制約は張らない。
-- 取り消し（削除・まとめる）は、消す前の行を控えて元の id のまま入れ直す。
+- 取り消し（削除・まとめる）は、Unit of Work が書いた集約の前の姿を控えて、元の id のまま保存し直す（→ [domain-model.md](domain-model.md) の「取り消し」）。
 
 ## 索引
 

@@ -4,6 +4,7 @@ import com.pathly.domain.model.PlaceSource
 import com.pathly.domain.query.PlaceStopsQueries
 import com.pathly.domain.shared.Coordinate
 import com.pathly.domain.shared.PlaceId
+import com.pathly.domain.shared.TrackId
 import com.pathly.domain.shared.UnitOfWork
 import java.time.Instant
 
@@ -37,7 +38,14 @@ class FakePlaceRepository : PlaceRepository {
     return aggregate.id
   }
 
+  /**
+   * 消すときに確かめること（本物の、計画の行が残る場所を消すと落ちる確かめ・確認を遅らせた外部キーの代わり）。
+   * 例: `{ id -> check(plans.all.none { ... }) }`。
+   */
+  var onDelete: (PlaceId) -> Unit = {}
+
   override suspend fun delete(id: PlaceId, access: UnitOfWork.Access) {
+    onDelete(id)
     stored.remove(id)
   }
 
@@ -64,7 +72,7 @@ class FakePlaceStopsQueries : PlaceStopsQueries {
 
   override suspend fun stopsOf(placeIds: Collection<PlaceId>): Map<PlaceId, PlaceStops> = placeIds.associateWith { stops[it] ?: PlaceStops.NONE }
 
-  override suspend fun placesToReconcileWishes(): List<PlaceId> = stops.keys.toList()
+  override suspend fun tracksWithStopsAt(placeId: PlaceId): List<TrackId> = emptyList()
 }
 
 /** テスト用の場所（名前・メモ・行きたいなどは引数で）。 */
@@ -76,15 +84,18 @@ fun testPlace(
   fulfillments: List<WishFulfillment> = emptyList(),
   facility: FacilityLink? = null,
   at: Instant = Instant.parse("2026-01-01T00:00:00Z"),
+  source: PlaceSource = PlaceSource.USER,
+  note: String? = null,
+  resolution: FacilityResolution? = null,
 ): Place = Place(
   id = PlaceId(id),
   anchor = Coordinate(35.0, 139.0),
-  source = PlaceSource.USER,
+  source = source,
   name = com.pathly.domain.shared.PlaceName.of(name),
-  note = null,
+  note = com.pathly.domain.shared.Note.of(note),
   region = null,
   facility = facility,
-  resolution = null,
+  resolution = resolution,
   wish = wish,
   visitedMarkedAt = visitedMarkedAt,
   fulfillments = fulfillments,

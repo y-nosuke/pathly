@@ -15,7 +15,6 @@ import com.pathly.domain.shared.testUnitOfWork
 import com.pathly.domain.track.StopsChanged
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -77,15 +76,5 @@ class ReconcileWishesPolicyTest {
     assertEquals(0, unitOfWork.run { policy.reconcile(listOf(PlaceId(9L)), this) })
     assertEquals(0, unitOfWork.run { policy.reconcile(emptyList(), this) })
     assertEquals(0, places.saveCount)
-  }
-
-  @Test
-  fun `つなぎの全部の見直しは行きたい・履歴のある場所を全部見る`() = runTest {
-    places.put(testPlace(1L, wish = Wish(5L, Priority.HIGH, wishedAt, wishedAt)))
-    stops.stops[PlaceId(1L)] = PlaceStops(listOf(StopFact(StopId(10L), afterWish)))
-
-    unitOfWork.run { policy.reconcileAll(this) }
-
-    assertFalse(places[1L]!!.fulfillments.isEmpty())
   }
 }

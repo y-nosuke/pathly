@@ -6,14 +6,12 @@ import com.pathly.domain.model.StopDeletionResult
 import com.pathly.domain.model.StopMergeResult
 import com.pathly.domain.place.PlaceRepository
 import com.pathly.domain.shared.Note
-import com.pathly.domain.shared.PlaceId
 import com.pathly.domain.shared.StayPeriod
 import com.pathly.domain.shared.StopId
 import com.pathly.domain.shared.TrackId
 import com.pathly.domain.shared.UndoToken
 import com.pathly.domain.shared.Undoable
 import com.pathly.domain.shared.UnitOfWork
-import com.pathly.domain.shared.UnitOfWorkScope
 import com.pathly.domain.track.Track
 import com.pathly.domain.track.TrackRepository
 import com.pathly.util.Logger
@@ -64,7 +62,7 @@ class StopEditUseCase @Inject constructor(
 
   /**
    * 誤検知の訂正: この訪問だけを、選んだ施設（[chosen]）か、名前だけ入れた新しい場所（[customName]）へ付け替える。
-   * どちらも無い・同じ場所なら何もしない。付け替えで使われなくなった前の場所が検出由来なら片付ける。
+   * どちらも無い・同じ場所なら何もしない。付け替えで使われなくなった前の場所が検出由来なら、`StopsChanged` を受けたポリシーが回収する。
    */
   suspend fun reassign(trackId: Long, stopId: Long, chosen: PlaceSearchResult?, customName: String?) {
     val name = customName?.trim()?.ifBlank { null }
@@ -75,7 +73,6 @@ class StopEditUseCase @Inject constructor(
       val newPlaceId = if (chosen != null) stopPlaces.placeForChoice(chosen) else stopPlaces.newNamedPlaceAt(stop.placeId, checkNotNull(name))
       val oldPlaceId = track.reassignStop(StopId(stopId), newPlaceId) ?: return@run
       save(tracks, track)
-      disposeIfUnused(listOf(oldPlaceId))
       logger.i("Reassigned stop $stopId from place ${oldPlaceId.value} to ${newPlaceId.value}")
     }
   }
@@ -123,18 +120,16 @@ class StopEditUseCase @Inject constructor(
   }
 
   /**
-   * 立ち寄りを消す（1 件でも複数でも）。使われなくなった検出由来の場所は場所ごと片付け、ほかの履歴・行きたい・計画で使う場所と、
-   * 自分で作った場所（USER）は残す。取り消せば、立ち寄り・行きたい・片付けた場所が消す前に戻る。
+   * 立ち寄りを消す（1 件でも複数でも）。使われなくなった検出由来の場所は、`StopsChanged` を受けたポリシーが場所ごと回収する
+   * （ほかの履歴・行きたい・計画で使う場所と、自分で作った場所（USER）は残る）。取り消せば、立ち寄り・行きたい・回収した場所が消す前に戻る。
    */
   suspend fun delete(trackId: Long, stopIds: List<Long>): Undoable<StopDeletionResult> = unitOfWork.runUndoable {
-    val track = load(tracks, TrackId(trackId)) ?: return@runUndoable StopDeletionResult(0, 0, 0)
+    val track = load(tracks, TrackId(trackId)) ?: return@runUndoable StopDeletionResult(0)
     val removed = track.removeStops(stopIds.map(::StopId))
-    if (removed.isEmpty()) return@runUndoable StopDeletionResult(0, 0, 0)
+    if (removed.isEmpty()) return@runUndoable StopDeletionResult(0)
     save(tracks, track)
-    val affected = removed.map { it.placeId }.distinct()
-    val disposed = disposeIfUnused(affected)
-    logger.i("Deleted ${removed.size} stops (places: -$disposed, kept ${affected.size - disposed})")
-    StopDeletionResult(stopsDeleted = removed.size, placesDeleted = disposed, placesKept = affected.size - disposed)
+    logger.i("Deleted ${removed.size} stops")
+    StopDeletionResult(stopsDeleted = removed.size)
   }
 
   /** 消す・まとめるを取り消す（[token] がもう新しくなければ何もしない → [UnitOfWork.undo]）。戻せたら true。 */
@@ -146,23 +141,5 @@ class StopEditUseCase @Inject constructor(
       edit(track)
       save(tracks, track)
     }
-  }
-
-  /**
-   * [placeIds] のうち、もう使われない検出由来の場所を消すと登録する（行を消すのはポリシーの後。取り消しの控えにも入る）。
-   * 立ち寄りを保存した後に呼ぶ。行きたいの見直しは後で走るが、見直しで「行きたいか履歴があるか」は変わらないので、ここで判断してよい。
-   * 片付けをポリシーにするのは #367。
-   *
-   * @return 消すと登録した数。
-   */
-  private suspend fun UnitOfWorkScope.disposeIfUnused(placeIds: List<PlaceId>): Int {
-    var disposed = 0
-    for (placeId in placeIds) {
-      if (!stopPlaces.isDisposable(placeId)) continue
-      val place = load(places, placeId) ?: continue
-      delete(places, place)
-      disposed++
-    }
-    return disposed
   }
 }

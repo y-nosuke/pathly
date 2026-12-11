@@ -7,6 +7,8 @@ import com.pathly.domain.model.RegisteredPlace
 import com.pathly.domain.model.SameFacilityPlace
 import com.pathly.domain.repository.PlaceSearchRepository
 import com.pathly.domain.repository.WishlistRepository
+import com.pathly.domain.shared.UndoToken
+import com.pathly.domain.usecase.DeletePlaceUseCase
 import com.pathly.domain.usecase.PlaceEditUseCase
 import io.mockk.coEvery
 import io.mockk.coVerify
@@ -271,15 +273,16 @@ class PlaceEditActionsTest {
 
   @Test
   fun `削除_名前つきで取り消しを待ち、出し終えたら消化する`() = runTest {
+    coEvery { useCase.deletePlace(1L) } returns DeletePlaceUseCase.Result.Deleted(UndoToken(5))
     val actions = actions(placeNameOf = { if (it == 1L) "カフェ" else null })
 
     actions.deletePlace(1L)
     advanceUntilIdle()
 
-    coVerify { wishlistRepository.deletePlace(1L) }
     val undo = actions.deleteUndo.value
     assertEquals(1, undo.token)
     assertEquals("カフェ", undo.name)
+    assertEquals(UndoToken(5), undo.undoToken)
     assertFalse(undo.isMerge)
 
     actions.consumeDeleteUndo()
@@ -287,8 +290,20 @@ class PlaceEditActionsTest {
   }
 
   @Test
+  fun `削除_立ち寄りのある場所は消さずに伝える`() = runTest {
+    coEvery { useCase.deletePlace(1L) } returns DeletePlaceUseCase.Result.HasStops
+    val actions = actions()
+
+    actions.deletePlace(1L)
+    advanceUntilIdle()
+
+    assertEquals(0, actions.deleteUndo.value.token)
+    assertEquals(listOf("立ち寄りのある場所は削除できません"), errors)
+  }
+
+  @Test
   fun `削除_失敗したら取り消しは出さない`() = runTest {
-    coEvery { wishlistRepository.deletePlace(1L) } throws IllegalStateException("boom")
+    coEvery { useCase.deletePlace(1L) } throws IllegalStateException("boom")
     val actions = actions()
 
     actions.deletePlace(1L)
@@ -300,7 +315,7 @@ class PlaceEditActionsTest {
 
   @Test
   fun `まとめる_まとめられたら削除と同じく取り消しを待つ`() = runTest {
-    coEvery { useCase.mergeIntoSameFacility(1L, 2L) } returns true
+    coEvery { useCase.mergeIntoSameFacility(1L, 2L) } returns UndoToken(7)
     val actions = actions()
 
     actions.mergeIntoSameFacility(item(1L, name = "カフェ"), SameFacilityPlace(2L, "本店"))
@@ -310,11 +325,12 @@ class PlaceEditActionsTest {
     assertEquals(1, undo.token)
     assertEquals("カフェ", undo.name)
     assertEquals("本店", undo.mergedInto)
+    assertEquals(UndoToken(7), undo.undoToken)
   }
 
   @Test
   fun `まとめる_まとめなかったら何も出さない`() = runTest {
-    coEvery { useCase.mergeIntoSameFacility(any(), any()) } returns false
+    coEvery { useCase.mergeIntoSameFacility(any(), any()) } returns null
     val actions = actions()
 
     actions.mergeIntoSameFacility(1L, "カフェ", SameFacilityPlace(2L, "本店"))
@@ -324,17 +340,18 @@ class PlaceEditActionsTest {
   }
 
   @Test
-  fun `取り消し_まとめならまとめを、削除なら削除を戻す`() = runTest {
+  fun `取り消し_番号で戻し、戻せなければ伝える`() = runTest {
+    coEvery { useCase.undo(UndoToken(5)) } returns true
+    coEvery { useCase.undo(UndoToken(6)) } returns false
     val actions = actions()
 
-    actions.undoDelete(isMerge = true)
+    actions.undoDelete(UndoToken(5))
     advanceUntilIdle()
-    coVerify(exactly = 1) { useCase.undoMerge() }
-    coVerify(exactly = 0) { wishlistRepository.undoLastPlaceDeletion() }
+    assertTrue(errors.isEmpty())
 
-    actions.undoDelete()
+    actions.undoDelete(UndoToken(6))
     advanceUntilIdle()
-    coVerify(exactly = 1) { wishlistRepository.undoLastPlaceDeletion() }
+    assertEquals(listOf("元に戻せませんでした（その後に変更がありました）"), errors)
   }
 
   private fun item(id: Long, name: String? = null) = PlaceListItem(

@@ -152,6 +152,13 @@ class FakePlanLinkQueries(
   override suspend fun draftOfPlan(planId: PlanId): PlanDraftId? = drafts.all.firstOrNull { it.planId == planId }?.id
 
   override suspend fun existingTracks(trackIds: Collection<TrackId>): Set<TrackId> = existingTrackIds?.let { known -> trackIds.filterTo(LinkedHashSet()) { it in known } } ?: trackIds.toSet()
+
+  override suspend fun plansUsingPlace(placeId: PlaceId): List<PlanId> = plans.all.filter { p -> p.content.items.any { it.placeId == placeId } }.mapNotNull { it.id }
+
+  override suspend fun placesInPlans(placeIds: Collection<PlaceId>): Set<PlaceId> {
+    val used = plans.all.flatMap { p -> p.content.items.mapNotNull { it.placeId } }.toSet()
+    return placeIds.filterTo(LinkedHashSet()) { it in used }
+  }
 }
 
 val P0: Instant = Instant.parse("2026-05-01T00:00:00Z")

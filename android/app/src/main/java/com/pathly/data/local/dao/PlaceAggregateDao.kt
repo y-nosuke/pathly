@@ -53,7 +53,7 @@ interface PlaceAggregateDao {
   @Update
   suspend fun updatePlace(place: PlaceEntity)
 
-  /** 場所を消す（集約の中の行は CASCADE で一緒に消える）。 */
+  /** 場所を消す（集約の中の行は CASCADE で一緒に消える。立ち寄り・計画の行は確認を遅らせた外部キーなので、コミットまでに直す）。 */
   @Query("DELETE FROM places WHERE id = :placeId")
   suspend fun deletePlace(placeId: Long)
 
@@ -104,12 +104,13 @@ interface PlaceAggregateDao {
   @Query("SELECT id, placeId, arrivalTime FROM stops WHERE placeId IN (:placeIds)")
   suspend fun stopArrivals(placeIds: List<Long>): List<StopArrivalRow>
 
-  /**
-   * 行きたいの見直しで変わりうる場所: いま行きたいがある場所と、立ち寄りで終わった履歴がある場所
-   * （記録なしで行った回は立ち寄りを指さないので、立ち寄りが変わっても変わらない）。
-   */
-  @Query("SELECT placeId FROM wishlist UNION SELECT placeId FROM wishlist_fulfillments WHERE source = 'STOP'")
-  suspend fun placesToReconcileWishes(): List<Long>
+  /** [placeId] の場所の立ち寄りがある経路（場所をまとめたとき、立ち寄りを付け替える経路）。 */
+  @Query("SELECT DISTINCT trackId FROM stops WHERE placeId = :placeId")
+  suspend fun trackIdsWithStopsAt(placeId: Long): List<Long>
+
+  /** [placeId] の場所を指す計画の行の数（場所を消す前に、付け替え・消し忘れが無いかを確かめる）。 */
+  @Query("SELECT COUNT(*) FROM plan_items WHERE placeId = :placeId")
+  suspend fun countPlanItemsAt(placeId: Long): Int
 }
 
 /** [PlaceAggregateDao.stopArrivals] の 1 行。 */

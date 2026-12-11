@@ -4,7 +4,6 @@ import com.pathly.data.local.dao.GooglePlaceCategoryDao
 import com.pathly.data.local.dao.GooglePlaceDao
 import com.pathly.data.local.dao.GpsPointDao
 import com.pathly.data.local.dao.PlaceDao
-import com.pathly.data.local.dao.PlaceMergeDao
 import com.pathly.data.local.dao.PlaceResolutionDao
 import com.pathly.data.local.dao.PlanDao
 import com.pathly.data.local.dao.SmoothedPointDao
@@ -17,10 +16,10 @@ import com.pathly.data.local.entity.PlaceEntity
 import com.pathly.data.local.entity.SmoothedPointEntity
 import com.pathly.data.local.entity.StopEntity
 import com.pathly.data.places.PlacesNameResolver
-import com.pathly.domain.policy.ReconcileWishesPolicy
 import com.pathly.domain.shared.testUnitOfWork
 import com.pathly.domain.track.FakeTrackRepository
 import com.pathly.domain.track.testTrack
+import com.pathly.domain.usecase.MergePlacesUseCase
 import io.mockk.coEvery
 import io.mockk.mockk
 import org.junit.Before
@@ -45,12 +44,11 @@ abstract class PlaceStopRepositoryTestBase {
   protected val wishlistDao = mockk<WishlistDao>(relaxed = true)
   protected val visitedPlaceDao = mockk<VisitedPlaceDao>(relaxed = true)
   protected val wishlistFulfillmentDao = mockk<WishlistFulfillmentDao>(relaxed = true)
-  protected val placeMergeDao = mockk<PlaceMergeDao>(relaxed = true)
   protected val planDao = mockk<PlanDao>(relaxed = true)
   protected val resolver = mockk<PlacesNameResolver>(relaxed = true)
 
-  /** 行きたいの見直し（つなぎの `reconcileWishes()` が呼ぶ）。ここでは呼ばれたかだけを見る。 */
-  protected val reconcileWishesPolicy = mockk<ReconcileWishesPolicy>(relaxed = true)
+  /** 場所をまとめる手順（名前の解決で同じ施設と分かったとき呼ぶ）。中身は `MergePlacesUseCaseTest` で確かめ、ここでは呼ばれたかだけを見る。 */
+  protected val mergePlaces = mockk<MergePlacesUseCase>(relaxed = true)
 
   @Before
   fun stubNullableLongs() {
@@ -73,13 +71,11 @@ abstract class PlaceStopRepositoryTestBase {
     googlePlaceDao,
     googlePlaceCategoryDao,
     wishlistDao,
-    visitedPlaceDao,
     wishlistFulfillmentDao,
     planDao,
     resolver,
-    session,
     unitOfWork,
-    reconcileWishesPolicy,
+    mergePlaces,
   )
 
   protected val liveStops = LiveStopRepositoryImpl(
@@ -105,7 +101,6 @@ abstract class PlaceStopRepositoryTestBase {
 
   protected val stopPlaces = RoomStopPlaces(
     placeDao,
-    stopDao,
     placeResolutionDao,
     googlePlaceDao,
     placeOperations,
@@ -114,12 +109,9 @@ abstract class PlaceStopRepositoryTestBase {
   protected val places = PlaceRepositoryImpl(
     placeDao,
     placeResolutionDao,
-    placeMergeDao,
     resolver,
     placeOperations,
     session,
-    mockk<PlanHistory>(relaxed = true),
-    unitOfWork,
   )
 
   protected fun gp(lat: Double, lon: Double) = GpsPointEntity(

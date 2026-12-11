@@ -15,6 +15,7 @@ import com.pathly.domain.shared.Coordinate
 import com.pathly.domain.shared.Note
 import com.pathly.domain.shared.PlaceId
 import com.pathly.domain.shared.PlaceName
+import com.pathly.domain.shared.UndoToken
 import com.pathly.domain.shared.UnitOfWork
 import com.pathly.domain.shared.UnitOfWorkScope
 import com.pathly.domain.shared.VisitDate
@@ -39,7 +40,8 @@ import com.pathly.domain.repository.PlaceRepository as PlaceOperationsRepository
  *
  * 場所を書き換える操作はアプリケーションサービスの形（→ docs/designs/domain-model.md の「書き込みの流れ」）:
  * [UnitOfWork] の中で場所の集約（[Place]）を読み → メソッドを呼び → 保存する。決まりは集約が持ち、ここは順番と結果だけを持つ。
- * ネットワーク（施設の詳細）は Unit of Work に入る前に引く。場所をまとめる・別のまま残すは、まだ前の窓口のまま（#367）。
+ * ネットワーク（施設の詳細）は Unit of Work に入る前に引く。まとめる・消すは [MergePlacesUseCase]・[DeletePlaceUseCase]、
+ * 別のまま残すは、まだ前の窓口のまま。
  */
 @Singleton
 class PlaceEditUseCase @Inject constructor(
@@ -48,6 +50,8 @@ class PlaceEditUseCase @Inject constructor(
   private val unitOfWork: UnitOfWork,
   private val places: PlaceRepository,
   private val placeStops: PlaceStopsQueries,
+  private val mergePlaces: MergePlacesUseCase,
+  private val deletePlaceUseCase: DeletePlaceUseCase,
   private val clock: Clock,
 ) {
 
@@ -293,12 +297,16 @@ class PlaceEditUseCase @Inject constructor(
 
   /**
    * 場所を相手にまとめる（[placeId] は消える → adr/0037）。同じ施設と分かったときと、手でまとめるときの両方で使う。
-   * 取り消しは [undoMerge]。まとめられたら true。
+   *
+   * @return 取り消しの番号（[undo] に渡す）。どちらかが無い・同じ場所なら null。
    */
-  suspend fun mergeIntoSameFacility(placeId: Long, otherPlaceId: Long): Boolean = placeRepository.mergePlaces(placeId, otherPlaceId)
+  suspend fun mergeIntoSameFacility(placeId: Long, otherPlaceId: Long): UndoToken? = mergePlaces.merge(placeId, otherPlaceId)
 
-  /** 直近のまとめを取り消す（スナックバーの「取り消す」）。 */
-  suspend fun undoMerge(): Boolean = placeRepository.undoLastPlaceMerge()
+  /** 場所を消す（立ち寄りのある場所は消さない → [DeletePlaceUseCase]）。 */
+  suspend fun deletePlace(placeId: Long): DeletePlaceUseCase.Result = deletePlaceUseCase.delete(placeId)
+
+  /** 直近のまとめ・削除を取り消す（スナックバーの「取り消す」。[token] がもう新しくなければ何もしない）。戻せたら true。 */
+  suspend fun undo(token: UndoToken): Boolean = unitOfWork.undo(token)
 
   /** 同じ施設の相手がいても、施設情報なしで別の場所として残す（二度と聞かない → adr/0037）。 */
   suspend fun keepAsSeparatePlace(placeId: Long) = placeRepository.keepAsSeparatePlace(placeId)

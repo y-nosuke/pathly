@@ -1,6 +1,5 @@
 package com.pathly.data.repository
 
-import com.pathly.data.local.dao.PlaceMergeDao
 import com.pathly.data.local.entity.PlaceEntity
 import com.pathly.data.local.entity.RegisteredPlaceRow
 import com.pathly.data.places.PlacesNameResolver
@@ -8,10 +7,8 @@ import com.pathly.domain.model.PlaceCategory
 import com.pathly.domain.model.PlaceSource
 import io.mockk.coEvery
 import io.mockk.coVerify
-import io.mockk.mockk
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -31,29 +28,6 @@ class PlaceRepositoryImplTest : PlaceStopRepositoryTestBase() {
     // どの施設とぶつかったかを記録し、確認待ちとして出す（→ adr/0037）。施設情報は付けない。
     coVerify { placeResolutionDao.upsert(match { it.sameFacilityGooglePlaceId == "gp-same" && !it.keptSeparate }) }
     coVerify(exactly = 0) { googlePlaceDao.upsert(any()) }
-  }
-
-  @Test
-  fun mergePlaces_ranThroughDao_endsReachedWishes_andUndoRestoresSnapshot() = runTest {
-    val snapshot = mockk<PlaceMergeDao.MergeSnapshot>(relaxed = true)
-    coEvery { placeMergeDao.merge(3L, 7L, any()) } returns snapshot
-
-    assertTrue(places.mergePlaces(3L, 7L))
-    // 付け替えた立ち寄りで、残る方の行きたいが「行った」になることがある（→ adr/0036）。
-    coVerify { reconcileWishesPolicy.reconcileAll(any()) }
-
-    assertTrue(places.undoLastPlaceMerge())
-    coVerify { placeMergeDao.restore(snapshot) }
-    // 控えは 1 回で使い切る。
-    assertFalse(places.undoLastPlaceMerge())
-  }
-
-  @Test
-  fun mergePlaces_whenDaoRefuses_returnsFalseAndKeepsNoUndo() = runTest {
-    coEvery { placeMergeDao.merge(any(), any(), any()) } returns null
-
-    assertFalse(places.mergePlaces(3L, 3L))
-    assertFalse(places.undoLastPlaceMerge())
   }
 
   @Test
@@ -131,86 +105,42 @@ class PlaceRepositoryImplTest : PlaceStopRepositoryTestBase() {
   }
 
   @Test
-  fun resolve_whenSameFacilityAlreadyHasPlace_mergesUntouchedDetectedPlace() = runTest {
+  fun resolve_whenSameFacilityAlreadyHasPlace_mergesThroughTheUseCase() = runTest {
     // 座標では見つけられなかったが、解決したら既存 place と同じ施設だった → そちらへ寄せる。
+    // 聞かずにまとめてよいかの判断（中身・計画）と付け替えは MergePlacesUseCase（→ MergePlacesUseCaseTest・PlaceTest）。
     coEvery { placeDao.getUnresolvedPlaces() } returns listOf(
       PlaceEntity(id = 30L, latitude = 35.0, longitude = 139.0, source = PlaceSource.DETECTED.name),
     )
     coEvery { resolver.resolve(any(), any()) } returns
       PlacesNameResolver.Outcome.Found("神社", "住所", null, "gp-same", 35.7, 139.7)
     coEvery { googlePlaceDao.getPlaceIdByGoogleId("gp-same") } returns 7L
-    coEvery { wishlistDao.countByPlace(30L) } returns 0
-    coEvery { visitedPlaceDao.countByPlace(30L) } returns 0
+    coEvery { mergePlaces.mergeWithoutAsking(any(), 30L, 7L) } returns true
 
     places.resolveAllUnresolvedNames()
 
-    // 参照を移してから消す。新しい行に Google データは書かない（寄せ先が既に持っている）。
-    coVerify { stopDao.repointPlace(30L, 7L) }
-    coVerify { placeDao.deleteById(30L) }
+    coVerify { mergePlaces.mergeWithoutAsking(any(), 30L, 7L) }
+    // 新しい行に Google データは書かない（寄せ先が既に持っている）。
     coVerify(exactly = 0) { googlePlaceDao.upsert(any()) }
+    coVerify(exactly = 0) { placeResolutionDao.upsert(match { it.placeId == 30L }) }
   }
 
   @Test
-  fun resolve_whenEmptyUserPlaceHitsSameFacility_mergesAndKeepsItUser() = runTest {
-    // 自分で作った place（USER）でも、名前・メモなど中身が無ければ聞かずにまとめる（→ adr/0037）。
-    // 「場所を取得」を押して同じ施設が出たら、そのまま紐付いてほしいため。違っていたら選び直せる。
-    val place = PlaceEntity(id = 31L, latitude = 35.0, longitude = 139.0, source = PlaceSource.USER.name)
-    coEvery { placeDao.getUnresolvedPlaces() } returns listOf(place)
-    coEvery { placeDao.getById(31L) } returns place
-    coEvery { resolver.resolve(any(), any()) } returns
-      PlacesNameResolver.Outcome.Found("神社", "住所", null, "gp-same", 35.7, 139.7)
-    coEvery { googlePlaceDao.getPlaceIdByGoogleId("gp-same") } returns 7L
-    coEvery { wishlistDao.countByPlace(31L) } returns 0
-    coEvery { wishlistFulfillmentDao.countByPlace(31L) } returns 0
-    coEvery { visitedPlaceDao.countByPlace(31L) } returns 0
-
-    places.resolveAllUnresolvedNames()
-
-    coVerify { stopDao.repointPlace(31L, 7L) }
-    coVerify { placeDao.deleteById(31L) }
-    // 寄せ先は自動回収されないよう USER にする。
-    coVerify { placeDao.updateSource(7L, PlaceSource.USER.name) }
-    coVerify(exactly = 0) { googlePlaceDao.upsert(any()) }
-  }
-
-  @Test
-  fun resolve_whenEmptyPlaceIsInPlan_doesNotMerge() = runTest {
-    // 計画に入れた場所は、中身が空でも自動ではまとめない（計画の行が付け替わってしまうため → adr/0050）。
-    coEvery { placeDao.getUnresolvedPlaces() } returns listOf(
-      PlaceEntity(id = 32L, latitude = 35.0, longitude = 139.0, source = PlaceSource.DETECTED.name),
-    )
-    coEvery { resolver.resolve(any(), any()) } returns
-      PlacesNameResolver.Outcome.Found("神社", "住所", null, "gp-same", 35.7, 139.7)
-    coEvery { googlePlaceDao.getPlaceIdByGoogleId("gp-same") } returns 7L
-    coEvery { wishlistDao.countByPlace(32L) } returns 0
-    coEvery { wishlistFulfillmentDao.countByPlace(32L) } returns 0
-    coEvery { visitedPlaceDao.countByPlace(32L) } returns 0
-    coEvery { planDao.countPlansUsingPlace(32L) } returns 1
-
-    places.resolveAllUnresolvedNames()
-
-    coVerify(exactly = 0) { stopDao.repointPlace(any(), any()) }
-    coVerify(exactly = 0) { placeDao.deleteById(any()) }
-  }
-
-  @Test
-  fun resolve_whenPlaceWasTouchedByUser_doesNotMerge() = runTest {
-    // 自分で名前を付けた place は、同じ施設に解決されても吸収しない（誤解決で融合させない）。
+  fun resolve_whenTheUseCaseRefusesToMerge_keepsThePlaceWithoutFacility() = runTest {
+    // 名前を付けた・計画に入れた場所は聞かずにはまとめない（→ adr/0037）。
     coEvery { placeDao.getUnresolvedPlaces() } returns listOf(
       PlaceEntity(id = 31L, name = "いつもの神社", latitude = 35.0, longitude = 139.0, source = PlaceSource.DETECTED.name),
     )
     coEvery { resolver.resolve(any(), any()) } returns
       PlacesNameResolver.Outcome.Found("神社", "住所", null, "gp-same", 35.7, 139.7)
     coEvery { googlePlaceDao.getPlaceIdByGoogleId("gp-same") } returns 7L
+    coEvery { mergePlaces.mergeWithoutAsking(any(), 31L, 7L) } returns false
 
     places.resolveAllUnresolvedNames()
 
-    coVerify(exactly = 0) { stopDao.repointPlace(any(), any()) }
-    coVerify(exactly = 0) { placeDao.deleteById(any()) }
     // 寄せられないうえに同じ施設を2つ持たせるわけにもいかないので、施設情報は付けない（→ adr/0025）。
     coVerify(exactly = 0) { googlePlaceDao.upsert(any()) }
-    // 同じ問い合わせを繰り返さないよう、解決記録は残す。
-    coVerify { placeResolutionDao.upsert(match { it.placeId == 31L }) }
+    // 同じ問い合わせを繰り返さないよう、確認待ちとして解決記録は残す。
+    coVerify { placeResolutionDao.upsert(match { it.placeId == 31L && it.sameFacilityGooglePlaceId == "gp-same" }) }
   }
 
   @Test

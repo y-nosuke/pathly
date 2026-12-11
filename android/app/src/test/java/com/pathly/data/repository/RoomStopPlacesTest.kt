@@ -11,8 +11,6 @@ import io.mockk.coEvery
 import io.mockk.coVerify
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertFalse
-import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.util.Date
 
@@ -218,24 +216,6 @@ class RoomStopPlacesTest : PlaceStopRepositoryTestBase() {
     assertEquals(PlaceId(88L), placeId)
     coVerify { placeDao.insert(match { it.name == "日高屋" && it.source == "USER" && it.latitude == 35.5 }) }
     coVerify(exactly = 0) { placeDao.getInBounds(any(), any(), any(), any()) }
-  }
-
-  @Test
-  fun isDisposable_onlyUnusedDetectedPlace() = runTest {
-    coEvery { placeDao.getById(10L) } returns PlaceEntity(id = 10L, latitude = 35.0, longitude = 139.0, source = "DETECTED")
-    coEvery { placeDao.getById(11L) } returns PlaceEntity(id = 11L, latitude = 35.0, longitude = 139.0, source = "USER")
-    coEvery { placeDao.getById(12L) } returns PlaceEntity(id = 12L, latitude = 35.0, longitude = 139.0, source = "DETECTED")
-    coEvery { placeDao.getById(13L) } returns PlaceEntity(id = 13L, latitude = 35.0, longitude = 139.0, source = "DETECTED")
-    coEvery { stopDao.countByPlace(any()) } returns 0
-    coEvery { stopDao.countByPlace(12L) } returns 1
-    coEvery { wishlistDao.countByPlace(any()) } returns 0
-    coEvery { wishlistDao.countByPlace(13L) } returns 1
-
-    assertTrue(stopPlaces.isDisposable(PlaceId(10L)))
-    assertFalse("ユーザーが作った場所は残す", stopPlaces.isDisposable(PlaceId(11L)))
-    assertFalse("ほかの立ち寄りが使う場所は残す", stopPlaces.isDisposable(PlaceId(12L)))
-    assertFalse("行きたいの場所は残す", stopPlaces.isDisposable(PlaceId(13L)))
-    assertFalse("無い場所", stopPlaces.isDisposable(PlaceId(99L)))
   }
 
   @Test

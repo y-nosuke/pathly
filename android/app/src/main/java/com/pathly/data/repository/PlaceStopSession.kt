@@ -1,7 +1,9 @@
 package com.pathly.data.repository
 
-import com.pathly.data.local.dao.PlaceMergeDao
 import com.pathly.domain.model.Stop
+import com.pathly.domain.shared.PlaceId
+import com.pathly.domain.shared.TrackId
+import com.pathly.domain.usecase.LiveStopPlaces
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.sync.Mutex
 import java.util.Date
@@ -12,28 +14,19 @@ import javax.inject.Singleton
  * 場所と立ち寄りの 3 つの窓口（[LiveStopRepositoryImpl]・[StopRepositoryImpl]・[PlaceRepositoryImpl]）が共有する、
  * ロックとメモリ上の状態（→ adr/0049）。
  *
- * 1 回の操作が複数の状態をまたぐ（場所をまとめると、記録中の場所を差し替える など）ので、
+ * 1 回の操作が複数の状態をまたぐ（場所をまとめると、記録中の場所を差し替える → [LiveStopPlaces]）ので、
  * ロックは 1 つだけにする。**状態に触るのは必ず [mutex] の下**。[mutex] は再入できないので、ロックを持ったまま
  * 別の窓口の公開メソッドを呼ばない（共通の処理は [PlaceOperations] を直接呼ぶ）。
  * どの状態もプロセスが終われば消える。
  */
 @Singleton
-class PlaceStopSession @Inject constructor() {
+class PlaceStopSession @Inject constructor() : LiveStopPlaces {
 
   /** 記録中の検出・保存・命名と、立ち寄り・場所の編集を直列化する。 */
   val mutex = Mutex()
 
   /** 記録中の「立ち寄り中」（[com.pathly.domain.repository.LiveStopRepository.currentStop] の元）。 */
   val currentStop = MutableStateFlow<Stop?>(null)
-
-  // 直近の場所のまとめの取り消し用（1件だけ。立ち寄りの変更とは別に持つ → adr/0037）。
-  var lastPlaceMerge: PlaceMergeDao.MergeSnapshot? = null
-
-  // 直近のまとめで、滞在中の place を差し替えた経路（取り消しで元に戻す）。
-  var lastMergeLiveTracks: Set<Long> = emptySet()
-
-  // 直前の手でまとめたことで計画に残した版（取り消すと消す → adr/0054）。
-  var lastMergePlanVersionIds: List<Long> = emptyList()
 
   // 記録中に確定・追記した立ち寄りの「最後の departure（ミリ秒）」をトラック単位で覚える。
   // これを削除では下げずセッション中は単調増加させることで、ユーザーが記録中に削除した
@@ -50,19 +43,34 @@ class PlaceStopSession @Inject constructor() {
   // 同じ時間帯に検出した立ち寄りは保存しない（二重にしない）。
   val manualLiveStops = mutableMapOf<Long, ManualLiveStop>()
 
-  /** 滞在中に覚えていたのが統合された側なら、寄せ先に差し替える（消えた id を使い続けない）。 */
-  fun repointLiveStopPlace(fromPlaceId: Long, intoPlaceId: Long) {
-    for ((trackId, live) in liveStopPlaces.toList()) {
-      if (live.placeId == fromPlaceId) liveStopPlaces[trackId] = LiveStopPlace(live.arrivalMillis, intoPlaceId)
-    }
-    for ((trackId, live) in manualLiveStops.toList()) {
-      if (live.placeId == fromPlaceId) manualLiveStops[trackId] = live.copy(placeId = intoPlaceId)
-    }
+  /**
+   * 滞在中に覚えていたのが統合された側なら、寄せ先に差し替える（消えた id を使い続けない）。差し替えた経路を返す。
+   * 呼ぶのは場所をまとめるアプリケーションサービスのコミットの後（[mutex] の下）。
+   */
+  override fun repoint(from: PlaceId, into: PlaceId): Set<TrackId> = replaceLivePlace(liveTracks = null, from.value, into.value)
+
+  /** [repoint] を取り消す（[trackIds] の経路で、今も [into] を覚えている滞在だけ [from] に戻す）。 */
+  override fun restore(trackIds: Set<TrackId>, from: PlaceId, into: PlaceId) {
+    replaceLivePlace(trackIds.mapTo(HashSet()) { it.value }, into.value, from.value)
   }
 
-  /** 滞在中に [placeId] を覚えている経路（場所をまとめる前に、取り消しで戻す先として控える）。 */
-  fun liveTracksAt(placeId: Long): Set<Long> = liveStopPlaces.filterValues { it.placeId == placeId }.keys +
-    manualLiveStops.filterValues { it.placeId == placeId }.keys
+  override fun holds(placeId: PlaceId): Boolean = liveStopPlaces.values.any { it.placeId == placeId.value } || manualLiveStops.values.any { it.placeId == placeId.value }
+
+  /** [liveTracks]（null なら全部）の経路の滞在で、[oldPlaceId] を覚えているものを [newPlaceId] に差し替え、差し替えた経路を返す。 */
+  private fun replaceLivePlace(liveTracks: Set<Long>?, oldPlaceId: Long, newPlaceId: Long): Set<TrackId> {
+    val replaced = mutableSetOf<TrackId>()
+    for ((trackId, live) in liveStopPlaces.toList()) {
+      if (live.placeId != oldPlaceId || (liveTracks != null && trackId !in liveTracks)) continue
+      liveStopPlaces[trackId] = LiveStopPlace(live.arrivalMillis, newPlaceId)
+      replaced += TrackId(trackId)
+    }
+    for ((trackId, live) in manualLiveStops.toList()) {
+      if (live.placeId != oldPlaceId || (liveTracks != null && trackId !in liveTracks)) continue
+      manualLiveStops[trackId] = live.copy(placeId = newPlaceId)
+      replaced += TrackId(trackId)
+    }
+    return replaced
+  }
 
   /** 滞在中に先行確保した place（[arrivalMillis] がその滞在の同一性）。 */
   class LiveStopPlace(val arrivalMillis: Long, val placeId: Long)

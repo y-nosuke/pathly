@@ -17,17 +17,13 @@ import javax.inject.Singleton
 /**
  * 計画の変更の履歴（版・状態の変化）を書き足すもの（→ docs/specs/plans.md の「変更の履歴」・adr/0054）。
  *
- * 計画の保存・状態の変化では、投影（`PlanHistoryProjection`）が Unit of Work の中で呼ぶ。
- * 場所を手で消した・まとめたときの理由付きの版（[recordAutoVersions]・[deleteVersions]）は、場所の側の今の道が呼ぶ（#367 で移す）。
+ * 投影（`PlanHistoryProjection`）が Unit of Work の中で呼ぶ（場所をまとめた・消したときの理由付きの版も、計画の集約が出す `PlanSaved` から）。
  */
 @Singleton
 class PlanHistory @Inject constructor(
   private val planDao: PlanDao,
 ) : PlanHistoryWriter {
   private val logger = Logger("PlanHistory")
-
-  /** 今の時刻（場所の側の今の道の版に付ける。テストで差し替える）。 */
-  internal var now: () -> Instant = { Instant.now() }
 
   override suspend fun addVersion(planId: PlanId, at: Instant, reason: PlanVersionReason?): Long? {
     val plan = planDao.getPlan(planId.value) ?: return null
@@ -49,7 +45,7 @@ class PlanHistory @Inject constructor(
     )
   }
 
-  /** 足した版を消す（取り消し。場所の削除・まとめの取り消しも、その操作でできた版をこれで消す）。 */
+  /** 足した版を消す（取り消し）。 */
   override suspend fun deleteVersions(versionIds: Collection<Long>) {
     if (versionIds.isNotEmpty()) planDao.deleteVersions(versionIds.toList())
   }
@@ -68,12 +64,4 @@ class PlanHistory @Inject constructor(
   }
 
   private class Kept(val versions: List<PlanVersionEntity>, val statusChanges: List<PlanStatusChangeEntity>) : PlanHistoryWriter.Snapshot
-
-  /**
-   * 場所を手で消した・まとめたことで中身が変わった計画に、理由付きの版を残す（→ docs/specs/plans.md の「計画で使っている場所」）。
-   * 足した版の id を返す（取り消したときに消すため）。場所の側の今の道のためのもの（#367 で計画の集約とポリシーに移す）。
-   */
-  suspend fun recordAutoVersions(planIds: Collection<Long>, reason: PlanVersionReason): List<Long> = planIds.distinct().mapNotNull { planId ->
-    addVersion(PlanId(planId), now(), reason)
-  }.also { if (it.isNotEmpty()) logger.i("Recorded ${it.size} plan versions (${reason.name})") }
 }
