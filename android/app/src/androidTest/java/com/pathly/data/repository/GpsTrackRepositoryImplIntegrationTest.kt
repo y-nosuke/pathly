@@ -40,13 +40,15 @@ class GpsTrackRepositoryImplIntegrationTest {
       .allowMainThreadQueries()
       .build()
 
+    val kit = PlaceAggregateTestKit(database)
     repository = GpsTrackRepositoryImpl(
       database.gpsTrackDao(),
       database.gpsPointDao(),
       database.smoothedPointDao(),
       database.stopDao(),
       PlanHistory(database.planDao()),
-      database.wishlistFulfillmentDao(),
+      kit.unitOfWork,
+      kit.reconcileWishesPolicy,
     )
   }
 

@@ -158,21 +158,40 @@ class UnitOfWork @Inject constructor(
 
     /** 書いた順（取り消しは逆順に戻す）。 */
     val touched = LinkedHashMap<Key, Touched>()
+
+    /**
+     * DB の今の姿が分かっている集約（読んだときの写し。値が null なら行が無い）。保存すると外す（保存で振られた行の id を知らないため）。
+     * 保存・削除のときにここにあれば、DB を読み直さない。
+     */
+    private val stored = HashMap<Key, Any?>()
     val undoSteps = mutableListOf<suspend () -> Unit>()
     val afterCommitActions = mutableListOf<suspend () -> Unit>()
     val afterRollbackActions = mutableListOf<suspend () -> Unit>()
 
     override suspend fun <ID : Any, A : AggregateRoot<ID>> load(repository: AggregateRepository<ID, A>, id: ID): A? {
       checkOpen()
-      return repository.load(id, Granted)
+      val aggregate = repository.load(id, Granted)
+      stored[Key(repository, id)] = aggregate?.let(repository::copyOf)
+      return aggregate
+    }
+
+    override suspend fun <ID : Any, A : AggregateRoot<ID>> loadAll(repository: AggregateRepository<ID, A>, ids: Collection<ID>): List<A> {
+      checkOpen()
+      if (ids.isEmpty()) return emptyList()
+      val aggregates = repository.loadAll(ids, Granted)
+      val found = aggregates.associateBy { checkNotNull(it.id) { "読んだ集約に id が無い" } }
+      for (id in ids) stored[Key(repository, id)] = found[id]?.let(repository::copyOf)
+      return aggregates
     }
 
     override suspend fun <ID : Any, A : AggregateRoot<ID>> save(repository: AggregateRepository<ID, A>, aggregate: A): ID {
       checkOpen()
-      aggregate.id?.let { rememberBeforeImage(repository, it) }
-      val id = repository.save(aggregate, Granted)
+      val current = aggregate.id?.let { storedImage(repository, it) }
+      aggregate.id?.let { rememberBeforeImage(repository, it, current) }
+      val id = repository.save(aggregate, current, Granted)
       // 新しく作った集約は、前の姿が無い（取り消しでは消す）。
       val key = Key(repository, id)
+      stored.remove(key)
       if (key !in touched) touched[key] = Touched(key) { repository.delete(id, Granted) }
       events.addAll(aggregate.pullEvents())
       return id
@@ -181,7 +200,7 @@ class UnitOfWork @Inject constructor(
     override suspend fun <ID : Any, A : AggregateRoot<ID>> delete(repository: AggregateRepository<ID, A>, aggregate: A) {
       checkOpen()
       val id = requireNotNull(aggregate.id) { "保存していない集約は消せない" }
-      rememberBeforeImage(repository, id)
+      rememberBeforeImage(repository, id, storedImage(repository, id))
       pendingDeletes += { repository.delete(id, Granted) }
       events.addAll(aggregate.pullEvents())
     }
@@ -201,17 +220,28 @@ class UnitOfWork @Inject constructor(
       afterRollbackActions += action
     }
 
+    /** DB の今の姿。読んだときの写しがあればそれ、無ければ（読まずに書く・保存した後にまた書く）DB から読む。 */
+    @Suppress("UNCHECKED_CAST")
+    private suspend fun <ID : Any, A : AggregateRoot<ID>> storedImage(repository: AggregateRepository<ID, A>, id: ID): A? {
+      val key = Key(repository, id)
+      if (key in stored) return stored[key] as A?
+      return repository.load(id, Granted)
+    }
+
     /**
-     * この書き込みで初めて書く集約なら、書く前の姿を DB から読んで控える。
+     * この書き込みで初めて書く集約なら、書く前の姿（[current]。DB の今の姿）を控える。[current] は誰も直さない写しなので、そのまま持つ。
      * 集約をまたいで DB が書き換える外部キーは置かない（確認を遅らせた外部キーにする → #363 の計画）ので、
      * 初めて書く時点の DB の姿が、この操作の前の姿になる。
      */
-    private suspend fun <ID : Any, A : AggregateRoot<ID>> rememberBeforeImage(repository: AggregateRepository<ID, A>, id: ID) {
+    private fun <ID : Any, A : AggregateRoot<ID>> rememberBeforeImage(repository: AggregateRepository<ID, A>, id: ID, current: A?) {
       val key = Key(repository, id)
       if (key in touched) return
-      val before = repository.load(id, Granted)
       touched[key] = Touched(key) {
-        if (before == null) repository.delete(id, Granted) else repository.save(before, Granted)
+        if (current == null) {
+          repository.delete(id, Granted)
+        } else {
+          repository.save(current, repository.load(id, Granted), Granted)
+        }
       }
     }
 

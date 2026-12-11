@@ -6,15 +6,25 @@ import com.pathly.domain.model.PlaceWithDistance
 import com.pathly.domain.model.Priority
 import com.pathly.domain.model.RegisteredPlace
 import com.pathly.domain.model.UnrecordedVisit
-import com.pathly.domain.repository.PlaceRepository
-import com.pathly.domain.repository.TransactionRunner
+import com.pathly.domain.place.FacilityLink
+import com.pathly.domain.place.Place
+import com.pathly.domain.place.PlaceRepository
+import com.pathly.domain.query.PlaceStopsQueries
 import com.pathly.domain.repository.WishlistRepository
-import kotlinx.coroutines.sync.Mutex
-import kotlinx.coroutines.sync.withLock
+import com.pathly.domain.shared.Coordinate
+import com.pathly.domain.shared.Note
+import com.pathly.domain.shared.PlaceId
+import com.pathly.domain.shared.PlaceName
+import com.pathly.domain.shared.UnitOfWork
+import com.pathly.domain.shared.UnitOfWorkScope
+import com.pathly.domain.shared.VisitDate
+import java.time.Clock
+import java.time.Instant
+import java.time.LocalDate
 import java.time.ZoneId
-import java.util.Date
 import javax.inject.Inject
 import javax.inject.Singleton
+import com.pathly.domain.repository.PlaceRepository as PlaceOperationsRepository
 
 /**
  * 場所の登録・紐付け・編集の手順をまとめる。
@@ -26,12 +36,19 @@ import javax.inject.Singleton
  *
  * 表示メッセージは画面ごとに出し方が違う（スナックバー／トークン付き通知）ので、
  * ここでは結果だけを返し、文言と表示は呼び出し側の ViewModel に任せる。
+ *
+ * 場所を書き換える操作はアプリケーションサービスの形（→ docs/designs/domain-model.md の「書き込みの流れ」）:
+ * [UnitOfWork] の中で場所の集約（[Place]）を読み → メソッドを呼び → 保存する。決まりは集約が持ち、ここは順番と結果だけを持つ。
+ * ネットワーク（施設の詳細）は Unit of Work に入る前に引く。場所をまとめる・別のまま残すは、まだ前の窓口のまま（#367）。
  */
 @Singleton
 class PlaceEditUseCase @Inject constructor(
   private val wishlistRepository: WishlistRepository,
-  private val placeRepository: PlaceRepository,
-  private val transactions: TransactionRunner,
+  private val placeRepository: PlaceOperationsRepository,
+  private val unitOfWork: UnitOfWork,
+  private val places: PlaceRepository,
+  private val placeStops: PlaceStopsQueries,
+  private val clock: Clock,
 ) {
 
   /** 登録の結果。 */
@@ -97,6 +114,9 @@ class PlaceEditUseCase @Inject constructor(
    * 同定方法を呼び出し側が決めている場合の登録（近接確認はしない）。
    * [forceNewPlace] が true なら座標同定せず必ず新しい場所を作る。
    * [knownDetails] があれば施設情報の取得を省く（キーワード検索は取得済み）。
+   *
+   * 施設の詳細（ネットワーク）を先に引き、場所を見つけるか作ってから、名前・メモ・施設・行きたい・訪問済みを 1 つの
+   * Unit of Work で書く。名前は未命名の場所にだけ付け、施設情報は施設名がまだ分かっていない場所にだけ書く（ほかの場面で付けたものを上書きしない）。
    */
   suspend fun register(
     latitude: Double,
@@ -111,36 +131,53 @@ class PlaceEditUseCase @Inject constructor(
     knownDetails: PlaceSearchResult? = null,
     googleName: String? = null,
   ): RegisterResult.Registered {
-    val registration =
-      wishlistRepository.registerPlace(latitude, longitude, name, memo, googlePlaceId, forceNewPlace, knownDetails, googleName)
-    if (wishlist) wishlistRepository.addToWishlist(registration.placeId, priority)
-    // 行きたいとは独立の軸。「前に行ったことがある場所」を登録と同時に訪問済みにできる。
-    if (visited) wishlistRepository.setVisited(registration.placeId, true)
+    // 施設名がもう分かっている施設なら、その場所に相乗りするだけなので引かない（Google を二度叩かない）。
+    val facility = googlePlaceId?.takeUnless { wishlistRepository.isFacilityNamed(it) }?.let { id ->
+      val details = knownDetails?.takeIf { it.googlePlaceId == id } ?: wishlistRepository.fetchPlaceDetails(id)
+      // オフライン等で取れなくても、id とタップ時に分かっている施設名は控える（少なくとも未命名にはならない）。
+      details?.toFacilityLink() ?: FacilityLink(googlePlaceId = id, name = googleName)
+    }
+    val registration = unitOfWork.run {
+      // 場所を見つける・作るのは、まだ今の道（検出と共用 → #368）。ロックは取らない。
+      val registration = wishlistRepository.findOrCreatePlaceForRegistration(latitude, longitude, googlePlaceId, forceNewPlace)
+      val place = checkNotNull(load(places, PlaceId(registration.placeId))) { "見つけた・作った場所が無い" }
+      val now = clock.instant()
+      place.nameIfUnnamed(PlaceName.of(name), now)
+      Note.of(memo)?.let { place.editNote(it, now) }
+      facility?.let { place.linkFacilityIfUnnamed(it, now) }
+      if (wishlist) place.addWish(priority, now)
+      // 行きたいとは独立の軸。「前に行ったことがある場所」を登録と同時に訪問済みにできる。
+      if (visited) place.markVisited(true, placeStops.stopsOf(place.id), now)
+      save(places, place)
+      registration
+    }
     return RegisterResult.Registered(registration.placeId, registration.alreadyExisted)
   }
 
   /** 近接確認で「この場所に紐付け」を選んだとき。既存の場所に行きたい／訪問済み／メモを反映する（新規は作らない）。 */
   suspend fun linkToExisting(placeId: Long, wishlist: Boolean, priority: Priority, visited: Boolean, memo: String?) {
-    if (!memo.isNullOrBlank()) wishlistRepository.updatePlaceNote(placeId, memo)
-    if (wishlist) wishlistRepository.addToWishlist(placeId, priority)
-    if (visited) wishlistRepository.setVisited(placeId, true)
+    editPlace(placeId) { place, now ->
+      Note.of(memo)?.let { place.editNote(it, now) }
+      if (wishlist) place.addWish(priority, now)
+      if (visited) place.markVisited(true, placeStops.stopsOf(place.id), now)
+    }
   }
 
   /**
    * 場所の編集内容を差分適用する（名前・メモ・行きたい・優先度・訪問済み）。
    *
    * 訪問済みは**行きたいとは独立**に付け外しする（adr/0020）。行きたいを外しても印は残る。
-   * 手動の印は立ち寄り記録が無いとき（visitCount == 0）だけ意味を持つ（記録があればそれ自体で
-   * 訪問済みなので、UI でも切替を出さない）。
+   * 手動の印は立ち寄り記録が無いときだけ意味を持つ（記録があればそれ自体で訪問済みなので、UI でも切替を出さない）。
    *
    * [link] が非 null なら、先に Google 施設への紐付け（座標・カテゴリ等の補完）も行う。
    *
    * [unrecordedVisit] が非 null で、いま行きたいなら、記録の無い訪問でその行きたいを「行った」として終える
    * （→ adr/0064）。優先度を直していれば、直した優先度で履歴に残す。立ち寄りの無い場所には訪問済みの印も付く。
    *
-   * **全部を 1 つのトランザクションで書く**（→ adr/0066）。途中の姿が画面に流れず、途中で失敗したらどれも入らない。
-   * 差分は [item]（編集部が見せていた保存済みの値）と比べ、違う項目だけを書く。触っていない項目は [item] と同じ値で来るので書かない
-   * （編集している間にほかの画面で直された値を、古い値で上書きしない）。
+   * **全部を 1 つの Unit of Work で書く**（→ adr/0066）。途中の姿が画面に流れず、途中で失敗したらどれも入らない。
+   * 差分は [item]（編集部が見せていた保存済みの値）と比べ、違う項目だけを直す。触っていない項目は [item] と同じ値で来るので直さない
+   * （編集している間にほかの画面で直された値を、古い値で上書きしない）。行きたいは、編集部が見せていた回（[PlaceListItem.wishlistId]）が
+   * まだ今の回のときだけ直す（その間に立ち寄りで終わっていたら、終わった回を書き換えない）。
    */
   suspend fun saveEdits(
     item: PlaceListItem,
@@ -151,61 +188,52 @@ class PlaceEditUseCase @Inject constructor(
     visited: Boolean,
     link: PlaceSearchResult? = null,
     unrecordedVisit: UnrecordedVisit? = null,
-  ): SaveResult = transactions.run {
-    saveEditsInTransaction(item, name, note, wishlist, priority, visited, link, unrecordedVisit)
-  }
-
-  private suspend fun saveEditsInTransaction(
-    item: PlaceListItem,
-    name: String,
-    note: String,
-    wishlist: Boolean,
-    priority: Priority,
-    visited: Boolean,
-    link: PlaceSearchResult?,
-    unrecordedVisit: UnrecordedVisit?,
-  ): SaveResult {
+  ): SaveResult = unitOfWork.run {
+    val place = load(places, PlaceId(item.place.id)) ?: return@run SaveResult(linkRefused = false)
+    val now = clock.instant()
     // 同じ施設を他の場所が既に持っていると紐付けは断られる（→ adr/0025）。名前・メモなど
     // 他の編集はそのまま保存し、断られたことだけ呼び出し側へ返す。
     var linkRefused = false
     if (link != null) {
-      linkRefused = !wishlistRepository.linkPlaceToGoogle(item.place.id, link)
+      if (wishlistRepository.placeHoldingFacility(link.googlePlaceId, exceptPlaceId = item.place.id) != null) {
+        // どちらの施設か分かったことは記録し、まとめる・選び直す・別のまま残すをユーザーに選んでもらう（→ adr/0037）。
+        place.refuseFacility(link.googlePlaceId, now)
+        linkRefused = true
+      } else {
+        place.linkFacility(link.toFacilityLink(), now)
+      }
     }
-    if (name.trim() != (item.place.name ?: "").trim()) {
-      wishlistRepository.renamePlace(item.place.id, name.trim())
-    }
+    if (name.trim() != (item.place.name ?: "").trim()) place.rename(PlaceName.of(name), now)
     val newNote = note.ifBlank { null }
-    if (newNote != item.note) {
-      wishlistRepository.updatePlaceNote(item.place.id, newNote)
-    }
-    val wishlistId = item.wishlistId
+    if (newNote != item.note) place.editNote(Note.of(newNote), now)
+
+    val shownWish = item.wishlistId
+    // 編集部が見せていた行きたいが、まだ今の回か（その間に立ち寄りで終わっていない）。
+    val shownWishIsCurrent = shownWish != null && place.wish?.rowId == shownWish
     // 記録なしで行ったで終えたか（その行きたいが先に立ち寄りで終わっていれば false）。
     var fulfilledWithoutStop = false
     when {
-      // 記録なしで行った（行きたいから外し、履歴に 1 回残す）。
-      unrecordedVisit != null && wishlistId != null -> {
-        val visitedAt = unrecordedVisit.visitedOn?.let { Date.from(it.atStartOfDay(ZoneId.systemDefault()).toInstant()) }
-        // 直した優先度も、履歴・訪問済みの印と同じトランザクションで入れる。
-        fulfilledWithoutStop = wishlistRepository.fulfillWishWithoutStop(wishlistId, priority, visitedAt)
+      // 記録なしで行った（行きたいから外し、履歴に 1 回残す）。直した優先度で残す。
+      unrecordedVisit != null && shownWish != null -> if (shownWishIsCurrent) {
+        fulfilledWithoutStop = place.fulfillWithoutRecord(priority, unrecordedVisit.toVisitDate(today = now.atZone(ZoneId.systemDefault()).toLocalDate()), ZoneId.systemDefault(), placeStops.stopsOf(place.id), now)
       }
 
-      // 新たに「行きたい」へ。
-      wishlist && wishlistId == null -> wishlistRepository.addToWishlist(item.place.id, priority)
+      // 新たに「行きたい」へ（ほかで入れていれば、その回のまま）。
+      wishlist && shownWish == null -> place.addWish(priority, now)
 
       // 既に「行きたい」。優先度の変更分だけ反映する。
-      wishlist && wishlistId != null -> {
-        if (priority != item.priority) wishlistRepository.updateWishlist(wishlistId, priority)
-      }
+      wishlist && shownWish != null -> if (shownWishIsCurrent && priority != item.priority) place.changeWishPriority(priority, now)
 
       // 「行きたい」を外す（場所自体も訪問済みの印も残す）。
-      !wishlist && wishlistId != null -> wishlistRepository.removeFromWishlist(wishlistId)
+      !wishlist && shownWish != null -> if (shownWishIsCurrent) place.removeWish()
     }
     // 訪問済みは行きたいの有無に関わらず、変更分だけ反映する。
     // 記録なしで行ったなら、印は終えるときに一緒に付けたので触らない。
     if (!fulfilledWithoutStop && item.visitCount == 0 && visited != item.isManuallyVisited) {
-      wishlistRepository.setVisited(item.place.id, visited)
+      place.markVisited(visited, placeStops.stopsOf(place.id), now)
     }
-    return SaveResult(linkRefused = linkRefused)
+    save(places, place)
+    SaveResult(linkRefused = linkRefused)
   }
 
   /**
@@ -213,25 +241,48 @@ class PlaceEditUseCase @Inject constructor(
    *
    * 今の状態は**画面が持っている値ではなく DB から読み直して**決める。経路詳細では同じ場所への
    * 立ち寄りが何行もあり、画面の値が古いまま押されると、付けたつもりで外す（逆も）ことになるため。
+   * 読んでから書くまでは Unit of Work のロックで直列になる（旗を素早く 2 回押しても、2 回目は 1 回目の結果を読む）。
    * 付けるときの優先度は「中」（場所タブの一覧の旗と同じ）。訪問済みの印には触らない（→ adr/0020）。
    *
    * @return 付け外しのあとに行きたいに入っているか。場所が無ければ null（何もしない）。
    */
-  suspend fun toggleWishlist(placeId: Long): Boolean? = wishlistToggleMutex.withLock {
-    // 読んでから書くまでを直列にする。旗を素早く 2 回押すと、どちらも「未登録」を読んで
-    // 2 回入れようとし、wishlist.placeId の一意制約で 2 回目が失敗するため。
-    val item = wishlistRepository.getPlace(placeId) ?: return@withLock null
-    val wishlistId = item.wishlistId
-    if (wishlistId != null) {
-      wishlistRepository.removeFromWishlist(wishlistId)
+  suspend fun toggleWishlist(placeId: Long): Boolean? = editPlace(placeId) { place, now ->
+    if (place.wish != null) {
+      place.removeWish()
       false
     } else {
-      wishlistRepository.addToWishlist(placeId, Priority.MEDIUM)
+      place.addWish(Priority.MEDIUM, now)
       true
     }
   }
 
-  private val wishlistToggleMutex = Mutex()
+  /**
+   * 場所の名前（自分で付けた名前）を変える（空なら未命名に戻す。その場所の全ての訪問に効く）。
+   * 立ち寄り中の場所なら、次の位置の更新を待たずに記録画面の表示も変える。
+   */
+  suspend fun rename(placeId: Long, name: String) {
+    editPlace(placeId) { place, now -> place.rename(PlaceName.of(name), now) }
+    // 記録中の表示はまだ前の窓口が持っている（#368 で読み出しにする）。ロックを取るので Unit of Work の後で呼ぶ。
+    placeRepository.refreshLiveStopPlace(placeId)
+  }
+
+  /** 場所のメモを変える（空ならメモなし。行きたいと独立）。 */
+  suspend fun editNote(placeId: Long, note: String?) {
+    editPlace(placeId) { place, now -> place.editNote(Note.of(note), now) }
+  }
+
+  /** 手動の訪問済みの印を付け外しする（行きたいと独立 → adr/0020。立ち寄りのある場所では何もしない）。 */
+  suspend fun setVisited(placeId: Long, visited: Boolean) {
+    editPlace(placeId) { place, now -> place.markVisited(visited, placeStops.stopsOf(place.id), now) }
+  }
+
+  /** [placeId] の場所を読み、[edit] で直して保存する（1 つの Unit of Work）。場所が無ければ何もせず null。 */
+  private suspend fun <T> editPlace(placeId: Long, edit: suspend UnitOfWorkScope.(Place, Instant) -> T): T? = unitOfWork.run {
+    val place = load(places, PlaceId(placeId)) ?: return@run null
+    val result = edit(place, clock.instant())
+    save(places, place)
+    result
+  }
 
   /**
    * 手でまとめる相手の候補（場所の編集の「ほかの場所とまとめる」→ docs/specs/places.md）。
@@ -266,3 +317,15 @@ class PlaceEditUseCase @Inject constructor(
     val linkRefused: Boolean,
   )
 }
+
+/** 検索・候補で選んだ施設を、場所の集約の施設の紐付けにする。 */
+private fun PlaceSearchResult.toFacilityLink(): FacilityLink = FacilityLink(
+  googlePlaceId = googlePlaceId,
+  name = name,
+  address = address,
+  category = category,
+  coordinate = Coordinate(latitude, longitude),
+)
+
+/** 画面で選んだ行った日（今日以前しか選べない）を値オブジェクトにする。[today] は注入した Clock の今日（端末のタイムゾーン）。 */
+private fun UnrecordedVisit.toVisitDate(today: LocalDate): VisitDate? = visitedOn?.let { VisitDate.of(it, today) }

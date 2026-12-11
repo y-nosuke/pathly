@@ -7,6 +7,8 @@ import com.pathly.data.local.dao.StopDao
 import com.pathly.data.local.entity.GpsPointEntity
 import com.pathly.data.local.entity.GpsTrackEntity
 import com.pathly.data.local.entity.SmoothedPointEntity
+import com.pathly.domain.policy.ReconcileWishesPolicy
+import com.pathly.domain.shared.testUnitOfWork
 import io.mockk.coEvery
 import io.mockk.coVerify
 import io.mockk.mockk
@@ -31,7 +33,8 @@ class GpsTrackRepositoryImplSmoothingTest {
     smoothedPointDao,
     stopDao,
     mockk<PlanHistory>(relaxed = true),
-    mockk<com.pathly.data.local.dao.WishlistFulfillmentDao>(relaxed = true),
+    testUnitOfWork(),
+    mockk<ReconcileWishesPolicy>(relaxed = true),
   )
 
   // まっすぐ北へ等速で進む点列（ジャンプ除外に引っかからない）。

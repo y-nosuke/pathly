@@ -17,6 +17,8 @@ import com.pathly.data.local.entity.PlaceEntity
 import com.pathly.data.local.entity.SmoothedPointEntity
 import com.pathly.data.local.entity.StopEntity
 import com.pathly.data.places.PlacesNameResolver
+import com.pathly.domain.policy.ReconcileWishesPolicy
+import com.pathly.domain.shared.testUnitOfWork
 import io.mockk.coEvery
 import io.mockk.mockk
 import org.junit.Before
@@ -42,6 +44,9 @@ abstract class PlaceStopRepositoryTestBase {
   protected val planDao = mockk<PlanDao>(relaxed = true)
   protected val resolver = mockk<PlacesNameResolver>(relaxed = true)
 
+  /** 行きたいの見直し（つなぎの `reconcileWishes()` が呼ぶ）。ここでは呼ばれたかだけを見る。 */
+  protected val reconcileWishesPolicy = mockk<ReconcileWishesPolicy>(relaxed = true)
+
   @Before
   fun stubNullableLongs() {
     // relaxed モックは nullable な Long にも 0L を返す。実 DAO は「持っている place が無ければ null」
@@ -63,6 +68,8 @@ abstract class PlaceStopRepositoryTestBase {
     planDao,
     resolver,
     session,
+    testUnitOfWork(),
+    reconcileWishesPolicy,
   )
 
   protected val liveStops = LiveStopRepositoryImpl(

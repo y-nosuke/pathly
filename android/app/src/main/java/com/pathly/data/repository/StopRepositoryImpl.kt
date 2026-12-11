@@ -260,11 +260,11 @@ class StopRepositoryImpl @Inject constructor(
     stopDao.updateNote(stopId, note?.trim()?.ifBlank { null })
   }
 
-  override suspend fun updateStopDuration(stopId: Long, arrivalTime: Date, departureTime: Date) {
+  override suspend fun updateStopDuration(stopId: Long, arrivalTime: Date, departureTime: Date) = mutex.withLock {
     // 到着＝出発の0分滞在や逆転は、押し間違いでしか作れないので書かずに捨てる。
     if (!departureTime.after(arrivalTime)) {
       logger.w("Ignored invalid stop duration for stop=$stopId (arrival >= departure)")
-      return
+      return@withLock
     }
     stopDao.updateDuration(stopId, arrivalTime, departureTime)
     // 到着を後ろへずらすと、行きたいに入れた後の立ち寄りになることがある。

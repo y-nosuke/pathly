@@ -304,18 +304,14 @@ class LiveStopRepositoryImplTest : PlaceStopRepositoryTestBase() {
     assertEquals(Date(10_000L), stopSlot.captured.arrivalTime)
   }
 
-  // 立ち寄り中の場所の名前を変えたら、次の位置の更新を待たずに表示が変わる。
+  // 立ち寄り中の場所の名前を変えたら（書くのは場所の集約）、次の位置の更新を待たずに表示が変わる。
   @Test
-  fun updatePlaceName_ofLiveStopPlace_refreshesCurrentStopAtOnce() = runTest {
+  fun refreshLiveStopPlace_afterRename_refreshesCurrentStopAtOnce() = runTest {
     val stored = storePlaces()
-    coEvery { placeDao.updateName(any(), any(), any()) } answers {
-      val id = firstArg<Long>()
-      val index = stored.indexOfFirst { it.id == id }
-      stored[index] = stored[index].copy(name = secondArg())
-    }
     startHere(arrivalSec = 30, name = "売店")
+    stored[0] = stored[0].copy(name = "カフェ")
 
-    places.updatePlaceName(stored.single().id, "カフェ")
+    places.refreshLiveStopPlace(stored.single().id)
 
     assertEquals("カフェ", liveStops.currentStop.value?.place?.name)
   }

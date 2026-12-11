@@ -1,0 +1,269 @@
+package com.pathly.data.repository
+
+import com.pathly.data.local.dao.GooglePlaceCategoryDao
+import com.pathly.data.local.dao.PlaceAggregateDao
+import com.pathly.data.local.dao.idOf
+import com.pathly.data.local.entity.GooglePlaceEntity
+import com.pathly.data.local.entity.GooglePlaceWithCategory
+import com.pathly.data.local.entity.PlaceEntity
+import com.pathly.data.local.entity.PlaceResolutionEntity
+import com.pathly.data.local.entity.VisitedPlaceEntity
+import com.pathly.data.local.entity.WishlistEntity
+import com.pathly.data.local.entity.WishlistFulfillmentEntity
+import com.pathly.domain.model.PlaceCategory
+import com.pathly.domain.model.PlaceRegion
+import com.pathly.domain.model.PlaceSource
+import com.pathly.domain.model.Priority
+import com.pathly.domain.model.WishFulfillmentSource
+import com.pathly.domain.place.FacilityLink
+import com.pathly.domain.place.FacilityResolution
+import com.pathly.domain.place.Place
+import com.pathly.domain.place.PlaceRepository
+import com.pathly.domain.place.PlaceStops
+import com.pathly.domain.place.StopFact
+import com.pathly.domain.place.Wish
+import com.pathly.domain.place.WishFulfillment
+import com.pathly.domain.query.PlaceStopsQueries
+import com.pathly.domain.shared.Coordinate
+import com.pathly.domain.shared.Note
+import com.pathly.domain.shared.PlaceId
+import com.pathly.domain.shared.PlaceName
+import com.pathly.domain.shared.StopId
+import com.pathly.domain.shared.UnitOfWork
+import java.util.Date
+import javax.inject.Inject
+import javax.inject.Singleton
+
+/**
+ * 場所の集約の Repository の実装（Room の 6 表 → docs/designs/domain-model.md の「場所」）。
+ * 前の窓口 [PlaceRepositoryImpl]（場所の確保・名前の解決・まとめる）とは別物。
+ *
+ * - 読むのは場所の id の一覧でまとめて（表ごとに 1 回）。
+ * - 保存は丸ごとの姿を書くが、**Unit of Work が渡す DB の今の姿と比べて、変わった行だけ書く**（DB を読み直さない。変わらない行・列に触らない。
+ *   施設の業種のマスタも、施設が変わったときだけ引く）。
+ * - Entity は今の列の型のまま。値オブジェクト・id の型との変換はここで行う。
+ */
+@Singleton
+class RoomPlaceRepository @Inject constructor(
+  private val dao: PlaceAggregateDao,
+  private val googlePlaceCategoryDao: GooglePlaceCategoryDao,
+) : PlaceRepository {
+
+  override suspend fun load(id: PlaceId, access: UnitOfWork.Access): Place? = loadAll(listOf(id), access).firstOrNull()
+
+  override suspend fun loadAll(ids: Collection<PlaceId>, access: UnitOfWork.Access): List<Place> = readRows(ids.map { it.value }.distinct()).map { it.toPlace() }
+
+  override fun copyOf(aggregate: Place): Place = with(aggregate) {
+    Place(
+      id = id,
+      anchor = anchor,
+      source = source,
+      name = name,
+      note = note,
+      region = region,
+      facility = facility,
+      resolution = resolution,
+      wish = wish,
+      visitedMarkedAt = visitedMarkedAt,
+      fulfillments = fulfillments,
+      createdAt = createdAt,
+      updatedAt = updatedAt,
+    )
+  }
+
+  override suspend fun save(aggregate: Place, stored: Place?, access: UnitOfWork.Access): PlaceId {
+    val placeId = aggregate.id.value
+
+    val place = aggregate.toPlaceEntity()
+    when {
+      stored == null -> dao.insertPlace(place)
+      stored.toPlaceEntity() != place -> dao.updatePlace(place)
+    }
+
+    val facility = aggregate.facility
+    if (facility != stored?.facility) {
+      if (facility == null) {
+        dao.deleteGooglePlace(placeId)
+      } else {
+        dao.upsertGooglePlace(facility.toEntity(placeId, googlePlaceCategoryDao.idOf(facility.category)))
+      }
+    }
+
+    val resolution = aggregate.resolution
+    if (resolution != stored?.resolution) {
+      if (resolution == null) dao.deleteResolution(placeId) else dao.upsertResolution(resolution.toEntity(placeId))
+    }
+
+    saveWish(placeId, aggregate.wish, stored?.wish)
+
+    val markedAt = aggregate.visitedMarkedAt
+    if (markedAt != stored?.visitedMarkedAt) {
+      dao.deleteVisitedMark(placeId)
+      if (markedAt != null) dao.insertVisitedMark(VisitedPlaceEntity(placeId = placeId, markedAt = Date.from(markedAt)))
+    }
+
+    saveFulfillments(placeId, aggregate.fulfillments, stored?.fulfillments.orEmpty())
+    return aggregate.id
+  }
+
+  override suspend fun delete(id: PlaceId, access: UnitOfWork.Access) {
+    dao.deletePlace(id.value)
+  }
+
+  private suspend fun saveWish(placeId: Long, wish: Wish?, stored: Wish?) {
+    when {
+      wish == null -> if (stored != null) dao.deleteWish(placeId)
+
+      // 同じ行（優先度を変えた など）。行の id はそのまま。
+      wish.rowId != null && wish.rowId == stored?.rowId -> if (wish != stored) dao.updateWish(wish.toEntity(placeId))
+
+      // 新しい回（入れた・戻した）か、控えから戻す行。前の回の行は消す（1 つの場所に 1 件 → wishlist.placeId は UNIQUE）。
+      else -> {
+        if (stored != null) dao.deleteWish(placeId)
+        dao.insertWish(wish.toEntity(placeId))
+      }
+    }
+  }
+
+  private suspend fun saveFulfillments(placeId: Long, now: List<WishFulfillment>, stored: List<WishFulfillment>) {
+    // DB の姿の行には必ず id がある。
+    val storedById = stored.associateBy { checkNotNull(it.rowId) }
+    val kept = now.mapNotNull { it.rowId }.toSet()
+    val removed = storedById.keys.filter { it !in kept }
+    if (removed.isNotEmpty()) dao.deleteFulfillments(removed)
+    val changed = now.filter { it.rowId != null && it.rowId in storedById && it != storedById[it.rowId] }.map { it.toEntity(placeId) }
+    if (changed.isNotEmpty()) dao.updateFulfillments(changed)
+    // 行の id が無い（新しい回）か、DB に無い id（控えから戻す回）なら入れる。
+    val added = now.filter { it.rowId == null || it.rowId !in storedById }.map { it.toEntity(placeId) }
+    if (added.isNotEmpty()) dao.insertFulfillments(added)
+  }
+
+  // ---- 読む ----
+
+  /** 1 つの場所の行一式。 */
+  private class Rows(
+    val place: PlaceEntity,
+    val google: GooglePlaceWithCategory?,
+    val resolution: PlaceResolutionEntity?,
+    val wish: WishlistEntity?,
+    val visited: VisitedPlaceEntity?,
+    val fulfillments: List<WishlistFulfillmentEntity>,
+  )
+
+  private suspend fun readRows(placeIds: List<Long>): List<Rows> {
+    if (placeIds.isEmpty()) return emptyList()
+    val places = placeIds.chunkedQuery { dao.places(it) }
+    if (places.isEmpty()) return emptyList()
+    val ids = places.map { it.id }
+    val google = ids.chunkedQuery { dao.googlePlaces(it) }.associateBy { it.google.placeId }
+    val resolutions = ids.chunkedQuery { dao.resolutions(it) }.associateBy { it.placeId }
+    val wishes = ids.chunkedQuery { dao.wishes(it) }.associateBy { it.placeId }
+    val visited = ids.chunkedQuery { dao.visitedMarks(it) }.associateBy { it.placeId }
+    val fulfillments = ids.chunkedQuery { dao.fulfillments(it) }.groupBy { it.placeId }
+    return places.map { p ->
+      Rows(p, google[p.id], resolutions[p.id], wishes[p.id], visited[p.id], fulfillments[p.id].orEmpty().sortedBy { it.id })
+    }
+  }
+
+  private fun Rows.toPlace(): Place = Place(
+    id = PlaceId(place.id),
+    anchor = Coordinate(place.latitude, place.longitude),
+    source = PlaceSource.valueOf(place.source),
+    name = PlaceName.of(place.name),
+    note = Note.of(place.note),
+    region = place.regionResolvedAt?.let {
+      Place.ResolvedRegion(PlaceRegion(place.countryCode, place.prefecture, place.city), it.toInstant())
+    },
+    facility = google?.toFacilityLink(),
+    resolution = resolution?.let { FacilityResolution(it.resolvedAt.toInstant(), it.sameFacilityGooglePlaceId, it.keptSeparate) },
+    wish = wish?.let { Wish(it.id, Priority.fromValue(it.priority), it.createdAt.toInstant(), it.updatedAt.toInstant()) },
+    visitedMarkedAt = visited?.markedAt?.toInstant(),
+    fulfillments = fulfillments.map {
+      WishFulfillment(
+        rowId = it.id,
+        priority = Priority.fromValue(it.priority),
+        wishedAt = it.wishedAt.toInstant(),
+        fulfilledAt = it.fulfilledAt?.toInstant(),
+        source = WishFulfillmentSource.valueOf(it.source),
+        stopId = it.stopId?.let(::StopId),
+      )
+    },
+    createdAt = place.createdAt.toInstant(),
+    updatedAt = place.updatedAt.toInstant(),
+  )
+
+  private fun GooglePlaceWithCategory.toFacilityLink(): FacilityLink = FacilityLink(
+    googlePlaceId = google.googlePlaceId,
+    name = google.name,
+    address = google.address,
+    category = category?.let { PlaceCategory(it.code, it.displayName) },
+    coordinate = google.latitude?.let { lat -> google.longitude?.let { lng -> Coordinate(lat, lng) } },
+  )
+
+  // ---- 書く ----
+
+  private fun Place.toPlaceEntity(): PlaceEntity = PlaceEntity(
+    id = id.value,
+    name = name?.value,
+    latitude = anchor.latitude,
+    longitude = anchor.longitude,
+    note = note?.value,
+    source = source.name,
+    createdAt = Date.from(createdAt),
+    updatedAt = Date.from(updatedAt),
+    prefecture = region?.region?.prefecture,
+    city = region?.region?.city,
+    regionResolvedAt = region?.resolvedAt?.let(Date::from),
+    countryCode = region?.region?.countryCode,
+  )
+
+  private fun FacilityLink.toEntity(placeId: Long, categoryId: Long?): GooglePlaceEntity = GooglePlaceEntity(
+    placeId = placeId,
+    googlePlaceId = googlePlaceId,
+    name = name,
+    address = address,
+    categoryId = categoryId,
+    latitude = coordinate?.latitude,
+    longitude = coordinate?.longitude,
+  )
+
+  private fun FacilityResolution.toEntity(placeId: Long): PlaceResolutionEntity = PlaceResolutionEntity(placeId, Date.from(resolvedAt), sameFacilityGooglePlaceId, keptSeparate)
+
+  private fun Wish.toEntity(placeId: Long): WishlistEntity = WishlistEntity(
+    id = rowId ?: 0,
+    placeId = placeId,
+    priority = priority.value,
+    createdAt = Date.from(wishedAt),
+    updatedAt = Date.from(updatedAt),
+  )
+
+  private fun WishFulfillment.toEntity(placeId: Long): WishlistFulfillmentEntity = WishlistFulfillmentEntity(
+    id = rowId ?: 0,
+    placeId = placeId,
+    priority = priority.value,
+    wishedAt = Date.from(wishedAt),
+    fulfilledAt = fulfilledAt?.let(Date::from),
+    source = source.name,
+    stopId = stopId?.value,
+  )
+}
+
+/** 場所の集約が判断に使う、立ち寄りの事実の読み出し（→ [PlaceStopsQueries]）。 */
+@Singleton
+class RoomPlaceStopsQueries @Inject constructor(private val dao: PlaceAggregateDao) : PlaceStopsQueries {
+
+  override suspend fun stopsOf(placeIds: Collection<PlaceId>): Map<PlaceId, PlaceStops> {
+    val ids = placeIds.map { it.value }.distinct()
+    val byPlace = ids.chunkedQuery { dao.stopArrivals(it) }.groupBy { it.placeId }
+    return ids.associate { id ->
+      PlaceId(id) to (byPlace[id]?.let { rows -> PlaceStops(rows.map { StopFact(StopId(it.id), it.arrivalTime.toInstant()) }) } ?: PlaceStops.NONE)
+    }
+  }
+
+  override suspend fun placesToReconcileWishes(): List<PlaceId> = dao.placesToReconcileWishes().map(::PlaceId)
+}
+
+/** `IN (...)` に渡す値の数を、SQLite の変数の上限より十分小さく分けて問い合わせる。 */
+private suspend fun <T> List<Long>.chunkedQuery(query: suspend (List<Long>) -> List<T>): List<T> = if (size <= IN_CHUNK) query(this) else chunked(IN_CHUNK).flatMap { query(it) }
+
+private const val IN_CHUNK = 500

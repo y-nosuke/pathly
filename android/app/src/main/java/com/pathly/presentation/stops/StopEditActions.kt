@@ -97,7 +97,13 @@ class StopEditActions internal constructor(
 
   /** 場所の名前を変える（その場所の全ての訪問に効く）。 */
   fun updatePlaceName(placeId: Long, name: String) {
-    scope.launch { placeRepository.updatePlaceName(placeId, name) }
+    scope.launch {
+      try {
+        placeEditUseCase.rename(placeId, name)
+      } catch (e: Exception) {
+        onError(failureMessage("名前を変えられませんでした", e))
+      }
+    }
   }
 
   /** 立ち寄り（訪問）のメモを更新する（stop 単位。空文字なら消す）。 */

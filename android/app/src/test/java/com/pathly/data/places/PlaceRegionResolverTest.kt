@@ -4,6 +4,7 @@ import android.content.Context
 import com.pathly.data.local.dao.PlaceRegionDao
 import com.pathly.data.local.dao.UnresolvedRegionRow
 import com.pathly.domain.model.PlaceRegion
+import com.pathly.domain.usecase.SavePlaceRegionUseCase
 import io.mockk.coEvery
 import io.mockk.coVerify
 import io.mockk.mockk
@@ -23,6 +24,7 @@ class PlaceRegionResolverTest {
     val resolved = mutableMapOf<Long, PlaceRegion>()
     val all = ids
     val dao: PlaceRegionDao = mockk(relaxed = true)
+    val save: SavePlaceRegionUseCase = mockk(relaxed = true)
 
     init {
       coEvery { dao.getUnresolved(any(), any()) } answers {
@@ -30,13 +32,13 @@ class PlaceRegionResolverTest {
         val limit = secondArg<Int>()
         all.filter { it > afterId && it !in resolved }.take(limit).map { UnresolvedRegionRow(it, it.toDouble(), 0.0) }
       }
-      coEvery { dao.updateRegion(any(), any(), any(), any(), any()) } answers {
-        resolved[firstArg()] = PlaceRegion(secondArg(), thirdArg(), arg(3))
+      coEvery { save.save(any(), any()) } answers {
+        resolved[firstArg()] = secondArg()
       }
     }
   }
 
-  private fun resolver(fake: FakeDao) = PlaceRegionResolver(mockk<Context>(relaxed = true), fake.dao)
+  private fun resolver(fake: FakeDao) = PlaceRegionResolver(mockk<Context>(relaxed = true), fake.dao, fake.save)
 
   @Test
   fun `一括の大きさを超えても_無くなるまで引く`() = runTest {
@@ -76,7 +78,7 @@ class PlaceRegionResolverTest {
 
     assertTrue(error is IOException)
     assertEquals(PlaceRegionResolver.MAX_FAILURES_IN_A_ROW, calls)
-    coVerify(exactly = 0) { fake.dao.updateRegion(any(), any(), any(), any(), any()) }
+    coVerify(exactly = 0) { fake.save.save(any(), any()) }
   }
 
   @Test

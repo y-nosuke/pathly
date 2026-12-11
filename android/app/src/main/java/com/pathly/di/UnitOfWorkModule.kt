@@ -1,18 +1,28 @@
 package com.pathly.di
 
+import com.pathly.data.repository.RoomPlaceRepository
+import com.pathly.data.repository.RoomPlaceStopsQueries
 import com.pathly.data.repository.SessionWriteLock
+import com.pathly.domain.place.PlaceRepository
 import com.pathly.domain.policy.Policy
+import com.pathly.domain.policy.ReconcileWishesPolicy
+import com.pathly.domain.query.PlaceStopsQueries
 import com.pathly.domain.shared.WriteLock
 import dagger.Binds
 import dagger.Module
+import dagger.Provides
 import dagger.hilt.InstallIn
 import dagger.hilt.components.SingletonComponent
+import dagger.multibindings.IntoSet
 import dagger.multibindings.Multibinds
+import java.time.Clock
 import javax.inject.Singleton
 
 /**
- * Unit of Work（`domain/shared/UnitOfWork`）を組み立てるもの。
+ * Unit of Work（`domain/shared/UnitOfWork`）と、その中で使う集約の Repository・クエリ・ポリシーを組み立てるもの。
  * ポリシーは、それぞれ `@Binds @IntoSet` でここに足す（Hilt の集合は順番を保証しないので、ポリシーは順番に頼らない）。
+ *
+ * 集約の Repository は前の窓口（`domain/repository` の同じ名前のもの）と名前がぶつかるので、`RepositoryModule` ではなくここに置く。
  */
 @Module
 @InstallIn(SingletonComponent::class)
@@ -25,4 +35,23 @@ abstract class UnitOfWorkModule {
   /** ポリシーの集合（1 つも無くても組み立てられるように宣言しておく）。 */
   @Multibinds
   abstract fun policies(): Set<Policy>
+
+  @Binds
+  @Singleton
+  abstract fun bindPlaceRepository(repository: RoomPlaceRepository): PlaceRepository
+
+  @Binds
+  @Singleton
+  abstract fun bindPlaceStopsQueries(queries: RoomPlaceStopsQueries): PlaceStopsQueries
+
+  @Binds
+  @IntoSet
+  abstract fun bindReconcileWishesPolicy(policy: ReconcileWishesPolicy): Policy
+
+  companion object {
+    /** 集約・ポリシーに渡す「今」（テストでは決まった時刻の Clock に差し替える）。 */
+    @Provides
+    @Singleton
+    fun provideClock(): Clock = Clock.systemUTC()
+  }
 }

@@ -24,6 +24,8 @@ import com.pathly.domain.model.Place
 import com.pathly.domain.model.PlaceCategory
 import com.pathly.domain.model.PlaceSource
 import com.pathly.domain.model.Stop
+import com.pathly.domain.policy.ReconcileWishesPolicy
+import com.pathly.domain.shared.UnitOfWork
 import com.pathly.util.Logger
 import java.util.Date
 import javax.inject.Inject
@@ -48,6 +50,8 @@ class PlaceOperations @Inject constructor(
   private val planDao: PlanDao,
   private val placesNameResolver: PlacesNameResolver,
   private val session: PlaceStopSession,
+  private val unitOfWork: UnitOfWork,
+  private val reconcileWishesPolicy: ReconcileWishesPolicy,
 ) {
 
   private val logger = Logger("PlaceOperations")
@@ -238,14 +242,17 @@ class PlaceOperations @Inject constructor(
   }
 
   /**
-   * 行きたいを立ち寄りの記録に合わせる（→ [WishlistFulfillmentDao.reconcileWithStops]）。終わらせた立ち寄りを失った
-   * 履歴は行きたいに戻し（→ adr/0065）、入れた後の立ち寄りが記録された行きたいは履歴へ移す（→ adr/0036）。
+   * 行きたいを立ち寄りの記録に合わせる（→ [ReconcileWishesPolicy]）。終わらせた立ち寄りを失った履歴は行きたいに戻し（→ adr/0065）、
+   * 入れた後の立ち寄りが記録された行きたいは履歴へ移す（→ adr/0036）。
    * 立ち寄りを足す・消す・まとめる・付け替える・期間を変える・戻す、のどれの後にも呼ぶ。
+   *
+   * **つなぎ**: 呼び出し口はどれも [PlaceStopSession.mutex] を持ったままなので、ロックを取らない入口（`whileHoldingLock`）から
+   * Unit of Work に入る。どの場所の立ち寄りが変わったか分からないので、変わりうる場所を全部見直す。
+   * 経路の集約が `StopsChanged` を出すようになったら（#365）、呼び出し口ごと消す。
    */
+  @Suppress("DEPRECATION")
   suspend fun reconcileWishes() {
-    val result = wishlistFulfillmentDao.reconcileWithStops(Date())
-    if (result.lost > 0) logger.i("Dropped ${result.lost} wish fulfillments whose stops are gone (put ${result.restored} back on the wishlist before re-checking)")
-    if (result.fulfilled > 0) logger.i("Fulfilled ${result.fulfilled} wishlist items by recorded stops")
+    unitOfWork.whileHoldingLock.run { reconcileWishesPolicy.reconcileAll(this) }
   }
 
   /**

@@ -15,6 +15,8 @@ import com.pathly.domain.model.GpsPoint
 import com.pathly.domain.model.GpsTrack
 import com.pathly.domain.model.PlaceCategoryFacet
 import com.pathly.domain.model.PlaceRegion
+import com.pathly.domain.policy.ReconcileWishesPolicy
+import com.pathly.domain.shared.testUnitOfWork
 import io.mockk.coEvery
 import io.mockk.coVerify
 import io.mockk.every
@@ -65,7 +67,8 @@ class GpsTrackRepositoryImplTest {
       mockSmoothedPointDao,
       mockStopDao,
       mockk<PlanHistory>(relaxed = true),
-      mockk<com.pathly.data.local.dao.WishlistFulfillmentDao>(relaxed = true),
+      testUnitOfWork(),
+      mockk<ReconcileWishesPolicy>(relaxed = true),
     )
   }
 
