@@ -15,6 +15,7 @@ import com.pathly.domain.model.SameFacilityPending
 import com.pathly.domain.model.SameFacilityPlace
 import com.pathly.domain.model.StopDetector
 import com.pathly.domain.repository.PlaceRepository
+import com.pathly.domain.shared.UnitOfWork
 import com.pathly.util.Logger
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
@@ -33,6 +34,8 @@ class PlaceRepositoryImpl @Inject constructor(
   private val session: PlaceStopSession,
   // 場所をまとめて計画の行が付け替わったら、理由付きの版を残す（→ adr/0054）。
   private val planHistory: PlanHistory,
+  // 場所をまとめると立ち寄りを付け替えるので、立ち寄りの取り消しの控えを捨てる（#367 までのつなぎ）。
+  private val unitOfWork: UnitOfWork,
 ) : PlaceRepository {
 
   private val logger = Logger("PlaceRepositoryImpl")
@@ -125,8 +128,9 @@ class PlaceRepositoryImpl @Inject constructor(
     } else {
       planHistory.recordAutoVersions(placeMergeDao.planIdsOfItems(snapshot.movedPlanItemIds), PlanVersionReason.PLACE_MERGED)
     }
-    // 立ち寄りの変更の控えは、消えた場所を指していることがあるので捨てる（取り消すと外部キーで失敗する）。
-    session.lastStopChange = null
+    // 立ち寄りの変更の控えは、消えた場所を指していることがあるので捨てる（Unit of Work を通らずに立ち寄りを付け替えたため）。
+    @Suppress("DEPRECATION")
+    unitOfWork.whileHoldingLock.discardUndo()
     logger.i("Merged place $fromPlaceId into $intoPlaceId by user (${snapshot.movedStopIds.size} stops)")
     true
   }

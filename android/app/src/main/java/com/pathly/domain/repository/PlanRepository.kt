@@ -94,4 +94,10 @@ interface PlanRepository {
 
   /** 結び付きを外す。 */
   suspend fun unlinkTrack(planId: Long, trackId: Long)
+
+  /** [trackId] の経路が結び付いた計画（無ければ null）。経路を消す前に引く（#366 までのつなぎ）。 */
+  suspend fun planIdOfTrack(trackId: Long): Long?
+
+  /** 経路を消した後に、結び付いていた計画の状態を求め直す（#366 で `TrackDeleted` のポリシーにするまでのつなぎ）。 */
+  suspend fun recomputeAfterTrackDeleted(planId: Long)
 }

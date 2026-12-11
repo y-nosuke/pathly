@@ -11,6 +11,7 @@ import com.pathly.data.local.entity.GpsTrackEntity
 import com.pathly.data.repository.GpsTrackRepositoryImpl
 import com.pathly.data.repository.PlaceAggregateTestKit
 import com.pathly.data.repository.PlanHistory
+import com.pathly.domain.usecase.TrackRecordingUseCase
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import org.junit.After
@@ -58,9 +59,7 @@ class OfflineDataStorageTest {
       gpsPointDao,
       database.smoothedPointDao(),
       database.stopDao(),
-      PlanHistory(database.planDao()),
-      kit.unitOfWork,
-      kit.reconcileWishesPolicy,
+      TrackRecordingUseCase(kit.unitOfWork, kit.tracks, kit.clock),
     )
   }
 
@@ -186,9 +185,9 @@ class OfflineDataStorageTest {
     // When: データベースバージョンを確認
     val currentVersion = database.openHelper.readableDatabase.version
 
-    // Then: 現在のスキーマバージョンと一致（マイグレーション追加時はここも更新。
+    // Then: 現在のスキーマバージョンと一致（
     // マイグレーションの内容検証は MigrationTest が担う）。
-    assertEquals("Database version should match current schema", 26, currentVersion)
+    assertEquals("Database version should match current schema", PathlyDatabase.VERSION, currentVersion)
   }
 
   private fun createTestTrack(

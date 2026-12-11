@@ -12,8 +12,8 @@ import java.util.Date
  * 記録の無い訪問を場所の編集で「記録なしで行った」として終えたときにも足す（→ adr/0064）。
  *
  * 行ったら wishlist の行を消してここへ移す。1 place に何行あってもよく、件数が「行きたいで行った回数」になる。
- * 行は作るだけで書き換えない。立ち寄りで終わった行は、終わらせた立ち寄りを指す（[stopId]）。その立ち寄りが消えた・
- * ほかの場所へ移った・到着が入れた日時より前になったら、行を消して行きたいに戻す（→ adr/0065）。
+ * 立ち寄りで終わった行は、終わらせた立ち寄りを指す（[stopId]）。その立ち寄りが消えた・ほかの場所へ移った・
+ * 到着が入れた日時より前になったら、行を消して行きたいに戻す（→ adr/0065）。立ち寄りをまとめたら、残る立ち寄りを指し直す。
  */
 @Entity(
   tableName = "wishlist_fulfillments",
@@ -28,7 +28,10 @@ import java.util.Date
       entity = StopEntity::class,
       parentColumns = ["id"],
       childColumns = ["stopId"],
-      onDelete = ForeignKey.SET_NULL,
+      // 立ち寄りを消しても DB は書き換えない。行きたいの見直しのポリシーが同じトランザクションで直し、
+      // コミットのときに指す立ち寄りがあるかを確かめる（→ adr/0070）。
+      onDelete = ForeignKey.NO_ACTION,
+      deferred = true,
     ),
   ],
   indices = [Index(value = ["placeId"]), Index(value = ["stopId"])],
@@ -50,7 +53,7 @@ data class WishlistFulfillmentEntity(
   val source: String = WishFulfillmentSource.STOP.name,
   /**
    * 終わらせた立ち寄り（[WishFulfillmentSource.STOP] の行）。記録なしで行った行は null。
-   * 立ち寄りを消すと null になる（SET NULL）ので、STOP なのに null なら「終わらせた立ち寄りが消えた」。
+   * v27 より前に立ち寄りを消して null になった STOP の行は「終わらせた立ち寄りが消えた」（行きたいの見直しで消える）。
    */
   val stopId: Long? = null,
 )

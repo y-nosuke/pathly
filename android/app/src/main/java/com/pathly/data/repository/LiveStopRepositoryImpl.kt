@@ -5,7 +5,6 @@ import com.pathly.data.local.dao.PlaceDao
 import com.pathly.data.local.dao.PlaceResolutionDao
 import com.pathly.data.local.dao.SmoothedPointDao
 import com.pathly.data.local.dao.StopDao
-import com.pathly.data.local.entity.StopEntity
 import com.pathly.data.repository.PlaceStopSession.LiveStopPlace
 import com.pathly.data.repository.PlaceStopSession.ManualLiveStop
 import com.pathly.domain.model.DetectedStop
@@ -13,10 +12,17 @@ import com.pathly.domain.model.Geo
 import com.pathly.domain.model.Stop
 import com.pathly.domain.model.StopDetector
 import com.pathly.domain.repository.LiveStopRepository
+import com.pathly.domain.shared.Note
+import com.pathly.domain.shared.PlaceId
+import com.pathly.domain.shared.StayPeriod
+import com.pathly.domain.shared.TrackId
+import com.pathly.domain.shared.UnitOfWork
+import com.pathly.domain.track.TrackRepository
 import com.pathly.util.Logger
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.sync.withLock
+import java.time.Clock
 import java.util.Date
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -30,6 +36,10 @@ class LiveStopRepositoryImpl @Inject constructor(
   private val placeResolutionDao: PlaceResolutionDao,
   private val places: PlaceOperations,
   private val session: PlaceStopSession,
+  // 確定した立ち寄りは経路の集約に足して保存する（`StopsChanged` → 行きたいの見直し）。
+  private val unitOfWork: UnitOfWork,
+  private val tracks: TrackRepository,
+  private val clock: Clock,
 ) : LiveStopRepository {
 
   private val logger = Logger("LiveStopRepositoryImpl")
@@ -155,10 +165,10 @@ class LiveStopRepositoryImpl @Inject constructor(
   }
 
   /**
-   * 手で始めた立ち寄り中を、最新の生点で進める。押した地点から検出の半径の外に出た（または [isFinal]）なら確定して保存し、
-   * 保存した区間（到着〜出発）を返す。まだ滞在中なら出発（最後に半径の中にいた時刻）を進めて null。呼び出しは [mutex] の下。
+   * 手で始めた立ち寄り中を、最新の生点で進める。押した地点から検出の半径の外に出た（または [isFinal]）なら確定し、
+   * 確定した区間（到着〜出発）を返す（保存は呼び出し側）。まだ滞在中なら出発（最後に半径の中にいた時刻）を進めて null。呼び出しは [mutex] の下。
    */
-  private suspend fun advanceManualLiveStop(trackId: Long, isFinal: Boolean): ManualLiveStop? {
+  private suspend fun advanceManualLiveStop(trackId: Long, isFinal: Boolean): ManualFinish? {
     val live = manualLiveStops[trackId] ?: return null
     val latest = gpsPointDao.getLatestPoint(trackId)
     val inside = latest != null &&
@@ -181,23 +191,22 @@ class LiveStopRepositoryImpl @Inject constructor(
       manualLiveStops[trackId] = updated
       return null
     }
-    manualLiveStops.remove(trackId)
     // やめた立ち寄り中は保存しない（同じ滞在を検出が保存しないよう、区間は返す）。
-    if (updated.dismissed) return updated
+    if (updated.dismissed) {
+      manualLiveStops.remove(trackId)
+      return ManualFinish(updated, persist = false)
+    }
     // 場所が消えていたら（まとめ・削除）確定しない。
-    if (placeDao.getById(updated.placeId) == null) return null
-    stopDao.insert(
-      StopEntity(
-        placeId = updated.placeId,
-        trackId = trackId,
-        arrivalTime = updated.arrivalTime,
-        departureTime = updated.lastInsideTime,
-        note = updated.note,
-      ),
-    )
-    logger.i("Persisted live stop (place ${updated.placeId}) for track $trackId")
-    return updated
+    if (placeDao.getById(updated.placeId) == null) {
+      manualLiveStops.remove(trackId)
+      return null
+    }
+    // 保存は検出した立ち寄りと一緒に Unit of Work で行い、手で始めた立ち寄り中を忘れるのはコミットの後（失敗したら次のティックでやり直す）。
+    return ManualFinish(updated, persist = true)
   }
+
+  /** 確定した、手で始めた立ち寄り中。[persist] が false（やめたもの）なら保存しない。 */
+  private class ManualFinish(val live: ManualLiveStop, val persist: Boolean)
 
   /**
    * 補正後の点列から立ち寄りを検出し、確定分だけを差分保存する。末尾の滞在中クラスタが
@@ -213,8 +222,10 @@ class LiveStopRepositoryImpl @Inject constructor(
   private suspend fun detectAndPersist(trackId: Long, isFinal: Boolean) {
     // 「今ここを立ち寄り」で手で始めた立ち寄り中を先に進める（離れた・記録を止めたなら確定して保存する）。
     // 手で始めたものがある（またはこのティックで確定した）時間帯は、検出した立ち寄りより手の方を採る。
-    val manualFinished = advanceManualLiveStop(trackId, isFinal)
-    val manualActive = manualLiveStops[trackId]
+    val manualFinish = advanceManualLiveStop(trackId, isFinal)
+    val manualFinished = manualFinish?.live
+    // 確定して保存するものは、まだ覚えているが、もう立ち寄り中ではない。
+    val manualActive = manualLiveStops[trackId]?.takeUnless { manualFinish?.persist == true }
     val manualStart = (manualActive ?: manualFinished)?.arrivalTime?.time
     val manualEnd = if (manualActive != null) Long.MAX_VALUE else manualFinished?.lastInsideTime?.time
     fun overlapsManual(d: DetectedStop): Boolean = manualStart != null && manualEnd != null &&
@@ -239,9 +250,14 @@ class LiveStopRepositoryImpl @Inject constructor(
     }
     val finalized = if (provisional != null) detected.dropLast(1) else detected
 
-    // スライスは境界より後なので、確定クラスタはすべて未保存＝新規。順に追記して境界を進める。
+    // スライスは境界より後なので、確定クラスタはすべて未保存＝新規。順に足して境界を進める。
     var highWaterMillis = maxOf(boundaryMillis, manualFinished?.lastInsideTime?.time ?: Long.MIN_VALUE)
-    var persistedCount = 0
+    val toPersist = mutableListOf<NewStop>()
+    manualFinish?.takeIf { it.persist }?.live?.let { live ->
+      toPersist += NewStop(live.placeId, live.arrivalTime, live.lastInsideTime, live.note)
+    }
+    // 先行確保した place を、確定した立ち寄りに引き渡したか（引き渡したら、コミットの後に忘れる）。
+    var tookLiveStopPlace = false
     for (d in finalized) {
       if (overlapsManual(d)) {
         // 手で始めた立ち寄りと同じ滞在。保存せず、先行確保した place が置き去りなら回収する。
@@ -255,22 +271,21 @@ class LiveStopRepositoryImpl @Inject constructor(
       // 滞在中に先行確定した place があればそれを使う（ひとつの滞在につき確保は1回）。
       // ここで確保し直すと、クラスタが伸びて重心が動いた分だけ別の place ができ、
       // 先行確定した方は誰からも参照されない置き去りになる（→ adr/0023）。
-      val placeId = takeLiveStopPlace(trackId, d) ?: places.findOrCreatePlace(d.latitude, d.longitude)
-      stopDao.insert(
-        StopEntity(
-          placeId = placeId,
-          trackId = trackId,
-          arrivalTime = d.arrivalTime,
-          departureTime = d.departureTime,
-        ),
-      )
+      val livePlaceId = liveStopPlaceId(trackId, d)
+      if (livePlaceId != null) tookLiveStopPlace = true
+      val placeId = livePlaceId ?: places.findOrCreatePlace(d.latitude, d.longitude)
+      toPersist += NewStop(placeId, d.arrivalTime, d.departureTime, note = null)
       if (d.departureTime.time > highWaterMillis) highWaterMillis = d.departureTime.time
-      persistedCount++
     }
-    detectionHighWaterMillis[trackId] = highWaterMillis
-    if (persistedCount > 0) {
-      logger.i("Persisted $persistedCount stops for track $trackId (incremental)")
+    // 確定した立ち寄りを経路の集約に足して保存する（`StopsChanged` → 行きたいの見直しが同じトランザクションで走る）。
+    // メモリの状態（境界・先行確保した place・手で始めた立ち寄り中）を書き換えるのはコミットの後（失敗したら DB とずれないよう、書き換えない）。
+    val finalHighWater = highWaterMillis
+    val persisted = persistStops(trackId, toPersist) {
+      detectionHighWaterMillis[trackId] = finalHighWater
+      if (tookLiveStopPlace) liveStopPlaces.remove(trackId)
+      if (manualFinish?.persist == true) manualLiveStops.remove(trackId)
     }
+    if (persisted > 0) logger.i("Persisted $persisted stops for track $trackId (incremental)")
     // 滞在が終わった（暫定クラスタが無い）なら、覚えていた place を捨てる。
     if (provisional == null) liveStopPlaces.remove(trackId)
     // 記録終了時はハイウォーターの追跡を片付ける（trackId は再利用されない）。
@@ -281,12 +296,11 @@ class LiveStopRepositoryImpl @Inject constructor(
 
     // 確定した立ち寄りの未解決 place をオンラインなら命名する（オフラインは行を作らずキャッチアップ）。
     val unresolved = placeDao.getUnresolvedPlacesForTrack(trackId)
+    // 名前の解決は Unit of Work を抜けてから（ネットワークを待つ間、トランザクションを持たない）。
+    // 同じ施設の場所へ寄せたときの行きたいの見直しは、寄せる処理（PlaceOperations）が行う。
     for (place in unresolved) {
       places.resolvePlace(place)
     }
-    // 立ち寄りを確定したか、解決で同じ施設の場所へ寄せた（立ち寄りが付け替わった）ときだけ見る。
-    // このメソッドは位置のバッチごとに呼ばれるので、何も変わらないティックでは問い合わせない。
-    if (persistedCount > 0 || manualFinished != null || unresolved.isNotEmpty()) places.reconcileWishes()
 
     // 手で始めた立ち寄り中があれば、そちらを出す（検出の立ち寄り中は出さず、place も確保しない）。
     if (manualActive != null) {
@@ -324,11 +338,36 @@ class LiveStopRepositoryImpl @Inject constructor(
     return Stop(id = 0, place = place, trackId = trackId, arrivalTime = d.arrivalTime, departureTime = d.departureTime)
   }
 
+  /** 確定して保存する立ち寄り。 */
+  private class NewStop(val placeId: Long, val arrivalTime: Date, val departureTime: Date, val note: String?)
+
+  /**
+   * [stops] を経路の集約に足して保存し、足した数を返す。足すものが無ければ何もしない（位置のバッチごとに呼ばれるので、
+   * 何も変わらないティックでは Unit of Work に入らない）。[onCommitted] はコミットの後に行う（足すものが無ければすぐ行う）。
+   *
+   * 呼び出しは [mutex] の下なので、ロックを取らない入口（`whileHoldingLock`。記録の集約に移す #368 まで）から入る。
+   */
+  @Suppress("DEPRECATION")
+  private suspend fun persistStops(trackId: Long, stops: List<NewStop>, onCommitted: () -> Unit): Int {
+    if (stops.isEmpty()) {
+      onCommitted()
+      return 0
+    }
+    return unitOfWork.whileHoldingLock.run {
+      afterCommit { onCommitted() }
+      // 経路が消えていたら（記録中に消すことはできないが）保存しない。
+      val track = load(tracks, TrackId(trackId)) ?: return@run 0
+      val now = clock.instant()
+      for (stop in stops) {
+        track.addStop(PlaceId(stop.placeId), StayPeriod.of(stop.arrivalTime, stop.departureTime), Note.of(stop.note), now)
+      }
+      save(tracks, track)
+      stops.size
+    }
+  }
+
   /** その滞在（＝同じ到着時刻のクラスタ）に確保済みの place。無ければ null。 */
   private fun liveStopPlaceId(trackId: Long, d: DetectedStop): Long? = liveStopPlaces[trackId]?.takeIf { it.arrivalMillis == d.arrivalTime.time }?.placeId
-
-  /** [liveStopPlaceId] を取り出して忘れる（確定した立ち寄りに引き渡すため）。 */
-  private fun takeLiveStopPlace(trackId: Long, d: DetectedStop): Long? = liveStopPlaceId(trackId, d)?.also { liveStopPlaces.remove(trackId) }
 
   companion object {
     /** 手で始めた立ち寄り中を「離れた」とみなすまで、半径の外にいる時間。屋内の GPS の飛びで早く確定しないため。 */

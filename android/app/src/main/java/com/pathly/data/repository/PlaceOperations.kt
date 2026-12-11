@@ -25,6 +25,7 @@ import com.pathly.domain.model.PlaceCategory
 import com.pathly.domain.model.PlaceSource
 import com.pathly.domain.model.Stop
 import com.pathly.domain.policy.ReconcileWishesPolicy
+import com.pathly.domain.shared.PlaceId
 import com.pathly.domain.shared.UnitOfWork
 import com.pathly.util.Logger
 import java.util.Date
@@ -211,44 +212,13 @@ class PlaceOperations @Inject constructor(
   /** 計画に入っているか（自分で計画に入れた場所なので、自動の削除・自動の統合から守る → adr/0050）。 */
   suspend fun isInPlan(placeId: Long): Boolean = planDao.countPlansUsingPlace(placeId) > 0
 
-  /** 吸い込まれる立ち寄りを指す履歴を、残る立ち寄りへ指し直す（→ [WishlistFulfillmentDao.repointStops]）。 */
-  suspend fun repointWishFulfillments(fromStopIds: List<Long>, intoStopId: Long) {
-    wishlistFulfillmentDao.repointStops(fromStopIds, intoStopId)
-  }
-
-  /** 立ち寄りを変える前に、[placeIds] の行きたいと履歴を控える（取り消しで [restoreWishes] → adr/0065）。 */
-  suspend fun wishSnapshot(placeIds: Collection<Long>): PlaceStopSession.WishSnapshot {
-    val ids = placeIds.distinct()
-    return PlaceStopSession.WishSnapshot(ids, wishlistDao.getByPlaces(ids), wishlistFulfillmentDao.getByPlaces(ids))
-  }
-
-  /**
-   * 控えた行きたいと履歴に戻す（その場所の今の行を消してから、元の id のまま入れ直す）。履歴が指す立ち寄りが
-   * その後に消えていれば、指さない行として入れる（次の [reconcileWishes] で行きたいに戻る）。
-   */
-  suspend fun restoreWishes(snapshot: PlaceStopSession.WishSnapshot) {
-    if (snapshot.placeIds.isEmpty()) return
-    wishlistFulfillmentDao.deleteByPlaces(snapshot.placeIds)
-    wishlistDao.deleteByPlaces(snapshot.placeIds)
-    val livePlaceIds = snapshot.placeIds.filter { placeDao.getById(it) != null }.toSet()
-    val stopIds = snapshot.fulfillments.mapNotNull { it.stopId }
-    val liveStopIds = if (stopIds.isEmpty()) emptySet() else stopDao.getByIds(stopIds).map { it.id }.toSet()
-    wishlistDao.insertAll(snapshot.wishlist.filter { it.placeId in livePlaceIds })
-    wishlistFulfillmentDao.insertAll(
-      snapshot.fulfillments
-        .filter { it.placeId in livePlaceIds }
-        .map { if (it.stopId != null && it.stopId !in liveStopIds) it.copy(stopId = null) else it },
-    )
-  }
-
   /**
    * 行きたいを立ち寄りの記録に合わせる（→ [ReconcileWishesPolicy]）。終わらせた立ち寄りを失った履歴は行きたいに戻し（→ adr/0065）、
    * 入れた後の立ち寄りが記録された行きたいは履歴へ移す（→ adr/0036）。
-   * 立ち寄りを足す・消す・まとめる・付け替える・期間を変える・戻す、のどれの後にも呼ぶ。
    *
-   * **つなぎ**: 呼び出し口はどれも [PlaceStopSession.mutex] を持ったままなので、ロックを取らない入口（`whileHoldingLock`）から
-   * Unit of Work に入る。どの場所の立ち寄りが変わったか分からないので、変わりうる場所を全部見直す。
-   * 経路の集約が `StopsChanged` を出すようになったら（#365）、呼び出し口ごと消す。
+   * **つなぎ**: 場所をまとめる今の道（`PlaceRepositoryImpl.mergePlaces` とその取り消し）だけが呼ぶ。Unit of Work を通らずに立ち寄りを
+   * 付け替えるので `StopsChanged` が出ない。呼び出し口は [PlaceStopSession.mutex] を持ったままなので、ロックを取らない入口
+   * （`whileHoldingLock`）から入る。どの場所の立ち寄りが変わったか分からないので、変わりうる場所を全部見直す。場所をまとめる道を移したら（#367）消す。
    */
   @Suppress("DEPRECATION")
   suspend fun reconcileWishes() {
@@ -259,12 +229,18 @@ class PlaceOperations @Inject constructor(
    * 立ち寄りの参照を移してから、統合される側の place を消す（子は CASCADE で消える）。
    * 統合される側が自分で作った場所（USER）なら、寄せ先も USER にする（自動回収から守る）。
    */
+  @Suppress("DEPRECATION")
   private suspend fun mergeIntoExistingPlace(from: PlaceEntity, intoPlaceId: Long) {
     val fromPlaceId = from.id
     if (from.source == PlaceSource.USER.name) placeDao.updateSource(intoPlaceId, PlaceSource.USER.name)
     stopDao.repointPlace(fromPlaceId, intoPlaceId)
     placeDao.deleteById(fromPlaceId)
     session.repointLiveStopPlace(fromPlaceId, intoPlaceId)
+    // **つなぎ**（#367 で場所をまとめるポリシーにする）: Unit of Work を通らずに立ち寄りを付け替えたので、
+    // 立ち寄りの取り消しの控えを捨て（前の姿で戻すと、まとめた場所を指す立ち寄りが消えた場所へ戻る）、寄せ先の行きたいを見直す
+    // （寄せ先に入れた後の立ち寄りが増えたら「行った」になる。寄せられる側は中身の無い場所なので、行きたいも履歴も無い）。
+    unitOfWork.whileHoldingLock.discardUndo()
+    unitOfWork.whileHoldingLock.run { reconcileWishesPolicy.reconcile(listOf(PlaceId(intoPlaceId)), this) }
     logger.i("Merged place $fromPlaceId into $intoPlaceId (same googlePlaceId)")
   }
 

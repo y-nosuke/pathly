@@ -17,20 +17,6 @@ interface WishlistFulfillmentDao {
   suspend fun insertAll(items: List<WishlistFulfillmentEntity>)
 
   /**
-   * 立ち寄りをまとめたとき、吸い込まれる立ち寄りを指す履歴を、残る立ち寄りへ指し直す（まとめても訪問は残るので、
-   * 終わらせた立ち寄りを失ったことにしない → adr/0065）。
-   */
-  @Query("UPDATE wishlist_fulfillments SET stopId = :intoStopId WHERE stopId IN (:fromStopIds)")
-  suspend fun repointStops(fromStopIds: List<Long>, intoStopId: Long)
-
-  /** 立ち寄りを変える前の控え（取り消しで戻す → adr/0065）。 */
-  @Query("SELECT * FROM wishlist_fulfillments WHERE placeId IN (:placeIds)")
-  suspend fun getByPlaces(placeIds: List<Long>): List<WishlistFulfillmentEntity>
-
-  @Query("DELETE FROM wishlist_fulfillments WHERE placeId IN (:placeIds)")
-  suspend fun deleteByPlaces(placeIds: List<Long>)
-
-  /**
    * その place の「行きたいで行った」の回ごとの一覧（終わらせた立ち寄りのお出掛けと一緒に）。
    * 新しい順で、行った日の分からない回は最後。
    */

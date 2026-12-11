@@ -241,7 +241,7 @@ class GpsTrackDaoTest {
     assertEquals("削除前にポイントが存在", 1, gpsPointDao.getPointsByTrackIdSync(trackId).size)
 
     // When
-    gpsTrackDao.deleteTrack(track.copy(id = trackId))
+    database.trackAggregateDao().deleteTrack(trackId)
 
     // Then
     assertNull("トラックが削除される", gpsTrackDao.getTrackById(trackId))

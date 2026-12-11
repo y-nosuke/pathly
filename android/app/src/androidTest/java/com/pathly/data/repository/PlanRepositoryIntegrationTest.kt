@@ -323,7 +323,7 @@ class PlanRepositoryIntegrationTest {
     repository.linkTrack(planId, kept, PlanTrackSource.START)
     repository.linkTrack(planId, removed, PlanTrackSource.MANUAL)
 
-    database.gpsTrackDao().deleteTrack(database.gpsTrackDao().getTrackById(removed)!!)
+    database.trackAggregateDao().deleteTrack(removed)
     assertEquals("経路を消すと結び付きも消える", listOf(kept), repository.observePlanTracks(planId).first().map { it.trackId })
 
     repository.deletePlan(planId)

@@ -18,14 +18,19 @@ import com.pathly.data.local.entity.WishlistEntity
 import com.pathly.data.local.entity.WishlistFulfillmentEntity
 import com.pathly.data.places.PlacesNameResolver
 import com.pathly.data.places.PlacesTextSearcher
-import com.pathly.domain.model.GpsTrack
 import com.pathly.domain.model.PlaceSearchResult
 import com.pathly.domain.model.PlaceSource
 import com.pathly.domain.model.Priority
 import com.pathly.domain.model.WishFulfillmentSource
 import com.pathly.domain.model.WishlistFlag
+import com.pathly.domain.repository.PlanRepository
 import com.pathly.domain.shared.PlaceId
+import com.pathly.domain.shared.UndoToken
 import com.pathly.domain.shared.VisitDate
+import com.pathly.domain.usecase.AddManualStopUseCase
+import com.pathly.domain.usecase.StopEditUseCase
+import com.pathly.domain.usecase.TrackEditUseCase
+import io.mockk.mockk
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.runTest
@@ -58,7 +63,12 @@ class StopAndPlaceChangeIntegrationTest {
 
   private lateinit var database: PathlyDatabase
   private lateinit var placeRepository: PlaceRepositoryImpl
-  private lateinit var stopRepository: StopRepositoryImpl
+  private lateinit var stopEdit: StopEditUseCase
+  private lateinit var addManualStop: AddManualStopUseCase
+  private lateinit var trackEdit: TrackEditUseCase
+
+  /** 最後の立ち寄りの変更の取り消しの札（画面が持つのと同じ）。 */
+  private var lastUndo: UndoToken? = null
   private lateinit var wishlistRepository: WishlistRepositoryImpl
   private lateinit var kit: PlaceAggregateTestKit
 
@@ -99,17 +109,18 @@ class StopAndPlaceChangeIntegrationTest {
       placeOperations,
       session,
       PlanHistory(database.planDao()),
+      kit.unitOfWork,
     )
-    stopRepository = StopRepositoryImpl(
+    val stopPlaces = RoomStopPlaces(
       database.placeDao(),
       database.stopDao(),
-      database.smoothedPointDao(),
       database.placeResolutionDao(),
       database.googlePlaceDao(),
-      resolver,
       placeOperations,
-      session,
     )
+    stopEdit = StopEditUseCase(kit.unitOfWork, kit.tracks, kit.places, stopPlaces, kit.clock)
+    addManualStop = AddManualStopUseCase(placeRepository, kit.unitOfWork, kit.tracks, stopPlaces, kit.clock)
+    trackEdit = TrackEditUseCase(kit.unitOfWork, kit.tracks, mockk<PlanRepository>(relaxed = true), kit.clock)
     wishlistRepository = WishlistRepositoryImpl(
       database.wishlistDao(),
       database.visitedPlaceDao(),
@@ -150,7 +161,7 @@ class StopAndPlaceChangeIntegrationTest {
     val third = insertStop(placeId, arrival = BASE + 40 * MINUTE, departure = BASE + 50 * MINUTE, note = "  後半  ")
 
     // 渡す順は到着順でなくてよい（残すのは到着が最も早い 1 件）。
-    val result = stopRepository.mergeStops(listOf(third, first, second))
+    val result = mergeStops(listOf(third, first, second))
 
     assertNotNull(result)
     assertEquals(first, result!!.survivingStopId)
@@ -174,12 +185,12 @@ class StopAndPlaceChangeIntegrationTest {
     val second = insertStop(placeId, arrival = BASE + 15 * MINUTE, departure = BASE + 30 * MINUTE, note = "後半")
     val before = database.stopDao().getByTrack(trackId).sortedBy { it.id }
 
-    stopRepository.mergeStops(listOf(first, second))
-    assertTrue(stopRepository.undoLastStopChange())
+    mergeStops(listOf(first, second))
+    assertTrue(undoLastStopChange())
 
     val after = database.stopDao().getByTrack(trackId).sortedBy { it.id }
     assertEquals("統合前と行ごとに一致する（ID・期間・メモ・作成日時）", before, after)
-    assertFalse("取り消しは 1 回だけ", stopRepository.undoLastStopChange())
+    assertFalse("取り消しは 1 回だけ", undoLastStopChange())
   }
 
   @Test
@@ -190,7 +201,7 @@ class StopAndPlaceChangeIntegrationTest {
     val b = insertStop(placeB, arrival = BASE + 20 * MINUTE, departure = BASE + 30 * MINUTE)
     val before = database.stopDao().getByTrack(trackId).sortedBy { it.id }
 
-    assertNull(stopRepository.mergeStops(listOf(a, b)))
+    assertNull(mergeStops(listOf(a, b)))
 
     assertEquals(before, database.stopDao().getByTrack(trackId).sortedBy { it.id })
   }
@@ -210,7 +221,7 @@ class StopAndPlaceChangeIntegrationTest {
     val a = insertStop(placeId, arrival = BASE, departure = BASE + 10 * MINUTE)
     val b = insertStop(placeId, arrival = BASE + 4 * HOUR, departure = BASE + 4 * HOUR + 10 * MINUTE, track = otherTrackId)
 
-    assertNull(stopRepository.mergeStops(listOf(a, b)))
+    assertNull(mergeStops(listOf(a, b)))
 
     assertEquals("どちらの経路の立ち寄りも残る", listOf(a), database.stopDao().getByTrack(trackId).map { it.id })
     assertEquals(listOf(b), database.stopDao().getByTrack(otherTrackId).map { it.id })
@@ -223,18 +234,24 @@ class StopAndPlaceChangeIntegrationTest {
     val placeId = insertPlace(PlaceSource.DETECTED)
     val stopId = insertStop(placeId, arrival = BASE, departure = BASE + 10 * MINUTE)
 
-    stopRepository.updateStopDuration(stopId, Date(BASE + 5 * MINUTE), Date(BASE + 25 * MINUTE))
+    stopEdit.changePeriod(trackId, stopId, Date(BASE + 5 * MINUTE), Date(BASE + 25 * MINUTE))
     stopOf(stopId).let {
       assertEquals(BASE + 5 * MINUTE, it.arrivalTime.time)
       assertEquals(BASE + 25 * MINUTE, it.departureTime.time)
     }
 
-    // 逆転・0 分の滞在は書かない（直前の正しい期間のまま）。
-    stopRepository.updateStopDuration(stopId, Date(BASE + 30 * MINUTE), Date(BASE + 20 * MINUTE))
-    stopRepository.updateStopDuration(stopId, Date(BASE + 30 * MINUTE), Date(BASE + 30 * MINUTE))
+    // 逆転は書かない（直前の正しい期間のまま）。
+    stopEdit.changePeriod(trackId, stopId, Date(BASE + 30 * MINUTE), Date(BASE + 20 * MINUTE))
     stopOf(stopId).let {
       assertEquals(BASE + 5 * MINUTE, it.arrivalTime.time)
       assertEquals(BASE + 25 * MINUTE, it.departureTime.time)
+    }
+
+    // 到着と出発が同じ時刻（押してすぐ離れた）は書ける（→ docs/specs/stops.md）。
+    stopEdit.changePeriod(trackId, stopId, Date(BASE + 30 * MINUTE), Date(BASE + 30 * MINUTE))
+    stopOf(stopId).let {
+      assertEquals(BASE + 30 * MINUTE, it.arrivalTime.time)
+      assertEquals(BASE + 30 * MINUTE, it.departureTime.time)
     }
   }
 
@@ -251,7 +268,7 @@ class StopAndPlaceChangeIntegrationTest {
     val resolutionBefore = database.placeResolutionDao().getByPlace(detected)
     val stopBefore = stopOf(stopId)
 
-    val result = stopRepository.deleteStops(listOf(stopId))
+    val result = deleteStops(listOf(stopId))
 
     assertEquals(1, result.stopsDeleted)
     assertEquals(1, result.placesDeleted)
@@ -260,7 +277,7 @@ class StopAndPlaceChangeIntegrationTest {
     assertNull("Google 情報は CASCADE で消える", database.googlePlaceDao().getByPlace(detected))
     assertNull("解決記録は CASCADE で消える", database.placeResolutionDao().getByPlace(detected))
 
-    assertTrue(stopRepository.undoLastStopChange())
+    assertTrue(undoLastStopChange())
 
     assertEquals("場所は元の ID・中身で戻る", placeBefore, database.placeDao().getById(detected))
     assertEquals(googleBefore, database.googlePlaceDao().getByPlace(detected))
@@ -280,7 +297,7 @@ class StopAndPlaceChangeIntegrationTest {
     val s3 = insertStop(wished, arrival = BASE + 6 * MINUTE, departure = BASE + 7 * MINUTE)
     val stopsBefore = database.stopDao().getByTrack(trackId).sortedBy { it.id }
 
-    val result = stopRepository.deleteStops(listOf(s1, s2, s3))
+    val result = deleteStops(listOf(s1, s2, s3))
 
     assertEquals(3, result.stopsDeleted)
     assertEquals(0, result.placesDeleted)
@@ -291,7 +308,7 @@ class StopAndPlaceChangeIntegrationTest {
     assertNotNull("行きたいは巻き込まれない", database.wishlistDao().getByPlaceId(wished))
 
     // 場所を 1 つも消していなくても、取り消しで立ち寄りは元の ID・中身で戻る。
-    assertTrue(stopRepository.undoLastStopChange())
+    assertTrue(undoLastStopChange())
     assertEquals(stopsBefore, database.stopDao().getByTrack(trackId).sortedBy { it.id })
   }
 
@@ -303,7 +320,7 @@ class StopAndPlaceChangeIntegrationTest {
     val planId = plan(planned)
     val stopId = insertStop(planned, arrival = BASE, departure = BASE + MINUTE)
 
-    val result = stopRepository.deleteStops(listOf(stopId))
+    val result = deleteStops(listOf(stopId))
 
     assertEquals(0, result.placesDeleted)
     assertNotNull("計画の場所は自動では消えない", database.placeDao().getById(planned))
@@ -345,7 +362,7 @@ class StopAndPlaceChangeIntegrationTest {
     val placeId = insertPlace(PlaceSource.USER)
     wish(placeId, at = BASE, priority = 2)
 
-    stopRepository.addManualStopForPlace(trackId, placeId, Date(BASE + HOUR), Date(BASE + 2 * HOUR))
+    addManualStop.addForExistingPlace(trackId, placeId, Date(BASE + HOUR), Date(BASE + 2 * HOUR))
 
     assertNull("行ったら行きたいは終わる", database.wishlistDao().getByPlaceId(placeId))
     val history = database.wishlistFulfillmentDao().getByPlaceId(placeId).single()
@@ -364,7 +381,7 @@ class StopAndPlaceChangeIntegrationTest {
     // 過去の経路の立ち寄りから行きたいに入れた（入れた日時の方が後）。
     wish(placeId, at = BASE + 3 * HOUR)
 
-    stopRepository.addManualStopForPlace(trackId, placeId, Date(BASE + HOUR), Date(BASE + 2 * HOUR))
+    addManualStop.addForExistingPlace(trackId, placeId, Date(BASE + HOUR), Date(BASE + 2 * HOUR))
 
     assertNotNull("入れる前の立ち寄りでは終わらない", database.wishlistDao().getByPlaceId(placeId))
     assertEquals(0, database.wishlistFulfillmentDao().countByPlace(placeId))
@@ -375,10 +392,10 @@ class StopAndPlaceChangeIntegrationTest {
   fun wishAgainAfterVisit_countsEachFulfilledWish() = runTest {
     val placeId = insertPlace(PlaceSource.USER)
     wish(placeId, at = BASE)
-    stopRepository.addManualStopForPlace(trackId, placeId, Date(BASE + HOUR), Date(BASE + 2 * HOUR))
+    addManualStop.addForExistingPlace(trackId, placeId, Date(BASE + HOUR), Date(BASE + 2 * HOUR))
     // 行った後に入れ直して、また行く。
     wish(placeId, at = BASE + 5 * HOUR)
-    stopRepository.addManualStopForPlace(trackId, placeId, Date(BASE + 6 * HOUR), Date(BASE + 7 * HOUR))
+    addManualStop.addForExistingPlace(trackId, placeId, Date(BASE + 6 * HOUR), Date(BASE + 7 * HOUR))
 
     val item = wishlistRepository.getPlace(placeId)!!
     assertEquals(2, item.fulfilledWishCount)
@@ -395,7 +412,7 @@ class StopAndPlaceChangeIntegrationTest {
     wish(wished, at = BASE)
     val stopId = insertStop(detected, arrival = BASE + HOUR, departure = BASE + 2 * HOUR)
 
-    stopRepository.reassignStopPlace(stopId, PlaceSearchResult("g-wished", "本屋", null, null, LAT + 0.001, LNG), customName = null)
+    stopEdit.reassign(trackId, stopId, PlaceSearchResult("g-wished", "本屋", null, null, LAT + 0.001, LNG), customName = null)
 
     assertNull("付け替えた先の行きたいは、入れた後の立ち寄りになったので終わる", database.wishlistDao().getByPlaceId(wished))
     assertEquals(1, database.wishlistFulfillmentDao().countByPlace(wished))
@@ -407,7 +424,7 @@ class StopAndPlaceChangeIntegrationTest {
     val stopId = insertStop(placeId, arrival = BASE, departure = BASE + 2 * HOUR)
     wish(placeId, at = BASE + HOUR)
 
-    stopRepository.updateStopDuration(stopId, Date(BASE + HOUR + MINUTE), Date(BASE + 2 * HOUR))
+    stopEdit.changePeriod(trackId, stopId, Date(BASE + HOUR + MINUTE), Date(BASE + 2 * HOUR))
 
     assertNull("到着を入れた後へずらすと終わる", database.wishlistDao().getByPlaceId(placeId))
     assertEquals(BASE + HOUR + MINUTE, database.wishlistFulfillmentDao().getByPlaceId(placeId).single().fulfilledAt?.time)
@@ -419,11 +436,11 @@ class StopAndPlaceChangeIntegrationTest {
   fun deleteStops_restoresWishEndedByTheStop_keepsPlace_andUndoEndsItAgain() = runTest {
     val placeId = insertPlace(PlaceSource.DETECTED)
     wish(placeId, at = BASE, priority = 2)
-    stopRepository.addManualStopForPlace(trackId, placeId, Date(BASE + HOUR), Date(BASE + 2 * HOUR))
+    addManualStop.addForExistingPlace(trackId, placeId, Date(BASE + HOUR), Date(BASE + 2 * HOUR))
     val stopId = database.stopDao().getByTrack(trackId).single().id
     assertEquals(stopId, database.wishlistFulfillmentDao().getByPlaceId(placeId).single().stopId)
 
-    val result = stopRepository.deleteStops(listOf(stopId))
+    val result = deleteStops(listOf(stopId))
 
     assertEquals("履歴は消える", 0, database.wishlistFulfillmentDao().countByPlace(placeId))
     val restored = database.wishlistDao().getByPlaceId(placeId)!!
@@ -432,7 +449,7 @@ class StopAndPlaceChangeIntegrationTest {
     assertEquals("行きたいに戻った場所は自動では消さない", 0, result.placesDeleted)
     assertNotNull(database.placeDao().getById(placeId))
 
-    assertTrue(stopRepository.undoLastStopChange())
+    assertTrue(undoLastStopChange())
 
     assertNull("取り消すと、戻った立ち寄りでまた終わる", database.wishlistDao().getByPlaceId(placeId))
     assertEquals(stopId, database.wishlistFulfillmentDao().getByPlaceId(placeId).single().stopId)
@@ -447,7 +464,7 @@ class StopAndPlaceChangeIntegrationTest {
     reconcileWishes()
     assertEquals(first, database.wishlistFulfillmentDao().getByPlaceId(placeId).single().stopId)
 
-    stopRepository.deleteStops(listOf(first))
+    deleteStops(listOf(first))
 
     assertNull("ほかの立ち寄りが残っていれば行ったのまま", database.wishlistDao().getByPlaceId(placeId))
     val history = database.wishlistFulfillmentDao().getByPlaceId(placeId).single()
@@ -464,7 +481,7 @@ class StopAndPlaceChangeIntegrationTest {
     val other = insertPlace(PlaceSource.USER, latitude = LAT + 0.001)
     database.googlePlaceDao().upsert(GooglePlaceEntity(other, "g-other", "本屋"))
 
-    stopRepository.reassignStopPlace(stopId, PlaceSearchResult("g-other", "本屋", null, null, LAT + 0.001, LNG), customName = null)
+    stopEdit.reassign(trackId, stopId, PlaceSearchResult("g-other", "本屋", null, null, LAT + 0.001, LNG), customName = null)
 
     assertNotNull("誤検知の立ち寄りを付け替えると、行きたいに戻る", database.wishlistDao().getByPlaceId(wished))
     assertEquals(0, database.wishlistFulfillmentDao().countByPlace(wished))
@@ -478,7 +495,7 @@ class StopAndPlaceChangeIntegrationTest {
     reconcileWishes()
     assertNull(database.wishlistDao().getByPlaceId(placeId))
 
-    stopRepository.updateStopDuration(stopId, Date(BASE), Date(BASE + 3 * HOUR))
+    stopEdit.changePeriod(trackId, stopId, Date(BASE), Date(BASE + 3 * HOUR))
 
     assertNotNull("到着を入れる前へずらすと、行きたいに戻る", database.wishlistDao().getByPlaceId(placeId))
     assertEquals(0, database.wishlistFulfillmentDao().countByPlace(placeId))
@@ -493,7 +510,7 @@ class StopAndPlaceChangeIntegrationTest {
     // 行った後に入れ直した。
     wish(placeId, at = BASE + 5 * HOUR, priority = 0)
 
-    stopRepository.deleteStops(listOf(stopId))
+    deleteStops(listOf(stopId))
 
     assertEquals("履歴だけ消える", 0, database.wishlistFulfillmentDao().countByPlace(placeId))
     val current = database.wishlistDao().getByPlaceId(placeId)!!
@@ -512,7 +529,7 @@ class StopAndPlaceChangeIntegrationTest {
     reconcileWishes()
     assertEquals(2, database.wishlistFulfillmentDao().countByPlace(placeId))
 
-    stopRepository.deleteStops(listOf(first, second))
+    deleteStops(listOf(first, second))
 
     assertEquals(0, database.wishlistFulfillmentDao().countByPlace(placeId))
     val restored = database.wishlistDao().getByPlaceId(placeId)!!
@@ -527,10 +544,10 @@ class StopAndPlaceChangeIntegrationTest {
     val stopId = insertStop(placeId, arrival = BASE + HOUR, departure = BASE + 2 * HOUR)
     reconcileWishes()
     wish(placeId, at = BASE + 5 * HOUR)
-    stopRepository.deleteStops(listOf(stopId))
+    deleteStops(listOf(stopId))
     assertEquals(0, database.wishlistFulfillmentDao().countByPlace(placeId))
 
-    assertTrue(stopRepository.undoLastStopChange())
+    assertTrue(undoLastStopChange())
 
     assertEquals("消した履歴も戻る", stopId, database.wishlistFulfillmentDao().getByPlaceId(placeId).single().stopId)
     assertEquals("いまの行きたいはそのまま", BASE + 5 * HOUR, database.wishlistDao().getByPlaceId(placeId)!!.createdAt.time)
@@ -549,13 +566,13 @@ class StopAndPlaceChangeIntegrationTest {
     reconcileWishes()
     assertEquals(2, database.wishlistFulfillmentDao().countByPlace(placeId))
 
-    stopRepository.mergeStops(listOf(earlier, later))
+    mergeStops(listOf(earlier, later))
 
     val history = database.wishlistFulfillmentDao().getByPlaceId(placeId)
     assertEquals("まとめても訪問は残るので、回数は減らない", 2, history.size)
     assertTrue("残った立ち寄りを指す", history.any { it.stopId == earlier })
 
-    assertTrue(stopRepository.undoLastStopChange())
+    assertTrue(undoLastStopChange())
 
     assertTrue("取り消すと元の立ち寄りを指す", database.wishlistFulfillmentDao().getByPlaceId(placeId).any { it.stopId == later })
   }
@@ -569,7 +586,7 @@ class StopAndPlaceChangeIntegrationTest {
     reconcileWishes()
     assertTrue(placeRepository.mergePlaces(dup, holder))
     // まとめた後で、その訪問の立ち寄りを消す（まとめの取り消しはまだできる）。
-    stopRepository.deleteStops(listOf(stopId))
+    deleteStops(listOf(stopId))
 
     assertTrue(placeRepository.undoLastPlaceMerge())
 
@@ -584,7 +601,7 @@ class StopAndPlaceChangeIntegrationTest {
     assertTrue(fulfillWithoutRecord(placeId, Priority.MEDIUM, BASE))
     val stopId = insertStop(placeId, arrival = BASE + HOUR, departure = BASE + 2 * HOUR)
 
-    stopRepository.deleteStops(listOf(stopId))
+    deleteStops(listOf(stopId))
 
     val history = database.wishlistFulfillmentDao().getByPlaceId(placeId).single()
     assertEquals("記録なしで行った回は立ち寄りと関係なく残る", WishFulfillmentSource.UNRECORDED.name, history.source)
@@ -595,19 +612,9 @@ class StopAndPlaceChangeIntegrationTest {
   fun deleteTrack_restoresWishEndedByItsStop() = runTest {
     val placeId = insertPlace(PlaceSource.USER)
     wish(placeId, at = BASE)
-    stopRepository.addManualStopForPlace(trackId, placeId, Date(BASE + HOUR), Date(BASE + 2 * HOUR))
+    addManualStop.addForExistingPlace(trackId, placeId, Date(BASE + HOUR), Date(BASE + 2 * HOUR))
     assertEquals(1, database.wishlistFulfillmentDao().countByPlace(placeId))
-    val tracks = GpsTrackRepositoryImpl(
-      database.gpsTrackDao(),
-      database.gpsPointDao(),
-      database.smoothedPointDao(),
-      database.stopDao(),
-      PlanHistory(database.planDao()),
-      kit.unitOfWork,
-      kit.reconcileWishesPolicy,
-    )
-
-    tracks.deleteTrack(GpsTrack(trackId, Date(BASE), Date(BASE + 3 * HOUR), false, points = emptyList(), createdAt = Date(BASE), updatedAt = Date(BASE)))
+    trackEdit.delete(trackId)
 
     assertNotNull("経路ごと消すと、行きたいに戻る", database.wishlistDao().getByPlaceId(placeId))
     assertEquals(0, database.wishlistFulfillmentDao().countByPlace(placeId))
@@ -616,14 +623,14 @@ class StopAndPlaceChangeIntegrationTest {
   @Test
   fun wishHistory_listsVisitsNewestFirst_withTheirTracks_andUndatedLast() = runTest {
     val placeId = insertPlace(PlaceSource.USER)
-    database.gpsTrackDao().updateName(trackId, "日本橋さんぽ")
+    trackEdit.rename(trackId, "日本橋さんぽ")
     // 記録なし・日付なし → 記録なし・日付あり → 立ち寄りで終わる、の順に行った。
     wish(placeId, at = BASE - 30 * DAY)
     fulfillWithoutRecord(placeId, Priority.MEDIUM, null)
     wish(placeId, at = BASE - 20 * DAY)
     fulfillWithoutRecord(placeId, Priority.MEDIUM, BASE - 10 * DAY)
     wish(placeId, at = BASE)
-    stopRepository.addManualStopForPlace(trackId, placeId, Date(BASE + HOUR), Date(BASE + 2 * HOUR))
+    addManualStop.addForExistingPlace(trackId, placeId, Date(BASE + HOUR), Date(BASE + 2 * HOUR))
 
     val history = wishlistRepository.getWishHistory(placeId).first()
 
@@ -665,7 +672,7 @@ class StopAndPlaceChangeIntegrationTest {
   fun fulfillWithoutStop_withoutDate_keepsNullDate_andLastDateComesFromDatedOnes() = runTest {
     val placeId = insertPlace(PlaceSource.USER)
     wish(placeId, at = BASE)
-    stopRepository.addManualStopForPlace(trackId, placeId, Date(BASE + HOUR), Date(BASE + 2 * HOUR))
+    addManualStop.addForExistingPlace(trackId, placeId, Date(BASE + HOUR), Date(BASE + 2 * HOUR))
     wish(placeId, at = BASE + 5 * HOUR)
 
     fulfillWithoutRecord(placeId, Priority.MEDIUM, null)
@@ -694,7 +701,7 @@ class StopAndPlaceChangeIntegrationTest {
   fun fulfillWithoutStop_placeWithStops_doesNotAddVisitedMark() = runTest {
     val placeId = insertPlace(PlaceSource.USER)
     // 入れる前の立ち寄りだけがある（行きたいは終わっていない）。
-    stopRepository.addManualStopForPlace(trackId, placeId, Date(BASE + HOUR), Date(BASE + 2 * HOUR))
+    addManualStop.addForExistingPlace(trackId, placeId, Date(BASE + HOUR), Date(BASE + 2 * HOUR))
     wish(placeId, at = BASE + 3 * HOUR)
 
     fulfillWithoutRecord(placeId, Priority.MEDIUM, BASE + 4 * HOUR)
@@ -719,7 +726,7 @@ class StopAndPlaceChangeIntegrationTest {
   fun fulfillWithoutStop_alreadyEndedWish_doesNothing() = runTest {
     val placeId = insertPlace(PlaceSource.USER)
     wish(placeId, at = BASE)
-    stopRepository.addManualStopForPlace(trackId, placeId, Date(BASE + HOUR), Date(BASE + 2 * HOUR))
+    addManualStop.addForExistingPlace(trackId, placeId, Date(BASE + HOUR), Date(BASE + 2 * HOUR))
 
     // 保存の前に、立ち寄りの記録で先に終わっていた。
     assertFalse(fulfillWithoutRecord(placeId, Priority.MEDIUM, BASE))
@@ -807,7 +814,8 @@ class StopAndPlaceChangeIntegrationTest {
     database.googlePlaceDao().upsert(GooglePlaceEntity(target, "g-target", "本屋"))
     val stopId = insertStop(detected, arrival = BASE, departure = BASE + 10 * MINUTE)
 
-    stopRepository.reassignStopPlace(
+    stopEdit.reassign(
+      trackId,
       stopId,
       PlaceSearchResult("g-target", "本屋", null, null, LAT + 0.001, LNG),
       customName = null,
@@ -828,7 +836,7 @@ class StopAndPlaceChangeIntegrationTest {
     val oldUser = insertPlace(PlaceSource.USER)
     val stopId = insertStop(oldUser, arrival = BASE, departure = BASE + 10 * MINUTE)
 
-    stopRepository.reassignStopPlace(stopId, chosen = null, customName = "  友人の家  ")
+    stopEdit.reassign(trackId, stopId, chosen = null, customName = "  友人の家  ")
 
     val newPlaceId = stopOf(stopId).placeId
     val newPlace = database.placeDao().getById(newPlaceId)!!
@@ -1035,6 +1043,12 @@ class StopAndPlaceChangeIntegrationTest {
   )
 
   /** 行きたいの見直し（今の呼び出し口と同じく、行きたい・履歴のある場所を全部見る）。 */
+  private suspend fun mergeStops(stopIds: List<Long>) = stopEdit.merge(trackId, stopIds)?.also { lastUndo = it.undoToken }?.result
+
+  private suspend fun deleteStops(stopIds: List<Long>) = stopEdit.delete(trackId, stopIds).also { lastUndo = it.undoToken }.result
+
+  private suspend fun undoLastStopChange(): Boolean = lastUndo?.let { stopEdit.undo(it) } ?: false
+
   private suspend fun reconcileWishes() {
     kit.unitOfWork.run { kit.reconcileWishesPolicy.reconcileAll(this) }
   }

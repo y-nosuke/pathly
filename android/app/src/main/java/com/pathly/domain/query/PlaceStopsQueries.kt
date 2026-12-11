@@ -19,7 +19,7 @@ interface PlaceStopsQueries {
 
   /**
    * 行きたいの見直しで変わりうる場所（いま行きたいがある場所と、立ち寄りで終わった履歴がある場所）。
-   * どの場所の立ち寄りが変わったか分からない呼び出し口（`reconcileWishes()` のつなぎ。#365 で消える）が使う。
+   * どの場所の立ち寄りが変わったか分からない呼び出し口（場所をまとめる `reconcileWishes()` のつなぎ。#367 で消える）が使う。
    */
   suspend fun placesToReconcileWishes(): List<PlaceId>
 }

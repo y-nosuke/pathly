@@ -19,13 +19,18 @@ import com.pathly.data.local.entity.StopEntity
 import com.pathly.data.places.PlacesNameResolver
 import com.pathly.domain.policy.ReconcileWishesPolicy
 import com.pathly.domain.shared.testUnitOfWork
+import com.pathly.domain.track.FakeTrackRepository
+import com.pathly.domain.track.testTrack
 import io.mockk.coEvery
 import io.mockk.mockk
 import org.junit.Before
+import java.time.Clock
+import java.time.Instant
+import java.time.ZoneOffset
 import java.util.Date
 
 /**
- * 場所と立ち寄りの 3 つの窓口のテストの土台（→ adr/0049）。DAO はモックで、3 つの実装は
+ * 場所と立ち寄りの窓口のテストの土台（→ adr/0049）。DAO はモックで、経路の集約はメモリの偽物（[tracks]）。実装は
  * 実際と同じく 1 つの [PlaceStopSession]・[PlaceOperations] を共有する（窓口をまたぐ操作も確かめられる）。
  */
 abstract class PlaceStopRepositoryTestBase {
@@ -56,6 +61,11 @@ abstract class PlaceStopRepositoryTestBase {
 
   protected val session = PlaceStopSession()
 
+  /** 経路の集約（記録中に確定した立ち寄りはここへ保存される）。経路 1 を記録中として置いておく。 */
+  protected val tracks = FakeTrackRepository().apply { put(testTrack(id = 1L, recording = true)) }
+  protected val clock: Clock = Clock.fixed(Instant.parse("2026-05-01T00:00:00Z"), ZoneOffset.UTC)
+  protected val unitOfWork = testUnitOfWork()
+
   protected val placeOperations = PlaceOperations(
     placeDao,
     stopDao,
@@ -68,7 +78,7 @@ abstract class PlaceStopRepositoryTestBase {
     planDao,
     resolver,
     session,
-    testUnitOfWork(),
+    unitOfWork,
     reconcileWishesPolicy,
   )
 
@@ -80,17 +90,25 @@ abstract class PlaceStopRepositoryTestBase {
     placeResolutionDao,
     placeOperations,
     session,
+    unitOfWork,
+    tracks,
+    clock,
   )
 
   protected val stops = StopRepositoryImpl(
-    placeDao,
     stopDao,
     smoothedPointDao,
-    placeResolutionDao,
-    googlePlaceDao,
     resolver,
     placeOperations,
     session,
+  )
+
+  protected val stopPlaces = RoomStopPlaces(
+    placeDao,
+    stopDao,
+    placeResolutionDao,
+    googlePlaceDao,
+    placeOperations,
   )
 
   protected val places = PlaceRepositoryImpl(
@@ -101,6 +119,7 @@ abstract class PlaceStopRepositoryTestBase {
     placeOperations,
     session,
     mockk<PlanHistory>(relaxed = true),
+    unitOfWork,
   )
 
   protected fun gp(lat: Double, lon: Double) = GpsPointEntity(

@@ -2,8 +2,8 @@ package com.pathly.presentation.stops
 
 import com.pathly.domain.model.RegisteredPlace
 import com.pathly.domain.repository.LiveStopRepository
-import com.pathly.domain.repository.StopRepository
 import com.pathly.domain.usecase.AddManualStopUseCase
+import com.pathly.domain.usecase.StopEditUseCase
 import io.mockk.coEvery
 import io.mockk.coVerify
 import io.mockk.mockk
@@ -22,7 +22,7 @@ import java.util.Date
 class ManualStopActionsTest {
 
   private val useCase = mockk<AddManualStopUseCase>(relaxed = true)
-  private val stopRepository = mockk<StopRepository>(relaxed = true)
+  private val stopEditUseCase = mockk<StopEditUseCase>(relaxed = true)
   private val liveStopRepository = mockk<LiveStopRepository>(relaxed = true)
 
   private val messages = mutableListOf<String>()
@@ -35,7 +35,7 @@ class ManualStopActionsTest {
   private fun TestScope.actions(trackId: Long? = 7L) = ManualStopActions(
     scope = this,
     addManualStopUseCase = useCase,
-    stopRepository = stopRepository,
+    stopEditUseCase = stopEditUseCase,
     liveStopRepository = liveStopRepository,
     trackId = { trackId },
     shownOnMap = { { false } },
@@ -135,12 +135,12 @@ class ManualStopActionsTest {
 
   @Test
   fun `付け直しに失敗したら知らせる`() = runTest {
-    coEvery { stopRepository.reassignStopPlace(any(), any(), any()) } throws IllegalStateException("boom")
+    coEvery { stopEditUseCase.reassign(any(), any(), any(), any()) } throws IllegalStateException("boom")
 
     actions().reassignStop(1L, null, "手入力")
     advanceUntilIdle()
 
-    coVerify { stopRepository.reassignStopPlace(1L, null, "手入力") }
+    coVerify { stopEditUseCase.reassign(7L, 1L, null, "手入力") }
     assertEquals(listOf("場所を選び直せませんでした"), errors)
   }
 }

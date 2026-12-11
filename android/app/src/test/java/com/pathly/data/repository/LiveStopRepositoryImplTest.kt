@@ -2,16 +2,15 @@ package com.pathly.data.repository
 
 import com.pathly.data.local.entity.PlaceEntity
 import com.pathly.data.local.entity.PlaceResolutionEntity
-import com.pathly.data.local.entity.StopEntity
 import com.pathly.data.places.PlacesNameResolver
 import com.pathly.domain.model.PlaceCategory
 import io.mockk.coEvery
 import io.mockk.coVerify
-import io.mockk.slot
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.util.Date
 
@@ -23,7 +22,6 @@ class LiveStopRepositoryImplTest : PlaceStopRepositoryTestBase() {
     coEvery { stopDao.getByTrack(1L) } returns emptyList()
     coEvery { placeDao.getInBounds(any(), any(), any(), any()) } returns emptyList()
     coEvery { placeDao.insert(any()) } returns 10L
-    coEvery { stopDao.insert(any()) } returns 100L
     coEvery { placeDao.getUnresolvedPlacesForTrack(1L) } returns listOf(
       PlaceEntity(id = 10L, latitude = 35.0, longitude = 139.0),
     )
@@ -32,10 +30,8 @@ class LiveStopRepositoryImplTest : PlaceStopRepositoryTestBase() {
 
     liveStops.updateStopsForTrack(1L, isFinal = false)
 
-    val stopSlot = slot<StopEntity>()
-    coVerify { stopDao.insert(capture(stopSlot)) }
-    assertEquals(10L, stopSlot.captured.placeId)
-    assertEquals(1L, stopSlot.captured.trackId)
+    val saved = tracks.stopsOf(1L).single()
+    assertEquals(10L, saved.placeId.value)
     // Google 由来の名前・住所は google_places に入れる（places.name はユーザー名専用）。
     coVerify {
       googlePlaceDao.upsert(
@@ -66,7 +62,7 @@ class LiveStopRepositoryImplTest : PlaceStopRepositoryTestBase() {
     liveStops.updateStopsForTrack(1L, isFinal = false)
 
     // 滞在中は stop を保存しない。place は先行確定し「立ち寄り中」に出る。
-    coVerify(exactly = 0) { stopDao.insert(any()) }
+    assertTrue(tracks.stopsOf(1L).isEmpty())
     val current = liveStops.currentStop.value
     assertNotNull(current)
     assertEquals(20L, current!!.place.id)
@@ -150,7 +146,6 @@ class LiveStopRepositoryImplTest : PlaceStopRepositoryTestBase() {
     coEvery { googlePlaceDao.getWithCategoryByPlace(any()) } returns null
     coEvery { placeDao.getUnresolvedPlacesForTrack(1L) } returns emptyList()
     coEvery { stopDao.getByTrack(1L) } returns emptyList()
-    coEvery { stopDao.insert(any()) } returns 100L
     coEvery { gpsPointDao.getLatestPoint(1L) } returns gp(35.0, 139.0)
     coEvery { resolver.resolve(any(), any()) } returns PlacesNameResolver.Outcome.NotAttempted
     // 1回目は滞在中（末尾まで同じ場所）、2回目は離脱して同じクラスタが確定する。
@@ -161,9 +156,8 @@ class LiveStopRepositoryImplTest : PlaceStopRepositoryTestBase() {
     liveStops.updateStopsForTrack(1L, isFinal = false)
 
     assertEquals("滞在中と確定で place を作り直さない", 1, stored.size)
-    val stopSlot = slot<StopEntity>()
-    coVerify { stopDao.insert(capture(stopSlot)) }
-    assertEquals("確定した立ち寄りは先行確保した place を指す", stored.single().id, stopSlot.captured.placeId)
+    val saved = tracks.stopsOf(1L).single()
+    assertEquals("確定した立ち寄りは先行確保した place を指す", stored.single().id, saved.placeId.value)
   }
 
   // 補正後の末尾はまだ滞在中でも、生の現在地が立ち寄りの半径外に出ていれば「立ち寄り中」表示は
@@ -184,7 +178,7 @@ class LiveStopRepositoryImplTest : PlaceStopRepositoryTestBase() {
     liveStops.updateStopsForTrack(1L, isFinal = false)
 
     // 滞在中は保存しないが、生の現在地が離れているので表示も出さない。
-    coVerify(exactly = 0) { stopDao.insert(any()) }
+    assertTrue(tracks.stopsOf(1L).isEmpty())
     assertNull(liveStops.currentStop.value)
   }
 
@@ -199,7 +193,7 @@ class LiveStopRepositoryImplTest : PlaceStopRepositoryTestBase() {
     assertNotNull(current)
     assertEquals(stored.single().id, current!!.place.id)
     assertEquals(Date(30_000L), current.arrivalTime)
-    coVerify(exactly = 0) { stopDao.insert(any()) }
+    assertTrue(tracks.stopsOf(1L).isEmpty())
   }
 
   // 手で始めた立ち寄り中のあいだは、検出の立ち寄り中を出さず、検出用の place も確保しない。
@@ -207,7 +201,6 @@ class LiveStopRepositoryImplTest : PlaceStopRepositoryTestBase() {
   @Test
   fun startLiveStop_thenLeave_persistsOnceFromPressTime_andSkipsDetectedDuplicate() = runTest {
     val stored = storePlaces()
-    coEvery { stopDao.insert(any()) } returns 100L
     coEvery { smoothedPointDao.getByTrackAfter(1L, any()) } returnsMany
       listOf(dwellingPoints(), finishedVisitPoints(), finishedVisitPoints())
     coEvery { gpsPointDao.getLatestPoint(1L) } returnsMany
@@ -219,14 +212,13 @@ class LiveStopRepositoryImplTest : PlaceStopRepositoryTestBase() {
     assertEquals(stored.single().id, liveStops.currentStop.value?.place?.id)
 
     liveStops.updateStopsForTrack(1L, isFinal = false) // 外に出た（まだ確定しない）
-    coVerify(exactly = 0) { stopDao.insert(any()) }
+    assertTrue(tracks.stopsOf(1L).isEmpty())
     liveStops.updateStopsForTrack(1L, isFinal = false) // 外にいるのが 1 分続いた
 
-    val stopSlot = slot<StopEntity>()
-    coVerify(exactly = 1) { stopDao.insert(capture(stopSlot)) }
-    assertEquals(stored.single().id, stopSlot.captured.placeId)
-    assertEquals(Date(30_000L), stopSlot.captured.arrivalTime)
-    assertEquals(Date(240_000L), stopSlot.captured.departureTime)
+    val saved = tracks.stopsOf(1L).single()
+    assertEquals(stored.single().id, saved.placeId.value)
+    assertEquals(Date(30_000L), Date.from(saved.period.arrival))
+    assertEquals(Date(240_000L), Date.from(saved.period.departure))
     assertNull(liveStops.currentStop.value)
   }
 
@@ -234,7 +226,6 @@ class LiveStopRepositoryImplTest : PlaceStopRepositoryTestBase() {
   @Test
   fun startLiveStop_leftWithinMinutes_isStillKept() = runTest {
     storePlaces()
-    coEvery { stopDao.insert(any()) } returns 100L
     coEvery { smoothedPointDao.getByTrackAfter(1L, any()) } returns emptyList()
     coEvery { gpsPointDao.getLatestPoint(1L) } returnsMany listOf(gpAt(35.01, 139.01, 60), gpAt(35.01, 139.01, 120))
 
@@ -242,9 +233,8 @@ class LiveStopRepositoryImplTest : PlaceStopRepositoryTestBase() {
     liveStops.updateStopsForTrack(1L, isFinal = false)
     liveStops.updateStopsForTrack(1L, isFinal = false)
 
-    val stopSlot = slot<StopEntity>()
-    coVerify(exactly = 1) { stopDao.insert(capture(stopSlot)) }
-    assertEquals(Date(30_000L), stopSlot.captured.departureTime)
+    val saved = tracks.stopsOf(1L).single()
+    assertEquals(Date(30_000L), Date.from(saved.period.departure))
   }
 
   // 屋内の GPS の飛びで 1 点だけ外に出ても、すぐ中に戻れば確定しない。
@@ -258,7 +248,7 @@ class LiveStopRepositoryImplTest : PlaceStopRepositoryTestBase() {
     startHere(arrivalSec = 30)
     repeat(3) { liveStops.updateStopsForTrack(1L, isFinal = false) }
 
-    coVerify(exactly = 0) { stopDao.insert(any()) }
+    assertTrue(tracks.stopsOf(1L).isEmpty())
     assertEquals(Date(90_000L), liveStops.currentStop.value?.departureTime)
   }
 
@@ -288,7 +278,6 @@ class LiveStopRepositoryImplTest : PlaceStopRepositoryTestBase() {
   @Test
   fun liveStop_noteAndArrival_goIntoPersistedStop() = runTest {
     storePlaces()
-    coEvery { stopDao.insert(any()) } returns 100L
     coEvery { smoothedPointDao.getByTrackAfter(1L, any()) } returns emptyList()
     coEvery { gpsPointDao.getLatestPoint(1L) } returns gpAt(35.0, 139.0, 500)
 
@@ -298,10 +287,9 @@ class LiveStopRepositoryImplTest : PlaceStopRepositoryTestBase() {
     assertEquals("ケーキがおいしい", liveStops.currentStop.value?.note)
     liveStops.updateStopsForTrack(1L, isFinal = true)
 
-    val stopSlot = slot<StopEntity>()
-    coVerify(exactly = 1) { stopDao.insert(capture(stopSlot)) }
-    assertEquals("ケーキがおいしい", stopSlot.captured.note)
-    assertEquals(Date(10_000L), stopSlot.captured.arrivalTime)
+    val saved = tracks.stopsOf(1L).single()
+    assertEquals("ケーキがおいしい", saved.note?.value)
+    assertEquals(Date(10_000L), Date.from(saved.period.arrival))
   }
 
   // 立ち寄り中の場所の名前を変えたら（書くのは場所の集約）、次の位置の更新を待たずに表示が変わる。
@@ -331,23 +319,21 @@ class LiveStopRepositoryImplTest : PlaceStopRepositoryTestBase() {
     assertNull("やめたあとは出し直さない", liveStops.currentStop.value)
     liveStops.updateStopsForTrack(1L, isFinal = true)
 
-    coVerify(exactly = 0) { stopDao.insert(any()) }
+    assertTrue(tracks.stopsOf(1L).isEmpty())
   }
 
   // 記録を止めたときに立ち寄り中なら、その時刻（最後の点）で確定する。
   @Test
   fun startLiveStop_finalizedWhenRecordingStops() = runTest {
     storePlaces()
-    coEvery { stopDao.insert(any()) } returns 100L
     coEvery { smoothedPointDao.getByTrackAfter(1L, any()) } returns emptyList()
     coEvery { gpsPointDao.getLatestPoint(1L) } returns gpAt(35.0, 139.0, 500)
 
     startHere(arrivalSec = 30)
     liveStops.updateStopsForTrack(1L, isFinal = true)
 
-    val stopSlot = slot<StopEntity>()
-    coVerify(exactly = 1) { stopDao.insert(capture(stopSlot)) }
-    assertEquals(Date(500_000L), stopSlot.captured.departureTime)
+    val saved = tracks.stopsOf(1L).single()
+    assertEquals(Date(500_000L), Date.from(saved.period.departure))
     assertNull(liveStops.currentStop.value)
   }
 
@@ -381,13 +367,12 @@ class LiveStopRepositoryImplTest : PlaceStopRepositoryTestBase() {
     coEvery { stopDao.getByTrack(1L) } returns emptyList()
     coEvery { placeDao.getInBounds(any(), any(), any(), any()) } returns emptyList()
     coEvery { placeDao.insert(any()) } returns 30L
-    coEvery { stopDao.insert(any()) } returns 300L
     coEvery { placeDao.getUnresolvedPlacesForTrack(1L) } returns emptyList()
 
     liveStops.updateStopsForTrack(1L, isFinal = true)
 
     // 記録終了なら末尾の滞在も確定して保存する。
-    coVerify { stopDao.insert(any()) }
+    assertEquals(1, tracks.stopsOf(1L).size)
     assertNull(liveStops.currentStop.value)
   }
 
@@ -403,16 +388,15 @@ class LiveStopRepositoryImplTest : PlaceStopRepositoryTestBase() {
     coEvery { stopDao.getByTrack(1L) } returns emptyList()
     coEvery { placeDao.getInBounds(any(), any(), any(), any()) } returns emptyList()
     coEvery { placeDao.insert(any()) } returns 40L
-    coEvery { stopDao.insert(any()) } returns 400L
     coEvery { placeDao.getUnresolvedPlacesForTrack(1L) } returns emptyList()
 
     // パス1: 確定した立ち寄りを1件保存する（境界が末尾 departure まで進む）。
     liveStops.updateStopsForTrack(1L, isFinal = false)
-    coVerify(exactly = 1) { stopDao.insert(any()) }
+    assertEquals(1, tracks.stopsOf(1L).size)
 
     // ユーザーが立ち寄りを削除 → 境界は下がらないので、以降の検出スライスに立ち寄りの区間は
     // 入らず、再挿入されないこと。
     liveStops.updateStopsForTrack(1L, isFinal = false)
-    coVerify(exactly = 1) { stopDao.insert(any()) }
+    assertEquals(1, tracks.stopsOf(1L).size)
   }
 }

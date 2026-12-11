@@ -15,8 +15,7 @@ import com.pathly.domain.model.GpsPoint
 import com.pathly.domain.model.GpsTrack
 import com.pathly.domain.model.PlaceCategoryFacet
 import com.pathly.domain.model.PlaceRegion
-import com.pathly.domain.policy.ReconcileWishesPolicy
-import com.pathly.domain.shared.testUnitOfWork
+import com.pathly.domain.usecase.TrackRecordingUseCase
 import io.mockk.coEvery
 import io.mockk.coVerify
 import io.mockk.every
@@ -66,9 +65,7 @@ class GpsTrackRepositoryImplTest {
       mockGpsPointDao,
       mockSmoothedPointDao,
       mockStopDao,
-      mockk<PlanHistory>(relaxed = true),
-      testUnitOfWork(),
-      mockk<ReconcileWishesPolicy>(relaxed = true),
+      mockk<TrackRecordingUseCase>(relaxed = true),
     )
   }
 
@@ -197,39 +194,6 @@ class GpsTrackRepositoryImplTest {
   }
 
   @Test
-  fun `deleteTrack_GpsTrackを渡す_Entityに変換してDaoを呼び出す`() = runTest {
-    // Given
-    val startTime = Date()
-    val endTime = Date()
-    val track = GpsTrack(
-      id = 1L,
-      startTime = startTime,
-      endTime = endTime,
-      isActive = false,
-      points = emptyList(),
-      createdAt = Date(),
-      updatedAt = Date(),
-    )
-
-    coEvery { mockGpsTrackDao.deleteTrack(any()) } returns Unit
-
-    // When
-    repository.deleteTrack(track)
-
-    // Then
-    coVerify {
-      mockGpsTrackDao.deleteTrack(
-        match<GpsTrackEntity> { entity ->
-          entity.id == 1L &&
-            entity.startTime == startTime &&
-            entity.endTime == endTime &&
-            entity.isActive == false
-        },
-      )
-    }
-  }
-
-  @Test
   fun `getAllTracks_立ち寄り件数がstopCountに反映される`() = runTest {
     // Given
     val trackEntity1 = createGpsTrackEntity(id = 1L, isActive = false)
@@ -305,33 +269,6 @@ class GpsTrackRepositoryImplTest {
       result.first { it.id == 1L }.stopRegions,
     )
     assertEquals(emptySet<PlaceRegion>(), result.first { it.id == 2L }.stopRegions)
-  }
-
-  @Test
-  fun `renameTrack_空白のみ_未命名(null)に正規化してDaoを呼ぶ`() = runTest {
-    // When
-    repository.renameTrack(1L, "   ")
-
-    // Then（updatedAt は既定引数なので any で受ける）
-    coVerify { mockGpsTrackDao.updateName(1L, null, any()) }
-  }
-
-  @Test
-  fun `renameTrack_名前あり_前後空白を除いてDaoを呼ぶ`() = runTest {
-    // When
-    repository.renameTrack(1L, "  鎌倉さんぽ  ")
-
-    // Then（updatedAt は既定引数なので any で受ける）
-    coVerify { mockGpsTrackDao.updateName(1L, "鎌倉さんぽ", any()) }
-  }
-
-  @Test
-  fun `setFavorite_フラグをそのままDaoへ渡す`() = runTest {
-    // When
-    repository.setFavorite(1L, true)
-
-    // Then（updatedAt は既定引数なので any で受ける）
-    coVerify { mockGpsTrackDao.updateFavorite(1L, true, any()) }
   }
 
   @Test

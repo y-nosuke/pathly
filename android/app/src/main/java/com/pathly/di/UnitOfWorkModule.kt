@@ -2,12 +2,16 @@ package com.pathly.di
 
 import com.pathly.data.repository.RoomPlaceRepository
 import com.pathly.data.repository.RoomPlaceStopsQueries
+import com.pathly.data.repository.RoomStopPlaces
+import com.pathly.data.repository.RoomTrackRepository
 import com.pathly.data.repository.SessionWriteLock
 import com.pathly.domain.place.PlaceRepository
 import com.pathly.domain.policy.Policy
 import com.pathly.domain.policy.ReconcileWishesPolicy
 import com.pathly.domain.query.PlaceStopsQueries
 import com.pathly.domain.shared.WriteLock
+import com.pathly.domain.track.TrackRepository
+import com.pathly.domain.usecase.StopPlaces
 import dagger.Binds
 import dagger.Module
 import dagger.Provides
@@ -43,6 +47,15 @@ abstract class UnitOfWorkModule {
   @Binds
   @Singleton
   abstract fun bindPlaceStopsQueries(queries: RoomPlaceStopsQueries): PlaceStopsQueries
+
+  @Binds
+  @Singleton
+  abstract fun bindTrackRepository(repository: RoomTrackRepository): TrackRepository
+
+  /** 立ち寄りのアプリケーションサービスが使う、場所を決める・片付ける今の道（つなぎ → [StopPlaces]）。 */
+  @Binds
+  @Singleton
+  abstract fun bindStopPlaces(stopPlaces: RoomStopPlaces): StopPlaces
 
   @Binds
   @IntoSet

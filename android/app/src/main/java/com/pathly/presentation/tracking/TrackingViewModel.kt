@@ -26,6 +26,9 @@ import com.pathly.domain.repository.StopRepository
 import com.pathly.domain.repository.WishlistRepository
 import com.pathly.domain.usecase.AddManualStopUseCase
 import com.pathly.domain.usecase.PlaceEditUseCase
+import com.pathly.domain.usecase.StopEditUseCase
+import com.pathly.domain.usecase.TrackEditUseCase
+import com.pathly.domain.usecase.TrackRecordingUseCase
 import com.pathly.presentation.common.failureMessage
 import com.pathly.presentation.places.PlaceEditActions
 import com.pathly.presentation.stops.ManualStopActions
@@ -60,6 +63,9 @@ class TrackingViewModel @Inject constructor(
   private val settingsRepository: SettingsRepository,
   private val placeEditUseCase: PlaceEditUseCase,
   private val addManualStopUseCase: AddManualStopUseCase,
+  private val stopEditUseCase: StopEditUseCase,
+  private val trackEditUseCase: TrackEditUseCase,
+  private val trackRecording: TrackRecordingUseCase,
   // 「Googleで情報を取得」の名前検索フォールバック用（場所詳細と同じ編集機能を出すため）。
   private val placeSearchRepository: PlaceSearchRepository,
 ) : ViewModel() {
@@ -179,7 +185,7 @@ class TrackingViewModel @Inject constructor(
   val manualStop = ManualStopActions(
     scope = viewModelScope,
     addManualStopUseCase = addManualStopUseCase,
-    stopRepository = stopRepository,
+    stopEditUseCase = stopEditUseCase,
     liveStopRepository = liveStopRepository,
     trackId = { _uiState.value.currentTrackId },
     shownOnMap = ::shownOnMap,
@@ -191,7 +197,7 @@ class TrackingViewModel @Inject constructor(
   val stopEdit = StopEditActions(
     scope = viewModelScope,
     placeRepository = placeRepository,
-    stopRepository = stopRepository,
+    stopEditUseCase = stopEditUseCase,
     liveStopRepository = liveStopRepository,
     placeEditUseCase = placeEditUseCase,
     trackId = _uiState.map { it.currentTrackId },
@@ -204,7 +210,7 @@ class TrackingViewModel @Inject constructor(
     val trackId = _uiState.value.currentTrackId ?: return
     viewModelScope.launch {
       try {
-        gpsTrackRepository.renameTrack(trackId, name)
+        trackEditUseCase.rename(trackId, name)
       } catch (e: Exception) {
         showError(failureMessage("名前を変えられませんでした", e))
       }
@@ -381,7 +387,7 @@ class TrackingViewModel @Inject constructor(
         gpsTrackRepository.updateSmoothedForTrack(interrupted.id, isFinal = true)
         liveStopRepository.updateStopsForTrack(interrupted.id, isFinal = true)
         val endTime = interrupted.points.lastOrNull()?.timestamp ?: java.util.Date()
-        gpsTrackRepository.finishTrack(interrupted.id, endTime)
+        trackRecording.finish(interrupted.id, endTime)
       } finally {
         _uiState.update {
           it.copy(

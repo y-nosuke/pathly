@@ -29,7 +29,7 @@ flowchart LR
 ## domain のパッケージ構成
 
 移した後の姿（まだ無いパッケージを含む）。今のパッケージ構成は [android/README.md](../../android/README.md) が正で、
-移し終えたらそちらの図に入れ、ここからは消す。`usecase/`・`place/`・`policy/`・`query/`・`shared/` はもうある（`track/` は `StopsChanged` だけ）。
+移し終えたらそちらの図に入れ、ここからは消す。`usecase/`・`place/`・`track/`・`policy/`・`query/`・`shared/` はもうある。
 
 ```text
 com/pathly/domain/
@@ -258,6 +258,15 @@ classDiagram
 | 経路を消す                                               | `TrackDeleted`                      |
 
 - `StopsChanged` には、前に指していた場所と今指す場所の両方を入れる（付け替えで、前の場所の行きたいも戻りうる → ADR-0065）。
+  メモを直すのは立ち寄りの事実（どこにいつ着いたか）を変えないので、イベントを出さない。
+- `TrackDeleted` には、立ち寄りが指していた場所と、消える立ち寄りの id を入れる。行が消えるのはポリシーの後なので、
+  行きたいの見直しは消える立ち寄りを外して判断する。
+- 立ち寄りの期間は `StayPeriod`（出発は到着より前にならない。同じ時刻はある）。決まりはそこだけに置く。
+- `gps_tracks`・`stops` を書くのは `TrackRepository.save` だけ（列ごとの書き込みは無い。名前の変更と総移動距離の焼き込みが重なっても、
+  どちらも集約を丸ごと読み書きするので Unit of Work のロックで順に行われる）。
+- まとめるとき、吸い込まれる立ち寄りで終わった行きたいの履歴は、アプリケーションサービスが場所の集約（`Place.repointFulfillments`）で
+  残る立ち寄りへ指し直してから保存する（見直しに任せると、後の回がある履歴が消える → ADR-0065）。
+- 場所を決める・使われない自動の場所を片付けるのは、場所をまとめる・消すを移すまで（#367）、今の道のつなぎ（`StopPlaces`）がする。
 
 ### 計画（`Plan`）と計画の下書き（`PlanDraft`）
 
@@ -299,7 +308,7 @@ classDiagram
 | 記録     | `StopEnded`                      | 経路に立ち寄りを足す                             | 経路                   |
 | 記録     | `RecordingFinished`              | 補正を確定し、総移動距離を焼き込み、経路を閉じる | 経路                   |
 | 記録     | `PointsRecorded`                 | 補正の点を足す（投影）                           | 補正後の点             |
-| 経路     | `StopsChanged`                   | 変わった場所の行きたいを立ち寄りの事実に合わせる | 場所                   |
+| 経路     | `StopsChanged`・`TrackDeleted`   | 変わった場所の行きたいを立ち寄りの事実に合わせる | 場所                   |
 | 経路     | `StopsChanged`・`TrackDeleted`   | どこからも使われない自動の場所を回収する         | 場所                   |
 | 経路     | `StopsChanged`・`TrackDeleted`   | 結び付いた計画の状態を求め直す                   | 計画                   |
 | 場所     | `PlaceMerged`                    | 立ち寄りを残る場所へ付け替える                   | 経路                   |
@@ -322,13 +331,13 @@ DB は**コミットのときに参照が守れているかを確かめるだけ
 - DB が黙って書き換えないので、ポリシーの表だけで流れが分かり、ポリシーが読む集約も取り消しの控えも、書き換わる前の姿になる。
 - ポリシーを書き忘れたら、コミットで外部キーの違反になり全部戻る（宙に浮いた参照が黙って残らない）。
 
-| 外部キー                                 | 今        | 直すポリシー（イベント）                                    | 移す Issue |
-| ---------------------------------------- | --------- | ----------------------------------------------------------- | ---------- |
-| `wishlist_fulfillments.stopId` → `stops` | SET NULL  | 行きたいの見直し（`StopsChanged`）                          | #365       |
-| `plan_tracks.trackId` → `gps_tracks`     | CASCADE   | 結び付きを外して求め直す（`TrackDeleted`）                  | #366       |
-| `plan_drafts.planId` → `plans`           | CASCADE   | 計画を消すアプリケーションサービスが下書きも消す            | #366       |
-| `plan_items.placeId` → `places`          | CASCADE   | 計画の行を付け替える・消す（`PlaceMerged`・`PlaceDeleted`） | #367       |
-| `stops.placeId` → `places`               | NO ACTION | 立ち寄りを付け替える（`PlaceMerged`）                       | #367       |
+| 外部キー                                 | 今                  | 直すポリシー（イベント）                                    | 移す Issue |
+| ---------------------------------------- | ------------------- | ----------------------------------------------------------- | ---------- |
+| `wishlist_fulfillments.stopId` → `stops` | NO ACTION・deferred | 行きたいの見直し（`StopsChanged`・`TrackDeleted`）          | 移した     |
+| `plan_tracks.trackId` → `gps_tracks`     | CASCADE             | 結び付きを外して求め直す（`TrackDeleted`）                  | #366       |
+| `plan_drafts.planId` → `plans`           | CASCADE             | 計画を消すアプリケーションサービスが下書きも消す            | #366       |
+| `plan_items.placeId` → `places`          | CASCADE             | 計画の行を付け替える・消す（`PlaceMerged`・`PlaceDeleted`） | #367       |
+| `stops.placeId` → `places`               | NO ACTION           | 立ち寄りを付け替える（`PlaceMerged`）                       | #367       |
 
 集約の中の外部キー（`stops.trackId`・`wishlist.placeId`・`plan_items.planId` など）と、書き足すだけの記録
 （`gps_points`・`smoothed_points`・`plan_versions`・`plan_status_changes`）の CASCADE は今のまま。
@@ -363,6 +372,7 @@ DB は**コミットのときに参照が守れているかを確かめるだけ
   - 控えを取った後の書き込みが控えの中の新しい集約を指していて戻せない（外部キーの違反になる）ときは、何も戻さず控えを捨てる（画面は「戻せなかった」と出す）。
 - **移している間は、今の道（Unit of Work を通らない Repository）でも書く集約を、控えを取る操作で書かない**。
   控えを捨てる判断は Unit of Work を通る書き込みしか見ないので、今の道で書いた新しい変更を、取り消しが前の姿で上書きして消してしまう。
+  - 場所をまとめる（手でも自動でも）は今の道で立ち寄りを付け替えるので、`UnitOfWork.whileHoldingLock.discardUndo()` で控えを捨てる（#367 まで）。
 
 ---
 
@@ -382,10 +392,8 @@ DB は**コミットのときに参照が守れているかを確かめるだけ
 1 段ごとに動く状態を保つ。新しい作りに移した書き込みは、前の Repository のメソッドを消す（新旧で同じ表を別々に書き続けない）。
 移し終えた段は、ここから消す（終わった作業の記録は残さない）。
 
-番号は Issue から指すので、消した段の番号は詰めない（1 の土台・2 の場所の集約は入れ終えた）。
+番号は Issue から指すので、消した段の番号は詰めない（1 の土台・2 の場所の集約・3 の経路の集約は入れ終えた）。
 
-3. **経路の集約**: 立ち寄りの書き込み（`StopRepository`）を `Track` に移し、`StopsChanged` を出す。手で呼んでいる `reconcileWishes()` を消す。
-   取り消しを控えの形にする。`wishlist_fulfillments.stopId` の外部キーを変える（DB を変える）。
 4. **計画の集約**: 計画の保存・状態・下書きを `Plan`・`PlanDraft` に移す。状態の求め直しをポリシーにする。
    `plan_tracks.trackId`・`plan_drafts.planId` の外部キーを変える（DB を変える）。
 5. **場所をまとめる・消す**: 集約をまたぐ操作をポリシーで組み直す（`PlaceMergeDao` の手順を移す）。

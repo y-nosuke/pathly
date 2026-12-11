@@ -696,6 +696,63 @@ class MigrationTest {
   }
 
   @Test
+  fun migrate26To27_defersStopForeignKey_keepingHistory() {
+    helper.createDatabase(TEST_DB, 26).apply {
+      execSQL("INSERT INTO places (id, name, latitude, longitude, note, source, createdAt, updatedAt) VALUES (1, '場所', 35.0, 135.0, NULL, 'USER', 0, 0)")
+      execSQL("INSERT INTO gps_tracks (id, startTime, endTime, isActive, isFavorite, createdAt, updatedAt) VALUES (10, 0, 1, 0, 0, 0, 0)")
+      execSQL("INSERT INTO stops (id, placeId, trackId, arrivalTime, departureTime, note, createdAt) VALUES (21, 1, 10, 150, 160, NULL, 0)")
+      execSQL("INSERT INTO wishlist_fulfillments (id, placeId, priority, wishedAt, fulfilledAt, source, stopId) VALUES (7, 1, 2, 100, 150, 'STOP', 21)")
+      execSQL("INSERT INTO wishlist_fulfillments (id, placeId, priority, wishedAt, fulfilledAt, source, stopId) VALUES (8, 1, 1, 300, NULL, 'UNRECORDED', NULL)")
+      close()
+    }
+
+    // 外部キーの向き・ON DELETE が Room の生成物とずれていればここで失敗する（確認を遅らせるかは見ないので、下で確かめる）。
+    val db = helper.runMigrationsAndValidate(TEST_DB, 27, true, DatabaseMigrations.MIGRATION_26_27)
+
+    db.query("SELECT id, placeId, priority, wishedAt, fulfilledAt, source, stopId FROM wishlist_fulfillments ORDER BY id").use {
+      assertTrue(it.moveToFirst())
+      assertEquals("id もそのまま", 7L, it.getLong(0))
+      assertEquals(2, it.getInt(2))
+      assertEquals(150L, it.getLong(4))
+      assertEquals("STOP", it.getString(5))
+      assertEquals("指す立ち寄りもそのまま", 21L, it.getLong(6))
+      assertTrue(it.moveToNext())
+      assertEquals(8L, it.getLong(0))
+      assertTrue("行った日が分からない回もそのまま", it.isNull(4))
+      assertFalse(it.moveToNext())
+    }
+    db.query("SELECT sql FROM sqlite_master WHERE name = 'wishlist_fulfillments'").use {
+      assertTrue(it.moveToFirst())
+      assertTrue("確認を遅らせた外部キー", it.getString(0).contains("DEFERRABLE INITIALLY DEFERRED"))
+    }
+    db.execSQL("PRAGMA foreign_keys = ON")
+    // 同じトランザクションで履歴を直せば、立ち寄りを消せる（確かめるのはコミットのとき → adr/0070）。
+    db.beginTransaction()
+    try {
+      db.execSQL("DELETE FROM stops WHERE id = 21")
+      db.execSQL("DELETE FROM wishlist_fulfillments WHERE id = 7")
+      db.setTransactionSuccessful()
+    } finally {
+      db.endTransaction()
+    }
+    db.query("SELECT COUNT(*) FROM wishlist_fulfillments").use {
+      assertTrue(it.moveToFirst())
+      assertEquals(1, it.getInt(0))
+    }
+    // 履歴を直さずに立ち寄りを消すと、コミットで外部キーの違反になる（DB は黙って書き換えない）。
+    db.execSQL("INSERT INTO stops (id, placeId, trackId, arrivalTime, departureTime, note, createdAt) VALUES (22, 1, 10, 400, 410, NULL, 0)")
+    db.execSQL("INSERT INTO wishlist_fulfillments (id, placeId, priority, wishedAt, fulfilledAt, source, stopId) VALUES (9, 1, 1, 350, 400, 'STOP', 22)")
+    assertThrows(android.database.sqlite.SQLiteConstraintException::class.java) {
+      db.execSQL("DELETE FROM stops WHERE id = 22")
+    }
+    db.query("SELECT stopId FROM wishlist_fulfillments WHERE id = 9").use {
+      assertTrue(it.moveToFirst())
+      assertEquals("消えずに残る", 22L, it.getLong(0))
+    }
+    db.close()
+  }
+
+  @Test
   fun migrate25To26_rebuildsHistory_withSourceAndStop_andRestoresLostWishes() {
     helper.createDatabase(TEST_DB, 25).apply {
       for (id in 1..6) {

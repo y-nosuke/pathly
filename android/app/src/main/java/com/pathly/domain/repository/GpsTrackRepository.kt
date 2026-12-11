@@ -5,19 +5,16 @@ import com.pathly.domain.model.GpsPoint
 import com.pathly.domain.model.GpsTrack
 import kotlinx.coroutines.flow.Flow
 
+/**
+ * 経路の読み出しと、補正後の点列（`smoothed_points`）の更新。経路の行（`gps_tracks`）と立ち寄りを書くのは経路の集約と
+ * そのアプリケーションサービス（`TrackEditUseCase`・`TrackRecordingUseCase`・`StopEditUseCase`）で、ここは書かない。
+ * 補正で求めた総移動距離も `TrackRecordingUseCase` で焼き込む。
+ */
 interface GpsTrackRepository {
   fun getAllTracks(): Flow<List<GpsTrack>>
   fun getActiveTrackRealtime(): Flow<GpsTrack?>
   suspend fun getTrackById(trackId: Long): GpsTrack?
   suspend fun getActiveTrack(): GpsTrack?
-  suspend fun deleteTrack(track: GpsTrack)
-  suspend fun finishTrack(trackId: Long, endTime: java.util.Date)
-
-  /** 経路名を更新する（null/空文字で未命名に戻す）。 */
-  suspend fun renameTrack(trackId: Long, name: String?)
-
-  /** お気に入り登録を切り替える。 */
-  suspend fun setFavorite(trackId: Long, favorite: Boolean)
 
   /**
    * 地図の範囲に入る完了済み経路の ID（記録の点か、立ち寄った場所が範囲に入るもの）。

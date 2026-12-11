@@ -8,6 +8,10 @@ import com.pathly.data.local.PathlyDatabase
 import com.pathly.data.local.entity.GpsPointEntity
 import com.pathly.data.local.entity.GpsTrackEntity
 import com.pathly.domain.model.GpsTrack
+import com.pathly.domain.repository.PlanRepository
+import com.pathly.domain.usecase.TrackEditUseCase
+import com.pathly.domain.usecase.TrackRecordingUseCase
+import io.mockk.mockk
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.runTest
 import org.junit.After
@@ -30,6 +34,7 @@ class GpsTrackRepositoryImplIntegrationTest {
 
   private lateinit var database: PathlyDatabase
   private lateinit var repository: GpsTrackRepositoryImpl
+  private lateinit var kit: PlaceAggregateTestKit
 
   @Before
   fun setup() {
@@ -40,15 +45,13 @@ class GpsTrackRepositoryImplIntegrationTest {
       .allowMainThreadQueries()
       .build()
 
-    val kit = PlaceAggregateTestKit(database)
+    kit = PlaceAggregateTestKit(database)
     repository = GpsTrackRepositoryImpl(
       database.gpsTrackDao(),
       database.gpsPointDao(),
       database.smoothedPointDao(),
       database.stopDao(),
-      PlanHistory(database.planDao()),
-      kit.unitOfWork,
-      kit.reconcileWishesPolicy,
+      TrackRecordingUseCase(kit.unitOfWork, kit.tracks, kit.clock),
     )
   }
 
@@ -321,7 +324,7 @@ class GpsTrackRepositoryImplIntegrationTest {
     )
 
     // When
-    repository.deleteTrack(domainTrack)
+    TrackEditUseCase(kit.unitOfWork, kit.tracks, mockk<PlanRepository>(relaxed = true), kit.clock).delete(trackId)
 
     // Then
     assertNull("トラックが削除される", database.gpsTrackDao().getTrackById(trackId))

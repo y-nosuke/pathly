@@ -19,14 +19,4 @@ interface WishlistDao {
   /** その place を参照する行きたい登録の件数（場所の自動回収の可否判定）。 */
   @Query("SELECT COUNT(*) FROM wishlist WHERE placeId = :placeId")
   suspend fun countByPlace(placeId: Long): Int
-
-  /** 立ち寄りを変える前の控え（取り消しで戻す → adr/0065）。 */
-  @Query("SELECT * FROM wishlist WHERE placeId IN (:placeIds)")
-  suspend fun getByPlaces(placeIds: List<Long>): List<WishlistEntity>
-
-  @Query("DELETE FROM wishlist WHERE placeId IN (:placeIds)")
-  suspend fun deleteByPlaces(placeIds: List<Long>)
-
-  @Insert
-  suspend fun insertAll(items: List<WishlistEntity>)
 }

@@ -28,6 +28,8 @@ import com.pathly.domain.repository.StopRepository
 import com.pathly.domain.repository.WishlistRepository
 import com.pathly.domain.usecase.AddManualStopUseCase
 import com.pathly.domain.usecase.PlaceEditUseCase
+import com.pathly.domain.usecase.StopEditUseCase
+import com.pathly.domain.usecase.TrackEditUseCase
 import com.pathly.presentation.common.failureMessage
 import com.pathly.presentation.places.PlaceDeleteUndo
 import com.pathly.presentation.places.PlaceEditActions
@@ -69,6 +71,8 @@ class TrackDetailViewModel @Inject constructor(
   private val settingsRepository: SettingsRepository,
   private val placeEditUseCase: PlaceEditUseCase,
   private val addManualStopUseCase: AddManualStopUseCase,
+  private val stopEditUseCase: StopEditUseCase,
+  private val trackEditUseCase: TrackEditUseCase,
   // 「Googleで情報を取得」の名前検索フォールバック用（場所詳細と同じ編集機能を出すため）。
   private val placeSearchRepository: PlaceSearchRepository,
   private val trackDeletionQueue: TrackDeletionQueue,
@@ -158,7 +162,7 @@ class TrackDetailViewModel @Inject constructor(
   val manualStop = ManualStopActions(
     scope = viewModelScope,
     addManualStopUseCase = addManualStopUseCase,
-    stopRepository = stopRepository,
+    stopEditUseCase = stopEditUseCase,
     liveStopRepository = liveStopRepository,
     trackId = { loadedTrackId.value },
     shownOnMap = ::shownOnMap,
@@ -170,7 +174,7 @@ class TrackDetailViewModel @Inject constructor(
   val stopEdit = StopEditActions(
     scope = viewModelScope,
     placeRepository = placeRepository,
-    stopRepository = stopRepository,
+    stopEditUseCase = stopEditUseCase,
     liveStopRepository = liveStopRepository,
     placeEditUseCase = placeEditUseCase,
     trackId = loadedTrackId,
@@ -217,7 +221,7 @@ class TrackDetailViewModel @Inject constructor(
     val trackId = loadedTrackId.value ?: return
     viewModelScope.launch {
       try {
-        gpsTrackRepository.renameTrack(trackId, name)
+        trackEditUseCase.rename(trackId, name)
         _displayTrack.value = _displayTrack.value?.copy(name = name.trim().ifBlank { null })
         onDone(true)
       } catch (e: Exception) {
@@ -242,7 +246,7 @@ class TrackDetailViewModel @Inject constructor(
     val favorite = !track.isFavorite
     viewModelScope.launch {
       try {
-        gpsTrackRepository.setFavorite(track.id, favorite)
+        trackEditUseCase.setFavorite(track.id, favorite)
         _displayTrack.value = _displayTrack.value?.copy(isFavorite = favorite)
       } catch (e: Exception) {
         _message.value = failureMessage("お気に入りを変えられませんでした", e)
@@ -270,7 +274,7 @@ class TrackDetailViewModel @Inject constructor(
     val trackId = loadedTrackId.value ?: return
     _reanalyzeCandidates.value = null
     if (candidates.isEmpty()) return
-    viewModelScope.launch { stopRepository.addStops(trackId, candidates) }
+    viewModelScope.launch { stopEditUseCase.addCandidates(trackId, candidates) }
   }
 
   /** 再解析の候補表示を閉じる（追加しない）。 */

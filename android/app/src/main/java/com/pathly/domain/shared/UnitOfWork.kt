@@ -91,6 +91,15 @@ class UnitOfWork @Inject constructor(
       return Undoable(result, checkNotNull(token))
     }
 
+    /**
+     * 取り消しの控えを捨てる（つなぎ）。Unit of Work を通らずに、控えの集約を書き換える今の道（場所をまとめると立ち寄りを付け替える
+     * `PlaceRepositoryImpl.mergePlaces`・名前の解決の自動まとめ）が呼ぶ。控えを捨てる判断は Unit of Work を通る書き込みしか見ないため、
+     * 捨てないと、取り消しが新しい変更を前の姿で上書きする。場所をまとめる道を移したら（#367）消す。
+     */
+    fun discardUndo() {
+      lastUndo = null
+    }
+
     suspend fun undo(token: UndoToken): Boolean {
       val record = lastUndo?.takeIf { it.token == token } ?: return false
       lastUndo = null

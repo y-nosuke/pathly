@@ -74,6 +74,7 @@ class PlaceEditSaveTransactionTest {
       placeOperations,
       session,
       PlanHistory(database.planDao()),
+      kit.unitOfWork,
     )
     wishlistRepository = WishlistRepositoryImpl(
       database.wishlistDao(),

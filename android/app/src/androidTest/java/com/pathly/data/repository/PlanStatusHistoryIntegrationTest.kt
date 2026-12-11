@@ -19,6 +19,8 @@ import com.pathly.domain.model.withDates
 import com.pathly.domain.model.withPlacesAdded
 import com.pathly.domain.model.withTitleAndNote
 import com.pathly.domain.repository.LiveStopRepository
+import com.pathly.domain.usecase.TrackEditUseCase
+import com.pathly.domain.usecase.TrackRecordingUseCase
 import io.mockk.every
 import io.mockk.mockk
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -43,7 +45,8 @@ class PlanStatusHistoryIntegrationTest {
   private lateinit var database: PathlyDatabase
   private lateinit var history: PlanHistory
   private lateinit var plans: PlanRepositoryImpl
-  private lateinit var tracks: GpsTrackRepositoryImpl
+  private lateinit var trackRecording: TrackRecordingUseCase
+  private lateinit var trackEdit: TrackEditUseCase
   private var nextId = -1L
   private val zone = ZoneId.systemDefault()
   private val today = LocalDate.of(2026, 11, 30)
@@ -59,7 +62,8 @@ class PlanStatusHistoryIntegrationTest {
     val liveStops = mockk<LiveStopRepository>(relaxed = true).also { every { it.currentStop } returns MutableStateFlow(null) }
     plans = PlanRepositoryImpl(database.planDao(), liveStops, history, RoomTransactionRunner(database))
     val kit = PlaceAggregateTestKit(database)
-    tracks = GpsTrackRepositoryImpl(database.gpsTrackDao(), database.gpsPointDao(), database.smoothedPointDao(), database.stopDao(), history, kit.unitOfWork, kit.reconcileWishesPolicy)
+    trackRecording = TrackRecordingUseCase(kit.unitOfWork, kit.tracks, kit.clock)
+    trackEdit = TrackEditUseCase(kit.unitOfWork, kit.tracks, plans, kit.clock)
   }
 
   @After
@@ -93,7 +97,7 @@ class PlanStatusHistoryIntegrationTest {
     plans.linkTrack(planId, track, PlanTrackSource.START)
     assertEquals(PlanStatus.TRAVELING, statusOf(planId))
 
-    tracks.finishTrack(track, Date.from(history.now()))
+    trackRecording.finish(track, Date.from(history.now()))
 
     assertEquals("止めても旅行中のまま（完了にするかは聞く）", PlanStatus.TRAVELING, statusOf(planId))
     assertEquals(listOf("TRAVELING" to "LINKED"), changes(planId))
@@ -116,7 +120,7 @@ class PlanStatusHistoryIntegrationTest {
     plans.linkTrack(planId, now, PlanTrackSource.MANUAL)
     assertEquals(PlanStatus.TRAVELING, statusOf(planId))
     // 経路の削除は CASCADE で結び付きが消えるので、経路の側から求め直す。
-    tracks.deleteTrack(tracks.getTrackById(now)!!)
+    trackEdit.delete(now)
     assertEquals(PlanStatus.PLANNING, statusOf(planId))
     assertEquals(
       listOf("TRAVELING" to "LINKED", "PLANNING" to "UNLINKED", "TRAVELING" to "LINKED", "PLANNING" to "TRACK_DELETED"),
