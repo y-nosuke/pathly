@@ -128,6 +128,8 @@ main の ruleset で **`build` と `instrumented-test` の両方が必須**（�
   `mapContent` のスロットにしてあり、テストでは空を渡す。本番の見た目は変わらない。
 - **CI のエミュレータの既定は画面が小さい**: 下のほうの要素が画面外になり、UI テストが「表示されていない」「タップできない」で落ちた。
   CI は `profile: pixel_10a`（使っているスマホ。手元の AVD も同じ）にしている。
+  ランナーに入っている cmdline-tools は古く `pixel_10a` を知らないので、`cmdline-tools-version` で手元と同じ版（23.0）を指定している。
+  新しい端末に変えるときは、その端末定義がある版か（手元で `avdmanager list device -c`）を見て、版を上げる。
 
 ## エミュレータの準備（Windows）
 

@@ -116,6 +116,8 @@ jobs:
           arch: x86_64
           # 既定の端末は画面が小さく、UI テストで下のほうの要素が画面外になって落ちる。使っているスマホ・手元の AVD と同じにする
           profile: pixel_10a
+          # ランナーに入っている cmdline-tools は古く、pixel_10a の端末定義が無い。手元と同じ 23.0 を使う
+          cmdline-tools-version: 16111833
           disable-animations: true
           emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
           working-directory: android
