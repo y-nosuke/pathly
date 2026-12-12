@@ -13,10 +13,10 @@ import com.pathly.domain.model.SameFacilityPending
 import com.pathly.domain.model.SameFacilityPlace
 import com.pathly.domain.model.StopDetector
 import com.pathly.domain.repository.PlaceRepository
+import com.pathly.domain.shared.WriteLock
 import com.pathly.util.Logger
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
-import kotlinx.coroutines.sync.withLock
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -26,12 +26,10 @@ class PlaceRepositoryImpl @Inject constructor(
   private val placeResolutionDao: PlaceResolutionDao,
   private val placesNameResolver: PlacesNameResolver,
   private val places: PlaceOperations,
-  private val session: PlaceStopSession,
+  private val writeLock: WriteLock,
 ) : PlaceRepository {
 
   private val logger = Logger("PlaceRepositoryImpl")
-
-  private val mutex get() = session.mutex
 
   override fun observeRegisteredPlaces(): Flow<List<RegisteredPlace>> = placeDao.observeRegisteredPlaces().map { rows ->
     rows.map { it.toRegisteredPlace() }
@@ -72,7 +70,7 @@ class PlaceRepositoryImpl @Inject constructor(
 
   override suspend fun resolveUnresolvedNames(trackId: Long): Int {
     try {
-      return mutex.withLock {
+      return writeLock.withLock {
         // 手動再取得: googlePlaceId が無い place を対象に（NoMatch・過去失敗も）叩き直す。
         var skipped = 0
         for (place in placeDao.getPlacesWithoutGoogleIdForTrack(trackId)) {
@@ -93,11 +91,11 @@ class PlaceRepositoryImpl @Inject constructor(
   override suspend fun resolveAllUnresolvedNames() {
     // 未解決（place_resolutions 行が無い）立ち寄り場所を全経路から拾い、オンライン時のみ解決する。
     // resolvePlace はオフラインで NotAttempted（行を残さない）＝再訪時にまた拾えるので安全。
-    val unresolved = mutex.withLock { placeDao.getUnresolvedPlaces() }
+    val unresolved = writeLock.withLock { placeDao.getUnresolvedPlaces() }
     if (unresolved.isEmpty()) return
     logger.i("Catching up ${unresolved.size} unresolved places")
     for (place in unresolved) {
-      mutex.withLock { places.resolvePlace(place) }
+      writeLock.withLock { places.resolvePlace(place) }
     }
   }
 
@@ -108,14 +106,6 @@ class PlaceRepositoryImpl @Inject constructor(
   override suspend fun keepAsSeparatePlace(placeId: Long) {
     placeResolutionDao.keepSeparate(placeId)
     logger.i("Kept place $placeId separate from the place of the same facility")
-  }
-
-  override suspend fun refreshLiveStopPlace(placeId: Long) {
-    mutex.withLock {
-      val current = session.currentStop.value ?: return@withLock
-      if (current.place.id != placeId) return@withLock
-      places.placeOf(placeId)?.let { session.currentStop.value = current.copy(place = it) }
-    }
   }
 
   override suspend fun findOrCreatePlace(latitude: Double, longitude: Double, source: PlaceSource): Long = places.findOrCreatePlace(latitude, longitude, source)

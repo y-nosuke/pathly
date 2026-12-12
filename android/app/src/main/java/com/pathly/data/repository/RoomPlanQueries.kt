@@ -25,7 +25,7 @@ import com.pathly.domain.model.TrackStart
 import com.pathly.domain.model.TrackVisit
 import com.pathly.domain.model.normalized
 import com.pathly.domain.query.PlanQueries
-import com.pathly.domain.repository.LiveStopRepository
+import com.pathly.domain.query.RecordingQueries
 import com.pathly.domain.shared.PlanDraftId
 import com.pathly.domain.shared.PlanId
 import com.pathly.domain.shared.TrackId
@@ -47,7 +47,7 @@ import javax.inject.Singleton
 class RoomPlanQueries @Inject constructor(
   private val planDao: PlanDao,
   // 記録中の「立ち寄り中」も「行った」に数える（立ち寄った時点で付くように → docs/specs/plans.md の「行った」）。
-  private val liveStopRepository: LiveStopRepository,
+  private val recordingQueries: RecordingQueries,
 ) : PlanQueries {
 
   override fun observePlans(): Flow<List<PlanSummary>> {
@@ -104,7 +104,7 @@ class RoomPlanQueries @Inject constructor(
   override fun observeTrackStarts(): Flow<List<TrackStart>> = planDao.observeTrackStarts().map { rows -> rows.map { it.toTrackStart() } }
 
   /** 確定した立ち寄りと、記録中の「立ち寄り中」。 */
-  override fun observeTrackVisits(): Flow<List<TrackVisit>> = combine(planDao.observeTrackVisits(), liveStopRepository.currentStop) { rows, live ->
+  override fun observeTrackVisits(): Flow<List<TrackVisit>> = combine(planDao.observeTrackVisits(), recordingQueries.observeCurrentStop()) { rows, live ->
     rows.map { TrackVisit(it.trackId, it.placeId) } + listOfNotNull(live?.let { TrackVisit(it.trackId, it.place.id) })
   }
 

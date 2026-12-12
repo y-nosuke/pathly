@@ -29,8 +29,8 @@ import com.pathly.domain.model.withOrder
 import com.pathly.domain.model.withPlacesAdded
 import com.pathly.domain.model.withTitleAndNote
 import com.pathly.domain.query.PlanQueries
+import com.pathly.domain.query.RecordingQueries
 import com.pathly.domain.repository.GpsTrackRepository
-import com.pathly.domain.repository.LiveStopRepository
 import com.pathly.domain.repository.PlaceSearchRepository
 import com.pathly.domain.repository.StopRepository
 import com.pathly.domain.repository.WishlistRepository
@@ -200,7 +200,7 @@ class PlanDetailViewModel @Inject constructor(
   private val placeSearchRepository: PlaceSearchRepository,
   gpsTrackRepository: GpsTrackRepository,
   stopRepository: StopRepository,
-  liveStopRepository: LiveStopRepository,
+  recordingQueries: RecordingQueries,
   @ComputeDispatcher computeDispatcher: CoroutineDispatcher,
   // 保存した後に「完了にしますか？」の条件に当たっていれば聞く（→ docs/specs/plans.md の「完了にするか聞く」）。
   private val completion: PlanCompletionUseCase,
@@ -228,7 +228,7 @@ class PlanDetailViewModel @Inject constructor(
     planQueries = planQueries,
     gpsTrackRepository = gpsTrackRepository,
     stopRepository = stopRepository,
-    liveStopRepository = liveStopRepository,
+    recordingQueries = recordingQueries,
     scope = viewModelScope,
     computeDispatcher = { computeDispatcher },
   )

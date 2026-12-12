@@ -15,7 +15,7 @@ import com.pathly.domain.model.GpsPoint
 import com.pathly.domain.model.GpsTrack
 import com.pathly.domain.model.PlaceCategoryFacet
 import com.pathly.domain.model.PlaceRegion
-import com.pathly.domain.usecase.TrackRecordingUseCase
+import com.pathly.domain.usecase.TrackEditUseCase
 import io.mockk.coEvery
 import io.mockk.coVerify
 import io.mockk.every
@@ -65,7 +65,7 @@ class GpsTrackRepositoryImplTest {
       mockGpsPointDao,
       mockSmoothedPointDao,
       mockStopDao,
-      mockk<TrackRecordingUseCase>(relaxed = true),
+      mockk<TrackEditUseCase>(relaxed = true),
     )
   }
 

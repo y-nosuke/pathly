@@ -140,8 +140,7 @@ fun TrackingScreen(
       onResume = viewModel::resumeTracking,
       onFinish = {
         // 中断していた記録を終えるのも、記録を止めるのと同じ（結び付いた計画を完了にするか聞く）。
-        uiState.interruptedTrack?.id?.let(planCompletePromptViewModel::onTrackingStopped)
-        viewModel.finishInterruptedTracking()
+        viewModel.finishInterruptedTracking(onFinished = planCompletePromptViewModel::show)
       },
       onOpenLocationSettings = viewModel::openLocationSettings,
     )

@@ -11,7 +11,6 @@ import com.pathly.data.local.entity.GpsTrackEntity
 import com.pathly.data.repository.GpsTrackRepositoryImpl
 import com.pathly.data.repository.PlaceAggregateTestKit
 import com.pathly.data.repository.PlanHistory
-import com.pathly.domain.usecase.TrackRecordingUseCase
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import org.junit.After
@@ -59,7 +58,7 @@ class OfflineDataStorageTest {
       gpsPointDao,
       database.smoothedPointDao(),
       database.stopDao(),
-      TrackRecordingUseCase(kit.unitOfWork, kit.tracks, kit.clock),
+      kit.trackEdit,
     )
   }
 

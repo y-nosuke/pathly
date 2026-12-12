@@ -12,11 +12,10 @@ import com.pathly.domain.model.GpsPoint
 import com.pathly.domain.model.GpsTrack
 import com.pathly.domain.model.PlaceCategoryFacet
 import com.pathly.domain.model.PlaceRegion
-import com.pathly.domain.model.SmoothingParams
 import com.pathly.domain.model.TrackSegments
 import com.pathly.domain.model.TrackSmoother
 import com.pathly.domain.repository.GpsTrackRepository
-import com.pathly.domain.usecase.TrackRecordingUseCase
+import com.pathly.domain.usecase.TrackEditUseCase
 import com.pathly.util.Logger
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.catch
@@ -36,12 +35,13 @@ class GpsTrackRepositoryImpl @Inject constructor(
   private val stopDao: StopDao,
   // 総移動距離は経路の集約を通して焼き込む（`gps_tracks` を書くのは経路の集約の Repository だけ）。
   // 補正のロック（smoothingMutex）の中から Unit of Work のロックを取る。逆の順で取る道は作らない。
-  private val trackRecording: TrackRecordingUseCase,
+  private val trackEdit: TrackEditUseCase,
 ) : GpsTrackRepository {
 
   private val logger = Logger("GpsTrackRepositoryImpl")
 
-  // 補正後の書き込みを直列化する（記録中の各点更新と詳細画面の再補正が競合しないように）。
+  // 起動時の作り直し・埋め直しを直列化する（記録中の補正の点は記録中の集約が Unit of Work の中で足すので、ここは通らない。
+  // 作り直すのは終えた経路だけなので、記録中の経路とは競合しない）。
   private val smoothingMutex = Mutex()
 
   /**
@@ -151,46 +151,6 @@ class GpsTrackRepositoryImpl @Inject constructor(
     return getTrackById(trackId)?.smoothedSegments
   }
 
-  override suspend fun updateSmoothedForTrack(trackId: Long, isFinal: Boolean) {
-    try {
-      smoothingMutex.withLock { persistSmoothed(trackId, isFinal) }
-    } catch (e: Exception) {
-      logger.e("updateSmoothedForTrack failed for track $trackId", e)
-    }
-  }
-
-  /**
-   * 生データから補正後点列を計算し、確定済み（[isFinal] が false なら末尾 half を除く）だけを
-   * すでに保存済みの分を超える範囲で差分INSERTする。確定プレフィックスは単調・安定なので
-   * 通常は末尾に1点ずつ増える。呼び出しは [smoothingMutex] で直列化されている前提。
-   */
-  private suspend fun persistSmoothed(trackId: Long, isFinal: Boolean) {
-    val raw = gpsPointDao.getPointsByTrackIdSync(trackId).map { it.toGpsPoint() }
-    if (raw.size < 2) {
-      // 点が無い／1点だけの経路も距離を確定させる（一覧が未計算のまま残らないように）。
-      if (isFinal) trackRecording.bakeDistance(trackId, 0.0)
-      return
-    }
-
-    val smoothed = TrackSmoother.smooth(raw)
-    // 確定時に総移動距離を焼き込む。一覧はこの値だけを読み、点をロードしない。
-    if (isFinal) trackRecording.bakeDistance(trackId, TrackSmoother.totalDistanceMeters(smoothed))
-    val half = SmoothingParams().window / 2
-    val finalizedCount = if (isFinal) smoothed.size else (smoothed.size - half).coerceAtLeast(0)
-
-    val persisted = smoothedPointDao.countByTrack(trackId)
-    if (finalizedCount <= persisted) return
-
-    val rows = (persisted until finalizedCount).map { i -> smoothedRow(trackId, i, smoothed[i]) }
-    smoothedPointDao.insertAll(rows)
-    logger.d("Persisted ${rows.size} smoothed points for track $trackId (total $finalizedCount)")
-  }
-
-  /**
-   * v11 以前に記録した経路は総移動距離を持たないので、初回起動時にまとめて計算して埋める。
-   * 保存済みの補正後点列があればそれを使い（再平滑化しない）、無ければ生点から計算する。
-   * 一度埋めれば二度と走らない。
-   */
   override suspend fun backfillMissingDistances() {
     try {
       val ids = gpsTrackDao.getFinishedTrackIdsWithoutDistance()
@@ -199,7 +159,7 @@ class GpsTrackRepositoryImpl @Inject constructor(
       for (trackId in ids) {
         val smoothed = smoothedPointDao.getByTrack(trackId).map { it.toGpsPoint() }
           .ifEmpty { TrackSmoother.smooth(gpsPointDao.getPointsByTrackIdSync(trackId).map { it.toGpsPoint() }) }
-        trackRecording.bakeDistance(trackId, TrackSmoother.totalDistanceMeters(smoothed))
+        trackEdit.bakeDistance(trackId, TrackSmoother.totalDistanceMeters(smoothed))
       }
       logger.i("Backfilled total distance for ${ids.size} tracks")
     } catch (e: Exception) {
@@ -210,7 +170,7 @@ class GpsTrackRepositoryImpl @Inject constructor(
   /**
    * 欠落をまたいで平均された補正点を作り直す（→ adr/0022）。
    *
-   * [persistSmoothed] は末尾に足すだけで既存の行を書き直さないので、区間ごとの平滑化を
+   * 記録中の補正（記録中の集約の `PointsRecorded` の投影）は末尾に足すだけで既存の行を書き直さないので、区間ごとの平滑化を
    * 入れる前に記録した経路は、欠落の向こう側の点と平均された座標を持ったままになる。
    * 窓が5点なら欠落直前の点は向こう側へ 2/5 だけ引き寄せられる（160km の空白なら 64km）。
    * 放っておくと、その架空の移動が地図に**実測の実線**として描かれ、距離の内訳でも
@@ -258,7 +218,7 @@ class GpsTrackRepositoryImpl @Inject constructor(
     if (raw.size < 2) return
 
     val smoothed = TrackSmoother.smooth(raw)
-    trackRecording.bakeDistance(trackId, TrackSmoother.totalDistanceMeters(smoothed))
+    trackEdit.bakeDistance(trackId, TrackSmoother.totalDistanceMeters(smoothed))
     smoothedPointDao.replaceForTrack(
       trackId,
       smoothed.mapIndexed { seq, point -> smoothedRow(trackId, seq, point) },

@@ -4,6 +4,7 @@ import com.pathly.data.local.entity.GooglePlaceEntity
 import com.pathly.data.local.entity.NamedPlaceRow
 import com.pathly.data.local.entity.PlaceEntity
 import com.pathly.data.local.entity.PlaceResolutionEntity
+import com.pathly.data.local.entity.RecordingEntity
 import com.pathly.data.local.entity.StopEntity
 import com.pathly.data.places.PlacesNameResolver
 import com.pathly.domain.model.DetectedStop
@@ -45,10 +46,9 @@ class StopRepositoryImplTest : PlaceStopRepositoryTestBase() {
     // 生の現在地はクラスタB（滞在中）の中心付近にある＝滞在中。
     coEvery { gpsPointDao.getLatestPoint(1L) } returns gp(35.0100, 139.0100)
 
-    // パス1: ライブ検出でクラスタA（0-240s）を確定し、境界を A.departure(240s) まで進める
-    // （末尾のクラスタB は滞在中で未確定＝currentStop）。
-    liveStops.updateStopsForTrack(1L, isFinal = false)
-    assertNotNull(liveStops.currentStop.value)
+    // 記録中の検出がクラスタA（0-240s）を確定し、到達点を A.departure(240s) まで進めた
+    // （末尾のクラスタB は滞在中で未確定＝立ち寄り中）。
+    coEvery { recordingDao.get(1L) } returns recordingAt(boundaryMillis = 240_000L)
 
     // ユーザーが記録中に A を削除した想定（getByTrack は空）。再解析すると…
     val candidates = stops.detectMissingStops(1L)
@@ -144,4 +144,24 @@ class StopRepositoryImplTest : PlaceStopRepositoryTestBase() {
     // 時間帯が重ならない既存があっても、取りこぼした候補は残す。
     assertEquals(1, result.size)
   }
+
+  private fun recordingAt(boundaryMillis: Long) = RecordingEntity(
+    trackId = 1L,
+    detectionBoundary = Date(boundaryMillis),
+    detectedArrival = null,
+    detectedDeparture = null,
+    detectedLatitude = null,
+    detectedLongitude = null,
+    detectedPlaceId = null,
+    detectedVisible = false,
+    manualPlaceId = null,
+    manualArrival = null,
+    manualAnchorLatitude = null,
+    manualAnchorLongitude = null,
+    manualLastInside = null,
+    manualCreatedPlace = false,
+    manualOutsideSince = null,
+    manualNote = null,
+    manualDismissed = false,
+  )
 }

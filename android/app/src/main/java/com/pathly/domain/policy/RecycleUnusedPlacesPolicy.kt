@@ -4,13 +4,13 @@ import com.pathly.domain.place.PlaceRepository
 import com.pathly.domain.place.PlaceStops
 import com.pathly.domain.query.PlaceStopsQueries
 import com.pathly.domain.query.PlanLinkQueries
+import com.pathly.domain.query.RecordingQueries
 import com.pathly.domain.shared.DomainEvent
 import com.pathly.domain.shared.PlaceId
 import com.pathly.domain.shared.StopId
 import com.pathly.domain.shared.UnitOfWorkScope
 import com.pathly.domain.track.StopsChanged
 import com.pathly.domain.track.TrackDeleted
-import com.pathly.domain.usecase.LiveStopPlaces
 import com.pathly.util.Logger
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -30,7 +30,7 @@ class RecycleUnusedPlacesPolicy @Inject constructor(
   private val places: PlaceRepository,
   private val stops: PlaceStopsQueries,
   private val plans: PlanLinkQueries,
-  private val liveStops: LiveStopPlaces,
+  private val recordings: RecordingQueries,
 ) : Policy {
 
   override fun handles(event: DomainEvent): Boolean = event is StopsChanged || event is TrackDeleted
@@ -51,13 +51,14 @@ class RecycleUnusedPlacesPolicy @Inject constructor(
     val ids = loaded.map { it.id }
     val facts = stops.stopsOf(ids)
     val inPlans = plans.placesInPlans(ids)
+    // 記録中の滞在が使っている場所は、まだ立ち寄りの行が無くても使われている（消すと外部キーの違反になる）。
+    val held = recordings.heldPlaces(ids)
     var recycled = 0
     for (place in loaded) {
       val placeStops = (facts[place.id] ?: PlaceStops.NONE).let { f ->
         if (excludingStops.isEmpty()) f else PlaceStops(f.stops.filter { it.stopId !in excludingStops })
       }
-      // 記録中の滞在が覚えている場所は、まだ立ち寄りの行が無くても使われている（消すと、その立ち寄りの保存が外部キーの違反になる）。
-      if (liveStops.holds(place.id)) continue
+      if (place.id in held) continue
       if (place.recycleIfUnused(placeStops, inPlan = place.id in inPlans)) {
         scope.delete(places, place)
         recycled++

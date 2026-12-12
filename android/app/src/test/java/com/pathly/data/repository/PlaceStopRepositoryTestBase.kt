@@ -6,6 +6,7 @@ import com.pathly.data.local.dao.GpsPointDao
 import com.pathly.data.local.dao.PlaceDao
 import com.pathly.data.local.dao.PlaceResolutionDao
 import com.pathly.data.local.dao.PlanDao
+import com.pathly.data.local.dao.RecordingDao
 import com.pathly.data.local.dao.SmoothedPointDao
 import com.pathly.data.local.dao.StopDao
 import com.pathly.data.local.dao.VisitedPlaceDao
@@ -30,7 +31,7 @@ import java.util.Date
 
 /**
  * 場所と立ち寄りの窓口のテストの土台（→ adr/0049）。DAO はモックで、経路の集約はメモリの偽物（[tracks]）。実装は
- * 実際と同じく 1 つの [PlaceStopSession]・[PlaceOperations] を共有する（窓口をまたぐ操作も確かめられる）。
+ * 実際と同じく 1 つの書き込みのロック（[SessionWriteLock]）・[PlaceOperations] を共有する（窓口をまたぐ操作も確かめられる）。
  */
 abstract class PlaceStopRepositoryTestBase {
 
@@ -55,9 +56,11 @@ abstract class PlaceStopRepositoryTestBase {
     // relaxed モックは nullable な Long にも 0L を返す。実 DAO は「持っている place が無ければ null」
     // なので、既定を null にしておく（要るテストだけ上書きする）。
     coEvery { googlePlaceDao.getPlaceIdByGoogleId(any()) } returns null
+    coEvery { recordingDao.get(any()) } returns null
   }
 
-  protected val session = PlaceStopSession()
+  protected val recordingDao = mockk<RecordingDao>(relaxed = true)
+  protected val session = SessionWriteLock()
 
   /** 経路の集約（記録中に確定した立ち寄りはここへ保存される）。経路 1 を記録中として置いておく。 */
   protected val tracks = FakeTrackRepository().apply { put(testTrack(id = 1L, recording = true)) }
@@ -66,29 +69,12 @@ abstract class PlaceStopRepositoryTestBase {
 
   protected val placeOperations = PlaceOperations(
     placeDao,
-    stopDao,
     placeResolutionDao,
     googlePlaceDao,
     googlePlaceCategoryDao,
-    wishlistDao,
-    wishlistFulfillmentDao,
-    planDao,
     resolver,
-    unitOfWork,
-    mergePlaces,
-  )
-
-  protected val liveStops = LiveStopRepositoryImpl(
-    placeDao,
-    stopDao,
-    smoothedPointDao,
-    gpsPointDao,
-    placeResolutionDao,
-    placeOperations,
-    session,
-    unitOfWork,
-    tracks,
-    clock,
+    { unitOfWork },
+    { mergePlaces },
   )
 
   protected val stops = StopRepositoryImpl(
@@ -97,6 +83,7 @@ abstract class PlaceStopRepositoryTestBase {
     resolver,
     placeOperations,
     session,
+    recordingDao,
   )
 
   protected val stopPlaces = RoomStopPlaces(
@@ -177,18 +164,6 @@ abstract class PlaceStopRepositoryTestBase {
   }
 
   protected fun gpAt(lat: Double, lon: Double, timeSec: Long) = gp(lat, lon).copy(timestamp = Date(timeSec * 1000L))
-
-  protected suspend fun startHere(arrivalSec: Long, name: String? = "売店") = liveStops.startLiveStop(
-    trackId = 1L,
-    anchorLatitude = 35.0,
-    anchorLongitude = 139.0,
-    arrivalTime = Date(arrivalSec * 1000L),
-    latitude = 35.0,
-    longitude = 139.0,
-    name = name,
-    googlePlaceId = null,
-    googleName = null,
-  )
 
   protected fun stopEntity(id: Long, placeId: Long) = StopEntity(
     id = id,

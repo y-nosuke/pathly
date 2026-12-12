@@ -64,7 +64,7 @@ class DeletePlaceUseCaseTest {
   @Test
   fun delete_placeHeldByTheStopBeingRecorded_isRefused() = runTest {
     f.places.put(testPlace(1))
-    f.liveStops.live[TrackId(3)] = PlaceId(1)
+    f.recordings.holding(trackId = 3, placeId = 1)
 
     assertEquals(DeletePlaceUseCase.Result.HasStops, f.delete.delete(1L))
     assertNotNull(f.places[1])

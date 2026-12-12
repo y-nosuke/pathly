@@ -7,7 +7,7 @@ import kotlinx.coroutines.flow.Flow
 /**
  * 記録された立ち寄り（stops）の読み出し。書き込み（足す・直す・まとめる・消す・取り消す）は経路の集約とそのアプリケーションサービス
  * （`StopEditUseCase`・`AddManualStopUseCase` → docs/designs/domain-model.md の「経路」）。
- * 記録中の立ち寄り中は [LiveStopRepository]、場所そのもの（places）は [PlaceRepository]。
+ * 記録中の立ち寄り中は記録中の集約（`RecordingUseCase`・`LiveStopUseCase`・`RecordingQueries`）、場所そのもの（places）は [PlaceRepository]。
  * 詳細は docs/designs/places-and-stops.md を参照。分け方は adr/0049。
  */
 interface StopRepository {

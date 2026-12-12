@@ -7,8 +7,8 @@ import com.pathly.domain.model.PlanTrackLink
 import com.pathly.domain.model.PlanTrackSource
 import com.pathly.domain.model.Stop
 import com.pathly.domain.query.PlanQueries
+import com.pathly.domain.query.RecordingQueries
 import com.pathly.domain.repository.GpsTrackRepository
-import com.pathly.domain.repository.LiveStopRepository
 import com.pathly.domain.repository.StopRepository
 import com.pathly.util.Logger
 import kotlinx.coroutines.CancellationException
@@ -83,7 +83,7 @@ internal class PlanDetailActuals(
   private val planQueries: PlanQueries,
   private val gpsTrackRepository: GpsTrackRepository,
   private val stopRepository: StopRepository,
-  private val liveStopRepository: LiveStopRepository,
+  private val recordingQueries: RecordingQueries,
   private val scope: CoroutineScope,
   // 線の点を読んで区間に分ける計算を主スレッドから外す。テストでは差し替える。
   private val computeDispatcher: () -> CoroutineDispatcher,
@@ -140,7 +140,7 @@ internal class PlanDetailActuals(
     } else {
       combine(ids.map { stopRepository.getStopsForTrack(it) }) { lists -> lists.flatMap { it } }
     }
-    combine(confirmed, liveStopRepository.currentStop) { stops, live ->
+    combine(confirmed, recordingQueries.observeCurrentStop()) { stops, live ->
       (
         stops.map { ActualStop(it, onRecording = it.trackId == recording, live = false) } +
           listOfNotNull(live?.takeIf { it.trackId in ids }?.let { ActualStop(it, onRecording = true, live = true) })

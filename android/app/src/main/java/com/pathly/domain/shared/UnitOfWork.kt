@@ -50,10 +50,11 @@ class UnitOfWork @Inject constructor(
   private var nextUndoToken = 1L
 
   /**
-   * ロックを持ったまま入る入口（つなぎ）。今の `PlaceStopSession.mutex` を持ったまま新しい道を呼ぶところ
-   * （記録中の検出が立ち寄りを保存する・名前の解決で同じ施設の場所へ自動でまとめる など）のためだけにある。そこから [run] を呼ぶとロックを二重に取って止まるため。
+   * ロックを持ったまま入る入口（つなぎ）。ロックを持ったまま名前を引き、同じ施設の場所へ自動でまとめるところ
+   * （`afterCommit` の中・再解析・名前の追いつき）のためだけにある。そこから [run] を呼ぶとロックを二重に取って止まるため。
+   * 名前の解決をロックの外に出す（#369）と要らなくなる。
    */
-  @Deprecated("PlaceStopSession.mutex を持ったままの今の呼び出し元のためのつなぎ。#368 で消す。ほかは run を使う")
+  @Deprecated("ロックを持ったまま名前を引く今の呼び出し元のためのつなぎ。#369 で消す。ほかは run を使う")
   val whileHoldingLock: WhileHoldingLock = WhileHoldingLock()
 
   /** ロックを取り、[block] を 1 つのトランザクションで行う（上の 1〜8）。[block] の戻り値を返す。 */

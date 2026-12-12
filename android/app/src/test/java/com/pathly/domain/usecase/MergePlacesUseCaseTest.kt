@@ -36,7 +36,7 @@ class MergePlacesUseCaseTest {
     tracks.put(testTrack(1, stops = listOf(testStop(1, 2, arrivalMin = 90), testStop(2, 1, arrivalMin = 120))))
     tracks.put(testTrack(2, stops = listOf(testStop(3, 2, arrivalMin = 300))))
     plans.put(testPlan(5, content = testContent(items = listOf(testItem(1, 0, placeId = 2, id = 1), testItem(1, 1, placeId = 1, id = 2)))))
-    liveStops.live[TrackId(3)] = PlaceId(2)
+    recordings.holding(trackId = 3, placeId = 2)
   }
 
   @Test
@@ -56,7 +56,7 @@ class MergePlacesUseCaseTest {
     assertEquals(listOf(StopId(1)), into.fulfillments.map { it.stopId })
     assertEquals(listOf(PlaceId(1), PlaceId(1)), f.plans[5]!!.content.items.map { it.placeId })
     assertEquals(listOf(PlanVersionReason.PLACE_MERGED), f.history.versionsOf(5).map { it.reason })
-    assertEquals(PlaceId(1), f.liveStops.live[TrackId(3)])
+    assertEquals(setOf(PlaceId(1)), f.recordings[3]?.heldPlaces)
   }
 
   @Test
@@ -69,7 +69,7 @@ class MergePlacesUseCaseTest {
 
     assertEquals(before, f.snapshot())
     assertTrue(f.history.versionsOf(5).isEmpty())
-    assertEquals(PlaceId(2), f.liveStops.live[TrackId(3)])
+    assertEquals(setOf(PlaceId(2)), f.recordings[3]?.heldPlaces)
     assertFalse("取り消しは 1 回だけ", f.merge.undo(token))
   }
 
@@ -81,7 +81,6 @@ class MergePlacesUseCaseTest {
     val error = runCatching { f.merge.merge(2L, 1L) }.exceptionOrNull()
 
     assertTrue("外部キーの違反で落ちる（実際は $error）", error is IllegalStateException)
-    assertEquals("コミットしないので記録中の滞在は差し替えない", PlaceId(2), f.liveStops.live[TrackId(3)])
   }
 
   @Test

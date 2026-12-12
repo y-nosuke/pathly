@@ -1,71 +1,105 @@
 package com.pathly.data.repository
 
+import androidx.test.core.app.ApplicationProvider
 import com.pathly.data.local.PathlyDatabase
 import com.pathly.data.local.RoomTransactionRunner
+import com.pathly.data.places.PlacesNameResolver
 import com.pathly.domain.model.PlanDetail
 import com.pathly.domain.model.PlanStatus
 import com.pathly.domain.model.PlanTrackSource
-import com.pathly.domain.model.Stop
+import com.pathly.domain.policy.AddRecordedStopPolicy
+import com.pathly.domain.policy.AllocateStayPlacePolicy
+import com.pathly.domain.policy.CloseFinishedTrackPolicy
+import com.pathly.domain.policy.DiscardDeletedTrackRecordingPolicy
 import com.pathly.domain.policy.PlanHistoryProjection
 import com.pathly.domain.policy.PlanItemsOfPlacePolicy
 import com.pathly.domain.policy.Policy
 import com.pathly.domain.policy.ReconcileWishesPolicy
 import com.pathly.domain.policy.RecycleUnusedPlacesPolicy
+import com.pathly.domain.policy.ReleaseStayPlacePolicy
+import com.pathly.domain.policy.RepointMergedPlaceRecordingPolicy
 import com.pathly.domain.policy.RepointMergedPlaceStopsPolicy
+import com.pathly.domain.policy.SmoothedPointsProjection
 import com.pathly.domain.policy.UnlinkDeletedTrackPolicy
 import com.pathly.domain.query.PlanQueries
-import com.pathly.domain.repository.LiveStopRepository
+import com.pathly.domain.query.RecordingQueries
 import com.pathly.domain.shared.UndoToken
 import com.pathly.domain.shared.UnitOfWork
 import com.pathly.domain.usecase.DeletePlaceUseCase
 import com.pathly.domain.usecase.MergePlacesUseCase
+import com.pathly.domain.usecase.PlanCompletionUseCase
 import com.pathly.domain.usecase.PlanEditUseCase
-import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.StateFlow
+import com.pathly.domain.usecase.RecordingUseCase
+import com.pathly.domain.usecase.TrackEditUseCase
 import java.time.Clock
 import java.time.Instant
 import java.time.ZoneId
 import java.time.ZoneOffset
-import java.util.Date
 
 /**
- * 本物の Room で場所・経路・計画の集約の道（Unit of Work・集約の Repository・ポリシー）を組むためのテストの道具。
+ * 本物の Room で場所・経路・計画・記録中の集約の道（Unit of Work・集約の Repository・ポリシー）を組むためのテストの道具。
  * Hilt の組み立て（`di/UnitOfWorkModule`）と同じ組み合わせを手で作る。
  *
- * [session] は今の Repository（`PlaceOperations` など）と同じものを渡す（ロックを 1 つにするため）。
+ * [session] は今の Repository（`StopRepositoryImpl` など）と同じものを渡す（ロックを 1 つにするため）。
+ * [recordingQueries] を渡すと、計画の読み出しが重ねる記録中の立ち寄りを差し替えられる。
  */
 class PlaceAggregateTestKit(
   database: PathlyDatabase,
-  val session: PlaceStopSession = PlaceStopSession(),
+  val session: SessionWriteLock = SessionWriteLock(),
   val clock: Clock = Clock.systemUTC(),
-  liveStops: LiveStopRepository = NoLiveStop,
+  recordingQueries: RecordingQueries? = null,
 ) {
   val places = RoomPlaceRepository(database.placeAggregateDao(), database.googlePlaceCategoryDao())
   val tracks = RoomTrackRepository(database.trackAggregateDao())
   val placeStops = RoomPlaceStopsQueries(database.placeAggregateDao())
   val reconcileWishesPolicy = ReconcileWishesPolicy(places, placeStops, clock)
 
+  val recordings = RoomRecordingRepository(database.recordingDao())
+  val recordedPoints = RoomRecordedPoints(database.gpsPointDao(), database.smoothedPointDao())
+
+  // 場所を見つける・作る今の道（名前の解決で同じ施設の場所へまとめるときだけ Unit of Work を使う）。
+  val placeOperations: PlaceOperations = PlaceOperations(
+    database.placeDao(),
+    database.placeResolutionDao(),
+    database.googlePlaceDao(),
+    database.googlePlaceCategoryDao(),
+    PlacesNameResolver(ApplicationProvider.getApplicationContext()),
+    { unitOfWork },
+    { mergePlaces },
+  )
+  val stopPlaces = RoomStopPlaces(database.placeDao(), database.placeResolutionDao(), database.googlePlaceDao(), placeOperations)
+  val recordingQueries: RecordingQueries = recordingQueries ?: RoomRecordingQueries(database.recordingDao(), placeOperations)
+
   val plans = RoomPlanRepository(database.planDao())
   val planDrafts = RoomPlanDraftRepository(database.planDao())
-  val planQueries = RoomPlanQueries(database.planDao(), liveStops)
+  val planQueries = RoomPlanQueries(database.planDao(), this.recordingQueries)
   val planLinks = RoomPlanLinkQueries(database.planDao())
   val planHistory = PlanHistory(database.planDao())
 
-  val unitOfWork = UnitOfWork(
-    SessionWriteLock(session),
+  val unitOfWork: UnitOfWork = UnitOfWork(
+    session,
     RoomTransactionRunner(database),
     linkedSetOf<Policy>(
       reconcileWishesPolicy,
       UnlinkDeletedTrackPolicy(plans, planLinks, clock),
       RepointMergedPlaceStopsPolicy(tracks, placeStops),
       PlanItemsOfPlacePolicy(plans, planLinks, clock),
-      RecycleUnusedPlacesPolicy(places, placeStops, planLinks, session),
+      RecycleUnusedPlacesPolicy(places, placeStops, planLinks, this.recordingQueries),
       PlanHistoryProjection(planHistory),
+      SmoothedPointsProjection(recordedPoints),
+      AllocateStayPlacePolicy(recordings, stopPlaces),
+      AddRecordedStopPolicy(tracks, stopPlaces, clock),
+      CloseFinishedTrackPolicy(tracks, clock),
+      ReleaseStayPlacePolicy(places, placeStops, planLinks, this.recordingQueries),
+      RepointMergedPlaceRecordingPolicy(recordings, this.recordingQueries),
+      DiscardDeletedTrackRecordingPolicy(recordings),
     ),
   )
   val planEdit = PlanEditUseCase(unitOfWork, plans, planDrafts, planLinks, planHistory, clock)
-  val mergePlaces = MergePlacesUseCase(unitOfWork, places, planLinks, session, clock)
-  val deletePlace = DeletePlaceUseCase(unitOfWork, places, placeStops, session)
+  val mergePlaces: MergePlacesUseCase = MergePlacesUseCase(unitOfWork, places, planLinks, clock)
+  val deletePlace = DeletePlaceUseCase(unitOfWork, places, placeStops, this.recordingQueries)
+  val recording = RecordingUseCase(unitOfWork, tracks, recordings, recordedPoints, stopPlaces, planLinks, PlanCompletionUseCase(planQueries, planEdit), clock)
+  val trackEdit = TrackEditUseCase(unitOfWork, tracks, clock)
 
   /** 計画の読み出しと書き込みを、前の窓口と同じ形で呼ぶもの（テストを読みやすくするため）。 */
   val planWindow = PlanTestWindow(planQueries, planEdit)
@@ -109,25 +143,4 @@ class MutableTestClock(var now: Instant = Instant.parse("2026-01-01T00:00:00Z"))
   override fun getZone(): ZoneId = ZoneOffset.UTC
   override fun withZone(zone: ZoneId?): Clock = this
   override fun instant(): Instant = now
-}
-
-/** 記録中の立ち寄りが無い [LiveStopRepository]（計画の読み出しが記録中の立ち寄りを重ねるのに使う。書き込みはテストでは呼ばない）。 */
-object NoLiveStop : LiveStopRepository {
-  override val currentStop: StateFlow<Stop?> = MutableStateFlow(null)
-  override suspend fun updateStopsForTrack(trackId: Long, isFinal: Boolean) = unused()
-  override suspend fun startLiveStop(
-    trackId: Long,
-    anchorLatitude: Double,
-    anchorLongitude: Double,
-    arrivalTime: Date,
-    latitude: Double,
-    longitude: Double,
-    name: String?,
-    googlePlaceId: String?,
-    googleName: String?,
-  ) = unused()
-  override suspend fun updateLiveStopNote(trackId: Long, note: String?) = unused()
-  override suspend fun updateLiveStopArrival(trackId: Long, arrivalTime: Date) = unused()
-  override suspend fun dismissLiveStop(trackId: Long) = unused()
-  private fun unused(): Nothing = error("テストでは使わない")
 }

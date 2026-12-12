@@ -92,7 +92,7 @@ weight_j = 1 / (accuracy_j² + 1)
 - **ライブ表示**: 確定済みの点は補正後で、末尾の未確定 `half` 点は生（または片側だけの平均）で描く。ラグは既定で2点ぶん（10秒間隔なら約20秒）。
 - **記録終了時**: 末尾の未確定点を端点扱いで確定させる。結果は一括バッチ計算（`TrackSmoother.smooth`）と一致する。
 
-**実装**: 新しい点が来るたびに `TrackSmoother.smooth(生点列)` でトラック全体を計算し、**末尾 `half` を除いた確定プレフィックスのうち、まだ保存していない分だけ**を追記する（確定プレフィックスは単調・安定なので通常は1点ずつ増える）。計算はトラック全体だが GPS 間隔では軽く、状態を持たないので中断・再開に強い。書き込みは `GpsTrackRepository.updateSmoothedForTrack(trackId, isFinal)` に集約し、記録中の更新どうしが競合しないよう Mutex で直列化する。呼び出し元は `LocationTrackingService`（点保存後は `isFinal=false`、記録終了時は `isFinal=true`、再開時はキャッチアップ）。
+**実装**: 新しい点が来るたびに `TrackSmoother.smooth(生点列)` でトラック全体を計算し、**末尾 `half` を除いた確定プレフィックスのうち、まだ保存していない分だけ**を追記する（確定プレフィックスは単調・安定なので通常は1点ずつ増える）。計算はトラック全体だが GPS 間隔では軽く、状態を持たないので中断・再開に強い。どこまで確定したかは記録中の集約（`Recording.recordPoints`）が決めて `PointsRecorded` を出し、投影のポリシーが `smoothed_points` に書き足す（Unit of Work のロックで直列化される）。呼び出し元は `LocationTrackingService` → `RecordingUseCase`（点を受けたら `record`、記録終了時は `finish` で末尾まで確定、再開時は `resume` でキャッチアップ）。
 
 ### 保存先: `smoothed_points` テーブル
 
@@ -158,16 +158,16 @@ weight_j = 1 / (accuracy_j² + 1)
 
 ## 実装マップ
 
-| 役割                             | 場所                                                                                                                       |
-| -------------------------------- | -------------------------------------------------------------------------------------------------------------------------- |
-| 補正ロジック・指標               | `domain/model/TrackSmoother.kt`（`SmoothingParams` 含む）                                                                  |
-| トラックの補正後点・距離         | `domain/model/GpsTrack.kt`（`smoothedPoints` / `totalDistanceMeters`）                                                     |
-| 詳細画面の描画・調整UI           | `presentation/history/TrackDetailMapLayer.kt`・`TrackDetailMap.kt`                                                         |
-| 記録画面のライブ描画             | `presentation/tracking/TrackingMap.kt`                                                                                     |
-| 記録間隔の設定                   | `domain/repository/SettingsRepository.kt`（実装は `data/settings/SettingsRepositoryImpl.kt`）/ 設定画面                    |
-| 記録中の増分補正・保存           | `service/LocationTrackingService.kt` → `GpsTrackRepository.updateSmoothedForTrack`（`persistSmoothed` で確定ぶんのみ追記） |
-| 補正後の永続化                   | `data/local/entity/SmoothedPointEntity.kt` / `data/local/dao/SmoothedPointDao.kt`                                          |
-| 補正調整（デバッグ・プレビュー） | 詳細画面の `ic_tune`（スライダーで補正を試すのみ。永続化はしない）                                                         |
+| 役割                             | 場所                                                                                                                              |
+| -------------------------------- | --------------------------------------------------------------------------------------------------------------------------------- |
+| 補正ロジック・指標               | `domain/model/TrackSmoother.kt`（`SmoothingParams` 含む）                                                                         |
+| トラックの補正後点・距離         | `domain/model/GpsTrack.kt`（`smoothedPoints` / `totalDistanceMeters`）                                                            |
+| 詳細画面の描画・調整UI           | `presentation/history/TrackDetailMapLayer.kt`・`TrackDetailMap.kt`                                                                |
+| 記録画面のライブ描画             | `presentation/tracking/TrackingMap.kt`                                                                                            |
+| 記録間隔の設定                   | `domain/repository/SettingsRepository.kt`（実装は `data/settings/SettingsRepositoryImpl.kt`）/ 設定画面                           |
+| 記録中の増分補正・保存           | `domain/usecase/RecordingUseCase.kt` → `Recording.recordPoints` → `domain/policy/SmoothedPointsProjection.kt`（確定ぶんのみ追記） |
+| 補正後の永続化                   | `data/local/entity/SmoothedPointEntity.kt` / `data/local/dao/SmoothedPointDao.kt`                                                 |
+| 補正調整（デバッグ・プレビュー） | 詳細画面の `ic_tune`（スライダーで補正を試すのみ。永続化はしない）                                                                |
 
 ## 決めた値の反映
 

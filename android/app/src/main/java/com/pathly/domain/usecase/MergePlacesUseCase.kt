@@ -4,7 +4,6 @@ import com.pathly.domain.place.Place
 import com.pathly.domain.place.PlaceRepository
 import com.pathly.domain.query.PlanLinkQueries
 import com.pathly.domain.shared.PlaceId
-import com.pathly.domain.shared.TrackId
 import com.pathly.domain.shared.UndoToken
 import com.pathly.domain.shared.UnitOfWork
 import com.pathly.domain.shared.UnitOfWorkScope
@@ -20,15 +19,13 @@ import javax.inject.Singleton
  * Unit of Work の中で、残る場所（[Place.absorb]）が消える場所を吸い込み、消える場所を消すと登録する（`PlaceMerged`）。
  * 立ち寄り・計画の行は `PlaceMerged` を受けたポリシーが付け替え、付け替えた立ち寄りから行きたいの見直しが続く。
  * 消える場所の行が消えるのは、ポリシーを回し終えた後・コミットの前。付け替えが漏れたら外部キーの違反で全部戻る。
- *
- * 記録中の滞在が覚えている場所は、コミットの後に差し替える（[LiveStopPlaces]。記録の集約ができるまでのつなぎ → #368）。
+ * 記録中の立ち寄り中が使っている場所は、`PlaceMerged` を受けたポリシーが記録中の集約を差し替える（取り消すと控えで戻る）。
  */
 @Singleton
 class MergePlacesUseCase @Inject constructor(
   private val unitOfWork: UnitOfWork,
   private val places: PlaceRepository,
   private val planLinks: PlanLinkQueries,
-  private val liveStops: LiveStopPlaces,
   private val clock: Clock,
 ) {
 
@@ -77,10 +74,6 @@ class MergePlacesUseCase @Inject constructor(
     scope.save(places, from)
     scope.save(places, into)
     scope.delete(places, from)
-    // 差し替えた経路は、コミットの後に分かる（取り消したら、その経路だけ戻す）。
-    val repointed = mutableSetOf<TrackId>()
-    scope.afterCommit { repointed += liveStops.repoint(fromId, intoId) }
-    scope.afterUndo { if (repointed.isNotEmpty()) liveStops.restore(repointed, fromId, intoId) }
     return true
   }
 }

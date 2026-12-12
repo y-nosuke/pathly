@@ -53,4 +53,13 @@ class TrackEditUseCase @Inject constructor(
       save(tracks, track)
     }
   }
+
+  /** 総移動距離を焼き込む（起動時の埋め直し・補正の点の作り直し。記録を終えたときはポリシーが焼き込む）。 */
+  suspend fun bakeDistance(trackId: Long, meters: Double) {
+    unitOfWork.run {
+      val track = load(tracks, TrackId(trackId)) ?: return@run
+      track.bakeDistance(meters)
+      save(tracks, track)
+    }
+  }
 }

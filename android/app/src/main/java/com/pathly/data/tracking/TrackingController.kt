@@ -12,6 +12,7 @@ import android.net.Uri
 import android.os.IBinder
 import android.os.PowerManager
 import android.provider.Settings
+import com.pathly.domain.usecase.FinishedRecording
 import com.pathly.service.LocationTrackingService
 import com.pathly.util.Logger
 import com.pathly.util.PermissionUtils
@@ -76,6 +77,12 @@ class TrackingController @Inject constructor(
    * サービスは確定後すぐ畳まれるので、バインド越しではなくサービスの状態をそのまま流す。
    */
   val isFinalizing: StateFlow<Boolean> = LocationTrackingService.isFinalizing
+
+  /**
+   * 記録サービスが記録を終えた結果（結び付いた計画を完了にするか聞く中身を含む）。最後の 1 件を持つので、止めた後に受け取ってよい
+   * （受け手は経路の id で、自分が止めたものか確かめる）。
+   */
+  val finishedRecordings: SharedFlow<FinishedRecording> = LocationTrackingService.finishedRecordings
 
   private val _unexpectedDisconnect = MutableSharedFlow<Unit>(extraBufferCapacity = 1)
 

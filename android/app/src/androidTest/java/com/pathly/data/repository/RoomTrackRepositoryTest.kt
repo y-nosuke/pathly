@@ -14,7 +14,6 @@ import com.pathly.domain.shared.StopId
 import com.pathly.domain.shared.TrackId
 import com.pathly.domain.track.Track
 import com.pathly.domain.usecase.TrackEditUseCase
-import com.pathly.domain.usecase.TrackRecordingUseCase
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.runBlocking
@@ -141,24 +140,22 @@ class RoomTrackRepositoryTest {
   }
 
   @Test
-  fun renameAndDistanceBakeAndFinish_atTheSameTime_keepAllValues() = runTest {
-    // 記録を止めた後の補正（距離の焼き込み）と名前の変更・記録の終わりが重なっても、どれも経路の集約を Unit of Work のロックの中で
+  fun renameAndFinish_atTheSameTime_keepAllValues() = runTest {
+    // 記録を終える（距離の焼き込み・閉じる）のと名前の変更・お気に入りが重なっても、どれも経路の集約を Unit of Work のロックの中で
     // 読み書きするので、互いの値を上書きしない（→ #365）。
-    val recording = TrackRecordingUseCase(kit.unitOfWork, kit.tracks, kit.clock)
-    val edit = TrackEditUseCase(kit.unitOfWork, kit.tracks, kit.clock)
-    val id = recording.start()
+    val edit = kit.trackEdit
+    val id = kit.recording.start()
 
     listOf(
-      async { recording.finish(id, Date.from(at(90))) },
-      async { recording.bakeDistance(id, 1234.5) },
-      async { edit.rename(id, "鎌倉") },
-      async { edit.setFavorite(id, true) },
+      async { kit.recording.finish(id, at(90)) },
+      async { edit.rename(id.value, "鎌倉") },
+      async { edit.setFavorite(id.value, true) },
     ).awaitAll()
 
-    val row = database.gpsTrackDao().getTrackById(id)!!
+    val row = database.gpsTrackDao().getTrackById(id.value)!!
     assertFalse(row.isActive)
     assertEquals(Date.from(at(90)), row.endTime)
-    assertEquals(1234.5, row.totalDistanceMeters!!, 0.0)
+    assertEquals("点が無いので 0 を焼き込む", 0.0, row.totalDistanceMeters!!, 0.0)
     assertEquals("鎌倉", row.name)
     assertTrue(row.isFavorite)
   }

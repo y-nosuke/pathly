@@ -11,6 +11,7 @@ import com.pathly.data.local.dao.PlaceDao
 import com.pathly.data.local.dao.PlaceRegionDao
 import com.pathly.data.local.dao.PlaceResolutionDao
 import com.pathly.data.local.dao.PlanDao
+import com.pathly.data.local.dao.RecordingDao
 import com.pathly.data.local.dao.SmoothedPointDao
 import com.pathly.data.local.dao.StopDao
 import com.pathly.data.local.dao.TrackAggregateDao
@@ -76,4 +77,7 @@ object DatabaseModule {
 
   @Provides
   fun providePlanDao(database: PathlyDatabase): PlanDao = database.planDao()
+
+  @Provides
+  fun provideRecordingDao(database: PathlyDatabase): RecordingDao = database.recordingDao()
 }

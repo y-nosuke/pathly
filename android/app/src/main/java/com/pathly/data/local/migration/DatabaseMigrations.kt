@@ -825,6 +825,46 @@ object DatabaseMigrations {
     db.execSQL("CREATE INDEX IF NOT EXISTS `index_plan_items_placeId` ON `plan_items` (`placeId`)")
   }
 
+  /**
+   * v29 → v30（→ adr/0072・#368）: 記録中の集約の表 `recordings` を足す（記録中の経路 1 本に 1 行。記録を終えたら消す）。
+   * 外部キーはどれも集約をまたぐので、確認を遅らせた NO ACTION（→ adr/0070）。
+   * 記録中のまま残っている経路（中断した経路を含む）には行を作り、検出の到達点を確定した立ち寄りの最後の出発で埋める
+   * （今までは再開したときにメモリで同じ値を求めていた）。立ち寄り中は持たない（再開すると点から検出し直す）。
+   */
+  val MIGRATION_29_30 = loggedMigration(29, 30) { db ->
+    db.execSQL(
+      "CREATE TABLE IF NOT EXISTS `recordings` (" +
+        "`trackId` INTEGER NOT NULL, " +
+        "`detectionBoundary` INTEGER, " +
+        "`detectedArrival` INTEGER, " +
+        "`detectedDeparture` INTEGER, " +
+        "`detectedLatitude` REAL, " +
+        "`detectedLongitude` REAL, " +
+        "`detectedPlaceId` INTEGER, " +
+        "`detectedVisible` INTEGER NOT NULL, " +
+        "`manualPlaceId` INTEGER, " +
+        "`manualArrival` INTEGER, " +
+        "`manualAnchorLatitude` REAL, " +
+        "`manualAnchorLongitude` REAL, " +
+        "`manualLastInside` INTEGER, " +
+        "`manualCreatedPlace` INTEGER NOT NULL, " +
+        "`manualOutsideSince` INTEGER, " +
+        "`manualNote` TEXT, " +
+        "`manualDismissed` INTEGER NOT NULL, " +
+        "PRIMARY KEY(`trackId`), " +
+        "FOREIGN KEY(`trackId`) REFERENCES `gps_tracks`(`id`) ON UPDATE NO ACTION ON DELETE NO ACTION DEFERRABLE INITIALLY DEFERRED, " +
+        "FOREIGN KEY(`detectedPlaceId`) REFERENCES `places`(`id`) ON UPDATE NO ACTION ON DELETE NO ACTION DEFERRABLE INITIALLY DEFERRED, " +
+        "FOREIGN KEY(`manualPlaceId`) REFERENCES `places`(`id`) ON UPDATE NO ACTION ON DELETE NO ACTION DEFERRABLE INITIALLY DEFERRED)",
+    )
+    db.execSQL("CREATE INDEX IF NOT EXISTS `index_recordings_detectedPlaceId` ON `recordings` (`detectedPlaceId`)")
+    db.execSQL("CREATE INDEX IF NOT EXISTS `index_recordings_manualPlaceId` ON `recordings` (`manualPlaceId`)")
+    db.execSQL(
+      "INSERT INTO `recordings` (`trackId`, `detectionBoundary`, `detectedVisible`, `manualCreatedPlace`, `manualDismissed`) " +
+        "SELECT `id`, (SELECT MAX(`departureTime`) FROM `stops` WHERE `stops`.`trackId` = `gps_tracks`.`id`), 0, 0, 0 " +
+        "FROM `gps_tracks` WHERE `isActive` = 1",
+    )
+  }
+
   val ALL_MIGRATIONS = arrayOf(
     MIGRATION_1_2,
     MIGRATION_2_3,
@@ -854,6 +894,7 @@ object DatabaseMigrations {
     MIGRATION_26_27,
     MIGRATION_27_28,
     MIGRATION_28_29,
+    MIGRATION_29_30,
     // 将来のマイグレーションをここに追加
   )
 }

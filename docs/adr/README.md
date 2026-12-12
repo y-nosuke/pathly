@@ -87,3 +87,4 @@
 | [0069](0069-recording-aggregate-and-raw-points-as-facts.md)            | 記録中の状態は「記録」の集約に閉じ、GPS の生の点は書き足すだけの事実の列、補正の点と立ち寄りの検出はそこから作る投影にする                | Accepted |
 | [0070](0070-unit-of-work-undo-and-cross-aggregate-foreign-keys.md)     | 取り消しは Unit of Work が控えた集約の前の姿を 1 件だけ戻し、集約をまたぐ外部キーは DB に書き換えさせずコミットのときに確かめるだけにする | Accepted |
 | [0071](0071-architecture-tests-with-konsist.md)                        | コードの約束は Konsist のアーキテクチャテストで止め、Room のスキーマの上書きは identityHash で見る                                        | Accepted |
+| [0072](0072-recording-aggregate-persisted-in-recordings-table.md)      | 記録中の集約の状態は全部 `recordings` の表に保存し、生の点は Unit of Work の前に書き、記録を終えるのは 1 つの Unit of Work にする         | Accepted |

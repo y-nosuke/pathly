@@ -16,6 +16,9 @@ import com.pathly.domain.plan.FakePlanLinkQueries
 import com.pathly.domain.plan.FakePlanRepository
 import com.pathly.domain.policy.ReconcileWishesPolicy
 import com.pathly.domain.policy.RecycleUnusedPlacesPolicy
+import com.pathly.domain.recording.FakeRecordingQueries
+import com.pathly.domain.recording.FakeRecordingRepository
+import com.pathly.domain.shared.Coordinate
 import com.pathly.domain.shared.PlaceId
 import com.pathly.domain.shared.StayPeriod
 import com.pathly.domain.shared.StopId
@@ -54,7 +57,7 @@ class StopEditUseCaseTest {
   private val plans = FakePlanRepository()
   private val unitOfWork = testUnitOfWork(
     ReconcileWishesPolicy(places, TrackBackedPlaceStopsQueries(tracks), clock),
-    RecycleUnusedPlacesPolicy(places, TrackBackedPlaceStopsQueries(tracks), FakePlanLinkQueries(plans, FakePlanDraftRepository()), PlaceMergeDeleteFixture.FakeLiveStopPlaces()),
+    RecycleUnusedPlacesPolicy(places, TrackBackedPlaceStopsQueries(tracks), FakePlanLinkQueries(plans, FakePlanDraftRepository()), FakeRecordingQueries(FakeRecordingRepository())),
     recorded,
   )
   private val useCase = StopEditUseCase(unitOfWork, tracks, places, stopPlaces, clock)
@@ -336,6 +339,12 @@ class StopEditUseCaseTest {
       namedPlaces += near to name
       return PlaceId(99)
     }
+
+    override suspend fun placeForDetectedStay(center: Coordinate): PlaceId = nextPlace
+
+    override suspend fun placeForLiveStop(latitude: Double, longitude: Double, name: String?, googlePlaceId: String?, googleName: String?): AllocatedPlace = AllocatedPlace(nextPlace, created = false)
+
+    override suspend fun resolvePlaceIfUnresolved(placeId: PlaceId) = Unit
 
     override suspend fun resolveUnresolvedPlaces(trackId: TrackId) {
       resolvedTracks += trackId

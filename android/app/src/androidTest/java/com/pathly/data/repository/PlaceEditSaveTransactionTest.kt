@@ -53,16 +53,12 @@ class PlaceEditSaveTransactionTest {
     val resolver = PlacesNameResolver(context)
     val placeOperations = PlaceOperations(
       database.placeDao(),
-      database.stopDao(),
       database.placeResolutionDao(),
       database.googlePlaceDao(),
       database.googlePlaceCategoryDao(),
-      database.wishlistDao(),
-      database.wishlistFulfillmentDao(),
-      database.planDao(),
       resolver,
-      kit.unitOfWork,
-      kit.mergePlaces,
+      { kit.unitOfWork },
+      { kit.mergePlaces },
     )
     val placeRepository = PlaceRepositoryImpl(
       database.placeDao(),

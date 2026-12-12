@@ -9,7 +9,6 @@ import com.pathly.data.local.entity.GpsPointEntity
 import com.pathly.data.local.entity.GpsTrackEntity
 import com.pathly.domain.model.GpsTrack
 import com.pathly.domain.usecase.TrackEditUseCase
-import com.pathly.domain.usecase.TrackRecordingUseCase
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.runTest
 import org.junit.After
@@ -49,7 +48,7 @@ class GpsTrackRepositoryImplIntegrationTest {
       database.gpsPointDao(),
       database.smoothedPointDao(),
       database.stopDao(),
-      TrackRecordingUseCase(kit.unitOfWork, kit.tracks, kit.clock),
+      kit.trackEdit,
     )
   }
 

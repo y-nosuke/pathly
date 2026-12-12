@@ -9,8 +9,10 @@ import com.pathly.data.local.entity.PlaceResolutionEntity
 import com.pathly.domain.model.PlaceSearchResult
 import com.pathly.domain.model.PlaceSource
 import com.pathly.domain.model.StopCandidate
+import com.pathly.domain.shared.Coordinate
 import com.pathly.domain.shared.PlaceId
 import com.pathly.domain.shared.TrackId
+import com.pathly.domain.usecase.AllocatedPlace
 import com.pathly.domain.usecase.StopPlaces
 import java.util.Date
 import javax.inject.Inject
@@ -18,7 +20,7 @@ import javax.inject.Singleton
 
 /**
  * [StopPlaces] の実装（つなぎ）。今の場所の確保・施設の焼き込みの処理（[PlaceOperations]）を、立ち寄りのアプリケーションサービスから使う。
- * 呼び出しは Unit of Work の中（ロックを持ったまま）。場所の集約に移すのは #368。
+ * 呼び出しは Unit of Work の中（ロックを持ったまま）。場所の集約に移すのは #395。
  */
 @Singleton
 class RoomStopPlaces @Inject constructor(
@@ -104,6 +106,36 @@ class RoomStopPlaces @Inject constructor(
     )
     placeResolutionDao.upsert(PlaceResolutionEntity(placeId, Date()))
     return PlaceId(placeId)
+  }
+
+  override suspend fun placeForDetectedStay(center: Coordinate): PlaceId = PlaceId(places.findOrCreatePlace(center.latitude, center.longitude))
+
+  override suspend fun placeForLiveStop(
+    latitude: Double,
+    longitude: Double,
+    name: String?,
+    googlePlaceId: String?,
+    googleName: String?,
+  ): AllocatedPlace {
+    val startedAt = System.currentTimeMillis()
+    // GPS の誤差があるので、名前だけのときは 30m 以内の既存の場所に寄せる（自動検出と同じ）。
+    // 名前も施設も選ばなかったときは、検出の立ち寄りと同じく、あとで自動で名前を引けるようにしておく。
+    val placeId = places.prepareManualPlace(
+      latitude,
+      longitude,
+      name,
+      googlePlaceId,
+      googleName,
+      forceNewPlace = false,
+      markResolved = googlePlaceId != null || !name.isNullOrBlank(),
+    )
+    val created = (placeDao.getById(placeId)?.createdAt?.time ?: 0L) >= startedAt
+    return AllocatedPlace(PlaceId(placeId), created)
+  }
+
+  override suspend fun resolvePlaceIfUnresolved(placeId: PlaceId) {
+    if (placeResolutionDao.getByPlace(placeId.value) != null) return
+    placeDao.getById(placeId.value)?.let { places.resolvePlace(it) }
   }
 
   override suspend fun resolveUnresolvedPlaces(trackId: TrackId) {

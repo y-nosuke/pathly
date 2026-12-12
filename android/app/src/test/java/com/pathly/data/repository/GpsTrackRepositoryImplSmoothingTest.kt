@@ -7,7 +7,7 @@ import com.pathly.data.local.dao.StopDao
 import com.pathly.data.local.entity.GpsPointEntity
 import com.pathly.data.local.entity.GpsTrackEntity
 import com.pathly.data.local.entity.SmoothedPointEntity
-import com.pathly.domain.usecase.TrackRecordingUseCase
+import com.pathly.domain.usecase.TrackEditUseCase
 import io.mockk.coEvery
 import io.mockk.coVerify
 import io.mockk.mockk
@@ -19,7 +19,10 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.util.Date
 
-/** [GpsTrackRepositoryImpl] の補正保存ロジック（確定プレフィックスの差分INSERT）を検証する。 */
+/**
+ * [GpsTrackRepositoryImpl] の補正の点の後始末（総移動距離の埋め戻し・欠けた補正の点の作り直し）を検証する。
+ * 記録中の補正の点の確定は記録中の集約（`RecordingTest`・`RecordingUseCaseTest`）。
+ */
 class GpsTrackRepositoryImplSmoothingTest {
 
   private val gpsTrackDao = mockk<GpsTrackDao>(relaxed = true)
@@ -28,13 +31,13 @@ class GpsTrackRepositoryImplSmoothingTest {
   private val stopDao = mockk<StopDao>(relaxed = true)
 
   /** 総移動距離の焼き込みは経路の集約を通す（ここでは渡した値だけを見る）。 */
-  private val trackRecording = mockk<TrackRecordingUseCase>(relaxed = true)
+  private val trackEdit = mockk<TrackEditUseCase>(relaxed = true)
   private val repository = GpsTrackRepositoryImpl(
     gpsTrackDao,
     gpsPointDao,
     smoothedPointDao,
     stopDao,
-    trackRecording,
+    trackEdit,
   )
 
   // まっすぐ北へ等速で進む点列（ジャンプ除外に引っかからない）。
@@ -47,93 +50,6 @@ class GpsTrackRepositoryImplSmoothingTest {
       accuracy = 5f,
       timestamp = Date(i * 10_000L),
     )
-  }
-
-  @Test
-  fun updateSmoothed_whenNotFinal_persistsPrefixExcludingTrailingHalf() = runTest {
-    // window=5 → half=2。6点なら確定は 6-2=4 点（seq 0..3）。
-    coEvery { gpsPointDao.getPointsByTrackIdSync(1L) } returns straightPoints(6)
-    coEvery { smoothedPointDao.countByTrack(1L) } returns 0
-
-    repository.updateSmoothedForTrack(1L, isFinal = false)
-
-    val slot = slot<List<SmoothedPointEntity>>()
-    coVerify { smoothedPointDao.insertAll(capture(slot)) }
-    assertEquals(4, slot.captured.size)
-    assertEquals(listOf(0, 1, 2, 3), slot.captured.map { it.seq })
-  }
-
-  @Test
-  fun updateSmoothed_whenFinal_persistsAllRemaining() = runTest {
-    coEvery { gpsPointDao.getPointsByTrackIdSync(1L) } returns straightPoints(6)
-    coEvery { smoothedPointDao.countByTrack(1L) } returns 0
-
-    repository.updateSmoothedForTrack(1L, isFinal = true)
-
-    val slot = slot<List<SmoothedPointEntity>>()
-    coVerify { smoothedPointDao.insertAll(capture(slot)) }
-    assertEquals(6, slot.captured.size)
-    assertEquals(listOf(0, 1, 2, 3, 4, 5), slot.captured.map { it.seq })
-  }
-
-  @Test
-  fun updateSmoothed_onlyInsertsNewlyFinalizedDelta() = runTest {
-    // すでに4点保存済み → isFinal で残り2点（seq 4,5）だけ追記する。
-    coEvery { gpsPointDao.getPointsByTrackIdSync(1L) } returns straightPoints(6)
-    coEvery { smoothedPointDao.countByTrack(1L) } returns 4
-
-    repository.updateSmoothedForTrack(1L, isFinal = true)
-
-    val slot = slot<List<SmoothedPointEntity>>()
-    coVerify { smoothedPointDao.insertAll(capture(slot)) }
-    assertEquals(listOf(4, 5), slot.captured.map { it.seq })
-  }
-
-  @Test
-  fun updateSmoothed_whenNothingNewlyFinalized_doesNotInsert() = runTest {
-    // 6点・非最終なら確定は4点。すでに4点保存済みなら追記なし。
-    coEvery { gpsPointDao.getPointsByTrackIdSync(1L) } returns straightPoints(6)
-    coEvery { smoothedPointDao.countByTrack(1L) } returns 4
-
-    repository.updateSmoothedForTrack(1L, isFinal = false)
-
-    coVerify(exactly = 0) { smoothedPointDao.insertAll(any()) }
-  }
-
-  // ---- 総移動距離の焼き込み（履歴一覧が点をロードせずに済むようにする） ----
-
-  @Test
-  fun updateSmoothed_whenFinal_persistsTotalDistance() = runTest {
-    coEvery { gpsPointDao.getPointsByTrackIdSync(1L) } returns straightPoints(6)
-    coEvery { smoothedPointDao.countByTrack(1L) } returns 0
-
-    repository.updateSmoothedForTrack(1L, isFinal = true)
-
-    val meters = slot<Double>()
-    coVerify { trackRecording.bakeDistance(1L, capture(meters)) }
-    // 0.0001度 × 5区間 ≒ 55.6m（緯度1度 ≒ 111km）。桁が合っていることを確認する。
-    assertEquals(55.6, meters.captured, 1.0)
-  }
-
-  @Test
-  fun updateSmoothed_whenNotFinal_doesNotTouchTotalDistance() = runTest {
-    // 記録中は距離を焼き込まない（確定していないため）。一覧は都度計算にフォールバックする。
-    coEvery { gpsPointDao.getPointsByTrackIdSync(1L) } returns straightPoints(6)
-    coEvery { smoothedPointDao.countByTrack(1L) } returns 0
-
-    repository.updateSmoothedForTrack(1L, isFinal = false)
-
-    coVerify(exactly = 0) { trackRecording.bakeDistance(any(), any()) }
-  }
-
-  @Test
-  fun updateSmoothed_whenFinalWithTooFewPoints_persistsZero() = runTest {
-    // 点が1つ以下でも未計算のまま残さない（一覧が毎回フォールバック計算に落ちないように）。
-    coEvery { gpsPointDao.getPointsByTrackIdSync(1L) } returns straightPoints(1)
-
-    repository.updateSmoothedForTrack(1L, isFinal = true)
-
-    coVerify { trackRecording.bakeDistance(1L, 0.0) }
   }
 
   @Test
@@ -153,7 +69,7 @@ class GpsTrackRepositoryImplSmoothingTest {
     repository.backfillMissingDistances()
 
     val meters = slot<Double>()
-    coVerify { trackRecording.bakeDistance(42L, capture(meters)) }
+    coVerify { trackEdit.bakeDistance(42L, capture(meters)) }
     assertEquals(55.6, meters.captured, 1.0)
     coVerify(exactly = 0) { gpsPointDao.getPointsByTrackIdSync(42L) }
   }
@@ -164,7 +80,7 @@ class GpsTrackRepositoryImplSmoothingTest {
 
     repository.backfillMissingDistances()
 
-    coVerify(exactly = 0) { trackRecording.bakeDistance(any(), any()) }
+    coVerify(exactly = 0) { trackEdit.bakeDistance(any(), any()) }
   }
 
   // 保存済みの補正点（作り直しの判定に使う。平滑化は時刻を動かさないので欠落はここでも見える）。
@@ -196,7 +112,7 @@ class GpsTrackRepositoryImplSmoothingTest {
     assertEquals(listOf(0, 1, 2, 3, 4, 5), rows.captured.map { it.seq })
     coVerify(exactly = 0) { smoothedPointDao.deleteByTrack(any()) }
     // 距離も焼き直す（作り直した点列で測り直すため）。
-    coVerify { trackRecording.bakeDistance(1L, any()) }
+    coVerify { trackEdit.bakeDistance(1L, any()) }
   }
 
   @Test
@@ -208,7 +124,7 @@ class GpsTrackRepositoryImplSmoothingTest {
     assertTrue(repository.resmoothGappedTracks())
 
     coVerify(exactly = 0) { smoothedPointDao.replaceForTrack(any(), any()) }
-    coVerify(exactly = 0) { trackRecording.bakeDistance(any(), any()) }
+    coVerify(exactly = 0) { trackEdit.bakeDistance(any(), any()) }
   }
 
   @Test

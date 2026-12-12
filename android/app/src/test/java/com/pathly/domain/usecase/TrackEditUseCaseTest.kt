@@ -22,6 +22,8 @@ import com.pathly.domain.policy.PlanHistoryProjection
 import com.pathly.domain.policy.ReconcileWishesPolicy
 import com.pathly.domain.policy.RecycleUnusedPlacesPolicy
 import com.pathly.domain.policy.UnlinkDeletedTrackPolicy
+import com.pathly.domain.recording.FakeRecordingQueries
+import com.pathly.domain.recording.FakeRecordingRepository
 import com.pathly.domain.shared.PlaceId
 import com.pathly.domain.shared.StopId
 import com.pathly.domain.shared.TrackId
@@ -34,6 +36,8 @@ import com.pathly.domain.track.TrackEdited
 import com.pathly.domain.track.at
 import com.pathly.domain.track.testStop
 import com.pathly.domain.track.testTrack
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
@@ -53,11 +57,11 @@ class TrackEditUseCaseTest {
   private val planHistory = FakePlanHistoryWriter(plans)
   private val clock = Clock.fixed(at(1000), ZoneOffset.UTC)
   private val recorded = RecordingPolicy()
-  private val liveStops = PlaceMergeDeleteFixture.FakeLiveStopPlaces()
+  private val recordings = FakeRecordingRepository()
   private val unitOfWork = testUnitOfWork(
     ReconcileWishesPolicy(places, TrackBackedPlaceStopsQueries(tracks), clock),
     UnlinkDeletedTrackPolicy(plans, planQueries, clock),
-    RecycleUnusedPlacesPolicy(places, TrackBackedPlaceStopsQueries(tracks), planQueries, liveStops),
+    RecycleUnusedPlacesPolicy(places, TrackBackedPlaceStopsQueries(tracks), planQueries, FakeRecordingQueries(recordings)),
     PlanHistoryProjection(planHistory),
     recorded,
   )
@@ -152,11 +156,27 @@ class TrackEditUseCaseTest {
     // 記録中の滞在が覚えている場所（近くの場所を使い回した）は、立ち寄りの行がまだ無くても回収しない。
     tracks.put(testTrack(1, stops = listOf(testStop(1, 10, arrivalMin = 90))))
     places.put(testPlace(10, source = PlaceSource.DETECTED))
-    liveStops.live[TrackId(2)] = PlaceId(10)
+    recordings.holding(trackId = 2, placeId = 10)
 
     useCase.delete(1L)
 
     assertNotNull(places[10])
+  }
+
+  @Test
+  fun bakeDistance_andRename_atTheSameTime_keepBothValues() = runTest {
+    // 記録を終える手順が総移動距離を書くのと、経路の名前を変えるのが重なっても、どちらも経路の集約を丸ごと読み書きするので、
+    // Unit of Work のロックで順に行われ、どちらの値も残る（列ごとの書き込みが丸ごとの保存で消えない）。
+    tracks.put(testTrack(recording = true))
+
+    listOf(
+      async { useCase.bakeDistance(1L, 1234.5) },
+      async { useCase.rename(1L, "鎌倉") },
+    ).awaitAll()
+
+    val track = tracks[1]!!
+    assertEquals(1234.5, track.totalDistanceMeters!!, 0.0)
+    assertEquals("鎌倉", track.name)
   }
 
   @Test

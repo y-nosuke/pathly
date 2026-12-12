@@ -1,6 +1,6 @@
 # 0069. 記録中の状態は「記録」の集約に閉じ、GPS の生の点は書き足すだけの事実の列、補正の点と立ち寄りの検出はそこから作る投影にする
 
-- Status: Accepted
+- Status: Accepted（集約をメモリに持つこと・到達点の置き場は [0072](0072-recording-aggregate-persisted-in-recordings-table.md) で決め直した）
 - Date: 2026-12-09
 
 関連: DDD を採ること [0067](0067-domain-driven-design-with-cqrs-and-events.md)、集約の切り方 [0068](0068-aggregates-place-track-plan-recording.md)、

@@ -16,8 +16,9 @@ import com.pathly.domain.model.newPlanDetail
 import com.pathly.domain.model.withDates
 import com.pathly.domain.model.withPlacesAdded
 import com.pathly.domain.model.withTitleAndNote
+import com.pathly.domain.shared.TrackId
+import com.pathly.domain.usecase.RecordingUseCase
 import com.pathly.domain.usecase.TrackEditUseCase
-import com.pathly.domain.usecase.TrackRecordingUseCase
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.runTest
@@ -39,7 +40,7 @@ class PlanStatusHistoryIntegrationTest {
   private lateinit var database: PathlyDatabase
   private lateinit var plans: PlanTestWindow
   private val clock = MutableTestClock()
-  private lateinit var trackRecording: TrackRecordingUseCase
+  private lateinit var recording: RecordingUseCase
   private lateinit var trackEdit: TrackEditUseCase
   private var nextId = -1L
   private val zone = ZoneId.systemDefault()
@@ -54,7 +55,7 @@ class PlanStatusHistoryIntegrationTest {
     val kit = PlaceAggregateTestKit(database, clock = clock)
     setNow(today, 12)
     plans = kit.planWindow
-    trackRecording = TrackRecordingUseCase(kit.unitOfWork, kit.tracks, kit.clock)
+    recording = kit.recording
     trackEdit = TrackEditUseCase(kit.unitOfWork, kit.tracks, kit.clock)
   }
 
@@ -89,7 +90,7 @@ class PlanStatusHistoryIntegrationTest {
     plans.linkTrack(planId, track, PlanTrackSource.START)
     assertEquals(PlanStatus.TRAVELING, statusOf(planId))
 
-    trackRecording.finish(track, Date.from(clock.now))
+    recording.finish(TrackId(track), clock.now)
 
     assertEquals("止めても旅行中のまま（完了にするかは聞く）", PlanStatus.TRAVELING, statusOf(planId))
     assertEquals(listOf("TRAVELING" to "LINKED"), changes(planId))

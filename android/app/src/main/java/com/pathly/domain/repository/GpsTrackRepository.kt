@@ -6,9 +6,9 @@ import com.pathly.domain.model.GpsTrack
 import kotlinx.coroutines.flow.Flow
 
 /**
- * 経路の読み出しと、補正後の点列（`smoothed_points`）の更新。経路の行（`gps_tracks`）と立ち寄りを書くのは経路の集約と
- * そのアプリケーションサービス（`TrackEditUseCase`・`TrackRecordingUseCase`・`StopEditUseCase`）で、ここは書かない。
- * 補正で求めた総移動距離も `TrackRecordingUseCase` で焼き込む。
+ * 経路の読み出しと、起動時の補正後の点列（`smoothed_points`）の作り直し。経路の行（`gps_tracks`）と立ち寄りを書くのは経路の集約と
+ * そのアプリケーションサービス（`TrackEditUseCase`・`RecordingUseCase`・`StopEditUseCase`）で、ここは書かない。
+ * 記録中の補正の点は記録中の集約（`RecordingUseCase`）が足す。作り直しで求めた総移動距離は `TrackEditUseCase` で焼き込む。
  */
 interface GpsTrackRepository {
   fun getAllTracks(): Flow<List<GpsTrack>>
@@ -27,13 +27,6 @@ interface GpsTrackRepository {
    * 保存済みが無い古い経路だけ、生の点から計算する。経路が無ければ null。
    */
   suspend fun getDisplaySegments(trackId: Long): List<List<GpsPoint>>?
-
-  /**
-   * 補正後の点列を更新する。記録中に呼ばれ、確定済み（末尾の暫定分を除く）だけを
-   * smoothed_points に差分保存する。[isFinal] が true なら末尾も確定して保存する
-   * （docs/designs/gps-smoothing.md）。
-   */
-  suspend fun updateSmoothedForTrack(trackId: Long, isFinal: Boolean)
 
   /**
    * 総移動距離が未計算の完了済み経路（v11 より前に記録したもの）を埋める。
