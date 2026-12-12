@@ -129,13 +129,14 @@ Bash ツールで起動するときは、起動と待ちを 1 回の呼び出し
 
 - ロックは本体の `.git/pathly-check.lock`（全 worktree で共通）。中の `owner` に持ち主（pid・何を・ブランチ・worktree・始めた時刻）。
 - 別のものが走っていれば「順番待ち: 別の確認が走っている（…）」と出して待つ。順番が来たら「順番が来た（N 分待った）」。
-  60 分（`LOCK_WAIT_MIN`）待っても来なければ終了コード 123。
+  15 分（`LOCK_WAIT_MIN`）待っても来なければ、何を待っているか（どのブランチの何が・いつから）と「ユーザーに聞く」を出して終了コード 123。
 - 持ち主のシェルが死んでいれば（強制終了されて片付けられなかったとき）取り上げる。スクリプトが終われば（止まって終えたときも）手放す。
-- 走っていないのにロックが残って待たされるなら、`owner` を見てから `.git/pathly-check.lock` を消す。
+- 走っていないのにロックが残って待たされるなら、`owner` を見て、ユーザーの OK を取ってから `.git/pathly-check.lock` を消す
+  （ロックの削除・`./gradlew --stop`・java を止めるコマンドは、フックが許可を聞く）。
 - `run_in_background` で回していれば、待っている間もほかの作業を続けられる。
-- **15 分を超えて待たされたら、ユーザーに聞く**。`owner` を見て何を待っているか（どのブランチの何が・いつから）を伝え、
-  待ち続けるか・相手のセッションに区切りを頼むかを決めてもらう。聞かずに相手を止めたりロックを消したりしない
-  （`docs/development/parallel.md`）。エミュレータで速さや ANR を見る前に、別の worktree の gradle が止むのを待つときも同じ。
+- **123 で終わったら、ユーザーに聞く**。出た内容（何を待っているか）を伝え、待ち続ける（`LOCK_WAIT_MIN=<分>` を付けて再実行）・
+  相手のセッションに区切りを頼む・先へ進む、のどれにするかを決めてもらう（`docs/development/parallel.md`）。
+  エミュレータで速さや ANR を見る前に、別の worktree の gradle が止むのを 15 分を超えて待つときも同じ。
 
 ## APK を入れて触る
 
@@ -148,16 +149,11 @@ Bash ツールで起動するときは、起動と待ちを 1 回の呼び出し
 .claude/skills/emulator-check/hold-check-lock.sh release  # 触り終わったら手放す（忘れても 30 分で手放す）
 ```
 
-開発版を入れる前に、入っている開発版を見る。`2`・`3`（祖先でないコミットの開発版）なら、上書きせずにアンインストールしてから入れる
-（DB の版や形が違うと入らない・落ちる。versionCode が下がると入らない。エミュレータのデータはテスト用なので、
-DB が同じ `3` でも確かめずに消してよい）。
+開発版は `install-dev.sh` で入れる。入っている開発版を見分け、上書き・版の巻き戻し・アンインストールして入れる、を選ぶ
+（エミュレータのデータはテスト用なので、DB が違えば聞かずに消して入れる。`docs/development/parallel.md` の「開発版の入れ替え」）。
 
 ```bash
-.claude/skills/phone-check/installed-dev.sh emulator-5554 || [ $? = 1 ] || $ADB -s emulator-5554 uninstall com.pathly.debug
-```
-
-```bash
-ANDROID_SERIAL=emulator-5554 ./gradlew installDebug             # 開発版 com.pathly.debug
+.claude/skills/phone-check/install-dev.sh emulator-5554        # 開発版 com.pathly.debug
 ./gradlew assembleRelease && $ADB -s emulator-5554 install -r 'D:/root/opt/pathly/android/app/build/outputs/apk/release/app-release.apk'   # リリース版 com.pathly
 for p in ACCESS_FINE_LOCATION ACCESS_COARSE_LOCATION ACCESS_BACKGROUND_LOCATION POST_NOTIFICATIONS; do
   $ADB -s emulator-5554 shell pm grant <パッケージ> android.permission.$p

@@ -1,0 +1,10 @@
+#!/usr/bin/env bash
+# worktree を作った直後（git worktree add は、前の HEAD を 0000… にして post-checkout を呼ぶ）に、git に入らない
+# android/local.properties を本体からコピーする（.claude/skills/start-issue/setup-worktree.sh）。
+# Claude Desktop・EnterWorktree・手で作る、のどれでも効く。それ以外の checkout では何もしない。
+# 有効化（クローンごとに 1 回）: git config core.hooksPath .githooks
+[ "${1:-}" = 0000000000000000000000000000000000000000 ] || exit 0
+root=$(cd "$(dirname "$0")/.." && pwd) # フックと同じ checkout の setup-worktree.sh（コピー先は新しい worktree）
+[ -x "$root/.claude/skills/start-issue/setup-worktree.sh" ] || exit 0
+"$root/.claude/skills/start-issue/setup-worktree.sh" || true
+exit 0

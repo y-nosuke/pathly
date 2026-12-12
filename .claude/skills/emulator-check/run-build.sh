@@ -11,7 +11,8 @@
 # 引数なしで全部通ったら、始めたときの作業ツリーの中身を「通した印」に残す。git の pre-push が、push するコミットと
 # 印を比べる（scripts/check-conventions.mjs の checkBuilt。未コミットのまま回してから、コミットして push してよい）。
 # 別の worktree で run-build.sh・run-instrumented.sh が走っていれば、終わるまで待ってから始める
-# （LOCK_WAIT_MIN 分（既定 60）待っても順番が来なければ終了コード 123）。
+# （LOCK_WAIT_MIN 分（既定 15）待っても順番が来なければ、何を待っているかを出して終了コード 123。ユーザーに聞く）。
+# 引数なしのときは、始めに parallel-check.sh で並行の決まり（DB を変える Issue は 1 つ・2 本まで）を見る（警告だけ）。
 set -u
 . "$(dirname "$0")/watch-lib.sh"
 
@@ -31,6 +32,8 @@ if [ $# -eq 0 ]; then
   set -- $PRE_PUSH_TASKS
   # 仕様（docs/specs）の見出しを指すコメントが切れていないか（数秒。CI の build でも見る）
   root="$(git rev-parse --show-toplevel)"
+  # 並行の決まり（別の worktree も DB を変えている・動いている worktree が 2 つを超える）。警告だけで止めない
+  "$root/.claude/skills/start-issue/parallel-check.sh" || true
   spec_map="$root/scripts/spec-test-map.mjs"
   node "$spec_map" > /dev/null || {
     node "$spec_map" | sed -n '/指し先が/,$p'

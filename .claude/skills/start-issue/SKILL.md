@@ -128,7 +128,7 @@ Status の選択肢 id: Idea `533a6515` / Todo `f75ad846` / In Progress `47fc9ee
 **worktree の中（子のセッション・`EnterWorktree` で切ったとき）**: main は本体で checkout されているので `git checkout main` できない。
 
 ```bash
-.claude/skills/start-issue/setup-worktree.sh   # android/local.properties（Maps のキー）を本体からコピーする
+.claude/skills/start-issue/setup-worktree.sh   # android/local.properties（Maps のキー）。作ったときに post-checkout がコピー済みなら何もしない
 git fetch origin
 git switch -c <種類>/<英語のケバブケース> origin/main   # worktree を作ったときのブランチ（claude/… など）にいるなら、
                                                      # 代わりに git branch -m <種類>/<英語のケバブケース>（origin/main から作られていれば）
@@ -172,7 +172,9 @@ git checkout -b <種類>/<英語のケバブケース>
 **並行のとき**:
 
 - `run-build.sh`・`run-instrumented.sh` は、別の worktree で走っていれば終わるまで待つ（「順番待ち: …」と出る）。
-  待っている間に止めない。push 前の確認は順番待ちのスクリプトで回す（素の `./gradlew build` は CI に任せ、`deny` で拒まれる）。
+  待っている間に止めない。15 分で順番が来なければ、何を待っているかを出して終わる（終了コード 123）。その内容をユーザーに伝え、
+  待ち続ける（`LOCK_WAIT_MIN=<分>` を付けて再実行）・相手に区切りを頼む・先へ進む、のどれにするかを決めてもらう。
+  引数なしの `run-build.sh` は始めに、別の worktree も DB を変えている・動いている worktree が 2 つを超える、を警告する。push 前の確認は順番待ちのスクリプトで回す（素の `./gradlew build` は CI に任せ、`deny` で拒まれる）。
 - エミュレータで画面を触る間は `hold-check-lock.sh` でロックを持つ（`emulator-check` の「APK を入れて触る」）。
 - エミュレータに別のブランチの開発版が入っていたら、アンインストールしてから入れる（`emulator-check` の「APK を入れて触る」）。
 

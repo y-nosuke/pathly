@@ -11,7 +11,7 @@
 # - テストが始まる前（コンパイル・インストール中）は、ログが WATCH_STALL_MIN 分（既定 10）増えなければ止まったとみなす。
 # - 終わったら tests= failures= errors= の 1 行を出す。それ以外は gradle の終了コードのまま。
 # - 別の worktree で run-build.sh・run-instrumented.sh が走っていれば、終わるまで待ってから始める
-#   （エミュレータに触る前に待つ。LOCK_WAIT_MIN 分（既定 60）待っても順番が来なければ終了コード 123）。
+#   （エミュレータに触る前に待つ。LOCK_WAIT_MIN 分（既定 15）待っても順番が来なければ終了コード 123。ユーザーに聞く）。
 set -u
 . "$(dirname "$0")/watch-lib.sh"
 . "$(dirname "$0")/emulator-lib.sh"

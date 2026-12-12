@@ -76,7 +76,7 @@ Claude Code がこのリポジトリで作業するときの前提と約束。**
 ## 手元の環境（Windows + Git Bash）の落とし穴
 
 - **シェルの使い分け**: コマンドとスキルのスクリプト（`.sh`）は Git Bash で回す（Android Studio・エミュレータ・adb が Windows 側にあるため）。PowerShell はユーザーが自分で打つ用で、示すコマンドは PowerShell で書く。WSL は Windows で動かない道具（`scripts/skill-trigger-eval.sh`）だけに使う。WSL の `claude` は Windows と別に入っていて、ログインと版を別に保つ。WSL の git は worktree の `.git`（Windows のパス）を読めず、`/mnt` 越しの CRLF と実行権を「変更」と見る。
-- worktree で gradle が「SDK location not found」で落ちたら、`android/local.properties`（git に入らない）が無い。`.claude/skills/start-issue/setup-worktree.sh` で本体からコピーする（`run-build.sh`・`run-instrumented.sh` は自動でやる）。
+- worktree で gradle が「SDK location not found」で落ちたら、`android/local.properties`（git に入らない）が無い。worktree を作ったときに git の post-checkout が本体からコピーするので、漏れたときだけ `.claude/skills/start-issue/setup-worktree.sh` を打つ。
 - adb に端末側のパス（`/data/local/tmp/...`）を渡すときは `MSYS_NO_PATHCONV=1` を付ける。付けないと Git Bash が Windows のパスに書き換える。
 - `adb` が PATH に無いシェルでは `C:/Users/yoichi/AppData/Local/Android/Sdk/platform-tools/adb` を使う。Wi-Fi の接続が切れたら `adb mdns services` で見つけ直す。
 - `sed -i` は CRLF を LF に変えて spotless を落とすことがある。使ったら `./gradlew spotlessApply`。

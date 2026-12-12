@@ -29,14 +29,21 @@
   ユニットテスト）や VS Code の同期は並ばない**。エミュレータで速さや ANR を見るときは、別の worktree の gradle が動いていないことも確かめる。
 - **待ちが 15 分を超えたら、黙って待ち続けずにユーザーに聞く**（順番待ちのロックも、別の worktree の gradle が止むのを待つのも）。
   何を待っているか（どのブランチの何が・いつから）を伝え、待ち続ける・相手のセッションに区切りを頼む・速さは見ずに先へ進む、のどれにするかを決めてもらう。
-  別のセッションの gradle やロックを、ユーザーに聞かずに止めたり消したりしない。
+  順番待ちのスクリプトは 15 分（`LOCK_WAIT_MIN`）で、待っているものを出して終わる（終了コード 123）。15 分で知らせだけ出して
+  待ち続けないのは、Claude は裏で回したスクリプトの途中の出力を見ないため。
+  別のセッションの gradle やロックを、ユーザーに聞かずに止めたり消したりしない（`./gradlew --stop`・java を止める・ロックを消す
+  コマンドは、Claude Code のフック `.claude/hooks/guard-shared-processes.sh` が許可を聞く）。
 
 ## 並べ方の決まり
 
 - **同時に進めるのは 2 本まで**から始める。確認（コード・スマホ）が溜まるので、増やすのは詰まり具合を見てから。
+  引数なしの `run-build.sh` が始めに `parallel-check.sh` で、動いている worktree（`origin/main` より先のコミットか未コミットの変更がある。
+  本体を除く）が 2 つを超えたら警告する（手つかずで残った worktree は数えない）。
 - **DB のスキーマを変える Issue は同時に 1 つだけ**。端末の DB は入れ替えのたびにまっさらにする（下）ので困らないが、
   コードでは 2 つのブランチが同じ版の `MIGRATION_N_N+1` と `schemas/N+1.json` を作ってしまう。後からマージする方で版を
   付け直してマイグレーションと schema を作り直すことになり、「version を上げる前にコンパイルしない」の落とし穴もある。
+  この worktree と別の worktree の両方が DB を変えている（`PathlyDatabase.VERSION` か `android/app/schemas/` が分かれ目から変わっている。
+  未コミットも見る）と、`parallel-check.sh` が警告する。止めはしない（どちらを先にするかはユーザーと決める）。
 - 並べる Issue は**触る画面・層が離れたもの**を選ぶ。`strings.xml`・ナビゲーション・`README.md` の機能一覧・docs は
   どの Issue でも触りがちで、衝突しやすい。
 - **後からマージする側は、main を取り込み直してから**確かめる（build・スマホ）。instrumented test は全部を PR の CI が回すので、
@@ -53,8 +60,11 @@
   1 つだけなら子は立てず、頼まれたセッションが `EnterWorktree` で worktree を切って作業する。本体はいつも main のままにしておき、
   途中で別の Issue を頼まれたら、そちらを子のセッションに出す。
   worktree は `.claude/worktrees/` に作られる（`.git/info/exclude` で git の対象外）。
-- 始めたら **`.claude/skills/start-issue/setup-worktree.sh`** を 1 回。git に入らない `android/local.properties`
-  （Google Maps のキー）を本体からコピーする。無いとビルドは通るが、開発版の地図が出ない。
+- git に入らない `android/local.properties`（Google Maps のキー）は、worktree を作ったときに git の **post-checkout**
+  （`.githooks/`。`git worktree add` の直後だけ）が `setup-worktree.sh` で本体からコピーする。無いとビルドは通るが、開発版の地図が出ない。
+  Desktop・`EnterWorktree`・手で作る、のどれでも効く。漏れたら `setup-worktree.sh` を打つ（`run-build.sh`・`run-instrumented.sh` も、無ければ呼ぶ）。
+  没案: gradle の設定で本体を探す（ビルドの設定に git の探索が入り、暗黙の動きが増える）、Claude Code の SessionStart フック
+  （途中の `EnterWorktree` に効かない）。
 - main は本体で checkout されているので、worktree では `git checkout main` できない。ブランチは `origin/main` から切る
   （[start-issue](../../.claude/skills/start-issue/SKILL.md) の 5）。
 - gradle のビルド結果（`android/build`・`android/app/build`）は worktree ごとに別。最初のビルドは時間がかかる。
@@ -74,7 +84,8 @@
   [specs/backup.md](../specs/backup.md)）。読み込むたびに、リリース版の版からのマイグレーションを実データで確かめることにもなる。
 - アンインストールで開発版のデータは消える。残したいものがあれば、先に開発版から書き出してもらう。
 - 入っている開発版のコミットは、版名（`0.5.0+dev.3.abc1234` の `abc1234`）で分かる。どれに当たるかは
-  `installed-dev.sh` が見分ける（[phone-check](../../.claude/skills/phone-check/SKILL.md) の 2）。
+  `installed-dev.sh` が見分け、`install-dev.sh` がそれに従って入れる。スマホでアンインストールが要るときは止まり、
+  ユーザーの OK を取ってから `--uninstall` で入れ直す（[phone-check](../../.claude/skills/phone-check/SKILL.md) の 2）。
 - エミュレータのデータはテスト用なので、DB が同じでも祖先でなければアンインストールして入れる（分かれ道を増やさないため）。
 
 ## 採らなかった案（今は）
