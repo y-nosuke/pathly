@@ -1,3 +1,6 @@
 # Claude Code — 個人・ローカル設定（共有しない）
 .claude/settings.local.json
 .claude/scheduled_tasks.lock
+
+# 開発の道具（package.json。npm ci で入れる）
+node_modules/

@@ -102,7 +102,8 @@ pathly/
 │   └── assets/         # 画像・ロゴ
 ├── .github/            # GitHub Actions（CI・リリース）・Dependabot・PR テンプレート
 ├── .claude/            # Claude Code の設定（許可・フック）・スキル（skills/）・フックのスクリプト（hooks/）
-├── .githooks/          # Git フック（Markdown 整形）
+├── .githooks/          # Git フック（Markdown 整形・コミットや push の形式の検査）
+├── package.json        # 開発の道具の版（Markdown 整形の prettier）。npm ci で入れる
 ├── .vscode/            # エディタ設定（Prettier など）
 ├── CLAUDE.md           # 開発ガイド
 └── README.md
