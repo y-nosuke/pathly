@@ -224,7 +224,7 @@ PR を出す前に、ユーザーにコードと実機の動きを見てもら�
   DB の版がぶつかったら、こちらの版を付け直してマイグレーションと schema を作り直す（`docs/development/parallel.md`）。
 - `git push -u origin <ブランチ>` → `gh pr create --base main --head <ブランチ> --title ... --body-file ...`
 - Claude Desktop では、出したら Auto-fix を有効にする（CI を自分でポーリングしない。CLAUDE.md の「確かめ方」）。
-  Auto-fix で直したときの push も、`ask` の規則で毎回ユーザーの許可を待つ（席を外していればそこで止まる）。
+  Auto-fix で直したときの push は聞かずに出る（`ask` で止めるのはリリースのタグと main への push だけ）。自動マージの PR なら、CI が通ればその直しも入る。
 - **PR を出したら、Issue の完了の条件にチェックを付ける**（GitHub は自動では付けない）。確かめられた項目だけ `- [x]` にし、
   満たせなかった項目・`（マージ後）` の項目は `- [ ]` のまま、理由と次の手（`（マージ後）` なら「次の Issue に着手するときに一緒に確かめる」）をコメントに書く。
 
