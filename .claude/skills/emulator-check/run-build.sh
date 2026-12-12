@@ -8,6 +8,8 @@
 # それ以外は gradle の終了コードのまま。
 # 引数なしのときは、先に scripts/spec-test-map.mjs で仕様を指すコメントの切れを見る（切れていれば終了コード 1）。
 # 引数なしで gradle が通ったら、scripts/check-room-schemas.sh で Room のスキーマの上書きを見る（上書きされていれば終了コード 1）。
+# 引数なしで全部通ったら、始めたときの作業ツリーの中身を「通した印」に残す。git の pre-push が、push するコミットと
+# 印を比べる（scripts/check-conventions.mjs の checkBuilt。未コミットのまま回してから、コミットして push してよい）。
 # 別の worktree で run-build.sh・run-instrumented.sh が走っていれば、終わるまで待ってから始める
 # （LOCK_WAIT_MIN 分（既定 60）待っても順番が来なければ終了コード 123）。
 set -u
@@ -28,11 +30,19 @@ if [ $# -eq 0 ]; then
   pre_push=1
   set -- $PRE_PUSH_TASKS
   # 仕様（docs/specs）の見出しを指すコメントが切れていないか（数秒。CI の build でも見る）
-  spec_map="$(git rev-parse --show-toplevel)/scripts/spec-test-map.mjs"
+  root="$(git rev-parse --show-toplevel)"
+  spec_map="$root/scripts/spec-test-map.mjs"
   node "$spec_map" > /dev/null || {
     node "$spec_map" | sed -n '/指し先が/,$p'
     exit 1
   }
+  # 形式の検査（scripts/check-conventions.mjs）のテスト（1 秒ほど。CI の conventions でも見る）
+  node --test "$root/scripts/check-conventions.test.mjs" > /dev/null 2>&1 || {
+    node --test "$root/scripts/check-conventions.test.mjs" 2>&1 | sed -n '/failing tests/,$p'
+    exit 1
+  }
+  # 通した印に残す中身は、gradle の前に取る（回している間に書き換えたものは印に入れない）
+  built_tree=$(node "$root/scripts/check-conventions.mjs" build-tree) || built_tree=
 fi
 acquire_check_lock "run-build $*"
 start_gradle "$@"
@@ -43,6 +53,9 @@ tail -5 "$WATCH_LOG"
 # 版を上げずにコンパイルして、今の版の schemas/N.json が上書きされていないか（CI の build でも見る）
 if [ -n "$pre_push" ] && [ "$code" -eq 0 ]; then
   "$(git rev-parse --show-toplevel)/scripts/check-room-schemas.sh" || code=1
+fi
+if [ -n "$pre_push" ] && [ "$code" -eq 0 ] && [ -n "$built_tree" ]; then
+  node "$root/scripts/check-conventions.mjs" record-build "$built_tree"
 fi
 echo "exit=$code"
 exit "$code"

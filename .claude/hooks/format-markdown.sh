@@ -17,10 +17,8 @@ case "$f" in
 esac
 
 # Claude Desktop から呼ばれたフックの PATH には、fnm がシェルごとに足す node が無い。fnm の既定の版を足す。
-if ! command -v npx > /dev/null 2>&1 && [ -n "${APPDATA:-}" ]; then
-  d="$(cygpath "$APPDATA" 2> /dev/null)/fnm/aliases/default"
-  [ -x "$d/npx" ] && PATH="$d:$PATH"
-fi
+. "$(dirname "$0")/lib.sh"
+ensure_node
 
 if ! command -v npx > /dev/null 2>&1; then
   echo "Markdown を整形できなかった（フックの中で npx が見つからない）。npx --yes prettier --write \"$f\" を自分で打つ。" >&2

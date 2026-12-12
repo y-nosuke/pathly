@@ -1,0 +1,34 @@
+name: PR Conventions
+
+# PR のタイトル（<種類>(<範囲>): <日本語の要約>。リリースノートの 1 行になる）と、本文の Closes #N / Refs #N を見る。
+# 規則は scripts/check-conventions.mjs（git のフック・Claude Code のフックと同じ）。Web でタイトルを直したときも動く。
+# main の ruleset の必須チェック（conventions）。Dependabot の PR は飛ばす（飛ばした job は必須を満たす）。
+on:
+  pull_request:
+    branches: [main]
+    types: [opened, edited, synchronize, reopened]
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  conventions:
+    if: github.event.pull_request.user.login != 'dependabot[bot]'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Test the checker
+        run: node --test scripts/check-conventions.test.mjs
+
+      # タイトル・本文は環境変数で渡す（${{ }} をコマンドに直に埋めると、本文の中身がシェルで動く）
+      - name: Check PR title and body
+        env:
+          PR_TITLE: ${{ github.event.pull_request.title }}
+          PR_BODY: ${{ github.event.pull_request.body }}
+        run: node scripts/check-conventions.mjs pr

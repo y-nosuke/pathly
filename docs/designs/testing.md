@@ -100,6 +100,7 @@ debug APK（開発版 `com.pathly.debug`）と lint/test レポートをアー�
 > （見張り付きの `.claude/skills/emulator-check/run-build.sh` の既定）。整形・コンパイル（本体・ユニットテスト・androidTest）・
 > ユニットテストを見て、通ったら Room のスキーマの上書き（`scripts/check-room-schemas.sh`）も見る。`test` だけでは整形（`spotlessKotlinCheck`）を、本体のコンパイルだけではテストのコンパイルを見逃して
 > CI で落ちる（どちらも実際に落としたことがある）。整形の崩れは `./gradlew spotlessApply` で直る。
+> 通さずに push すると git の pre-push が止める（通した中身の印と比べる。[branch-and-pr.md](../development/branch-and-pr.md) の「形式の検査」）。
 >
 > **lint・release 版（コンパイル・`lintVitalRelease`・R8）・APK の組み立ては手元で回さず、CI の `build` に任せる**（#280）。
 > 手元（Windows のノート）で `./gradlew build` を回すと 30 分近くかかり、手元の確認は 1〜2 分で済む。Claude が打たないよう、`.claude/settings.json` の `deny` で拒む。CI の `build` は 9〜13 分で、
@@ -109,7 +110,7 @@ debug APK（開発版 `com.pathly.debug`）と lint/test レポートをアー�
 
 インストルメンテーションテストは、同じワークフローの別ジョブ（`instrumented-test`）が **CI のエミュレータ（API 36）で回す**。
 `build` と並行で走るので待ち時間は延びない。レポートはアーティファクト（`instrumented-test-reports`）に残る。
-main の ruleset で **`build` と `instrumented-test` の両方が必須**（どちらかが落ちている・終わっていないとマージできない →
+main の ruleset で **`build` と `instrumented-test` の両方が必須**（PR の形式の `conventions` も必須）（どちらかが落ちている・終わっていないとマージできない →
 [branch-and-pr.md](../development/branch-and-pr.md) の「main の守り」）。
 手元で回すときは、Wi-Fi でつないだスマホを巻き込まないよう `ANDROID_SERIAL=emulator-5554` を付けて
 `./gradlew connectedDebugAndroidTest` を実行する。手元では変えた画面のクラス（DB を変えたら `com.pathly.data` のパッケージ）だけを回し、

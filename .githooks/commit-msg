@@ -1,0 +1,12 @@
+#!/usr/bin/env bash
+# コミットメッセージの形式（<種類>(<範囲>): <日本語の要約>）を見る。規則は scripts/check-conventions.mjs。
+# 有効化（クローンごとに 1 回）: git config core.hooksPath .githooks
+# フックは core.hooksPath の指す .githooks（この PC では本体の絶対パス。worktree にも写る）から呼ばれるので、
+# スクリプトはフックと同じ checkout のものを使う（古いブランチの worktree にスクリプトが無くても動く）。
+root=$(cd "$(dirname "$0")/.." && pwd)
+. "$root/.claude/hooks/lib.sh"
+if ! ensure_node; then
+  echo "commit-msg: node が見つからないため、コミットメッセージの形式の検査をスキップしました" >&2
+  exit 0
+fi
+exec node "$root/scripts/check-conventions.mjs" commit-msg "$1"
