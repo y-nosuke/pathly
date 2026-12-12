@@ -55,6 +55,11 @@ jobs:
       - name: Build, test and lint
         run: ./gradlew build
 
+      # 版を上げずにコンパイルして、もうある版の schemas/N.json が上書きされていないか（build の後に見る。docs/designs/testing.md の「CI と push 前のゲート」）
+      - name: Check Room schemas
+        working-directory: .
+        run: scripts/check-room-schemas.sh
+
       - name: Upload debug APK
         uses: actions/upload-artifact@v7
         with:

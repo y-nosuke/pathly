@@ -5,7 +5,7 @@ Pathly のログ出力の方針。デバッグしやすさとコードの読み�
 
 ## Logger の使い方
 
-`android.util.Log` を直接呼ばず、`com.pathly.util.Logger` を使う。
+`android.util.Log` を直接呼ばず、`com.pathly.util.Logger` を使う（`import android.util.Log` はユニットテストの `ArchitectureTest` で落ちる。例外は `Logger.kt` と、WorkManager に `Log` の定数を渡す `PathlyApplication.kt`）。
 **クラスごとにインスタンスを 1 つ持つ**スタイル（タグを毎回書かない）。
 
 ```kotlin

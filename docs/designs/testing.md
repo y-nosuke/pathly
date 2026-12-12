@@ -5,10 +5,10 @@
 
 ## 置き場所と使い分け
 
-| 種類                     | 場所                   | 実行                | 対象                                                  |
-| ------------------------ | ---------------------- | ------------------- | ----------------------------------------------------- |
-| ユニットテスト           | `app/src/test/`        | JVM（数秒）         | ドメイン・UseCase・Repository・ViewModel              |
-| インストルメンテーション | `app/src/androidTest/` | 実機/エミュ（数分） | DAO・マイグレーション・取り消しのある変更・Compose UI |
+| 種類                     | 場所                   | 実行                | 対象                                                   |
+| ------------------------ | ---------------------- | ------------------- | ------------------------------------------------------ |
+| ユニットテスト           | `app/src/test/`        | JVM（数秒）         | ドメイン・UseCase・Repository・ViewModel・コードの約束 |
+| インストルメンテーション | `app/src/androidTest/` | 実機/エミュ（数分） | DAO・マイグレーション・取り消しのある変更・Compose UI  |
 
 **判断基準は「実際の Android が要るか」だけ**。Room の SQL・マイグレーション・外部キーの挙動は実際の SQLite が要るので
 androidTest、それ以外はモックで JVM に寄せる。
@@ -28,6 +28,21 @@ androidTest、それ以外はモックで JVM に寄せる。
   CI の `build` の最初と、`run-build.sh`（引数なし）で回る。仕様の見出しを変えたら、指しているコメントも直す。
 - `--list` で節ごとに指しているテストを、`--untested <名前>` でテストが指していない節を出す。テストの無い節があっても落とさない
   （画面の並びや「現状しないこと」のように、テストにしない節もある）。仕様を直す Issue では、直した節にテストがあるかをここで見る。
+
+## コードの約束を確かめるテスト
+
+`CLAUDE.md` の約束のうち機械で見られるものは、ユニットテストと検査で止める（→ [ADR-0071](../adr/0071-architecture-tests-with-konsist.md)）。
+落ちたときの文に直し方と理由の docs を書く（読むのは Claude）。
+
+- `architecture/ArchitectureTest`（[Konsist](https://docs.konsist.lemonappdev.com/)。`src/main` のソースを読む）: LiveData・`android.util.Log` の import
+  （例外は `Logger.kt`・`PathlyApplication.kt`）、層の向き（[architecture.md](architecture.md) の「レイヤーと依存の向き」）、`@HiltViewModel`。
+  ソースが読めず対象が空のまま素通りしないよう、対象の数も見る。
+- `data/local/migration/MigrationChainTest`: `ALL_MIGRATIONS` が 1 から `PathlyDatabase.VERSION` まで途切れずにつながる。
+- `data/backup/PrefsNamesTest`: `getSharedPreferences` に渡すのは `PREFS_NAME` という名前の定数だけで、その値がすべて
+  `DataBackupManager.PREFS_NAMES`（書き出しの対象）にある。
+- `scripts/check-room-schemas.sh`: `origin/main` にある `schemas/N.json` の `identityHash` が変わった・ファイルが消えたら落ちる
+  （版を上げずにコンパイルして上書きした）。JSON の書き方だけの変更は通す。gradle の後に見るので、`run-build.sh`（引数なし）と
+  CI の `build` の `./gradlew build` の後で回る。
 
 ## 層ごとの方針
 
@@ -66,6 +81,8 @@ Repository をモックし、`StateFlow` の遷移を見る。**Android framewor
 - DAO はインメモリ DB（`Room.inMemoryDatabaseBuilder`）。`@After` で必ず `close()`。
 - **マイグレーションは `MigrationTest` で全バージョン連鎖を検証する**（`room-testing` の `MigrationTestHelper`）。
   破壊的フォールバックを無効にしているので、これが落ちるとユーザーの手元でアプリが起動しなくなる。
+  `ALL_MIGRATIONS` に抜けが無いかはユニットテストの `MigrationChainTest`、版を上げずにコンパイルして `schemas/N.json` を
+  上書きしていないかは `scripts/check-room-schemas.sh` が見る（上の「コードの約束を確かめるテスト」）。
 
 ### Compose UI（androidTest）
 
@@ -81,7 +98,7 @@ debug APK（開発版 `com.pathly.debug`）と lint/test レポートをアー�
 
 > **push 前は手元で `spotlessCheck testDebugUnitTest compileDebugAndroidTestKotlin` を通すこと**
 > （見張り付きの `.claude/skills/emulator-check/run-build.sh` の既定）。整形・コンパイル（本体・ユニットテスト・androidTest）・
-> ユニットテストを見る。`test` だけでは整形（`spotlessKotlinCheck`）を、本体のコンパイルだけではテストのコンパイルを見逃して
+> ユニットテストを見て、通ったら Room のスキーマの上書き（`scripts/check-room-schemas.sh`）も見る。`test` だけでは整形（`spotlessKotlinCheck`）を、本体のコンパイルだけではテストのコンパイルを見逃して
 > CI で落ちる（どちらも実際に落としたことがある）。整形の崩れは `./gradlew spotlessApply` で直る。
 >
 > **lint・release 版（コンパイル・`lintVitalRelease`・R8）・APK の組み立ては手元で回さず、CI の `build` に任せる**（#280）。

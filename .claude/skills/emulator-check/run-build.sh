@@ -7,6 +7,7 @@
 # ログが WATCH_STALL_MIN 分（既定 10）増えなければ止まったとみなし、gradle を止めて終了コード 124 で終える。
 # それ以外は gradle の終了コードのまま。
 # 引数なしのときは、先に scripts/spec-test-map.mjs で仕様を指すコメントの切れを見る（切れていれば終了コード 1）。
+# 引数なしで gradle が通ったら、scripts/check-room-schemas.sh で Room のスキーマの上書きを見る（上書きされていれば終了コード 1）。
 # 別の worktree で run-build.sh・run-instrumented.sh が走っていれば、終わるまで待ってから始める
 # （LOCK_WAIT_MIN 分（既定 60）待っても順番が来なければ終了コード 123）。
 set -u
@@ -21,8 +22,10 @@ stall_handler() {
 }
 
 PRE_PUSH_TASKS="spotlessCheck testDebugUnitTest compileDebugAndroidTestKotlin"
+pre_push=
 # shellcheck disable=SC2086
 if [ $# -eq 0 ]; then
+  pre_push=1
   set -- $PRE_PUSH_TASKS
   # 仕様（docs/specs）の見出しを指すコメントが切れていないか（数秒。CI の build でも見る）
   spec_map="$(git rev-parse --show-toplevel)/scripts/spec-test-map.mjs"
@@ -37,5 +40,9 @@ watch_gradle
 code=$?
 [ -n "${STALLED:-}" ] && exit "$code"
 tail -5 "$WATCH_LOG"
+# 版を上げずにコンパイルして、今の版の schemas/N.json が上書きされていないか（CI の build でも見る）
+if [ -n "$pre_push" ] && [ "$code" -eq 0 ]; then
+  "$(git rev-parse --show-toplevel)/scripts/check-room-schemas.sh" || code=1
+fi
 echo "exit=$code"
 exit "$code"
