@@ -39,9 +39,16 @@ PR の中のコミットは、それぞれの中身に合った種類で分け�
 - Claude Desktop が自動で付ける `claude/…` の名前は、PR を作る前に付け直す（`git branch -m`）。
 - **小さな修正のたびにブランチを切らない。** 同じ種類の小さな変更（開発環境・Claude の設定やスキル・ドキュメントの手直しなど）は、
   開いている同じ種類のブランチ・PR にまとめる（PR のタイトルは中身に合わせて直す）。機能や修正とは混ぜない。
-- **例外: 作業中に気づいた開発の決まりの書き足しは、その PR に入れてよい。** 対象は CLAUDE.md・スキル（`.claude/skills/`）・`docs/development/` だけ。
+- **例外: 作業中に気づいた開発の決まりの書き足しは、その PR に入れてよい。** 対象は CLAUDE.md・スキル（`.claude/skills/`）・
+  Claude の設定（`.claude/settings.json`・`.claude/hooks/`）・`docs/development/` だけ。
   `docs(claude): …` などの**別のコミット**にし、PR 本文の変更内容に一言書く。コード・仕様（`docs/specs/`）・設計（`docs/designs/`）の
   関係ない直しは混ぜない（その Issue の範囲の外なら、別の Issue にする）。気づくたびに Issue・PR を分けると手間で、書き忘れるため。
+  - **Claude は、これに当たるものを別の Issue・別の PR にするかをユーザーに聞かない**（その PR に入れると決めて進め、コミットの確認で一緒に見せる）。
+  - 開発の決まりだけの PR に、関係のない Issue の `Refs` を付けて分けない（受け持つ完了の条件が無く、Issue の中身もぼやける）。
+    今の PR のマージを待たずに main に入れたいときは、その決まりの Issue を立てて別の PR にする（下の「PR は必ず Issue に結ぶ」）。
+  - マージされるまでの間、決まりを Claude のメモリに置いてつながない（置き場が 2 つになり、消し忘れる。設定はメモリでは効かない）。
+    書いた作業場所ではすぐ効く。並行している別のセッションにも効かせたいときは、そのセッションに伝える。
+  - リリースノート（PR のタイトル）に載らなくてよい。アプリの変更ではないため。
 
 ---
 
@@ -79,7 +86,8 @@ PR の中のコミットは、それぞれの中身に合った種類で分け�
   **PR タイトルはそのままリリースノートの 1 行になる**（[release.md](../designs/release.md)）ので、
   後から読んで何が変わったか分かる書き方にする。
 - 本文は [PR テンプレート](../../.github/pull_request_template.md) に沿って、概要・変更内容・検証を書く。
-  対応する Issue があれば `Closes #番号` で結ぶ（→ [issues-and-adr.md](issues-and-adr.md)）。
+  **PR は必ず Issue に結ぶ**（`Closes #番号`。一部だけなら `Refs #番号` → [issues-and-adr.md](issues-and-adr.md)）。何の作業の PR かを Issue から辿れるようにするため。
+  小さな直しでも、Issue の無い PR は出さない（先に Issue を立てる）。Dependabot の PR だけは例外。
 - **push 前に手元の確認（`run-build.sh`。整形・ユニットテスト・androidTest のコンパイル）を通す**。lint・release 版は CI の `build` に任せる（[testing.md](../designs/testing.md#ci-と-push-前のゲート)）。
 - 1 つの PR は 1 つの目的に絞る（作業中に気づいた開発の決まりの書き足しは例外。→ 上の「ブランチ名」）。
 
