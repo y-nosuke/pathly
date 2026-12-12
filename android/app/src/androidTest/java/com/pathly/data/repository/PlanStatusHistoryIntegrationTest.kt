@@ -12,7 +12,6 @@ import com.pathly.domain.model.PlanGroup
 import com.pathly.domain.model.PlanStatus
 import com.pathly.domain.model.PlanStatusReason
 import com.pathly.domain.model.PlanTrackSource
-import com.pathly.domain.model.PlanVersionReason
 import com.pathly.domain.model.newPlanDetail
 import com.pathly.domain.model.withDates
 import com.pathly.domain.model.withPlacesAdded
@@ -38,7 +37,6 @@ import java.util.Date
 class PlanStatusHistoryIntegrationTest {
 
   private lateinit var database: PathlyDatabase
-  private lateinit var history: PlanHistory
   private lateinit var plans: PlanTestWindow
   private val clock = MutableTestClock()
   private lateinit var trackRecording: TrackRecordingUseCase
@@ -54,7 +52,6 @@ class PlanStatusHistoryIntegrationTest {
       .allowMainThreadQueries()
       .build()
     val kit = PlaceAggregateTestKit(database, clock = clock)
-    history = kit.planHistory
     setNow(today, 12)
     plans = kit.planWindow
     trackRecording = TrackRecordingUseCase(kit.unitOfWork, kit.tracks, kit.clock)
@@ -92,7 +89,7 @@ class PlanStatusHistoryIntegrationTest {
     plans.linkTrack(planId, track, PlanTrackSource.START)
     assertEquals(PlanStatus.TRAVELING, statusOf(planId))
 
-    trackRecording.finish(track, Date.from(history.now()))
+    trackRecording.finish(track, Date.from(clock.now))
 
     assertEquals("止めても旅行中のまま（完了にするかは聞く）", PlanStatus.TRAVELING, statusOf(planId))
     assertEquals(listOf("TRAVELING" to "LINKED"), changes(planId))
@@ -258,28 +255,8 @@ class PlanStatusHistoryIntegrationTest {
     assertEquals(PlanStatus.CANCELLED, statusOf(planId))
   }
 
-  @Test
-  fun autoVersions_recordTheChangedContent_andCanBeRemovedOnUndo() = runTest {
-    val a = insertPlace("A")
-    val b = insertPlace("B")
-    val planId = plans.savePlan(newPlanDetail("計画").withPlacesAdded(1, listOf(place(a), place(b))) { nextId-- }, null)
-
-    database.placeDao().deleteById(a)
-    val ids = history.recordAutoVersions(listOf(planId, planId), PlanVersionReason.PLACE_DELETED)
-
-    val versions = database.planDao().getVersions(planId)
-    assertEquals(1, ids.size)
-    assertEquals(PlanVersionReason.PLACE_DELETED.name, versions.last().reason)
-    assertEquals(listOf("B"), PlanVersionCodec.decode(versions.last().json)!!.items.map { it.placeName })
-    assertTrue("中身が変わらなければ作らない", history.recordAutoVersions(listOf(planId), PlanVersionReason.PLACE_DELETED).isEmpty())
-
-    history.deleteVersions(ids)
-    assertEquals(1, database.planDao().getVersions(planId).size)
-  }
-
   private fun setNow(day: LocalDate, hour: Int) {
     val instant = day.atTime(hour, 0).atZone(zone).toInstant()
-    history.now = { instant }
     clock.now = instant
   }
 

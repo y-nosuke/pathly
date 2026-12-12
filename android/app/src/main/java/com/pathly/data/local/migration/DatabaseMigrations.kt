@@ -771,6 +771,60 @@ object DatabaseMigrations {
     db.execSQL("CREATE UNIQUE INDEX IF NOT EXISTS `index_plan_drafts_planId` ON `plan_drafts` (`planId`)")
   }
 
+  /**
+   * v28 → v29（→ adr/0070・#367）: 場所をまたぐ 2 本の外部キーを、確認を遅らせた NO ACTION（`DEFERRABLE INITIALLY DEFERRED`）にする。
+   * - `stops.placeId` → `places`: NO ACTION（すぐ確かめる）から。場所をまとめると、立ち寄りを付け替えるポリシーが同じトランザクションで直す。
+   * - `plan_items.placeId` → `places`: CASCADE から。場所をまとめる・消すと、計画の行を付け替える・消すポリシーが同じトランザクションで直す。
+   * 直し忘れた道があれば、コミットのときに外部キーの違反になって全部戻る。
+   * SQLite は外部キーを ALTER で変えられないので、表を作り直して行を移す（id も中身もそのまま）。
+   * マイグレーションの間は外部キーの確認が切れている（Room が有効にするのは開いた後）ので、`wishlist_fulfillments` が指す `stops` を作り直してよい。
+   */
+  val MIGRATION_28_29 = loggedMigration(28, 29) { db ->
+    db.execSQL(
+      "CREATE TABLE IF NOT EXISTS `stops_new` (" +
+        "`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, " +
+        "`placeId` INTEGER NOT NULL, " +
+        "`trackId` INTEGER NOT NULL, " +
+        "`arrivalTime` INTEGER NOT NULL, " +
+        "`departureTime` INTEGER NOT NULL, " +
+        "`note` TEXT, " +
+        "`createdAt` INTEGER NOT NULL, " +
+        "FOREIGN KEY(`trackId`) REFERENCES `gps_tracks`(`id`) ON UPDATE NO ACTION ON DELETE CASCADE , " +
+        "FOREIGN KEY(`placeId`) REFERENCES `places`(`id`) ON UPDATE NO ACTION ON DELETE NO ACTION DEFERRABLE INITIALLY DEFERRED)",
+    )
+    db.execSQL(
+      "INSERT INTO `stops_new` (`id`, `placeId`, `trackId`, `arrivalTime`, `departureTime`, `note`, `createdAt`) " +
+        "SELECT `id`, `placeId`, `trackId`, `arrivalTime`, `departureTime`, `note`, `createdAt` FROM `stops`",
+    )
+    db.execSQL("DROP TABLE `stops`")
+    db.execSQL("ALTER TABLE `stops_new` RENAME TO `stops`")
+    db.execSQL("CREATE INDEX IF NOT EXISTS `index_stops_placeId` ON `stops` (`placeId`)")
+    db.execSQL("CREATE INDEX IF NOT EXISTS `index_stops_trackId` ON `stops` (`trackId`)")
+
+    db.execSQL(
+      "CREATE TABLE IF NOT EXISTS `plan_items_new` (" +
+        "`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, " +
+        "`planId` INTEGER NOT NULL, " +
+        "`dayIndex` INTEGER NOT NULL, " +
+        "`position` INTEGER NOT NULL, " +
+        "`placeId` INTEGER, " +
+        "`title` TEXT, " +
+        "`note` TEXT, " +
+        "`plannedTime` INTEGER, " +
+        "`stayMinutes` INTEGER, " +
+        "FOREIGN KEY(`planId`) REFERENCES `plans`(`id`) ON UPDATE NO ACTION ON DELETE CASCADE , " +
+        "FOREIGN KEY(`placeId`) REFERENCES `places`(`id`) ON UPDATE NO ACTION ON DELETE NO ACTION DEFERRABLE INITIALLY DEFERRED)",
+    )
+    db.execSQL(
+      "INSERT INTO `plan_items_new` (`id`, `planId`, `dayIndex`, `position`, `placeId`, `title`, `note`, `plannedTime`, `stayMinutes`) " +
+        "SELECT `id`, `planId`, `dayIndex`, `position`, `placeId`, `title`, `note`, `plannedTime`, `stayMinutes` FROM `plan_items`",
+    )
+    db.execSQL("DROP TABLE `plan_items`")
+    db.execSQL("ALTER TABLE `plan_items_new` RENAME TO `plan_items`")
+    db.execSQL("CREATE INDEX IF NOT EXISTS `index_plan_items_planId` ON `plan_items` (`planId`)")
+    db.execSQL("CREATE INDEX IF NOT EXISTS `index_plan_items_placeId` ON `plan_items` (`placeId`)")
+  }
+
   val ALL_MIGRATIONS = arrayOf(
     MIGRATION_1_2,
     MIGRATION_2_3,
@@ -799,6 +853,7 @@ object DatabaseMigrations {
     MIGRATION_25_26,
     MIGRATION_26_27,
     MIGRATION_27_28,
+    MIGRATION_28_29,
     // 将来のマイグレーションをここに追加
   )
 }

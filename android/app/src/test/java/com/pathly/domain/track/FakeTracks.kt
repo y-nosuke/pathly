@@ -36,6 +36,9 @@ class FakeTrackRepository : TrackRepository {
   /** 全部の経路の立ち寄り。 */
   fun allStops(): List<Stop> = stored.values.flatMap { it.stops }
 
+  /** [placeId] の場所の立ち寄りがある経路。 */
+  fun tracksWithStopsAt(placeId: PlaceId): List<TrackId> = stored.values.filter { t -> t.stops.any { it.placeId == placeId } }.mapNotNull { it.id }
+
   /** テストの前提として置く（id の無い立ち寄りには id を振る）。 */
   fun put(track: Track) {
     val id = checkNotNull(track.id)
@@ -81,7 +84,7 @@ class TrackBackedPlaceStopsQueries(private val tracks: FakeTrackRepository) : Pl
     }
   }
 
-  override suspend fun placesToReconcileWishes(): List<PlaceId> = tracks.allStops().map { it.placeId }.distinct()
+  override suspend fun tracksWithStopsAt(placeId: PlaceId): List<TrackId> = tracks.tracksWithStopsAt(placeId)
 }
 
 /** 受けたイベントを覚えるだけのポリシー（どの操作がどのイベントを出したかを確かめる）。 */

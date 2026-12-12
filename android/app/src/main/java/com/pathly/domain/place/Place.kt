@@ -30,7 +30,7 @@ class Place(
   override val id: PlaceId,
   /** 同定に使うアンカー。作ったときに決まり、変えない（→ adr/0023）。 */
   val anchor: Coordinate,
-  val source: PlaceSource,
+  source: PlaceSource,
   name: PlaceName?,
   note: Note?,
   region: ResolvedRegion?,
@@ -45,6 +45,10 @@ class Place(
 
   /** 引いた地域（`places` の地域の列。Geocoder の住所のまま持ち、揃えるのは読むとき → [PlaceRegion.of]）。 */
   data class ResolvedRegion(val region: PlaceRegion, val resolvedAt: Instant)
+
+  /** 由来。自分で作った（[PlaceSource.USER]）場所は自動では回収しない。USER から DETECTED には戻さない。 */
+  var source: PlaceSource = source
+    private set
 
   /** 自分で付けた名前。null は未命名（Google の施設名は [facility] にある）。 */
   var name: PlaceName? = name
@@ -257,6 +261,90 @@ class Place(
   fun resolveRegion(region: PlaceRegion, now: Instant) {
     this.region = ResolvedRegion(region, now)
     record(PlaceRegionResolved(id))
+  }
+
+  // ---- まとめる・消す（→ adr/0037・docs/specs/places.md の「手で場所をまとめる」「消す」） ----
+
+  /**
+   * [other] をこの場所に吸い込む（[other] は消える → [PlaceMerged]）。決まりは adr/0037:
+   *
+   * - 名前はこの場所を優先し、空なら [other] のものを使う。メモは両方にあればつなげる（この場所が先）。
+   * - 行きたい・手動の訪問済みの印は、どちらかにあれば付ける。行きたいが両方にあれば、優先度は高い方。
+   * - 行きたいの履歴は、[other] の回もこの場所の回にする。
+   * - 施設の紐付けはこの場所を優先し、無ければ [other] のものを移す（[other] からは外す。施設は 1 つの場所にしか付かない）。
+   * - どちらかが自分で作った場所（USER）なら、この場所も USER にする（自動の回収から守る）。
+   *
+   * 立ち寄り・計画の行は、ほかの集約にあるので [PlaceMerged] を受けたポリシーが付け替える。
+   * [other] の行を消すのは呼び出し側（`UnitOfWorkScope.delete`）。**[other] を先に保存**してから、この場所を保存する
+   * （[other] から外した施設を、この場所に付けるため）。
+   *
+   * @return 吸い込んだら true。同じ場所なら false で、何も変えない。
+   */
+  fun absorb(other: Place, now: Instant): Boolean {
+    if (other.id == id) return false
+    name = name ?: other.name
+    note = Note.of(listOfNotNull(note?.value, other.note?.value).joinToString("\n"))
+    if (other.source == PlaceSource.USER) source = PlaceSource.USER
+
+    val otherWish = other.wish
+    val currentWish = wish
+    when {
+      otherWish == null -> Unit
+
+      // 行の id は付け替えず、この場所の新しい行にする（相手の行は相手と一緒に消える）。
+      currentWish == null -> wish = otherWish.copy(rowId = null)
+
+      otherWish.priority.value > currentWish.priority.value -> wish = currentWish.copy(priority = otherWish.priority, updatedAt = now)
+    }
+    if (visitedMarkedAt == null) visitedMarkedAt = other.visitedMarkedAt
+    fulfillments = fulfillments + other.fulfillments.map { it.copy(rowId = null) }
+
+    val otherFacility = other.facility
+    if (facility == null && otherFacility != null) {
+      facility = otherFacility
+      if (resolution == null) resolution = FacilityResolution(resolvedAt = other.resolution?.resolvedAt ?: now)
+    }
+    other.facility = null
+    updatedAt = now
+    other.record(PlaceMerged(other.id, id))
+    return true
+  }
+
+  /**
+   * 聞かずにほかの場所へまとめてよいか（同じ施設と分かったときの自動のまとめ → adr/0037・adr/0050）。
+   * 名前・メモ・行きたい・行きたいの履歴・訪問済みの印が何も無く、計画にも入っていない（[inPlan]）なら、まとめても失うものが無い。
+   * 中身を入れた場所は、名前・メモが相手に混ざって分け直せないので聞く。由来（USER／DETECTED）は見ない。
+   */
+  fun isMergeableWithoutAsking(inPlan: Boolean): Boolean = name == null &&
+    note == null &&
+    wish == null &&
+    fulfillments.isEmpty() &&
+    visitedMarkedAt == null &&
+    !inPlan
+
+  /**
+   * 手で消す（→ [PlaceDeleted]。行きたい・訪問済みの印・行きたいの履歴・施設の紐付けも一緒に消える。計画の行はポリシーが消す）。
+   * **立ち寄りのある場所は消せない**（立ち寄りの記録は残す方針）。行を消すのは呼び出し側（`UnitOfWorkScope.delete`）。
+   *
+   * @return 消してよければ true。立ち寄りがあれば false で、何も変えない。
+   */
+  fun delete(stops: PlaceStops): Boolean {
+    if (stops.any) return false
+    record(PlaceDeleted(id))
+    return true
+  }
+
+  /**
+   * どこからも使われなくなった自動の場所を回収する（立ち寄りが変わった後に、ポリシーから呼ぶ → [PlaceDeleted]）。
+   * 回収するのは、検出が作った場所（DETECTED）で、立ち寄り・行きたい・行きたいの履歴・計画（[inPlan]）のどれからも使われていないものだけ。
+   * 自分で作った場所（USER）は、使われていなくても残す。行を消すのは呼び出し側（`UnitOfWorkScope.delete`）。
+   *
+   * @return 回収するなら true。
+   */
+  fun recycleIfUnused(stops: PlaceStops, inPlan: Boolean): Boolean {
+    if (source != PlaceSource.DETECTED || stops.any || wish != null || fulfillments.isNotEmpty() || inPlan) return false
+    record(PlaceDeleted(id))
+    return true
   }
 
   private fun touched(now: Instant) {

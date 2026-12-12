@@ -1,5 +1,6 @@
 package com.pathly.di
 
+import com.pathly.data.repository.PlaceStopSession
 import com.pathly.data.repository.PlanHistory
 import com.pathly.data.repository.RoomPlaceRepository
 import com.pathly.data.repository.RoomPlaceStopsQueries
@@ -13,12 +14,16 @@ import com.pathly.domain.plan.PlanDraftRepository
 import com.pathly.domain.plan.PlanHistoryWriter
 import com.pathly.domain.plan.PlanRepository
 import com.pathly.domain.policy.PlanHistoryProjection
+import com.pathly.domain.policy.PlanItemsOfPlacePolicy
 import com.pathly.domain.policy.Policy
 import com.pathly.domain.policy.ReconcileWishesPolicy
+import com.pathly.domain.policy.RecycleUnusedPlacesPolicy
+import com.pathly.domain.policy.RepointMergedPlaceStopsPolicy
 import com.pathly.domain.policy.UnlinkDeletedTrackPolicy
 import com.pathly.domain.query.PlaceStopsQueries
 import com.pathly.domain.shared.WriteLock
 import com.pathly.domain.track.TrackRepository
+import com.pathly.domain.usecase.LiveStopPlaces
 import com.pathly.domain.usecase.StopPlaces
 import dagger.Binds
 import dagger.Module
@@ -88,6 +93,23 @@ abstract class UnitOfWorkModule {
   @Binds
   @IntoSet
   abstract fun bindPlanHistoryProjection(projection: PlanHistoryProjection): Policy
+
+  @Binds
+  @IntoSet
+  abstract fun bindRepointMergedPlaceStopsPolicy(policy: RepointMergedPlaceStopsPolicy): Policy
+
+  @Binds
+  @IntoSet
+  abstract fun bindPlanItemsOfPlacePolicy(policy: PlanItemsOfPlacePolicy): Policy
+
+  @Binds
+  @IntoSet
+  abstract fun bindRecycleUnusedPlacesPolicy(policy: RecycleUnusedPlacesPolicy): Policy
+
+  /** 場所をまとめたときに、記録中の滞在が覚えている場所を差し替える口（つなぎ → [LiveStopPlaces]。#368 で記録の集約に移す）。 */
+  @Binds
+  @Singleton
+  abstract fun bindLiveStopPlaces(session: PlaceStopSession): LiveStopPlaces
 
   companion object {
     /** 集約・ポリシーに渡す「今」（テストでは決まった時刻の Clock に差し替える）。 */

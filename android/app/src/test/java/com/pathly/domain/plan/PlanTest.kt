@@ -3,6 +3,8 @@ package com.pathly.domain.plan
 import com.pathly.domain.model.PlanStatus
 import com.pathly.domain.model.PlanStatusReason
 import com.pathly.domain.model.PlanTrackSource
+import com.pathly.domain.model.PlanVersionReason
+import com.pathly.domain.shared.PlaceId
 import com.pathly.domain.shared.PlanId
 import com.pathly.domain.shared.TrackId
 import org.junit.Assert.assertEquals
@@ -143,5 +145,32 @@ class PlanTest {
     assertEquals(PlanStatus.PLANNING, plan.status)
     assertEquals(1, plan.content.dayCount)
     assertTrue(plan.pullEvents().isEmpty())
+  }
+
+  @Test
+  fun `場所をまとめたら行を付け替え、理由付きで保存を知らせる（更新日時は変えない）`() {
+    val plan = testPlan(content = testContent(items = listOf(testItem(1, 0, 10, id = 1), testItem(1, 1, 20, id = 2))))
+
+    assertTrue(plan.repointPlace(PlaceId(10), PlaceId(30), pat(5)))
+
+    assertEquals(listOf(PlaceId(30), PlaceId(20)), plan.content.items.map { it.placeId })
+    assertEquals(listOf(1L, 2L), plan.content.items.map { it.id })
+    assertEquals(P0, plan.updatedAt)
+    assertEquals(listOf(PlanSaved(planId, pat(5), null, PlanVersionReason.PLACE_MERGED)), plan.pullEvents())
+    assertFalse("使っていない場所なら何もしない", plan.repointPlace(PlaceId(99), PlaceId(30), pat(6)))
+    assertTrue(plan.pullEvents().isEmpty())
+  }
+
+  @Test
+  fun `場所を消したら行を消して詰め、理由付きで保存を知らせる`() {
+    val plan = testPlan(content = testContent(items = listOf(testItem(1, 0, 10, id = 1), testItem(1, 1, 20, id = 2), testItem(1, 2, 10, id = 3))))
+
+    assertTrue(plan.removePlace(PlaceId(10), pat(5)))
+
+    assertEquals(listOf(2L), plan.content.items.map { it.id })
+    assertEquals(listOf(0), plan.content.items.map { it.position })
+    assertEquals(P0, plan.updatedAt)
+    assertEquals(listOf(PlanSaved(planId, pat(5), null, PlanVersionReason.PLACE_DELETED)), plan.pullEvents())
+    assertFalse(plan.removePlace(PlaceId(10), pat(6)))
   }
 }

@@ -3,7 +3,6 @@ package com.pathly.data.repository
 import com.pathly.data.local.dao.GooglePlaceDao
 import com.pathly.data.local.dao.PlaceDao
 import com.pathly.data.local.dao.PlaceResolutionDao
-import com.pathly.data.local.dao.StopDao
 import com.pathly.data.local.entity.GooglePlaceEntity
 import com.pathly.data.local.entity.PlaceEntity
 import com.pathly.data.local.entity.PlaceResolutionEntity
@@ -18,13 +17,12 @@ import javax.inject.Inject
 import javax.inject.Singleton
 
 /**
- * [StopPlaces] の実装（つなぎ）。今の場所の確保・施設の焼き込み・片付けの処理（[PlaceOperations]）を、立ち寄りのアプリケーションサービスから使う。
- * 呼び出しは Unit of Work の中（ロックを持ったまま）。場所の集約に移すのは #367・#368。
+ * [StopPlaces] の実装（つなぎ）。今の場所の確保・施設の焼き込みの処理（[PlaceOperations]）を、立ち寄りのアプリケーションサービスから使う。
+ * 呼び出しは Unit of Work の中（ロックを持ったまま）。場所の集約に移すのは #368。
  */
 @Singleton
 class RoomStopPlaces @Inject constructor(
   private val placeDao: PlaceDao,
-  private val stopDao: StopDao,
   private val placeResolutionDao: PlaceResolutionDao,
   private val googlePlaceDao: GooglePlaceDao,
   private val places: PlaceOperations,
@@ -106,16 +104,6 @@ class RoomStopPlaces @Inject constructor(
     )
     placeResolutionDao.upsert(PlaceResolutionEntity(placeId, Date()))
     return PlaceId(placeId)
-  }
-
-  override suspend fun isDisposable(placeId: PlaceId): Boolean {
-    val place = placeDao.getById(placeId.value) ?: return false
-    // ユーザーが明示的に作った場所（USER）は、参照ゼロでも自動では消さない（意図的な登録を守る）。
-    // 行きたい登録・行きたいの履歴がある・計画に入っている場所も残す。
-    return place.source == PlaceSource.DETECTED.name &&
-      stopDao.countByPlace(placeId.value) == 0 &&
-      !places.hasWishes(placeId.value) &&
-      !places.isInPlan(placeId.value)
   }
 
   override suspend fun resolveUnresolvedPlaces(trackId: TrackId) {

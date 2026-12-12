@@ -151,6 +151,21 @@ class Track(
     return stop.placeId
   }
 
+  /**
+   * [from] の場所の立ち寄りを、すべて [into] の場所へ付け替える（場所をまとめたとき → ポリシーから）。立ち寄りの id・期間・メモは変えない。
+   * [StopsChanged] には [into] だけを入れる（[from] は消える場所なので、行きたいを見直す・回収する相手にしない）。
+   *
+   * @return 付け替えた立ち寄り。無ければ空で、何も変えない。
+   */
+  fun repointPlace(from: PlaceId, into: PlaceId): List<StopId> {
+    if (from == into) return emptyList()
+    val moved = stops.filter { it.placeId == from }
+    if (moved.isEmpty()) return emptyList()
+    stops = stops.map { if (it.placeId == from) it.copy(placeId = into) else it }
+    record(StopsChanged(setOf(into)))
+    return moved.mapNotNull { it.id }
+  }
+
   /** 立ち寄りの期間を直す（GPS の点は触らない → adr/0024）。ほかの立ち寄りと重なってもよい。変わらなければ何もしない。 */
   fun changeStopPeriod(stopId: StopId, period: StayPeriod) {
     val stop = stopOf(stopId) ?: return

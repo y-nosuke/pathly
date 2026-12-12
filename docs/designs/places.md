@@ -19,16 +19,15 @@ Google 由来データを別テーブルにした判断は [ADR-0001](../adr/000
   問い合わせで分かった施設を既に別の場所が持っていたときは、施設情報を付けずにその施設の ID を
   `sameFacilityGooglePlaceId` に残す（相手は施設の ID で `google_places` から引く）。ユーザーが「別の場所として残す」を
   選んだら `keptSeparate`。確認待ち・別のまま残した場所は「未取得」に数えない（→ [ADR-0037](../adr/0037-ask-merge-or-keep-separate-on-same-facility.md)）。
-- **場所をまとめる**のは `PlaceMergeDao`（1 トランザクション）。立ち寄り・行きたい・行きたいの履歴・訪問済みの印・
-  施設情報を残る方へ寄せ、取り消し用に両方の行一式を控える。呼び出しは `PlaceRepository.mergePlaces`（記録中の
-  滞在の place も差し替える）。
+- **場所をまとめる**のは `MergePlacesUseCase`（1 つの Unit of Work）。残る場所の集約が消える場所を吸い込み（`Place.absorb`）、
+  立ち寄り・計画の行はポリシーが残る方へ付け替える。記録中の滞在の place はコミットの後に差し替える
+  （→ [domain-model.md](domain-model.md) の「場所」「ポリシー」）。
 - `wishlist(placeId)` は **UNIQUE**（重複登録の防止と find-or-add に使う）。`places` に従属し CASCADE。
   行がある＝**いま**行きたい。
 - **`wishlist_fulfillments` は行きたいの履歴**（行った 1 回ごとに 1 行・作るだけ）。行きたいを終わらせる判断は場所の集約
   （`Place.reconcileWithStops`）が持ち、行きたいの見直しのポリシー（`ReconcileWishesPolicy`）がその場所の立ち寄りの事実を渡して呼ぶ
-  （→ [domain-model.md](domain-model.md) の「場所」）。立ち寄りを足す・消す・付け替える・期間を変える・まとめる・戻す
-  （共通の処理は `PlaceOperations.reconcileWishes()`）、経路を消す（`GpsTrackRepositoryImpl`）たびに呼ぶ。
-  今はどの場所が変わったかを追わず、行きたい・立ち寄りで終わった履歴のある場所を全部見直す。まず終わらせた立ち寄りを失った履歴を消して行きたいに戻し
+  （→ [domain-model.md](domain-model.md) の「場所」）。立ち寄りが変わった（`StopsChanged`）・経路を消した（`TrackDeleted`）ときに、
+  変わった場所だけを見直す。まず終わらせた立ち寄りを失った履歴を消して行きたいに戻し
   （→ [ADR-0065](../adr/0065-restore-wish-when-its-stop-is-lost.md)）、次に入れた後（到着が入れた日時以降）の立ち寄りがある行きたいを移す。
   手動の訪問済みの印では終わらせない（→ [ADR-0036](../adr/0036-wishlist-ends-on-visit-and-keeps-history.md)）。
   記録の無い訪問は、場所の編集の保存（`PlaceEditUseCase.saveEdits`）で `Place.fulfillWithoutRecord` が履歴へ移し、

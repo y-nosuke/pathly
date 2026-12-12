@@ -79,7 +79,16 @@ class PlaceEditUseCaseTest {
     },
     policies = emptySet(),
   )
-  private val useCase = PlaceEditUseCase(wishlistRepository, placeRepository, unitOfWork, places, stops, clock)
+  private val useCase = PlaceEditUseCase(
+    wishlistRepository,
+    placeRepository,
+    unitOfWork,
+    places,
+    stops,
+    mockk<MergePlacesUseCase>(relaxed = true),
+    mockk<DeletePlaceUseCase>(relaxed = true),
+    clock,
+  )
 
   @Before
   fun setup() {
@@ -544,7 +553,6 @@ class PlaceEditUseCaseTest {
 
     assertNull(places[1L]?.wish)
     assertEquals("元の名前", places[1L]?.name?.value)
-    coVerify(exactly = 0) { wishlistRepository.deletePlace(any()) }
   }
 
   @Test

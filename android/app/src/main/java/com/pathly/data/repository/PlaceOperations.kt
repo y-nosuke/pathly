@@ -6,7 +6,6 @@ import com.pathly.data.local.dao.PlaceDao
 import com.pathly.data.local.dao.PlaceResolutionDao
 import com.pathly.data.local.dao.PlanDao
 import com.pathly.data.local.dao.StopDao
-import com.pathly.data.local.dao.VisitedPlaceDao
 import com.pathly.data.local.dao.WishlistDao
 import com.pathly.data.local.dao.WishlistFulfillmentDao
 import com.pathly.data.local.dao.idOf
@@ -24,9 +23,8 @@ import com.pathly.domain.model.Place
 import com.pathly.domain.model.PlaceCategory
 import com.pathly.domain.model.PlaceSource
 import com.pathly.domain.model.Stop
-import com.pathly.domain.policy.ReconcileWishesPolicy
-import com.pathly.domain.shared.PlaceId
 import com.pathly.domain.shared.UnitOfWork
+import com.pathly.domain.usecase.MergePlacesUseCase
 import com.pathly.util.Logger
 import java.util.Date
 import javax.inject.Inject
@@ -46,13 +44,11 @@ class PlaceOperations @Inject constructor(
   private val googlePlaceDao: GooglePlaceDao,
   private val googlePlaceCategoryDao: GooglePlaceCategoryDao,
   private val wishlistDao: WishlistDao,
-  private val visitedPlaceDao: VisitedPlaceDao,
   private val wishlistFulfillmentDao: WishlistFulfillmentDao,
   private val planDao: PlanDao,
   private val placesNameResolver: PlacesNameResolver,
-  private val session: PlaceStopSession,
   private val unitOfWork: UnitOfWork,
-  private val reconcileWishesPolicy: ReconcileWishesPolicy,
+  private val mergePlaces: MergePlacesUseCase,
 ) {
 
   private val logger = Logger("PlaceOperations")
@@ -150,10 +146,11 @@ class PlaceOperations @Inject constructor(
         // 施設の同一性でまとまる）。**upsert より先に**引くこと。後だと自分自身が当たる。
         val existing = googlePlaceDao.getPlaceIdByGoogleId(outcome.googlePlaceId)
         if (existing != null && existing != place.id) {
-          if (hasNoUserContent(place)) {
-            mergeIntoExistingPlace(place, existing)
-            return ResolveResult(existing)
-          }
+          // 中身の無い場所なら聞かずに寄せる（→ adr/0037）。立ち寄り・計画の行の付け替えと行きたいの見直しはポリシーが行い、
+          // 記録中の滞在が覚えている場所の差し替えはコミットの後に行う（→ MergePlacesUseCase）。
+          @Suppress("DEPRECATION")
+          val merged = unitOfWork.whileHoldingLock.run { mergePlaces.mergeWithoutAsking(this, place.id, existing) }
+          if (merged) return ResolveResult(existing)
           // 名前・メモなどを入れた place は勝手に寄せられない（混ざると分け直せない）。同じ施設を 2 つ持たせるわけにもいかないので、
           // **施設情報を付けずに残す**（→ adr/0025）。相手の施設を記録し、まとめるか別のまま残すかを
           // ユーザーに選んでもらう（場所詳細・経路詳細の「確認待ち」 → adr/0037）。解決記録があるので、
@@ -188,23 +185,6 @@ class PlaceOperations @Inject constructor(
     return ResolveResult(place.id)
   }
 
-  /**
-   * 聞かずにまとめてよい place か（**名前・メモ・行きたい・訪問済みの印が何も無く、計画にも入っていない** → adr/0037・adr/0050）。
-   *
-   * 自動命名は半径 50m の最寄り1件しか見ないので、別の場所が同じ施設に解決されることがある。
-   * 中身を入れた place をまとめると、名前・メモが相手に混ざって分け直せないため、それは聞く。
-   * 中身が無ければ、まとめても失うものが無い。違っていたら立ち寄りの「場所を選び直す」で直せる。
-   *
-   * **由来（`USER`／`DETECTED`）は見ない。** 以前は地図で指して作った place を中身が空でも
-   * まとめなかった（指したこと自体を「別の場所にしたい」意思表示とみなした → adr/0025）が、
-   * 「場所を取得」を押して同じ施設が出たら、そのまま紐付いてほしい、に改めた（→ adr/0037）。
-   */
-  private suspend fun hasNoUserContent(place: PlaceEntity): Boolean = place.name == null &&
-    place.note == null &&
-    !hasWishes(place.id) &&
-    !isInPlan(place.id) &&
-    visitedPlaceDao.countByPlace(place.id) == 0
-
   /** 行きたいに入っているか、行きたいの履歴があるか（本人が行きたいと思ったことがある場所 → adr/0036）。 */
   suspend fun hasWishes(placeId: Long): Boolean = wishlistDao.countByPlace(placeId) > 0 ||
     wishlistFulfillmentDao.countByPlace(placeId) > 0
@@ -213,38 +193,9 @@ class PlaceOperations @Inject constructor(
   suspend fun isInPlan(placeId: Long): Boolean = planDao.countPlansUsingPlace(placeId) > 0
 
   /**
-   * 行きたいを立ち寄りの記録に合わせる（→ [ReconcileWishesPolicy]）。終わらせた立ち寄りを失った履歴は行きたいに戻し（→ adr/0065）、
-   * 入れた後の立ち寄りが記録された行きたいは履歴へ移す（→ adr/0036）。
-   *
-   * **つなぎ**: 場所をまとめる今の道（`PlaceRepositoryImpl.mergePlaces` とその取り消し）だけが呼ぶ。Unit of Work を通らずに立ち寄りを
-   * 付け替えるので `StopsChanged` が出ない。呼び出し口は [PlaceStopSession.mutex] を持ったままなので、ロックを取らない入口
-   * （`whileHoldingLock`）から入る。どの場所の立ち寄りが変わったか分からないので、変わりうる場所を全部見直す。場所をまとめる道を移したら（#367）消す。
+   * 参照（訪問・行きたい・行きたいの履歴・計画）が無くなった場所が検出由来（DETECTED）なら回収する。子は CASCADE で消える。
+   * 記録中の滞在のために先に確保した場所の後始末だけが使う（立ち寄りが変わったときの回収は `RecycleUnusedPlacesPolicy`。記録の集約に移すのは #368）。
    */
-  @Suppress("DEPRECATION")
-  suspend fun reconcileWishes() {
-    unitOfWork.whileHoldingLock.run { reconcileWishesPolicy.reconcileAll(this) }
-  }
-
-  /**
-   * 立ち寄りの参照を移してから、統合される側の place を消す（子は CASCADE で消える）。
-   * 統合される側が自分で作った場所（USER）なら、寄せ先も USER にする（自動回収から守る）。
-   */
-  @Suppress("DEPRECATION")
-  private suspend fun mergeIntoExistingPlace(from: PlaceEntity, intoPlaceId: Long) {
-    val fromPlaceId = from.id
-    if (from.source == PlaceSource.USER.name) placeDao.updateSource(intoPlaceId, PlaceSource.USER.name)
-    stopDao.repointPlace(fromPlaceId, intoPlaceId)
-    placeDao.deleteById(fromPlaceId)
-    session.repointLiveStopPlace(fromPlaceId, intoPlaceId)
-    // **つなぎ**（#367 で場所をまとめるポリシーにする）: Unit of Work を通らずに立ち寄りを付け替えたので、
-    // 立ち寄りの取り消しの控えを捨て（前の姿で戻すと、まとめた場所を指す立ち寄りが消えた場所へ戻る）、寄せ先の行きたいを見直す
-    // （寄せ先に入れた後の立ち寄りが増えたら「行った」になる。寄せられる側は中身の無い場所なので、行きたいも履歴も無い）。
-    unitOfWork.whileHoldingLock.discardUndo()
-    unitOfWork.whileHoldingLock.run { reconcileWishesPolicy.reconcile(listOf(PlaceId(intoPlaceId)), this) }
-    logger.i("Merged place $fromPlaceId into $intoPlaceId (same googlePlaceId)")
-  }
-
-  /** 参照（訪問・行きたい・行きたいの履歴・計画）が無くなった場所が検出由来（DETECTED）なら回収する。子は CASCADE で消える。 */
   suspend fun recycleIfOrphanedDetected(placeId: Long) {
     val place = placeDao.getById(placeId) ?: return
     val referenced = stopDao.countByPlace(placeId) > 0 || hasWishes(placeId) || isInPlan(placeId)

@@ -8,7 +8,6 @@ import com.pathly.data.local.dao.GpsPointDao
 import com.pathly.data.local.dao.GpsTrackDao
 import com.pathly.data.local.dao.PlaceAggregateDao
 import com.pathly.data.local.dao.PlaceDao
-import com.pathly.data.local.dao.PlaceMergeDao
 import com.pathly.data.local.dao.PlaceRegionDao
 import com.pathly.data.local.dao.PlaceResolutionDao
 import com.pathly.data.local.dao.PlanDao
@@ -56,9 +55,6 @@ object DatabaseModule {
 
   @Provides
   fun providePlaceResolutionDao(database: PathlyDatabase): PlaceResolutionDao = database.placeResolutionDao()
-
-  @Provides
-  fun providePlaceMergeDao(database: PathlyDatabase): PlaceMergeDao = database.placeMergeDao()
 
   @Provides
   fun providePlaceRegionDao(database: PathlyDatabase): PlaceRegionDao = database.placeRegionDao()

@@ -2,6 +2,7 @@ package com.pathly.domain.query
 
 import com.pathly.domain.place.PlaceStops
 import com.pathly.domain.shared.PlaceId
+import com.pathly.domain.shared.TrackId
 
 /**
  * 場所の集約が判断に使う、経路の側の事実の読み出し（実装は data）。アプリケーションサービスとポリシーが読んで、
@@ -17,9 +18,6 @@ interface PlaceStopsQueries {
   /** [placeId] の場所の立ち寄りの事実。 */
   suspend fun stopsOf(placeId: PlaceId): PlaceStops = stopsOf(listOf(placeId))[placeId] ?: PlaceStops.NONE
 
-  /**
-   * 行きたいの見直しで変わりうる場所（いま行きたいがある場所と、立ち寄りで終わった履歴がある場所）。
-   * どの場所の立ち寄りが変わったか分からない呼び出し口（場所をまとめる `reconcileWishes()` のつなぎ。#367 で消える）が使う。
-   */
-  suspend fun placesToReconcileWishes(): List<PlaceId>
+  /** [placeId] の場所の立ち寄りがある経路（場所をまとめたとき、立ち寄りを付け替える経路を引く）。 */
+  suspend fun tracksWithStopsAt(placeId: PlaceId): List<TrackId>
 }

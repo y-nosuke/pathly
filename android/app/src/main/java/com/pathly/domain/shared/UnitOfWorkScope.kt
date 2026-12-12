@@ -45,4 +45,11 @@ interface UnitOfWorkScope {
 
   /** ロールバックの後に 1 回だけ行う（ロックはまだ持っている）。メモリに先に置いた状態を捨てるのに使う。 */
   fun afterRollback(action: suspend () -> Unit)
+
+  /**
+   * この書き込みを取り消して、戻すトランザクションがコミットできた後に 1 回だけ行う（ロックはまだ持っている）。
+   * [afterCommit] で書き換えたメモリの状態（記録中の場所など）を元に戻すのに使う。控えを取る操作（[UnitOfWork.runUndoable]）でだけ使われる。
+   * ここで失敗しても取り消しは戻らない（ログに残す）。
+   */
+  fun afterUndo(action: suspend () -> Unit)
 }

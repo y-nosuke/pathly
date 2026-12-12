@@ -206,19 +206,19 @@ Claude が判断するのに要る情報を、要るときに、要る分だけ�
 | ------------------------ | -------------------------------------------------------------------------------------------------------------------------------- |
 | 構造（そもそもできない） | Material Icons は依存に無く、足すと直し方を添えてビルドが落ちる。main の ruleset（削除・force push の禁止）                      |
 | 書いた瞬間（フック）     | Markdown の整形（`.claude/hooks/format-markdown.sh`。失敗したら終了コード 2 で Claude に知らせる）                               |
-| 許可                     | `git push` は `ask`（auto モードでも毎回聞かれる）。共有の `.claude/settings.json`                                               |
+| 許可                     | リリースのタグと main への `git push` は `ask`（auto モードでも毎回聞かれる）。共有の `.claude/settings.json`                    |
 | 手元の確かめ             | `run-build.sh`（見張り・worktree をまたぐ順番待ち）、git の pre-commit（Markdown の整形。`core.hooksPath` で worktree にも効く） |
 | CI                       | 必須チェック `build`・`instrumented-test`、`spec-test-map.mjs`。落ちたら Desktop の Auto-fix が Claude を起こす                  |
 | レビュー・人             | `code-review` スキル、コードの確認・スマホでの確認・push の承認（`start-issue` の 8・9）                                         |
 | 文章のお願い             | `CLAUDE.md` の「ログに座標を出さない」「ViewModel は Service を直接触らない」など。機械は見ていない                              |
 
 - **作業場所の隔離は worktree**（[parallel.md](parallel.md)）。コンテナは使わない。エミュレータ・スマホ・確かめる人が 1 つなので、確認は順番待ちで 1 つずつ。
-- **人を挟む場所は取り返しがつくかで決める**。コミット・ブランチへの push は取り消せる。マージは必須チェックと自動マージの条件（受け持つ完了の条件が全部付いた）で、スマホのデータは開発版を別アプリにして守る。スマホで動かす確認は機械に替えられない。
+- **人を挟む場所は取り返しがつくかで決める**。コミット・ブランチへの push は取り消せる（承認はチャットで取り、機械では止めない）。マージは必須チェックと自動マージの条件（受け持つ完了の条件が全部付いた）で、スマホのデータは開発版を別アプリにして守る。スマホで動かす確認は機械に替えられない。
 - **フックでないと困る約束**: 打った瞬間に害が出る操作（素の `connectedDebugAndroidTest` はスマホの開発版のデータを消す）と、ビルドを通らないもの（Markdown・git の操作）。ファイルに残るだけの間違いは、ビルドで止めれば足りる。
 
 ### 使っている道具・見送ったもの
 
-- **`ask` の規則**: 規則は deny → ask → allow の順に見る。`settings.local.json` の `allow` に `git push *` が積もっていても、`ask` が勝つ。文字の前方一致なので `git -C . push` には当たらず、公式も「安全の境界ではない」と書く。止めたいのは「聞かずに外へ出す」ことで、悪意ではないので、これで足りる。
+- **`ask` の規則**: 規則は deny → ask → allow の順に見る。`settings.local.json` の `allow` に `git push *` が積もっていても、`ask` が勝つ。対象はリリースのタグ（`git push origin v*`）と main（`git push origin main*`）だけ。前は `git push *` の全部だったが、チャットで push を承認した後にもう一度聞かれる二重の承認になり、作業ブランチへの push を外した（Auto-fix の直しも聞かずに出る）。文字の前方一致なので `git -C . push` には当たらず、公式も「安全の境界ではない」と書く。止めたいのは「聞かずに外へ出す」ことで、悪意ではないので、これで足りる。
 - **整形のフック**（`.claude/hooks/format-markdown.sh`）: 長いコマンドは `settings.json` に書かずスクリプトに分けて `bash "$CLAUDE_PROJECT_DIR/..."` で呼ぶ（JSON のエスケープが無くなり、手元で試せる）。`PostToolUse` は終了コード 2 で終えると stderr が Claude に届く。
   - 試すときは `env -i PATH=...` で PATH を絞ったシェルから呼ぶと、フックに近い条件になる。`C:\Windows\System32` まで削ると npm が `cmd` を起こせず、別の理由で落ちる。
   - Desktop で呼ばれるかは、呼ばれたらホームのログに日時と `command -v npx` の結果を 1 行書く試しのフックを置き、新しいセッションで `.md` を書かせて確かめた。

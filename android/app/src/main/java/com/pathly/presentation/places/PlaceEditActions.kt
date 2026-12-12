@@ -13,6 +13,8 @@ import com.pathly.domain.model.UnrecordedVisit
 import com.pathly.domain.model.WishFulfillment
 import com.pathly.domain.repository.PlaceSearchRepository
 import com.pathly.domain.repository.WishlistRepository
+import com.pathly.domain.shared.UndoToken
+import com.pathly.domain.usecase.DeletePlaceUseCase
 import com.pathly.domain.usecase.PlaceEditUseCase
 import com.pathly.presentation.common.failureMessage
 import kotlinx.coroutines.CancellationException
@@ -218,8 +220,14 @@ class PlaceEditActions internal constructor(
   override fun deletePlace(placeId: Long) {
     val name = placeNameOf(placeId)
     launchCatching("削除できませんでした") {
-      wishlistRepository.deletePlace(placeId)
-      _deleteUndo.update { it.deleted(name) }
+      when (val result = placeEditUseCase.deletePlace(placeId)) {
+        is DeletePlaceUseCase.Result.Deleted -> _deleteUndo.update { it.deleted(name, result.undoToken) }
+
+        // 立ち寄りのある場所は消すボタンを出さないので、ふつうは起きない（画面が古いまま押された など）。
+        DeletePlaceUseCase.Result.HasStops -> onError("立ち寄りのある場所は削除できません")
+
+        DeletePlaceUseCase.Result.NotFound -> Unit
+      }
     }
   }
 
@@ -228,10 +236,10 @@ class PlaceEditActions internal constructor(
     _deleteUndo.update { it.shown() }
   }
 
-  /** 直近の削除（[isMerge] ならまとめ）を取り消して元に戻す（スナックバーの「取り消す」）。 */
-  override fun undoDelete(isMerge: Boolean) {
+  /** 直近の削除・まとめを取り消して元に戻す（スナックバーの「取り消す」）。もっと新しい控えがあれば何もしない。 */
+  override fun undoDelete(undoToken: UndoToken) {
     launchCatching("取り消せませんでした") {
-      if (isMerge) placeEditUseCase.undoMerge() else wishlistRepository.undoLastPlaceDeletion()
+      if (!placeEditUseCase.undo(undoToken)) onError("元に戻せませんでした（その後に変更がありました）")
     }
   }
 
@@ -243,8 +251,8 @@ class PlaceEditActions internal constructor(
   /** [placeId] を相手 [other] にまとめる（場所シートの編集部・同じ施設の確認待ちのダイアログの両方から）。 */
   override fun mergeIntoSameFacility(placeId: Long, placeName: String?, other: SameFacilityPlace) {
     launchCatching("まとめられませんでした") {
-      if (placeEditUseCase.mergeIntoSameFacility(placeId, other.placeId)) {
-        _deleteUndo.update { it.merged(placeName, other.name) }
+      placeEditUseCase.mergeIntoSameFacility(placeId, other.placeId)?.let { undoToken ->
+        _deleteUndo.update { it.merged(placeName, other.name, undoToken) }
       }
     }
   }

@@ -7,13 +7,18 @@ import com.pathly.domain.model.PlanStatus
 import com.pathly.domain.model.PlanTrackSource
 import com.pathly.domain.model.Stop
 import com.pathly.domain.policy.PlanHistoryProjection
+import com.pathly.domain.policy.PlanItemsOfPlacePolicy
 import com.pathly.domain.policy.Policy
 import com.pathly.domain.policy.ReconcileWishesPolicy
+import com.pathly.domain.policy.RecycleUnusedPlacesPolicy
+import com.pathly.domain.policy.RepointMergedPlaceStopsPolicy
 import com.pathly.domain.policy.UnlinkDeletedTrackPolicy
 import com.pathly.domain.query.PlanQueries
 import com.pathly.domain.repository.LiveStopRepository
 import com.pathly.domain.shared.UndoToken
 import com.pathly.domain.shared.UnitOfWork
+import com.pathly.domain.usecase.DeletePlaceUseCase
+import com.pathly.domain.usecase.MergePlacesUseCase
 import com.pathly.domain.usecase.PlanEditUseCase
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -49,9 +54,18 @@ class PlaceAggregateTestKit(
   val unitOfWork = UnitOfWork(
     SessionWriteLock(session),
     RoomTransactionRunner(database),
-    linkedSetOf<Policy>(reconcileWishesPolicy, UnlinkDeletedTrackPolicy(plans, planLinks, clock), PlanHistoryProjection(planHistory)),
+    linkedSetOf<Policy>(
+      reconcileWishesPolicy,
+      UnlinkDeletedTrackPolicy(plans, planLinks, clock),
+      RepointMergedPlaceStopsPolicy(tracks, placeStops),
+      PlanItemsOfPlacePolicy(plans, planLinks, clock),
+      RecycleUnusedPlacesPolicy(places, placeStops, planLinks, session),
+      PlanHistoryProjection(planHistory),
+    ),
   )
   val planEdit = PlanEditUseCase(unitOfWork, plans, planDrafts, planLinks, planHistory, clock)
+  val mergePlaces = MergePlacesUseCase(unitOfWork, places, planLinks, session, clock)
+  val deletePlace = DeletePlaceUseCase(unitOfWork, places, placeStops, session)
 
   /** 計画の読み出しと書き込みを、前の窓口と同じ形で呼ぶもの（テストを読みやすくするため）。 */
   val planWindow = PlanTestWindow(planQueries, planEdit)

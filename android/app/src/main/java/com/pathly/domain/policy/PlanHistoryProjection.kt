@@ -29,7 +29,7 @@ class PlanHistoryProjection @Inject constructor(
   override suspend fun on(event: DomainEvent, scope: UnitOfWorkScope) {
     when (event) {
       is PlanSaved -> {
-        val versionId = history.addVersion(event.planId, event.at, reason = null)
+        val versionId = history.addVersion(event.planId, event.at, event.reason)
         versionId?.let { id -> scope.onUndo { history.deleteVersions(listOf(id)) } }
         event.statusChange?.let { addStatusChange(event.planId, it, versionId, scope) }
       }

@@ -29,6 +29,7 @@ import com.pathly.domain.shared.Note
 import com.pathly.domain.shared.PlaceId
 import com.pathly.domain.shared.PlaceName
 import com.pathly.domain.shared.StopId
+import com.pathly.domain.shared.TrackId
 import com.pathly.domain.shared.UnitOfWork
 import java.util.Date
 import javax.inject.Inject
@@ -106,7 +107,12 @@ class RoomPlaceRepository @Inject constructor(
     return aggregate.id
   }
 
+  /**
+   * 場所を消す（集約の中の行は CASCADE で一緒に消える）。**計画の行が残っていたら例外**にする（付け替える・消すポリシーの漏れ）。
+   * 計画の行の外部キーは確認を遅らせているのでコミットでも落ちるが、どの場所で漏れたかを早く・はっきり出すため、ここで確かめる。
+   */
   override suspend fun delete(id: PlaceId, access: UnitOfWork.Access) {
+    check(dao.countPlanItemsAt(id.value) == 0) { "計画の行が残っている場所は消せない（place=${id.value}）" }
     dao.deletePlace(id.value)
   }
 
@@ -260,7 +266,7 @@ class RoomPlaceStopsQueries @Inject constructor(private val dao: PlaceAggregateD
     }
   }
 
-  override suspend fun placesToReconcileWishes(): List<PlaceId> = dao.placesToReconcileWishes().map(::PlaceId)
+  override suspend fun tracksWithStopsAt(placeId: PlaceId): List<TrackId> = dao.trackIdsWithStopsAt(placeId.value).map(::TrackId)
 }
 
 /** `IN (...)` に渡す値の数を、SQLite の変数の上限より十分小さく分けて問い合わせる。 */

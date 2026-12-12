@@ -20,6 +20,7 @@ import com.pathly.domain.model.Priority
 import com.pathly.domain.model.SameFacilityPlace
 import com.pathly.domain.model.UnrecordedVisit
 import com.pathly.domain.model.WishFulfillment
+import com.pathly.domain.shared.UndoToken
 import com.pathly.presentation.common.CloseInfoWindowWithSheet
 import com.pathly.presentation.common.FloatingSheetState
 import com.pathly.presentation.common.MapInfoWindowState
@@ -80,7 +81,7 @@ interface PlaceEditUi {
 
   fun deletePlace(placeId: Long)
   fun consumeDeleteUndo()
-  fun undoDelete(isMerge: Boolean = false)
+  fun undoDelete(undoToken: UndoToken)
 
   fun mergeIntoSameFacility(placeId: Long, placeName: String?, other: SameFacilityPlace)
 
@@ -125,7 +126,7 @@ interface PlaceEditUi {
     override suspend fun fetchPlaceResult(placeId: String): PlaceSearchResult? = null
     override fun deletePlace(placeId: Long) = Unit
     override fun consumeDeleteUndo() = Unit
-    override fun undoDelete(isMerge: Boolean) = Unit
+    override fun undoDelete(undoToken: UndoToken) = Unit
     override fun mergeIntoSameFacility(placeId: Long, placeName: String?, other: SameFacilityPlace) = Unit
     override suspend fun mergeCandidates(item: PlaceListItem): List<PlaceWithDistance> = emptyList()
     override fun keepAsSeparatePlace(placeId: Long) = Unit

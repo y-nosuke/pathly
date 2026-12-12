@@ -6,6 +6,7 @@ import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.pathly.data.local.PathlyDatabase
+import com.pathly.data.local.RoomTransactionRunner
 import com.pathly.data.local.entity.GooglePlaceEntity
 import com.pathly.data.local.entity.GpsTrackEntity
 import com.pathly.data.local.entity.PlaceEntity
@@ -20,13 +21,20 @@ import com.pathly.data.places.PlacesNameResolver
 import com.pathly.data.places.PlacesTextSearcher
 import com.pathly.domain.model.PlaceSearchResult
 import com.pathly.domain.model.PlaceSource
+import com.pathly.domain.model.PlanVersionReason
 import com.pathly.domain.model.Priority
 import com.pathly.domain.model.WishFulfillmentSource
 import com.pathly.domain.model.WishlistFlag
+import com.pathly.domain.policy.PlanHistoryProjection
+import com.pathly.domain.policy.PlanItemsOfPlacePolicy
+import com.pathly.domain.policy.Policy
 import com.pathly.domain.shared.PlaceId
 import com.pathly.domain.shared.UndoToken
+import com.pathly.domain.shared.UnitOfWork
 import com.pathly.domain.shared.VisitDate
 import com.pathly.domain.usecase.AddManualStopUseCase
+import com.pathly.domain.usecase.DeletePlaceUseCase
+import com.pathly.domain.usecase.MergePlacesUseCase
 import com.pathly.domain.usecase.StopEditUseCase
 import com.pathly.domain.usecase.TrackEditUseCase
 import kotlinx.coroutines.flow.first
@@ -91,27 +99,21 @@ class StopAndPlaceChangeIntegrationTest {
       database.googlePlaceDao(),
       database.googlePlaceCategoryDao(),
       database.wishlistDao(),
-      database.visitedPlaceDao(),
       database.wishlistFulfillmentDao(),
       database.planDao(),
       resolver,
-      session,
       kit.unitOfWork,
-      kit.reconcileWishesPolicy,
+      kit.mergePlaces,
     )
     placeRepository = PlaceRepositoryImpl(
       database.placeDao(),
       database.placeResolutionDao(),
-      database.placeMergeDao(),
       resolver,
       placeOperations,
       session,
-      PlanHistory(database.planDao()),
-      kit.unitOfWork,
     )
     val stopPlaces = RoomStopPlaces(
       database.placeDao(),
-      database.stopDao(),
       database.placeResolutionDao(),
       database.googlePlaceDao(),
       placeOperations,
@@ -120,17 +122,12 @@ class StopAndPlaceChangeIntegrationTest {
     addManualStop = AddManualStopUseCase(placeRepository, kit.unitOfWork, kit.tracks, stopPlaces, kit.clock)
     trackEdit = TrackEditUseCase(kit.unitOfWork, kit.tracks, kit.clock)
     wishlistRepository = WishlistRepositoryImpl(
-      database.wishlistDao(),
-      database.visitedPlaceDao(),
       database.wishlistFulfillmentDao(),
       database.placeDao(),
-      database.placeResolutionDao(),
       database.googlePlaceDao(),
       database.stopDao(),
-      database.planDao(),
       placeRepository,
       PlacesTextSearcher(context),
-      PlanHistory(database.planDao()),
     )
 
     trackId = database.gpsTrackDao().insertTrack(
@@ -269,8 +266,6 @@ class StopAndPlaceChangeIntegrationTest {
     val result = deleteStops(listOf(stopId))
 
     assertEquals(1, result.stopsDeleted)
-    assertEquals(1, result.placesDeleted)
-    assertEquals(0, result.placesKept)
     assertNull("参照の無くなった検出由来の場所は回収される", database.placeDao().getById(detected))
     assertNull("Google 情報は CASCADE で消える", database.googlePlaceDao().getByPlace(detected))
     assertNull("解決記録は CASCADE で消える", database.placeResolutionDao().getByPlace(detected))
@@ -298,8 +293,6 @@ class StopAndPlaceChangeIntegrationTest {
     val result = deleteStops(listOf(s1, s2, s3))
 
     assertEquals(3, result.stopsDeleted)
-    assertEquals(0, result.placesDeleted)
-    assertEquals(3, result.placesKept)
     assertNotNull("ユーザーが作った場所は残る", database.placeDao().getById(user))
     assertNotNull("ほかの訪問が残る場所は残る", database.placeDao().getById(shared))
     assertNotNull("行きたいの場所は残る", database.placeDao().getById(wished))
@@ -318,9 +311,8 @@ class StopAndPlaceChangeIntegrationTest {
     val planId = plan(planned)
     val stopId = insertStop(planned, arrival = BASE, departure = BASE + MINUTE)
 
-    val result = deleteStops(listOf(stopId))
+    deleteStops(listOf(stopId))
 
-    assertEquals(0, result.placesDeleted)
     assertNotNull("計画の場所は自動では消えない", database.placeDao().getById(planned))
     assertEquals(1, database.planDao().getItems(planId).size)
   }
@@ -331,11 +323,49 @@ class StopAndPlaceChangeIntegrationTest {
     val dup = insertPlace(PlaceSource.USER, latitude = LAT + 0.001)
     val planId = plan(dup)
 
-    assertTrue(placeRepository.mergePlaces(dup, holder))
+    assertTrue(mergePlaces(dup, holder))
     assertEquals("計画の行は残る方へ付け替わる", holder, database.planDao().getItems(planId).single().placeId)
 
-    assertTrue(placeRepository.undoLastPlaceMerge())
+    assertTrue(undoPlaceChange())
     assertEquals(dup, database.planDao().getItems(planId).single().placeId)
+  }
+
+  @Test
+  fun mergePlaces_withoutTheStopRepointPolicy_rollsEverythingBackOnTheForeignKey() = runTest {
+    // 立ち寄りの付け替えが漏れたら、確認を遅らせた外部キー（stops.placeId）がコミットで止め、何も残さない。
+    val holder = insertPlace(PlaceSource.USER, name = "残る方", note = "残る方のメモ")
+    val dup = insertPlace(PlaceSource.USER, latitude = LAT + 0.001, note = "消える方のメモ")
+    val stopId = insertStop(dup, arrival = BASE, departure = BASE + 10 * MINUTE)
+    val planId = plan(dup)
+    val broken = UnitOfWork(
+      SessionWriteLock(kit.session),
+      RoomTransactionRunner(database),
+      linkedSetOf<Policy>(kit.reconcileWishesPolicy, PlanItemsOfPlacePolicy(kit.plans, kit.planLinks, kit.clock), PlanHistoryProjection(kit.planHistory)),
+    )
+    val merge = MergePlacesUseCase(broken, kit.places, kit.planLinks, kit.session, kit.clock)
+
+    val error = runCatching { merge.merge(dup, holder) }.exceptionOrNull()
+
+    assertTrue("外部キー違反で止まる: $error", error is SQLiteConstraintException)
+    assertNotNull("消える方は残る", database.placeDao().getById(dup))
+    assertEquals("残る方も書かれない", "残る方のメモ", database.placeDao().getById(holder)!!.note)
+    assertEquals("立ち寄りはそのまま", dup, stopOf(stopId).placeId)
+    assertEquals("ポリシーが付け替えた計画の行も戻る", dup, database.planDao().getItems(planId).single().placeId)
+    assertTrue("版も残らない", database.planDao().getVersions(planId).isEmpty())
+  }
+
+  @Test
+  fun deletePlace_withoutThePlanItemsPolicy_isRefusedAndRollsBack() = runTest {
+    // 計画の行を消し忘れたら、場所の Repository と外部キー（plan_items.placeId）が止める。
+    val placeId = insertPlace(PlaceSource.USER, name = "消す場所")
+    val planId = plan(placeId)
+    val broken = UnitOfWork(SessionWriteLock(kit.session), RoomTransactionRunner(database), linkedSetOf<Policy>(PlanHistoryProjection(kit.planHistory)))
+
+    val error = runCatching { DeletePlaceUseCase(broken, kit.places, kit.placeStops, kit.session).delete(placeId) }.exceptionOrNull()
+
+    assertNotNull("消せずに止まる", error)
+    assertNotNull(database.placeDao().getById(placeId))
+    assertEquals(1, database.planDao().getItems(planId).size)
   }
 
   @Test
@@ -345,12 +375,14 @@ class StopAndPlaceChangeIntegrationTest {
     val rowsBefore = database.planDao().getItems(planId)
     assertEquals("消す前に「N 件の計画」を数えられる", 1, wishlistRepository.getPlace(placeId)!!.planCount)
 
-    wishlistRepository.deletePlace(placeId)
-    assertTrue("場所の行は CASCADE で消える", database.planDao().getItems(planId).isEmpty())
+    deletePlace(placeId)
+    assertTrue("場所の行はポリシーが消す", database.planDao().getItems(planId).isEmpty())
     assertNotNull("計画は残る", database.planDao().getPlan(planId))
+    assertEquals("消した理由付きの版が残る", listOf(PlanVersionReason.PLACE_DELETED.name), database.planDao().getVersions(planId).map { it.reason })
 
-    assertTrue(wishlistRepository.undoLastPlaceDeletion())
+    assertTrue(undoPlaceChange())
     assertEquals(rowsBefore, database.planDao().getItems(planId))
+    assertTrue("取り消すと版も消える", database.planDao().getVersions(planId).isEmpty())
   }
 
   // ---- 行きたいの終わり（→ adr/0036） ----
@@ -438,14 +470,13 @@ class StopAndPlaceChangeIntegrationTest {
     val stopId = database.stopDao().getByTrack(trackId).single().id
     assertEquals(stopId, database.wishlistFulfillmentDao().getByPlaceId(placeId).single().stopId)
 
-    val result = deleteStops(listOf(stopId))
+    deleteStops(listOf(stopId))
 
     assertEquals("履歴は消える", 0, database.wishlistFulfillmentDao().countByPlace(placeId))
     val restored = database.wishlistDao().getByPlaceId(placeId)!!
     assertEquals("優先度は履歴から", 2, restored.priority)
     assertEquals("入れた日時は履歴から", BASE, restored.createdAt.time)
-    assertEquals("行きたいに戻った場所は自動では消さない", 0, result.placesDeleted)
-    assertNotNull(database.placeDao().getById(placeId))
+    assertNotNull("行きたいに戻った場所は自動では消さない", database.placeDao().getById(placeId))
 
     assertTrue(undoLastStopChange())
 
@@ -576,20 +607,22 @@ class StopAndPlaceChangeIntegrationTest {
   }
 
   @Test
-  fun undoMergePlaces_afterTheVisitStopIsDeleted_doesNotFail_andRestoresTheWish() = runTest {
+  fun undoMergePlaces_afterAStopChange_isNoLongerPossible_andKeepsTheLaterChange() = runTest {
+    // 取り消しは直前の 1 件だけ（→ docs/designs/domain-model.md の「取り消し」）。まとめた後に立ち寄りを消したら、
+    // まとめはもう戻せない（立ち寄りを消したことを、まとめの前の姿で上書きしない）。
     val holder = insertPlace(PlaceSource.USER, name = "カフェ")
     val dup = insertPlace(PlaceSource.USER, latitude = LAT + 0.001)
     wish(dup, at = BASE - HOUR)
     val stopId = insertStop(dup, arrival = BASE, departure = BASE + 10 * MINUTE)
     reconcileWishes()
-    assertTrue(placeRepository.mergePlaces(dup, holder))
-    // まとめた後で、その訪問の立ち寄りを消す（まとめの取り消しはまだできる）。
+    assertTrue(mergePlaces(dup, holder))
     deleteStops(listOf(stopId))
 
-    assertTrue(placeRepository.undoLastPlaceMerge())
+    assertFalse(undoPlaceChange())
 
-    assertEquals("終わらせた立ち寄りは無いので履歴は残らない", 0, database.wishlistFulfillmentDao().countByPlace(dup))
-    assertNotNull("行きたいに戻る", database.wishlistDao().getByPlaceId(dup))
+    assertNull("まとめたまま", database.placeDao().getById(dup))
+    assertTrue("消した立ち寄りは消えたまま", database.stopDao().getByTrack(trackId).isEmpty())
+    assertNotNull("終わらせた立ち寄りが無くなったので、残る方の行きたいに戻る", database.wishlistDao().getByPlaceId(holder))
   }
 
   @Test
@@ -748,9 +781,9 @@ class StopAndPlaceChangeIntegrationTest {
     )
     val before = database.wishlistFulfillmentDao().getByPlaceId(placeId)
 
-    wishlistRepository.deletePlace(placeId)
+    deletePlace(placeId)
     assertEquals("場所を消すと履歴も消える", 0, database.wishlistFulfillmentDao().countByPlace(placeId))
-    assertTrue(wishlistRepository.undoLastPlaceDeletion())
+    assertTrue(undoPlaceChange())
 
     assertEquals(before, database.wishlistFulfillmentDao().getByPlaceId(placeId))
   }
@@ -770,7 +803,7 @@ class StopAndPlaceChangeIntegrationTest {
     val wishlistBefore = database.wishlistDao().getByPlaceId(placeId)
     val visitedBefore = database.visitedPlaceDao().getByPlaceId(placeId)
 
-    wishlistRepository.deletePlace(placeId)
+    deletePlace(placeId)
 
     assertNull(database.placeDao().getById(placeId))
     assertNull("Google 情報は CASCADE で消える", database.googlePlaceDao().getByPlace(placeId))
@@ -778,24 +811,27 @@ class StopAndPlaceChangeIntegrationTest {
     assertNull("行きたいは CASCADE で消える", database.wishlistDao().getByPlaceId(placeId))
     assertNull("訪問済みは CASCADE で消える", database.visitedPlaceDao().getByPlaceId(placeId))
 
-    assertTrue(wishlistRepository.undoLastPlaceDeletion())
+    assertTrue(undoPlaceChange())
 
     assertEquals(placeBefore, database.placeDao().getById(placeId))
     assertEquals(googleBefore, database.googlePlaceDao().getByPlace(placeId))
     assertEquals(resolutionBefore, database.placeResolutionDao().getByPlace(placeId))
     assertEquals("行きたいは元の ID で戻る", wishlistBefore, database.wishlistDao().getByPlaceId(placeId))
-    assertEquals("訪問済みは元の ID で戻る", visitedBefore, database.visitedPlaceDao().getByPlaceId(placeId))
-    assertFalse("取り消しは 1 回だけ", wishlistRepository.undoLastPlaceDeletion())
+    // 訪問済みの印は集約では日時だけを持つので、行は作り直す（行の id はどこからも指されない）。
+    assertEquals("訪問済みの印は同じ日時で戻る", visitedBefore?.markedAt, database.visitedPlaceDao().getByPlaceId(placeId)?.markedAt)
+    assertFalse("取り消しは 1 回だけ", undoPlaceChange())
   }
 
   @Test
-  fun deletePlace_withStops_isBlockedByForeignKey() = runTest {
-    // 立ち寄りのある場所は消させない（画面では削除を非活性にしている）。画面の守りが外れても、
-    // stops → places の外部キー（NO_ACTION）が削除を止め、立ち寄りを宙に浮かせない。
+  fun deletePlace_withStops_isRefused_andTheForeignKeyAlsoBlocksIt() = runTest {
+    // 立ち寄りのある場所は消させない（画面では削除を非活性にしている）。手順が断り、手順を通らない削除も
+    // stops → places の外部キー（確認を遅らせた NO ACTION）が、トランザクションのコミットの前の確かめ（RoomTransactionRunner）で止め、
+    // 立ち寄りを宙に浮かせない。
     val placeId = insertPlace(PlaceSource.USER)
     val stopId = insertStop(placeId, arrival = BASE, departure = BASE + 10 * MINUTE)
 
-    val error = runCatching { wishlistRepository.deletePlace(placeId) }.exceptionOrNull()
+    assertEquals(DeletePlaceUseCase.Result.HasStops, deletePlace(placeId))
+    val error = runCatching { RoomTransactionRunner(database).run { database.placeDao().deleteById(placeId) } }.exceptionOrNull()
 
     assertTrue("外部キー違反で止まる: $error", error is SQLiteConstraintException)
     assertNotNull("場所は残る", database.placeDao().getById(placeId))
@@ -867,7 +903,7 @@ class StopAndPlaceChangeIntegrationTest {
     )
     val holderStop = insertStop(holder, arrival = BASE + 20 * MINUTE, departure = BASE + 30 * MINUTE)
 
-    assertTrue(placeRepository.mergePlaces(dup, holder))
+    assertTrue(mergePlaces(dup, holder))
 
     assertNull("まとめられた方は消える", database.placeDao().getById(dup))
     assertEquals("立ち寄りは残る方へ付け替わる", holder, stopOf(dupStop).placeId)
@@ -882,7 +918,7 @@ class StopAndPlaceChangeIntegrationTest {
     assertEquals("行きたいの履歴は残る方へ移る", 1, database.wishlistFulfillmentDao().countByPlace(holder))
     assertEquals("施設は残る方が持ち続ける", holder, database.googlePlaceDao().getPlaceIdByGoogleId("gp-same"))
 
-    assertTrue(placeRepository.undoLastPlaceMerge())
+    assertTrue(undoPlaceChange())
 
     val restoredDup = database.placeDao().getById(dup)!!
     assertEquals("消える方のメモ", restoredDup.note)
@@ -903,7 +939,7 @@ class StopAndPlaceChangeIntegrationTest {
       "gp-same",
       database.placeResolutionDao().getByPlace(dup)!!.sameFacilityGooglePlaceId,
     )
-    assertFalse("取り消しは 1 回だけ", placeRepository.undoLastPlaceMerge())
+    assertFalse("取り消しは 1 回だけ", undoPlaceChange())
   }
 
   @Test
@@ -915,13 +951,13 @@ class StopAndPlaceChangeIntegrationTest {
     val dup = insertPlace(PlaceSource.USER, latitude = LAT + 0.001)
     insertStop(dup, arrival = BASE, departure = BASE + 10 * MINUTE)
 
-    assertTrue(placeRepository.mergePlaces(dup, holder))
+    assertTrue(mergePlaces(dup, holder))
 
     assertNull("行った行きたいは終わる", database.wishlistDao().getByPlaceId(holder))
     val history = database.wishlistFulfillmentDao().getByPlaceId(holder).single()
     assertEquals("行った日時は付け替わった立ち寄りの到着", BASE, history.fulfilledAt?.time)
 
-    assertTrue(placeRepository.undoLastPlaceMerge())
+    assertTrue(undoPlaceChange())
 
     assertNotNull("取り消すと行きたいに戻る", database.wishlistDao().getByPlaceId(holder))
     assertEquals("まとめで増えた履歴は消える", 0, database.wishlistFulfillmentDao().countByPlace(holder))
@@ -934,12 +970,12 @@ class StopAndPlaceChangeIntegrationTest {
     database.googlePlaceDao().upsert(GooglePlaceEntity(from, "gp-park", "公園"))
     database.placeResolutionDao().upsert(PlaceResolutionEntity(from, Date(BASE)))
 
-    assertTrue(placeRepository.mergePlaces(from, into))
+    assertTrue(mergePlaces(from, into))
 
     assertEquals("施設情報は残る方へ移る", into, database.googlePlaceDao().getPlaceIdByGoogleId("gp-park"))
     assertNotNull("解決記録も付く（自動の名前付けで問い合わせ直さない）", database.placeResolutionDao().getByPlace(into))
 
-    assertTrue(placeRepository.undoLastPlaceMerge())
+    assertTrue(undoPlaceChange())
 
     assertEquals(from, database.googlePlaceDao().getPlaceIdByGoogleId("gp-park"))
     assertNull(database.placeResolutionDao().getByPlace(into))
@@ -955,13 +991,13 @@ class StopAndPlaceChangeIntegrationTest {
     database.googlePlaceDao().upsert(GooglePlaceEntity(from, "gp-gate", "北門"))
     val stop = insertStop(from, arrival = BASE, departure = BASE + 10 * MINUTE)
 
-    assertTrue(placeRepository.mergePlaces(from, into))
+    assertTrue(mergePlaces(from, into))
 
     assertEquals(into, stopOf(stop).placeId)
     assertEquals("残る方の施設はそのまま", into, database.googlePlaceDao().getPlaceIdByGoogleId("gp-parking"))
     assertNull("まとめられた方の施設情報は外れる", database.googlePlaceDao().getPlaceIdByGoogleId("gp-gate"))
 
-    assertTrue(placeRepository.undoLastPlaceMerge())
+    assertTrue(undoPlaceChange())
 
     assertEquals(from, stopOf(stop).placeId)
     assertEquals(into, database.googlePlaceDao().getPlaceIdByGoogleId("gp-parking"))
@@ -1004,7 +1040,7 @@ class StopAndPlaceChangeIntegrationTest {
     database.placeResolutionDao().upsert(PlaceResolutionEntity(dup, Date(BASE), sameFacilityGooglePlaceId = "gp-same"))
     insertStop(dup, arrival = BASE, departure = BASE + 10 * MINUTE)
 
-    wishlistRepository.deletePlace(holder)
+    deletePlace(holder)
 
     assertTrue(placeRepository.observeSameFacilityPending(trackId).first().isEmpty())
     assertEquals(1, placeRepository.unresolvedCountForTrack(trackId).first())
@@ -1040,7 +1076,6 @@ class StopAndPlaceChangeIntegrationTest {
     ),
   )
 
-  /** 行きたいの見直し（今の呼び出し口と同じく、行きたい・履歴のある場所を全部見る）。 */
   private suspend fun mergeStops(stopIds: List<Long>) = stopEdit.merge(trackId, stopIds)?.also { lastUndo = it.undoToken }?.result
 
   private suspend fun deleteStops(stopIds: List<Long>) = stopEdit.delete(trackId, stopIds).also { lastUndo = it.undoToken }.result
@@ -1048,8 +1083,26 @@ class StopAndPlaceChangeIntegrationTest {
   private suspend fun undoLastStopChange(): Boolean = lastUndo?.let { stopEdit.undo(it) } ?: false
 
   private suspend fun reconcileWishes() {
-    kit.unitOfWork.run { kit.reconcileWishesPolicy.reconcileAll(this) }
+    val all = database.placeDao().getAll().map { PlaceId(it.id) }
+    kit.unitOfWork.run { kit.reconcileWishesPolicy.reconcile(all, this) }
   }
+
+  /** 場所の手でのまとめ・削除の、最後の取り消しの番号（画面のスナックバーと同じ）。 */
+  private var lastPlaceUndo: UndoToken? = null
+
+  /** [from] を [into] にまとめる（場所の編集の「まとめる」と同じ道）。まとめたら true。 */
+  private suspend fun mergePlaces(from: Long, into: Long): Boolean {
+    val token = kit.mergePlaces.merge(from, into) ?: return false
+    lastPlaceUndo = token
+    return true
+  }
+
+  /** 場所を手で消す（場所の編集の「削除」と同じ道）。 */
+  private suspend fun deletePlace(placeId: Long): DeletePlaceUseCase.Result = kit.deletePlace.delete(placeId).also { result ->
+    if (result is DeletePlaceUseCase.Result.Deleted) lastPlaceUndo = result.undoToken
+  }
+
+  private suspend fun undoPlaceChange(): Boolean = lastPlaceUndo?.let { kit.unitOfWork.undo(it) } ?: false
 
   /** 記録なしで行った（編集の保存と同じく、場所の集約を Unit of Work で書く）。[visitedOn] はその日の時刻。 */
   private suspend fun fulfillWithoutRecord(placeId: Long, priority: Priority, visitedOn: Long?): Boolean = kit.unitOfWork.run {

@@ -4,7 +4,9 @@ import com.pathly.domain.model.PlanStatus
 import com.pathly.domain.model.PlanStatusReason
 import com.pathly.domain.model.PlanStatusRules
 import com.pathly.domain.model.PlanTrackSource
+import com.pathly.domain.model.PlanVersionReason
 import com.pathly.domain.shared.AggregateRoot
+import com.pathly.domain.shared.PlaceId
 import com.pathly.domain.shared.PlanId
 import com.pathly.domain.shared.TrackId
 import java.time.Instant
@@ -76,6 +78,34 @@ class Plan(
     // 結び付きで状態が変わることがある（経路が付けば旅行中、すべて外れれば準備中）。
     val reason = if (toLink.isNotEmpty()) PlanStatusReason.LINKED else PlanStatusReason.UNLINKED
     record(PlanSaved(requireId(), now, recompute(reason, now)))
+  }
+
+  // ---- 場所の行（場所をまとめた・消したとき → ポリシーから） ----
+
+  /**
+   * [from] の場所の行を、すべて [into] の場所の行にする（場所をまとめた → adr/0037・0050）。行の id・日・順番・時刻・メモは変えない。
+   * 理由付きの版を残すため、[PlanSaved]（[PlanVersionReason.PLACE_MERGED]）を出す。手で直したのではないので、更新日時は変えない。
+   *
+   * @return 付け替えた行があれば true。無ければ false で、何も変えない。
+   */
+  fun repointPlace(from: PlaceId, into: PlaceId, now: Instant): Boolean {
+    if (from == into || content.items.none { it.placeId == from }) return false
+    content = content.copy(items = content.items.map { if (it.placeId == from) it.copy(placeId = into) else it })
+    record(PlanSaved(requireId(), now, statusChange = null, reason = PlanVersionReason.PLACE_MERGED))
+    return true
+  }
+
+  /**
+   * [placeId] の場所の行を消す（場所を消した → docs/specs/plans.md の「計画で使っている場所」）。残る行の順番は詰める。
+   * 理由付きの版を残すため、[PlanSaved]（[PlanVersionReason.PLACE_DELETED]）を出す。手で直したのではないので、更新日時は変えない。
+   *
+   * @return 消した行があれば true。無ければ false で、何も変えない。
+   */
+  fun removePlace(placeId: PlaceId, now: Instant): Boolean {
+    if (content.items.none { it.placeId == placeId }) return false
+    content = content.copy(items = content.items.filter { it.placeId != placeId }).arranged()
+    record(PlanSaved(requireId(), now, statusChange = null, reason = PlanVersionReason.PLACE_DELETED))
+    return true
   }
 
   // ---- 結び付き ----

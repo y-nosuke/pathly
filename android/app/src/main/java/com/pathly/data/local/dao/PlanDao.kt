@@ -145,8 +145,13 @@ abstract class PlanDao {
   @Query("SELECT * FROM plan_items WHERE planId = :planId ORDER BY dayIndex, position, id")
   abstract suspend fun getItems(planId: Long): List<PlanItemEntity>
 
-  @Query("SELECT * FROM plan_items WHERE placeId = :placeId")
-  abstract suspend fun getItemsByPlace(placeId: Long): List<PlanItemEntity>
+  /** [placeId] の場所の行がある計画（場所をまとめた・消したとき、行を直す計画）。 */
+  @Query("SELECT DISTINCT planId FROM plan_items WHERE placeId = :placeId")
+  abstract suspend fun planIdsUsingPlace(placeId: Long): List<Long>
+
+  /** [placeIds] のうち、どれかの計画の行にある場所。 */
+  @Query("SELECT DISTINCT placeId FROM plan_items WHERE placeId IN (:placeIds)")
+  abstract suspend fun placeIdsInPlans(placeIds: List<Long>): List<Long>
 
   /** 場所の名前とアンカーの座標（下書きの行を場所に結び付けるため）。 */
   @Query(

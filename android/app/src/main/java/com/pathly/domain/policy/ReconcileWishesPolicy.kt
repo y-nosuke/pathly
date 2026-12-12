@@ -62,12 +62,6 @@ class ReconcileWishesPolicy @Inject constructor(
     return changed
   }
 
-  /**
-   * 行きたいの見直しで変わりうる場所（いま行きたい・立ち寄りで終わった履歴がある）を全部見直す。どの場所の立ち寄りが変わったか
-   * 分からない今の呼び出し口（場所をまとめる `PlaceRepositoryImpl.mergePlaces` とその取り消し）のためのつなぎ。#367 で消える。
-   */
-  suspend fun reconcileAll(scope: UnitOfWorkScope): Int = reconcile(stops.placesToReconcileWishes(), scope)
-
   private companion object {
     val logger = Logger("ReconcileWishesPolicy")
   }

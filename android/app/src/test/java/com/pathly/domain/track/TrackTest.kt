@@ -206,4 +206,23 @@ class TrackTest {
       track.events(),
     )
   }
+
+  @Test
+  fun repointPlace_movesStopsAndReportsOnlyTheRemainingPlace() {
+    val track = testTrack(stops = listOf(testStop(1, 10, arrivalMin = 90), testStop(2, 20, arrivalMin = 120), testStop(3, 10, arrivalMin = 150)))
+
+    assertEquals(listOf(StopId(1), StopId(3)), track.repointPlace(PlaceId(10), PlaceId(30)))
+
+    assertEquals(listOf(PlaceId(30), PlaceId(20), PlaceId(30)), track.stops.map { it.placeId })
+    // 消える場所は見直し・回収の対象にしない（もう消える）。
+    assertEquals(listOf(StopsChanged(setOf(PlaceId(30)))), track.events())
+  }
+
+  @Test
+  fun repointPlace_withoutStopsAtThePlace_isNoOp() {
+    val track = testTrack(stops = listOf(testStop(1, 20, arrivalMin = 90)))
+    assertTrue(track.repointPlace(PlaceId(10), PlaceId(30)).isEmpty())
+    assertTrue(track.repointPlace(PlaceId(20), PlaceId(20)).isEmpty())
+    assertTrue(track.events().isEmpty())
+  }
 }

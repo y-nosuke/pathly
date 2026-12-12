@@ -17,7 +17,12 @@
     ]
   },
   "permissions": {
-    "ask": ["Bash(git push *)", "PowerShell(git push *)"],
+    "ask": [
+      "Bash(git push origin v*)",
+      "PowerShell(git push origin v*)",
+      "Bash(git push origin main*)",
+      "PowerShell(git push origin main*)"
+    ],
     "allow": [
       "Bash(./gradlew build)",
       "Bash(adb devices)",

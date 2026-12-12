@@ -5,6 +5,7 @@ import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.SnackbarResult
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import com.pathly.domain.shared.UndoToken
 
 /**
  * 場所を削除した直後の「まだ取り消せる」状態。[token] が増えるたびに一度だけ通知を出す。
@@ -18,15 +19,17 @@ data class PlaceDeleteUndo(
   val name: String? = null,
   /** 削除ではなく「まとめる」だったときの、まとめた先の表示名（→ adr/0037）。削除なら null。 */
   val mergedInto: String? = null,
+  /** 取り消しの控えの番号（`PlaceEditUseCase.undo` に渡す。もっと新しい控えができた後は、取り消しても何もしない）。 */
+  val undoToken: UndoToken? = null,
 ) {
   /** 取り消すのが「まとめる」か（削除なら false）。 */
   val isMerge: Boolean get() = mergedInto != null
 
   /** 削除を1件控えた新しい状態を返す（ViewModel 側で `_uiState.update { it.copy(...) }` に使う）。 */
-  fun deleted(name: String?) = PlaceDeleteUndo(token = token + 1, name = name)
+  fun deleted(name: String?, undoToken: UndoToken) = PlaceDeleteUndo(token = token + 1, name = name, undoToken = undoToken)
 
   /** 場所を [into] にまとめたことを1件控えた新しい状態を返す（取り消し方は削除と同じスナックバー）。 */
-  fun merged(name: String?, into: String?) = PlaceDeleteUndo(token = token + 1, name = name, mergedInto = into ?: "場所")
+  fun merged(name: String?, into: String?, undoToken: UndoToken) = PlaceDeleteUndo(token = token + 1, name = name, mergedInto = into ?: "場所", undoToken = undoToken)
 
   /** 通知を出し終えた状態（＝出すものが無い）。同じ通知を画面に戻るたび出さないために使う。 */
   fun shown() = PlaceDeleteUndo()
@@ -38,14 +41,14 @@ data class PlaceDeleteUndo(
  * 出したら [onShown] で**消化する**。`LaunchedEffect` の「キーごとに1回」が効くのは composable が
  * composition に居る間だけで、タブを移って戻ると作り直されて同じトークンでもう一度走る。
  * トークンは ViewModel 側に残り続けるので、消化しないと何時間前の削除でも画面に戻るたびに出る。
- * 表示中に画面を離れた場合も消化したいので `finally` で呼ぶ（取り消し用の控えは Repository が
+ * 表示中に画面を離れた場合も消化したいので `finally` で呼ぶ（取り消しの控えは Unit of Work が
  * 別に持っているため、消化しても「取り消す」の動作自体には影響しない）。
  */
 @Composable
 fun PlaceDeleteUndoEffect(
   undo: PlaceDeleteUndo,
   snackbarHostState: SnackbarHostState,
-  onUndo: (isMerge: Boolean) -> Unit,
+  onUndo: (UndoToken) -> Unit,
   onShown: () -> Unit,
 ) {
   LaunchedEffect(undo.token) {
@@ -61,7 +64,7 @@ fun PlaceDeleteUndoEffect(
         actionLabel = "取り消す",
         duration = SnackbarDuration.Short,
       )
-      if (result == SnackbarResult.ActionPerformed) onUndo(undo.isMerge)
+      if (result == SnackbarResult.ActionPerformed) undo.undoToken?.let(onUndo)
     } finally {
       onShown()
     }

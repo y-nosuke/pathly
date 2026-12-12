@@ -8,7 +8,9 @@ import java.util.Date
 
 /**
  * 立ち寄り（訪問）。places と gps_tracks を結ぶ関連。
- * 経路を消したら立ち寄りも消える（CASCADE）が、場所（places）は残す。
+ * 経路を消したら立ち寄りも消える（経路の中なので CASCADE）が、場所（places）は残す。
+ * 場所（集約をまたぐ参照）は、確認を遅らせた NO ACTION（→ adr/0070）。場所をまとめると、立ち寄りを付け替えるポリシーが
+ * 同じトランザクションで直し、DB はコミットのときに確かめるだけ。
  */
 @Entity(
   tableName = "stops",
@@ -24,6 +26,7 @@ import java.util.Date
       parentColumns = ["id"],
       childColumns = ["placeId"],
       onDelete = ForeignKey.NO_ACTION,
+      deferred = true,
     ),
   ],
   indices = [Index("placeId"), Index("trackId")],
