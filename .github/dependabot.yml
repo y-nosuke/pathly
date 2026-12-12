@@ -26,3 +26,16 @@ updates:
     commit-message:
       prefix: "ci"
       include: "scope"
+
+  # 開発の道具（直下の package.json。Markdown の整形の prettier）。整形が変わる更新は CI の markdown-format が落ちるので、
+  # そのブランチで全部の Markdown を整形し直してコミットする（→ docs/development/branch-and-pr.md の「依存の更新」）
+  - package-ecosystem: "npm"
+    directory: "/"
+    schedule:
+      interval: "monthly"
+    groups:
+      tools:
+        patterns: ["*"]
+    commit-message:
+      prefix: "build"
+      include: "scope"

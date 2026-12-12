@@ -110,6 +110,11 @@ PR の中のコミットは、それぞれの中身に合った種類で分け�
   本体の `.githooks` を使う（git が worktree の設定に写す）ので、**フックは本体の main の版で動く**。古いブランチの worktree でも
   同じ規則で見られる代わりに、フックを直したら本体を `git pull` するまで効かない。フックが呼ぶスクリプトも、フックと同じ本体のもの。
   node が見つからないとき（GUI のコミットなど）は飛ばす。
+- **prettier もクローンごとに 1 回入れる**: 本体の直下で `npm ci`（版は `package.json` で固定。#394）。Markdown の整形（pre-commit・
+  Claude Code の PostToolUse）は、作業中の checkout の `node_modules`、無ければ本体の `node_modules` の prettier を使うので、
+  worktree ごとには要らない。`package.json` の版と入っている版が違えば（`git pull` の後の `npm ci` 忘れ）、pre-commit はコミットを止め、
+  Claude Code のフックは整形せずに知らせる（どちらも `npm ci` を打つよう出す）。版は範囲でなく固定で書く（`.npmrc` の `save-exact`）。
+  CI の `markdown-format`（`pr-conventions.yml`）が、PR の Markdown がその版で整形されているかを見る（Dependabot の PR も）。
 - **`run-build.sh` を通した印**: 引数なしの `run-build.sh` が通ると、始めたときの作業ツリーの中身（未コミットも）を、worktree ごとの
   git ディレクトリ（`pathly-run-build-ok`）に残す。pre-push は、push するコミットと印を `run-build.sh` が読むパス（`android/`・
   `docs/specs/`・`scripts/`）だけで比べる。未コミットのまま回してからコミットしても通り、その後にドキュメント・スキル・設定だけを
@@ -157,10 +162,11 @@ main は **ruleset `main`** 1 つで守る（古い Branch protection rule は�
 
 `.github/dependabot.yml` により、**月に 1 回**、新しい版が出た依存の更新 PR が自動で作られる。
 
-| 対象                         | PR タイトル   | まとめ方             |
-| ---------------------------- | ------------- | -------------------- |
-| Android の依存（`android/`） | `build(deps)` | 1 回につき 1 つの PR |
-| GitHub Actions のアクション  | `ci(deps)`    | 1 回につき 1 つの PR |
+| 対象                                          | PR タイトル   | まとめ方             |
+| --------------------------------------------- | ------------- | -------------------- |
+| Android の依存（`android/`）                  | `build(deps)` | 1 回につき 1 つの PR |
+| GitHub Actions のアクション                   | `ci(deps)`    | 1 回につき 1 つの PR |
+| 開発の道具（直下の `package.json`。prettier） | `build(deps)` | 1 回につき 1 つの PR |
 
 - ブランチ名は Dependabot が決める（`dependabot/…`）。ブランチ名の規則の例外として扱う。
 - **自動マージはしない。** CI が通っても、中身を見てからマージする。とくに次は連動して確かめる:
@@ -170,4 +176,6 @@ main は **ruleset `main`** 1 つで守る（古い Branch protection rule は�
   PR を別に作らない（更新とそれに要る直しを 1 つの PR に収める）。コミットのタイトルは `<種類>(<範囲>): <日本語の要約>` の規則に従う。
   - Dependabot は、人のコミットが乗ったブランチを自動では rebase しない。main が進んで衝突したら、
     手で main を取り込んで直す。
+- **prettier の更新で `markdown-format` が落ちたら**（整形の仕方が変わった）、そのブランチで `npm ci` のあと
+  `git ls-files -z '*.md' '*.mdx' | xargs -0 npx --no-install prettier --write` を打ち、整形し直した分をコミットする。
 - 見送る更新は、PR に理由を書いて閉じる（Dependabot はその版をもう提案しない）。

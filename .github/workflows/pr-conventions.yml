@@ -3,6 +3,9 @@ name: PR Conventions
 # PR のタイトル（<種類>(<範囲>): <日本語の要約>。リリースノートの 1 行になる）と、本文の Closes #N / Refs #N を見る。
 # 規則は scripts/check-conventions.mjs（git のフック・Claude Code のフックと同じ）。Web でタイトルを直したときも動く。
 # main の ruleset の必須チェック（conventions）。Dependabot の PR は飛ばす（飛ばした job は必須を満たす）。
+# markdown-format は、Markdown が package.json で固定した prettier で整形されているかを見る（#394）。
+# 手元のフック・pre-commit が整形するので普段は落ちない。node の無い GUI のコミットや、prettier の版を上げた
+# Dependabot の PR（整形が変わる）で落ちる。Dependabot の PR も見る。
 on:
   pull_request:
     branches: [main]
@@ -32,3 +35,19 @@ jobs:
           PR_TITLE: ${{ github.event.pull_request.title }}
           PR_BODY: ${{ github.event.pull_request.body }}
         run: node scripts/check-conventions.mjs pr
+
+  markdown-format:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Install the pinned prettier
+        run: npm ci --ignore-scripts
+
+      - name: Check Markdown formatting
+        run: |
+          if ! git ls-files -z '*.md' '*.mdx' | xargs -0 npx --no-install prettier --check; then
+            echo "::error::上の Markdown が整形されていない。手元で npm ci のあと npx --no-install prettier --write <ファイル> を打ってコミットし直す（prettier の版を上げた PR なら、全部を --write して同じ PR にコミットする）"
+            exit 1
+          fi
