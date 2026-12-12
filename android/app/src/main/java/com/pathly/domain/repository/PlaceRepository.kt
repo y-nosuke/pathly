@@ -10,7 +10,7 @@ import kotlinx.coroutines.flow.Flow
 /**
  * 場所（places）の登録・同定・命名・まとめるを担う。
  * 命名は「記録中（自動）」「場所を取得ボタン」「オンライン復帰後のキャッチアップ」で行う。
- * 立ち寄りは [StopRepository]・[LiveStopRepository]。
+ * 立ち寄りは [StopRepository]、記録中の立ち寄り中は記録中の集約（`RecordingUseCase`・`RecordingQueries`）。
  * 詳細は docs/designs/places-and-stops.md を参照。分け方は adr/0049。
  */
 interface PlaceRepository {
@@ -68,13 +68,6 @@ interface PlaceRepository {
    * **失敗時は例外を投げる**（再試行するかは呼び出し元が決める）。
    */
   suspend fun resolveAllUnresolvedNames()
-
-  /**
-   * 立ち寄り中の場所が [placeId] なら、記録画面の表示（記録中の立ち寄りの場所）を DB の今の姿で差し替える
-   * （名前を変えた後、次の位置の更新を待たずに表示を変えるため）。ロックを取るので Unit of Work の中から呼ばない。
-   * 名前の書き込みは場所の集約（`PlaceEditUseCase.rename`）。記録中の状態を記録の集約に移すとき（#368）に、読み出しに置き換えて消す。
-   */
-  suspend fun refreshLiveStopPlace(placeId: Long)
 
   /**
    * 近く（30m以内）に既存の場所があれば再利用し、無ければ新規作成して place の id を返す。

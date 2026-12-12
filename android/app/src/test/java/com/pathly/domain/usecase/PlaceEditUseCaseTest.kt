@@ -598,14 +598,13 @@ class PlaceEditUseCaseTest {
   // ---- 名前・メモ・訪問済みを 1 つずつ直す ----
 
   @Test
-  fun `名前を変えると記録中の表示も差し替える`() = runTest {
+  fun `名前を変える`() = runTest {
     places.put(testPlace(1L, name = "売店"))
 
     useCase.rename(1L, "  カフェ  ")
 
     assertEquals("カフェ", places[1L]?.name?.value)
     assertEquals(now, places[1L]?.updatedAt)
-    coVerify { placeRepository.refreshLiveStopPlace(1L) }
   }
 
   @Test

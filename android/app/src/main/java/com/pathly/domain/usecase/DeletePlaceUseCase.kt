@@ -3,6 +3,7 @@ package com.pathly.domain.usecase
 import com.pathly.domain.place.Place
 import com.pathly.domain.place.PlaceRepository
 import com.pathly.domain.query.PlaceStopsQueries
+import com.pathly.domain.query.RecordingQueries
 import com.pathly.domain.shared.PlaceId
 import com.pathly.domain.shared.UndoToken
 import com.pathly.domain.shared.UnitOfWork
@@ -22,7 +23,7 @@ class DeletePlaceUseCase @Inject constructor(
   private val unitOfWork: UnitOfWork,
   private val places: PlaceRepository,
   private val placeStops: PlaceStopsQueries,
-  private val liveStops: LiveStopPlaces,
+  private val recordings: RecordingQueries,
 ) {
 
   private val logger = Logger("DeletePlaceUseCase")
@@ -44,7 +45,7 @@ class DeletePlaceUseCase @Inject constructor(
     val undoable = unitOfWork.runUndoable {
       val place = load(places, id) ?: return@runUndoable Result.NotFound
       // 記録中の滞在の場所も立ち寄りのある場所として断る（まだ行が無いだけで、確定すると立ち寄りになる）。
-      if (liveStops.holds(id) || !place.delete(placeStops.stopsOf(id))) return@runUndoable Result.HasStops
+      if (recordings.heldPlaces(listOf(id)).isNotEmpty() || !place.delete(placeStops.stopsOf(id))) return@runUndoable Result.HasStops
       delete(places, place)
       null
     }

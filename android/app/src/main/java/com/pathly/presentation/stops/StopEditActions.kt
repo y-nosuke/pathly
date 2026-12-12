@@ -2,15 +2,16 @@ package com.pathly.presentation.stops
 
 import com.pathly.domain.model.SameFacilityPending
 import com.pathly.domain.model.Stop
-import com.pathly.domain.repository.LiveStopRepository
 import com.pathly.domain.repository.PlaceRepository
 import com.pathly.domain.shared.UndoToken
+import com.pathly.domain.usecase.LiveStopUseCase
 import com.pathly.domain.usecase.PlaceEditUseCase
 import com.pathly.domain.usecase.StopEditUseCase
 import com.pathly.presentation.common.failureMessage
 import com.pathly.presentation.history.SameFacilityReview
 import com.pathly.presentation.history.TrackStopActions
 import com.pathly.presentation.places.PlaceEditActions
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
@@ -42,7 +43,7 @@ class StopEditActions internal constructor(
   private val scope: CoroutineScope,
   private val placeRepository: PlaceRepository,
   private val stopEditUseCase: StopEditUseCase,
-  private val liveStopRepository: LiveStopRepository,
+  private val liveStopUseCase: LiveStopUseCase,
   private val placeEditUseCase: PlaceEditUseCase,
   trackId: Flow<Long?>,
   private val placeEdit: PlaceEditActions,
@@ -218,19 +219,31 @@ class StopEditActions internal constructor(
   /** 立ち寄り中のメモ（確定した立ち寄りに入る。空なら消す）。 */
   fun updateLiveStopNote(note: String?) {
     val id = trackId.value ?: return
-    scope.launch { liveStopRepository.updateLiveStopNote(id, note) }
+    editLiveStop("メモを保存できませんでした") { liveStopUseCase.editNote(id, note) }
   }
 
   /** 立ち寄り中の到着時刻を直す（出発は離れたときに決まる）。 */
   fun updateLiveStopArrival(arrivalTime: Date) {
     val id = trackId.value ?: return
-    scope.launch { liveStopRepository.updateLiveStopArrival(id, arrivalTime) }
+    editLiveStop("到着時刻を変えられませんでした") { liveStopUseCase.editArrival(id, arrivalTime) }
   }
 
   /** 立ち寄り中をやめる（誤検知の取り消し。離れるまで同じ滞在を立ち寄りにしない）。 */
   fun dismissLiveStop() {
     val id = trackId.value ?: return
-    scope.launch { liveStopRepository.dismissLiveStop(id) }
+    editLiveStop("立ち寄り中をやめられませんでした") { liveStopUseCase.dismiss(id) }
+  }
+
+  private fun editLiveStop(failure: String, edit: suspend () -> Unit) {
+    scope.launch {
+      try {
+        edit()
+      } catch (e: CancellationException) {
+        throw e
+      } catch (e: Exception) {
+        onError(failureMessage(failure, e))
+      }
+    }
   }
 
   /** 同じ施設の確認待ちを聞くダイアログを開く（「確認待ち」の帯）。 */
@@ -252,7 +265,7 @@ class StopEditActions internal constructor(
   }
 }
 
-/** 立ち寄り中（まだ保存していない）の行か。保存していない立ち寄りは id が 0（→ LiveStopRepository.currentStop）。 */
+/** 立ち寄り中（まだ保存していない）の行か。保存していない立ち寄りは id が 0（→ RecordingQueries.observeCurrentStop）。 */
 internal val Stop.isLive: Boolean get() = id == 0L
 
 /**

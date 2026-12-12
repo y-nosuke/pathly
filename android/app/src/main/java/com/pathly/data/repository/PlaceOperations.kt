@@ -4,10 +4,6 @@ import com.pathly.data.local.dao.GooglePlaceCategoryDao
 import com.pathly.data.local.dao.GooglePlaceDao
 import com.pathly.data.local.dao.PlaceDao
 import com.pathly.data.local.dao.PlaceResolutionDao
-import com.pathly.data.local.dao.PlanDao
-import com.pathly.data.local.dao.StopDao
-import com.pathly.data.local.dao.WishlistDao
-import com.pathly.data.local.dao.WishlistFulfillmentDao
 import com.pathly.data.local.dao.idOf
 import com.pathly.data.local.entity.GooglePlaceEntity
 import com.pathly.data.local.entity.GooglePlaceWithCategory
@@ -28,27 +24,26 @@ import com.pathly.domain.usecase.MergePlacesUseCase
 import com.pathly.util.Logger
 import java.util.Date
 import javax.inject.Inject
+import javax.inject.Provider
 import javax.inject.Singleton
 
 /**
  * 場所と立ち寄りの 3 つの窓口が共有する、場所の確保・名前解決・同じ施設の自動まとめ・後片付けの処理（→ adr/0049）。
  *
- * どれもロックを取らない。記録中の状態（[PlaceStopSession]）に触るものがあるので、呼び出しは
- * [PlaceStopSession.mutex] の下で行う（[findOrCreatePlace]・[findOrCreateByGooglePlaceId] は状態に触らないので例外）。
+ * どれもロックを取らない。呼び出しは書き込みのロック（[SessionWriteLock]）の下で行う
+ * （[findOrCreatePlace]・[findOrCreateByGooglePlaceId] は Unit of Work の中から呼ぶ）。
  */
 @Singleton
 class PlaceOperations @Inject constructor(
   private val placeDao: PlaceDao,
-  private val stopDao: StopDao,
   private val placeResolutionDao: PlaceResolutionDao,
   private val googlePlaceDao: GooglePlaceDao,
   private val googlePlaceCategoryDao: GooglePlaceCategoryDao,
-  private val wishlistDao: WishlistDao,
-  private val wishlistFulfillmentDao: WishlistFulfillmentDao,
-  private val planDao: PlanDao,
   private val placesNameResolver: PlacesNameResolver,
-  private val unitOfWork: UnitOfWork,
-  private val mergePlaces: MergePlacesUseCase,
+  // 名前の解決で同じ施設の場所へまとめるときだけ使う。Unit of Work のポリシー（記録中の滞在の場所を確保する）が
+  // この部品を使うので、遅らせて取らないと組み立てが循環する（名前の解決をロックの外に出すとき（#369）に見直す）。
+  private val unitOfWork: Provider<UnitOfWork>,
+  private val mergePlaces: Provider<MergePlacesUseCase>,
 ) {
 
   private val logger = Logger("PlaceOperations")
@@ -149,7 +144,7 @@ class PlaceOperations @Inject constructor(
           // 中身の無い場所なら聞かずに寄せる（→ adr/0037）。立ち寄り・計画の行の付け替えと行きたいの見直しはポリシーが行い、
           // 記録中の滞在が覚えている場所の差し替えはコミットの後に行う（→ MergePlacesUseCase）。
           @Suppress("DEPRECATION")
-          val merged = unitOfWork.whileHoldingLock.run { mergePlaces.mergeWithoutAsking(this, place.id, existing) }
+          val merged = unitOfWork.get().whileHoldingLock.run { mergePlaces.get().mergeWithoutAsking(this, place.id, existing) }
           if (merged) return ResolveResult(existing)
           // 名前・メモなどを入れた place は勝手に寄せられない（混ざると分け直せない）。同じ施設を 2 つ持たせるわけにもいかないので、
           // **施設情報を付けずに残す**（→ adr/0025）。相手の施設を記録し、まとめるか別のまま残すかを
@@ -183,30 +178,6 @@ class PlaceOperations @Inject constructor(
       PlacesNameResolver.Outcome.NotAttempted -> Unit // 行を作らず後でキャッチアップ
     }
     return ResolveResult(place.id)
-  }
-
-  /** 行きたいに入っているか、行きたいの履歴があるか（本人が行きたいと思ったことがある場所 → adr/0036）。 */
-  suspend fun hasWishes(placeId: Long): Boolean = wishlistDao.countByPlace(placeId) > 0 ||
-    wishlistFulfillmentDao.countByPlace(placeId) > 0
-
-  /** 計画に入っているか（自分で計画に入れた場所なので、自動の削除・自動の統合から守る → adr/0050）。 */
-  suspend fun isInPlan(placeId: Long): Boolean = planDao.countPlansUsingPlace(placeId) > 0
-
-  /**
-   * 参照（訪問・行きたい・行きたいの履歴・計画）が無くなった場所が検出由来（DETECTED）なら回収する。子は CASCADE で消える。
-   * 記録中の滞在のために先に確保した場所の後始末だけが使う（立ち寄りが変わったときの回収は `RecycleUnusedPlacesPolicy`。記録の集約に移すのは #368）。
-   */
-  suspend fun recycleIfOrphanedDetected(placeId: Long) {
-    val place = placeDao.getById(placeId) ?: return
-    val referenced = stopDao.countByPlace(placeId) > 0 || hasWishes(placeId) || isInPlan(placeId)
-    if (!referenced && place.source == PlaceSource.DETECTED.name) {
-      placeDao.deleteById(placeId)
-    }
-  }
-
-  /** 立ち寄り・行きたい・計画のどれからも使われていない場所を消す（子は CASCADE で消える）。 */
-  suspend fun removeIfUnused(placeId: Long) {
-    if (stopDao.countByPlace(placeId) == 0 && !hasWishes(placeId) && !isInPlan(placeId)) placeDao.deleteById(placeId)
   }
 
   /** 表示用の [Place]（Google 情報つき）。場所が無ければ null。 */

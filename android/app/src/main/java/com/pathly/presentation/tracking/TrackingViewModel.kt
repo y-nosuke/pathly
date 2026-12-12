@@ -14,21 +14,24 @@ import com.pathly.domain.model.PlacePrediction
 import com.pathly.domain.model.PlaceSearchResult
 import com.pathly.domain.model.PlaceVisit
 import com.pathly.domain.model.PlaceWithDistance
+import com.pathly.domain.model.PlanCompletePrompt
 import com.pathly.domain.model.Priority
 import com.pathly.domain.model.RegisteredPlace
 import com.pathly.domain.model.SameFacilityPlace
+import com.pathly.domain.query.RecordingQueries
 import com.pathly.domain.repository.GpsTrackRepository
-import com.pathly.domain.repository.LiveStopRepository
 import com.pathly.domain.repository.PlaceRepository
 import com.pathly.domain.repository.PlaceSearchRepository
 import com.pathly.domain.repository.SettingsRepository
 import com.pathly.domain.repository.StopRepository
 import com.pathly.domain.repository.WishlistRepository
+import com.pathly.domain.shared.TrackId
 import com.pathly.domain.usecase.AddManualStopUseCase
+import com.pathly.domain.usecase.LiveStopUseCase
 import com.pathly.domain.usecase.PlaceEditUseCase
+import com.pathly.domain.usecase.RecordingUseCase
 import com.pathly.domain.usecase.StopEditUseCase
 import com.pathly.domain.usecase.TrackEditUseCase
-import com.pathly.domain.usecase.TrackRecordingUseCase
 import com.pathly.presentation.common.failureMessage
 import com.pathly.presentation.places.PlaceEditActions
 import com.pathly.presentation.stops.ManualStopActions
@@ -36,6 +39,7 @@ import com.pathly.presentation.stops.StopEditActions
 import com.pathly.util.DateFormatters
 import com.pathly.util.Logger
 import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
@@ -49,6 +53,7 @@ import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import java.time.Instant
 import javax.inject.Inject
 
 @OptIn(ExperimentalCoroutinesApi::class)
@@ -58,14 +63,15 @@ class TrackingViewModel @Inject constructor(
   private val gpsTrackRepository: GpsTrackRepository,
   private val placeRepository: PlaceRepository,
   private val stopRepository: StopRepository,
-  private val liveStopRepository: LiveStopRepository,
+  private val recordingQueries: RecordingQueries,
+  private val liveStopUseCase: LiveStopUseCase,
   private val wishlistRepository: WishlistRepository,
   private val settingsRepository: SettingsRepository,
   private val placeEditUseCase: PlaceEditUseCase,
   private val addManualStopUseCase: AddManualStopUseCase,
   private val stopEditUseCase: StopEditUseCase,
   private val trackEditUseCase: TrackEditUseCase,
-  private val trackRecording: TrackRecordingUseCase,
+  private val recordingUseCase: RecordingUseCase,
   // 「Googleで情報を取得」の名前検索フォールバック用（場所詳細と同じ編集機能を出すため）。
   private val placeSearchRepository: PlaceSearchRepository,
 ) : ViewModel() {
@@ -186,7 +192,7 @@ class TrackingViewModel @Inject constructor(
     scope = viewModelScope,
     addManualStopUseCase = addManualStopUseCase,
     stopEditUseCase = stopEditUseCase,
-    liveStopRepository = liveStopRepository,
+    liveStopUseCase = liveStopUseCase,
     trackId = { _uiState.value.currentTrackId },
     shownOnMap = ::shownOnMap,
     onMessage = ::showMessage,
@@ -198,7 +204,7 @@ class TrackingViewModel @Inject constructor(
     scope = viewModelScope,
     placeRepository = placeRepository,
     stopEditUseCase = stopEditUseCase,
-    liveStopRepository = liveStopRepository,
+    liveStopUseCase = liveStopUseCase,
     placeEditUseCase = placeEditUseCase,
     trackId = _uiState.map { it.currentTrackId },
     placeEdit = placeEdit,
@@ -231,9 +237,10 @@ class TrackingViewModel @Inject constructor(
 
   private fun observeCurrentStop() {
     viewModelScope.launch {
-      liveStopRepository.currentStop.collect { stop ->
-        _uiState.update { it.copy(currentStop = stop) }
-      }
+      // 記録中の経路の立ち寄り中だけを出す（中断したまま残った経路の立ち寄り中は、再開するまで出さない）。
+      val recordingTrack = _uiState.map { state -> state.currentTrackId.takeIf { state.isTracking } }.distinctUntilChanged()
+      combine(recordingQueries.observeCurrentStop(), recordingTrack) { stop, trackId -> stop?.takeIf { it.trackId == trackId } }
+        .collect { stop -> _uiState.update { it.copy(currentStop = stop) } }
     }
   }
 
@@ -378,16 +385,22 @@ class TrackingViewModel @Inject constructor(
    * 停止時と**同じ確定**（全点の再平滑化・立ち寄り検出）を通してから閉じる。ここを素通しで
    * 閉じると、確定できずに中断した経路が確定済みの顔で履歴に並んでしまう（→ adr/0021）。
    * サービスは動いていないので、確定中の表示はここで立てる。
+   *
+   * @param onFinished 終えたら、結び付いた計画を完了にするか聞く中身（聞かないなら null）を渡す。
    */
-  fun finishInterruptedTracking() {
+  fun finishInterruptedTracking(onFinished: (PlanCompletePrompt?) -> Unit = {}) {
     val interrupted = _uiState.value.interruptedTrack ?: return
     viewModelScope.launch {
       _uiState.update { it.copy(isFinalizing = true, interruptedTrack = null) }
       try {
-        gpsTrackRepository.updateSmoothedForTrack(interrupted.id, isFinal = true)
-        liveStopRepository.updateStopsForTrack(interrupted.id, isFinal = true)
-        val endTime = interrupted.points.lastOrNull()?.timestamp ?: java.util.Date()
-        trackRecording.finish(interrupted.id, endTime)
+        val endTime = interrupted.points.lastOrNull()?.timestamp?.toInstant() ?: Instant.now()
+        val finished = recordingUseCase.finish(TrackId(interrupted.id), endTime)
+        onFinished(finished?.planCompletePrompt)
+      } catch (e: CancellationException) {
+        throw e
+      } catch (e: Exception) {
+        // 確定できなければ経路は記録中のまま残り、次に開いたときまた「再開する／完了にする」に出る。
+        showError(failureMessage("記録を保存できませんでした", e))
       } finally {
         _uiState.update {
           it.copy(

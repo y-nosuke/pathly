@@ -114,28 +114,21 @@ UseCase を呼ぶだけの ViewModel の関数でも、確認待ち・結果の�
 依存を反転させ、domain を技術（Room/Places）から独立させる。テストでは Repository をモックして
 ViewModel・UseCase を単体テストできる（[testing.md](./testing.md)）。
 
-### 場所と立ち寄りは 3 つの窓口に分け、ロックと状態は 1 つを共有する
+### 場所と立ち寄りの今の窓口は、書き込みのロックを 1 つ共有する
 
-場所と立ち寄りの Repository は、窓口（domain のインターフェース）を 3 つに分けている（→ [ADR-0049](../adr/0049-split-place-repository-by-responsibility.md)）。
-呼び出し元は使うものだけを持つ。
+場所と立ち寄りの書き込みは集約（場所・経路・記録中）と Unit of Work に移っている（→ [ADR-0068](../adr/0068-aggregates-place-track-plan-recording.md)・
+[domain-model.md](domain-model.md)）。まだ残っている今の窓口（domain のインターフェース。→ [ADR-0049](../adr/0049-split-place-repository-by-responsibility.md)）は 2 つ。
 
-- `LiveStopRepository` … 記録中の立ち寄り（`currentStop`・記録中の検出と保存・「今ここを立ち寄り」・立ち寄り中の直し）。
-- `StopRepository` … 記録された立ち寄り（一覧・再解析・手動追加・付け替え・直す・まとめる・削除と取り消し）。
-- `PlaceRepository` … 場所（登録済みの場所・近くの場所・場所の確保・名前の取得・名前）。場所をまとめる・消すはアプリケーションサービス
-  （`MergePlacesUseCase`・`DeletePlaceUseCase`）。
+- `StopRepository` … 記録された立ち寄りの読み出しと再解析（記録中は検出の到達点より前だけを候補にする）。
+- `PlaceRepository` … 場所の読み出し・近くの場所・名前の取得。場所をまとめる・消すはアプリケーションサービス（`MergePlacesUseCase`・`DeletePlaceUseCase`）。
 
-3 つの実装は、data の 2 つの部品を共有する。
+記録中の立ち寄り（検出・「今ここを立ち寄り」・立ち寄り中の直し）は記録中の集約（`Recording`）と `RecordingUseCase`・`LiveStopUseCase`、
+画面の「立ち寄り中」は `RecordingQueries` が読む。
 
-- `PlaceStopSession` … **`Mutex` 1 つ**と、メモリ上の状態（記録中の立ち寄り・取り消しの控え）。状態に触るのは必ずこの `Mutex` の下。
-- `PlaceOperations` … ロックの中で使う共通の処理（場所の確保・名前解決・同じ施設の自動まとめの呼び出し・記録中の後片付け）。
-
-**1 回の操作が窓口をまたいで状態に触る**（名前解決で同じ施設にまとめると記録中の場所を差し替える など）ので、ロックは分けない。`Mutex` は再入できないので、
-**ロックを持ったまま別の窓口の公開メソッドを呼ばない**（`PlaceOperations` を直接呼ぶ）。
-
-DDD に移すと、この 3 つの窓口の書き込みは場所・経路・記録の集約に分かれ、ロックは Unit of Work に移る
-（→ [ADR-0068](../adr/0068-aggregates-place-track-plan-recording.md)・[ADR-0069](../adr/0069-recording-aggregate-and-raw-points-as-facts.md)）。
-移している間は、Unit of Work（`domain/shared/UnitOfWork`）も同じ `PlaceStopSession.mutex` を `WriteLock` として使い、今の窓口の書き込みと直列化される
-（[domain-model.md](domain-model.md) の「Unit of Work」）。
+今の窓口と Unit of Work は、**書き込みのロック 1 つ**（`data/repository/SessionWriteLock`。domain の `WriteLock`）を共有する。
+`PlaceOperations` はロックの中で使う共通の処理（場所の確保・名前解決・同じ施設の自動まとめの呼び出し）。`Mutex` は再入できないので、
+**ロックを持ったまま別の窓口の公開メソッドを呼ばない**（`PlaceOperations` を直接呼ぶ。ロックを持ったまま Unit of Work に入るのは
+`UnitOfWork.whileHoldingLock` だけ。名前の解決をロックの外に出す #369 で消す）。
 
 ### 編集を溜めて保存する画面は、下書き・保存中・戻りの待ちの形にそろえる
 
@@ -159,8 +152,7 @@ DDD に移すと、この 3 つの窓口の書き込みは場所・経路・記�
 記録サービスは 2 つに分かれている。
 
 - `service/LocationTrackingService` … フォアグラウンドサービス本体。位置の受信・通知・永続化。
-  補正と立ち寄り検出は Repository（`updateSmoothedForTrack` / `updateStopsForTrack`）を通すが、
-  トラックと生点の insert は DAO を直接呼ぶ（Repository を挟んでも素通しになるだけのため）。
+  記録を始める・点を受ける・終えるは `RecordingUseCase` を通す（生の点を書き、記録中の集約が補正の点・立ち寄りを決める）。
 - `data/tracking/TrackingController` … サービスの起動・停止・バインドと、権限／位置情報 ON-OFF／
   電池の最適化といった**端末側の状態**をまとめて扱うアプリスコープのクラス。
 

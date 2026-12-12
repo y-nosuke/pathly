@@ -29,7 +29,7 @@ flowchart LR
 ## domain のパッケージ構成
 
 移した後の姿（まだ無いパッケージを含む）。今のパッケージ構成は [android/README.md](../../android/README.md) が正で、
-移し終えたらそちらの図に入れ、ここからは消す。`usecase/`・`place/`・`track/`・`plan/`・`policy/`・`query/`・`shared/` はもうある。
+移し終えたらそちらの図に入れ、ここからは消す。どのパッケージももうある。
 
 ```text
 com/pathly/domain/
@@ -99,7 +99,7 @@ sequenceDiagram
 ### Unit of Work
 
 `domain/shared/UnitOfWork`。**1 つのロックと 1 つのトランザクション**を 1 組にした書き込みの単位
-（ロックは `WriteLock`。今は `PlaceStopSession.mutex` をそのまま使い、今の窓口の書き込みと同じロックで直列化される）。
+（ロックは `WriteLock`。実装は data の `SessionWriteLock` で、今の窓口の書き込みと同じロックで直列化される）。
 
 - **集約の読み書きは `UnitOfWorkScope`（`load`・`loadAll`・`save`・`delete`）を通す**。`loadAll` は多くの集約をまとめて読む（ポリシーが変わった場所を読むときなど。問い合わせの回数を集約の数に比例させない）。集約の Repository のメソッドは `UnitOfWork.Access` を取り、
   これは Unit of Work の中でしか作れないので、`repo.save(aggregate)` を直接書くとコンパイルが通らない。
@@ -110,17 +110,16 @@ sequenceDiagram
 - **イベントは先入れ先出しで処理し、新しいイベントが無くなるまで回す**。回す数に上限があり、超えたら（ポリシーが輪になったら）全部戻す。
 - **集約を消すのは登録だけ**（`scope.delete`）。行を消すのはポリシーを回し終えた後・コミットの前なので、ポリシーは消える集約とそれへの参照をまだ読める。
 - **ポリシーやブロックが失敗したら、ブロックで保存した集約も含めて何も書かれない**。
-- `afterCommit`・`afterRollback` は、コミット・ロールバックの後に 1 回だけ行う（ロックはまだ持っている）。コミットの後の名前の解決・ワーカーの予約・
-  メモリの状態の差し替えに使う。`afterCommit` の中の失敗はコミットを戻さない（`com.pathly.util.Logger` でログに残す。
+- `afterCommit`・`afterRollback` は、コミット・ロールバックの後に 1 回だけ行う（ロックはまだ持っている）。コミットの後の名前の解決・ワーカーの予約に使う。`afterCommit` の中の失敗はコミットを戻さない（`com.pathly.util.Logger` でログに残す。
   domain が使う Android の道具はこれだけで、ログの決まり（[logging.md](logging.md)）を 1 か所に保つために使う）。
-- `afterUndo` は、その書き込みを取り消したとき、取り消しのトランザクションの後に行う（`afterCommit` で差し替えたメモリの状態を戻す）。
+- `afterUndo` は、その書き込みを取り消したとき、取り消しのトランザクションの後に行う（集約でないものを戻すため）。
 - アウトボックスにイベントを書くのは、登録された削除の後・コミットの前（#369 で足す）。
 
 決まり:
 
 - **ロックは再入できない**。Unit of Work の中から別のアプリケーションサービスや、ロックを取る今の Repository のメソッドを呼ばない
-  （ポリシーは Unit of Work の中で直接動く）。今の `PlaceStopSession.mutex` を持ったまま新しい道を呼ぶところだけ、ロックを取らない入口
-  `whileHoldingLock`（`@Deprecated`。#368 で消す）を使う。
+  （ポリシーは Unit of Work の中で直接動く）。ロックを持ったまま名前を引き、同じ施設の場所へ自動でまとめるところだけ、ロックを取らない入口
+  `whileHoldingLock`（`@Deprecated`。名前の解決をロックの外に出す #369 で消す）を使う。
 - **Unit of Work の中でネットワークを呼ばない**。トランザクションを持ったまま待つと、記録サービスの点の保存（ロックの外）まで止まる。
   要るものは Unit of Work に入る前に引いておく。後で処理するものはアウトボックスへ。
 - **集約の表に書くのは Unit of Work を通る道だけ**にする。今はロックの外で列ごとに書く道がある（補正の総移動距離など）。集約を丸ごと保存するようになると、その値を上書きで消すので、各集約の Issue で Unit of Work に移す。
@@ -209,9 +208,10 @@ classDiagram
   Plan ..> Track : trackId
   PlanDraft ..> Plan : planId
   Recording ..> Track : trackId
+  Recording ..> Place : placeId
 ```
 
-- 囲みが集約の境界で、`<<AggregateRoot>>` が集約ルート（記録の集約だけは記録中の間メモリにだけある）。`*--` は集約の中にあり、集約と一緒に読み書きするもの。
+- 囲みが集約の境界で、`<<AggregateRoot>>` が集約ルート（記録の集約は記録中の間だけある）。`*--` は集約の中にあり、集約と一緒に読み書きするもの。
 - 点線の矢印は集約をまたぐ id での参照（ラベルがどの id で指すか）。集約は相手を id でしか持たない。
 - 行きたい・訪問済みの印のような値は箱にしない（[specs/model.md](../specs/model.md) と同じく、場所が持つもの）。
 
@@ -240,7 +240,7 @@ classDiagram
 - 手動の訪問済みの印を付け外しできるのは、立ち寄りが無いときだけ。これも「立ち寄りの事実」で決める。
 - 地域の書き込み（`SavePlaceRegionUseCase`）も Unit of Work を通す。地域は引いた時刻と一緒に持ち、入れても更新日時は変えない。
 - 名前・メモ・行きたい・訪問済み・施設の紐付け・地域は、アプリケーションサービス（`PlaceEditUseCase`・`SavePlaceRegionUseCase`）から集約で書く。
-  まとめる・消すは `MergePlacesUseCase`・`DeletePlaceUseCase`。場所を作るのは、まだ今の窓口（`PlaceOperations`）が書く（記録の集約・#368 で移す）。
+  まとめる・消すは `MergePlacesUseCase`・`DeletePlaceUseCase`。場所を作るのは、まだ今の窓口（`PlaceOperations`）が書く（場所の集約に移すのは #395）。
 - まとめるとき、残る場所が消える場所を吸い込む（`Place.absorb`。名前・メモ・行きたい・訪問済みの印・行きたいの履歴・施設の紐付け。決まりは ADR-0037）。
   施設は 1 つの場所にしか付かないので、消える場所を先に保存して施設を外し、それから残る場所を保存する。
 - 聞かずにまとめてよいか（`Place.isMergeableWithoutAsking`。名前の解決で同じ施設と分かったとき）・手で消してよいか（`Place.delete`。立ち寄りが無いこと）・
@@ -269,7 +269,7 @@ classDiagram
   どちらも集約を丸ごと読み書きするので Unit of Work のロックで順に行われる）。
 - まとめるとき、吸い込まれる立ち寄りで終わった行きたいの履歴は、アプリケーションサービスが場所の集約（`Place.repointFulfillments`）で
   残る立ち寄りへ指し直してから保存する（見直しに任せると、後の回がある履歴が消える → ADR-0065）。
-- 立ち寄りの場所を決めるのは、今の道のつなぎ（`StopPlaces`）がする（記録の集約・#368 で移す）。使われなくなった自動の場所は回収のポリシーが片付ける。
+- 立ち寄りの場所を決めるのは、今の道のつなぎ（`StopPlaces`）がする（場所の集約に移すのは #395）。使われなくなった自動の場所は回収のポリシーが片付ける。
 
 ### 計画（`Plan`）と計画の下書き（`PlanDraft`）
 
@@ -305,13 +305,31 @@ classDiagram
 
 ### 記録（`Recording`）
 
-[ADR-0069](../adr/0069-recording-aggregate-and-raw-points-as-facts.md)。記録中の間だけメモリにあり、点の列と確定した立ち寄りから作り直せる。
+[ADR-0069](../adr/0069-recording-aggregate-and-raw-points-as-facts.md)・[ADR-0072](../adr/0072-recording-aggregate-persisted-in-recordings-table.md)。
+記録中の経路 1 本に 1 つあり、記録を終えると消す。点の列と確定した立ち寄りからは決まらない記録中の状態だけを持つ。
 
-| コマンド                       | 出すイベント                                 |
-| ------------------------------ | -------------------------------------------- |
-| 点を受ける                     | `PointsRecorded`・`StopStarted`・`StopEnded` |
-| 今ここを立ち寄り・直す・やめる | `StopStarted`・`StopEnded`                   |
-| 終える                         | `RecordingFinished`                          |
+| 持つもの                                                                                   | テーブル     |
+| ------------------------------------------------------------------------------------------ | ------------ |
+| 検出の到達点・検出の立ち寄り中（期間・重心・確保した場所・見せるか）・手で始めた立ち寄り中 | `recordings` |
+
+| コマンド                                | 出すイベント                                                      |
+| --------------------------------------- | ----------------------------------------------------------------- |
+| 点を受ける（`recordPoints`）            | `PointsRecorded`・`StopStarted`・`StopEnded`・`StayPlaceReleased` |
+| 今ここを立ち寄り（`startStay`）・やめる | `StayPlaceReleased`                                               |
+| 立ち寄り中のメモ・到着を直す            | なし                                                              |
+| 場所をまとめた（ポリシーから）          | なし                                                              |
+| 終える（`finish`）                      | `RecordingFinished`                                               |
+
+- 生の点（`gps_points`）と補正の点（`smoothed_points`）は集約の外の書き足すだけの列（`RecordedPoints`）。生の点は Unit of Work の前に書く
+  （判断が失敗しても点は残り、次のバッチで追いつく）。補正の点は `PointsRecorded` を受ける投影が書く。
+- 点を受けるたびに、アプリケーションサービス（`RecordingUseCase`）が Unit of Work の中で集約を読み、生の点を全部補正して渡し、保存する（メモリに持たない）。
+- 検出は到達点より後の補正の点だけを見る（→ ADR-0002）。到達点は削除で下げないので、記録中に消した立ち寄りを検出がまた足さない。
+- 末尾の滞在（立ち寄り中）を初めて見せるときに `StopStarted` を出し、ポリシーが場所を確保して集約に覚えさせる（1 つの滞在に 1 回 → ADR-0023）。
+  離れたら `StopEnded` で経路に足す。手で始めた立ち寄り中と重なる検出は保存しない。
+- 検出の立ち寄り中を直す（メモ・到着・やめる）と、手で始めた立ち寄り中として引き継ぐ（押した地点は滞在の重心）。
+- 終えるのは 1 つの Unit of Work: 末尾を確定（`StopEnded`）→ `RecordingFinished`（総移動距離・経路を閉じる）→ 集約を消す。イベントの順が ADR-0021 の順。
+  計画を完了にするか聞くかは、終える操作の戻り値で画面に渡す（何も書かないため）。
+- 記録中の滞在が使っている場所は、まだ立ち寄りの行が無くても使われている（消す・回収するときに `RecordingQueries.heldPlaces` で見る）。
 
 ---
 
@@ -321,10 +339,13 @@ classDiagram
 
 | 出す集約 | イベント                         | ポリシー                                         | 直す集約・書き足すもの |
 | -------- | -------------------------------- | ------------------------------------------------ | ---------------------- |
-| 記録     | `StopStarted`                    | 場所を確保する                                   | 場所                   |
-| 記録     | `StopEnded`                      | 経路に立ち寄りを足す                             | 経路                   |
-| 記録     | `RecordingFinished`              | 補正を確定し、総移動距離を焼き込み、経路を閉じる | 経路                   |
+| 記録     | `StopStarted`                    | 立ち寄り中の場所を確保して覚えさせる             | 場所・記録             |
+| 記録     | `StopEnded`                      | 経路に立ち寄りを足す（場所が無ければ確保する）   | 経路                   |
+| 記録     | `RecordingFinished`              | 総移動距離を焼き込み、経路を閉じる               | 経路                   |
 | 記録     | `PointsRecorded`                 | 補正の点を足す（投影）                           | 補正後の点             |
+| 記録     | `StayPlaceReleased`              | 手放した場所がどこからも使われなければ片付ける   | 場所                   |
+| 経路     | `TrackDeleted`                   | 記録中の集約を消す                               | 記録                   |
+| 場所     | `PlaceMerged`                    | 記録中の滞在の場所を残る場所へ差し替える         | 記録                   |
 | 経路     | `StopsChanged`・`TrackDeleted`   | 変わった場所の行きたいを立ち寄りの事実に合わせる | 場所                   |
 | 経路     | `StopsChanged`・`TrackDeleted`   | どこからも使われない自動の場所を回収する         | 場所                   |
 | 経路     | `TrackDeleted`                   | 結び付きを外して状態を求め直す                   | 計画                   |
@@ -338,8 +359,6 @@ classDiagram
 - **ポリシーは互いの順番に頼らない**。ポリシーは Hilt の `@IntoSet` で登録し（`di/UnitOfWorkModule`）、集合は順番を保証しない。
   判断は「今の事実」（今読んだ集約）で行い、どの順で動いても同じ結果にする。イベントそのものは先入れ先出しで処理する。
 - **ポリシーの中でネットワークを呼ばない**（Unit of Work の決まり）。
-- 記録中の滞在がメモリに覚えている場所は、ポリシーでは直さない（集約でないため）。場所をまとめるアプリケーションサービスが、コミットの後に
-  差し替え（`afterCommit`）、取り消したら戻す（`afterUndo`）。記録の集約ができたら（#368）、記録の集約へのポリシーにする。
 
 ### 集約をまたぐ外部キー
 
@@ -353,13 +372,15 @@ DB は**コミットのときに参照が守れているかを確かめるだけ
   違反なら例外で ROLLBACK させる）。COMMIT そのものが違反で失敗すると、SQLite はトランザクションを開いたまま残し、
   Android はそれを ROLLBACK せずに接続を返すため（書いた変更が見えたまま残る）。Unit of Work を通らない書き込みは、この確認を通らない。
 
-| 外部キー                                 | 今                  | 直すポリシー（イベント）                                    | 移す Issue |
-| ---------------------------------------- | ------------------- | ----------------------------------------------------------- | ---------- |
-| `wishlist_fulfillments.stopId` → `stops` | NO ACTION・deferred | 行きたいの見直し（`StopsChanged`・`TrackDeleted`）          | 移した     |
-| `plan_tracks.trackId` → `gps_tracks`     | NO ACTION・deferred | 結び付きを外して求め直す（`TrackDeleted`）                  | 移した     |
-| `plan_drafts.planId` → `plans`           | NO ACTION・deferred | 計画を消すアプリケーションサービスが下書きも消す            | 移した     |
-| `plan_items.placeId` → `places`          | NO ACTION・deferred | 計画の行を付け替える・消す（`PlaceMerged`・`PlaceDeleted`） | 移した     |
-| `stops.placeId` → `places`               | NO ACTION・deferred | 立ち寄りを付け替える（`PlaceMerged`）                       | 移した     |
+| 外部キー                                 | 今                  | 直すポリシー（イベント）                                      | 移す Issue |
+| ---------------------------------------- | ------------------- | ------------------------------------------------------------- | ---------- |
+| `wishlist_fulfillments.stopId` → `stops` | NO ACTION・deferred | 行きたいの見直し（`StopsChanged`・`TrackDeleted`）            | 移した     |
+| `plan_tracks.trackId` → `gps_tracks`     | NO ACTION・deferred | 結び付きを外して求め直す（`TrackDeleted`）                    | 移した     |
+| `plan_drafts.planId` → `plans`           | NO ACTION・deferred | 計画を消すアプリケーションサービスが下書きも消す              | 移した     |
+| `plan_items.placeId` → `places`          | NO ACTION・deferred | 計画の行を付け替える・消す（`PlaceMerged`・`PlaceDeleted`）   | 移した     |
+| `stops.placeId` → `places`               | NO ACTION・deferred | 立ち寄りを付け替える（`PlaceMerged`）                         | 移した     |
+| `recordings.trackId` → `gps_tracks`      | NO ACTION・deferred | 記録中の集約を消す（`TrackDeleted`）                          | 移した     |
+| `recordings.*PlaceId` → `places`         | NO ACTION・deferred | 記録中の滞在の場所を差し替える（`PlaceMerged`）。消すのは断る | 移した     |
 
 集約の中の外部キー（`stops.trackId`・`wishlist.placeId`・`plan_items.planId` など）と、書き足すだけの記録
 （`gps_points`・`smoothed_points`・`plan_versions`・`plan_status_changes`）の CASCADE は今のまま。
@@ -385,7 +406,7 @@ DB は**コミットのときに参照が守れているかを確かめるだけ
   集約を初めて書く時点の DB の姿（読んだときの写し。読んでいなければ DB から読む）を控える。集約をまたいで DB が書き換える外部キーを置かないので、それが操作の前の姿になる。
   - 新しく作った集約は、取り消しで消す。消した集約は、元の id のまま入れ直す。
   - ポリシーが集約の外に書き足した行（計画の版・状態の変化など）は、ポリシーが `scope.onUndo` で消す手順を控えに足す。
-  - メモリの状態（記録中の場所など）を戻すのは、取り消しの外で行う（`scope.afterUndo` で控えに足す。取り消しのトランザクションの後に行う）。
+  - 集約でないものを戻すのは、取り消しの外で行う（`scope.afterUndo` で控えに足す。取り消しのトランザクションの後に行う）。
 - **取り消しはポリシーを走らせない**。控えには書いた集約が全部入っているので、まとめて前の姿に保存し直せば、操作の前の姿になる。
 - **控えは最新の 1 件だけ**持つ（画面のスナックバーは最新の 1 件しか出さない）。種類（立ち寄り・場所のまとめ・場所の削除・計画の削除）で分けない。
   - 画面には控えの番号（`UndoToken`）を渡す。もっと新しい控えができた後は、古い番号での取り消しは何もしない（違うものを戻さない）。
@@ -413,9 +434,8 @@ DB は**コミットのときに参照が守れているかを確かめるだけ
 1 段ごとに動く状態を保つ。新しい作りに移した書き込みは、前の Repository のメソッドを消す（新旧で同じ表を別々に書き続けない）。
 移し終えた段は、ここから消す（終わった作業の記録は残さない）。
 
-番号は Issue から指すので、消した段の番号は詰めない（1 の土台・2 の場所の集約・3 の経路の集約・4 の計画の集約・5 の場所をまとめる・消すは入れ終えた）。
+番号は Issue から指すので、消した段の番号は詰めない（1 の土台・2 の場所の集約・3 の経路の集約・4 の計画の集約・5 の場所をまとめる・消す・6 の記録の集約は入れ終えた）。
 
-6. **記録の集約**: `PlaceStopSession` の記録中の状態を `Recording` に移す。
 7. **アウトボックス**: 名前・地域の解決をイベントにする（DB を変える）。
 
 Issue は [Project](https://github.com/users/y-nosuke/projects/3) の並び順で追う。

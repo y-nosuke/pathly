@@ -21,7 +21,7 @@ import com.pathly.domain.model.withDates
 import com.pathly.domain.model.withMemoAdded
 import com.pathly.domain.model.withPlacesAdded
 import com.pathly.domain.model.withTitleAndNote
-import com.pathly.domain.repository.LiveStopRepository
+import com.pathly.domain.query.RecordingQueries
 import com.pathly.domain.usecase.TrackEditUseCase
 import io.mockk.every
 import io.mockk.mockk
@@ -54,7 +54,7 @@ class PlanRepositoryIntegrationTest {
 
   // 記録中の「立ち寄り中」（テストで差し替える）。
   private val liveStop = MutableStateFlow<Stop?>(null)
-  private val liveStops = mockk<LiveStopRepository>(relaxed = true).also { every { it.currentStop } returns liveStop }
+  private val recordingQueries = mockk<RecordingQueries>(relaxed = true).also { every { it.observeCurrentStop() } returns liveStop }
 
   @Before
   fun setup() = runBlocking {
@@ -62,7 +62,7 @@ class PlanRepositoryIntegrationTest {
     database = Room.inMemoryDatabaseBuilder(context, PathlyDatabase::class.java)
       .allowMainThreadQueries()
       .build()
-    kit = PlaceAggregateTestKit(database, liveStops = liveStops)
+    kit = PlaceAggregateTestKit(database, recordingQueries = recordingQueries)
     history = kit.planHistory
     repository = kit.planWindow
   }

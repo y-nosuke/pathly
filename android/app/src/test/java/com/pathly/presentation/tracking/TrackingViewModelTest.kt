@@ -3,20 +3,25 @@ package com.pathly.presentation.tracking
 import com.pathly.data.tracking.TrackingController
 import com.pathly.domain.model.GpsTrack
 import com.pathly.domain.model.MapPlaceFilter
+import com.pathly.domain.model.PlanCompletePrompt
 import com.pathly.domain.model.Priority
 import com.pathly.domain.model.RegisteredPlace
+import com.pathly.domain.model.Stop
+import com.pathly.domain.query.RecordingQueries
 import com.pathly.domain.repository.GpsTrackRepository
-import com.pathly.domain.repository.LiveStopRepository
 import com.pathly.domain.repository.PlaceRepository
 import com.pathly.domain.repository.PlaceSearchRepository
 import com.pathly.domain.repository.SettingsRepository
 import com.pathly.domain.repository.StopRepository
 import com.pathly.domain.repository.WishlistRepository
+import com.pathly.domain.shared.TrackId
 import com.pathly.domain.usecase.AddManualStopUseCase
+import com.pathly.domain.usecase.FinishedRecording
+import com.pathly.domain.usecase.LiveStopUseCase
 import com.pathly.domain.usecase.PlaceEditUseCase
+import com.pathly.domain.usecase.RecordingUseCase
 import com.pathly.domain.usecase.StopEditUseCase
 import com.pathly.domain.usecase.TrackEditUseCase
-import com.pathly.domain.usecase.TrackRecordingUseCase
 import io.mockk.coEvery
 import io.mockk.coVerify
 import io.mockk.every
@@ -55,15 +60,16 @@ class TrackingViewModelTest {
     every { it.observeRegisteredPlaces() } returns MutableStateFlow(emptyList())
   }
   private val mockStopRepository = mockk<StopRepository>(relaxed = true)
-  private val mockLiveStopRepository = mockk<LiveStopRepository>(relaxed = true).also {
-    every { it.currentStop } returns MutableStateFlow(null)
+  private val mockRecordingQueries = mockk<RecordingQueries>(relaxed = true).also {
+    every { it.observeCurrentStop() } returns MutableStateFlow(null)
   }
+  private val mockLiveStopUseCase = mockk<LiveStopUseCase>(relaxed = true)
   private val mockWishlistRepository = mockk<WishlistRepository>(relaxed = true)
   private val mockPlaceEditUseCase = mockk<PlaceEditUseCase>(relaxed = true)
   private val mockAddManualStopUseCase = mockk<AddManualStopUseCase>(relaxed = true)
   private val mockStopEditUseCase = mockk<StopEditUseCase>(relaxed = true)
   private val mockTrackEditUseCase = mockk<TrackEditUseCase>(relaxed = true)
-  private val mockTrackRecording = mockk<TrackRecordingUseCase>(relaxed = true)
+  private val mockRecording = mockk<RecordingUseCase>(relaxed = true)
   private val mockPlaceSearchRepository = mockk<PlaceSearchRepository>(relaxed = true)
   private val mockSettingsRepository = mockk<SettingsRepository>(relaxed = true).also {
     every { it.showRegisteredPlaces(any()) } returns MutableStateFlow(false)
@@ -100,14 +106,15 @@ class TrackingViewModelTest {
     mockRepository,
     mockPlaceRepository,
     mockStopRepository,
-    mockLiveStopRepository,
+    mockRecordingQueries,
+    mockLiveStopUseCase,
     mockWishlistRepository,
     mockSettingsRepository,
     mockPlaceEditUseCase,
     mockAddManualStopUseCase,
     mockStopEditUseCase,
     mockTrackEditUseCase,
-    mockTrackRecording,
+    mockRecording,
     mockPlaceSearchRepository,
   ).also { testDispatcher.scheduler.advanceUntilIdle() }
 
@@ -301,7 +308,7 @@ class TrackingViewModelTest {
 
     // 閉じてしまうと START_STICKY による自己回復（再起動したサービスが続きを記録する）が
     // 成立しなくなるため、finishTrack は呼ばない。
-    coVerify(exactly = 0) { mockTrackRecording.finish(any(), any()) }
+    coVerify(exactly = 0) { mockRecording.finish(any(), any()) }
     assertNotNull("突き合わせが走ること", viewModel.uiState.value)
   }
 
@@ -335,6 +342,36 @@ class TrackingViewModelTest {
     assertEquals("再開/完了をユーザーに選ばせる", track, state.interruptedTrack)
   }
 
+  @Test
+  fun `立ち寄り中_記録している経路のものだけ出す`() = runTest {
+    val stays = MutableStateFlow<Stop?>(null)
+    every { mockRecordingQueries.observeCurrentStop() } returns stays
+    coEvery { mockRepository.getActiveTrack() } returns activeTrack(id = 7L)
+    every { mockRepository.getActiveTrackRealtime() } returns flowOf(activeTrack(id = 7L))
+    every { mockController.reattach() } returns true
+    val viewModel = createViewModel()
+
+    stays.value = mockk<Stop> { every { trackId } returns 7L }
+    testDispatcher.scheduler.advanceUntilIdle()
+    assertNotNull("記録中の経路の立ち寄り中は出す", viewModel.uiState.value.currentStop)
+
+    stays.value = mockk<Stop> { every { trackId } returns 3L }
+    testDispatcher.scheduler.advanceUntilIdle()
+    assertNull("ほかの経路（中断したまま残った経路）のものは出さない", viewModel.uiState.value.currentStop)
+  }
+
+  @Test
+  fun `立ち寄り中_中断した経路のものは再開するまで出さない`() = runTest {
+    every { mockRecordingQueries.observeCurrentStop() } returns MutableStateFlow(mockk<Stop> { every { trackId } returns 9L })
+    coEvery { mockRepository.getActiveTrack() } returns activeTrack(id = 9L)
+    every { mockController.reattach() } returns false
+
+    val viewModel = createViewModel()
+
+    assertNotNull("中断として扱う", viewModel.uiState.value.interruptedTrack)
+    assertNull("立ち寄り中は出さない", viewModel.uiState.value.currentStop)
+  }
+
   // ---- 保存（確定）の見え方 ----
 
   @Test
@@ -353,7 +390,7 @@ class TrackingViewModelTest {
   }
 
   @Test
-  fun `中断記録を完了にするときも確定を通してから閉じる`() = runTest {
+  fun `中断記録を完了にするときも確定を通してから閉じ、完了の問いを渡す`() = runTest {
     val viewModel = createViewModel()
     val track = activeTrack(id = 9L)
     coEvery { mockRepository.getActiveTrack() } returns track
@@ -361,13 +398,16 @@ class TrackingViewModelTest {
     disconnects.tryEmit(Unit)
     testDispatcher.scheduler.advanceUntilIdle()
 
-    viewModel.finishInterruptedTracking()
+    val prompt = mockk<PlanCompletePrompt>()
+    coEvery { mockRecording.finish(TrackId(9L), any()) } returns FinishedRecording(TrackId(9L), prompt)
+    var asked: PlanCompletePrompt? = null
+
+    viewModel.finishInterruptedTracking { asked = it }
     testDispatcher.scheduler.advanceUntilIdle()
 
-    // 素通しで閉じると、確定できていない経路が確定済みの顔で履歴に並ぶ。
-    coVerify { mockRepository.updateSmoothedForTrack(9L, true) }
-    coVerify { mockLiveStopRepository.updateStopsForTrack(9L, true) }
-    coVerify { mockTrackRecording.finish(9L, any()) }
+    // 確定と閉じるのは記録を終える手順が 1 つの書き込みで行う（素通しで閉じると、確定できていない経路が確定済みの顔で並ぶ）。
+    coVerify { mockRecording.finish(TrackId(9L), any()) }
+    assertEquals(prompt, asked)
     val state = viewModel.uiState.value
     assertNull("中断ダイアログは閉じる", state.interruptedTrack)
     assertFalse("保存中の表示も戻る", state.isFinalizing)

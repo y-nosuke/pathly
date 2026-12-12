@@ -21,14 +21,13 @@ import com.google.android.gms.location.LocationServices
 import com.google.android.gms.location.Priority
 import com.pathly.MainActivity
 import com.pathly.R
-import com.pathly.data.local.dao.GpsPointDao
-import com.pathly.data.local.dao.GpsTrackDao
-import com.pathly.data.local.entity.GpsPointEntity
+import com.pathly.domain.model.GpsPoint
 import com.pathly.domain.model.LocationAccuracy
-import com.pathly.domain.repository.GpsTrackRepository
-import com.pathly.domain.repository.LiveStopRepository
+import com.pathly.domain.query.RecordingQueries
 import com.pathly.domain.repository.SettingsRepository
-import com.pathly.domain.usecase.TrackRecordingUseCase
+import com.pathly.domain.shared.TrackId
+import com.pathly.domain.usecase.FinishedRecording
+import com.pathly.domain.usecase.RecordingUseCase
 import com.pathly.util.Logger
 import com.pathly.util.PermissionUtils
 import dagger.hilt.android.AndroidEntryPoint
@@ -39,12 +38,16 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.json.JSONObject
+import java.time.Instant
 import java.util.Date
 import java.util.Locale
 import javax.inject.Inject
@@ -80,26 +83,25 @@ class LocationTrackingService : Service() {
      * companion に置いて画面から途切れずに読めるようにしている。
      */
     val isFinalizing: StateFlow<Boolean> = _isFinalizing.asStateFlow()
+
+    private val _finishedRecordings = MutableSharedFlow<FinishedRecording>(replay = 1)
+
+    /**
+     * 記録を終えた結果（止めた経路と、結び付いた計画を完了にするか聞く中身）。画面が止めた後に受け取れるよう、最後の 1 件を持っておく
+     * （受け手は経路の id で自分の止めたものか確かめる）。[isFinalizing] と同じく、サービスが畳まれても読めるよう companion に置く。
+     */
+    val finishedRecordings: SharedFlow<FinishedRecording> = _finishedRecordings.asSharedFlow()
   }
-
-  @Inject
-  lateinit var gpsTrackDao: GpsTrackDao
-
-  @Inject
-  lateinit var gpsPointDao: GpsPointDao
 
   @Inject
   lateinit var settingsRepository: SettingsRepository
 
+  // 記録を始める・点を受ける・終えるは、記録のアプリケーションサービスを通す（記録中の集約・経路の集約を書く）。
   @Inject
-  lateinit var gpsTrackRepository: GpsTrackRepository
+  lateinit var recording: RecordingUseCase
 
   @Inject
-  lateinit var liveStopRepository: LiveStopRepository
-
-  // 経路の行を作る・閉じるのは経路の集約を通す（`gps_tracks` を書くのは経路の集約の Repository だけ）。
-  @Inject
-  lateinit var trackRecording: TrackRecordingUseCase
+  lateinit var recordingQueries: RecordingQueries
 
   private val logger = Logger("LocationService")
 
@@ -223,30 +225,25 @@ class LocationTrackingService : Service() {
     try {
       when (command) {
         is Command.Start -> {
-          currentTrackId = command.resumeTrackId
-            ?: trackRecording.start()
-          logger.d("Tracking track $currentTrackId (resumed=${command.resumeTrackId != null})")
-          // 中断中にたまった生点があれば追いつかせる（新規トラックなら点が無いので no-op）。
-          currentTrackId?.let { advance(it, isFinal = false) }
+          val resumeTrackId = command.resumeTrackId
+          currentTrackId = resumeTrackId ?: recording.start().value
+          logger.d("Tracking track $currentTrackId (resumed=${resumeTrackId != null})")
+          // 中断中にたまった生点があれば追いつかせる。
+          if (resumeTrackId != null) recording.resume(TrackId(resumeTrackId))
         }
 
         is Command.Ingest -> {
           // 停止後に遅れて届いたバッチは捨てる（確定済みトラックへ追記しない）。
           val trackId = currentTrackId ?: return
-          gpsPointDao.insertPoints(command.locations.map { it.toGpsPointEntity(trackId) })
-          advance(trackId, isFinal = false)
+          recording.record(TrackId(trackId), command.locations.map { it.toGpsPoint(trackId) })
         }
 
         is Command.Finish -> {
           currentTrackId?.let { trackId ->
-            // 確定（全点の再平滑化・立ち寄り検出）を終えてからトラックを閉じる。**この順序を守る。**
-            // 逆にすると、確定が途中で終わった経路が「きれいに終わった経路」として残り、
-            // 末尾の立ち寄りが欠けていることに気づけない（→ adr/0021）。
-            // 確定が終わらなければ isActive = 1 のまま残り、次の起動で「再開する／完了にする」
-            // として現れる＝失敗が隠れない。
-            advance(trackId, isFinal = true)
-            // 閉じても計画の状態は変えない（完了は自動では付けず、止めたときに聞く → adr/0060）。
-            trackRecording.finish(trackId, Date())
+            // 確定（全点の再平滑化・立ち寄り検出）とトラックを閉じるのは 1 つの書き込み（確定してから閉じる順 → adr/0021）。
+            // 失敗すれば全部戻って isActive = 1 のまま残り、次の起動で「再開する／完了にする」として現れる＝失敗が隠れない。
+            // 閉じても計画の状態は変えない（完了は自動では付けず、止めたときに聞く → adr/0060。聞く中身は結果で返る）。
+            recording.finish(TrackId(trackId), Instant.now())?.let { _finishedRecordings.emit(it) }
           }
           currentTrackId = null
         }
@@ -260,23 +257,17 @@ class LocationTrackingService : Service() {
     }
   }
 
-  /** 生点から補正後点列を進め、そこから立ち寄りを検出・保存する（記録中は末尾を暫定のまま残す）。 */
-  private suspend fun advance(trackId: Long, isFinal: Boolean) {
-    gpsTrackRepository.updateSmoothedForTrack(trackId, isFinal)
-    liveStopRepository.updateStopsForTrack(trackId, isFinal)
-  }
-
   /**
    * START_STICKY 再起動時に、DB にアクティブなトラックが残っていれば記録を再開する。
    * 無ければサービスを終了する。
    */
   private fun restoreTrackingIfNeeded() {
     serviceScope.launch {
-      val activeTrack = gpsTrackDao.getActiveTrack()
-      if (activeTrack != null) {
-        logger.d("Restoring tracking for active track ${activeTrack.id}")
+      val activeTrackId = recordingQueries.recordingTrackId()
+      if (activeTrackId != null) {
+        logger.d("Restoring tracking for active track ${activeTrackId.value}")
         withContext(Dispatchers.Main) {
-          startLocationTracking(resumeTrackId = activeTrack.id)
+          startLocationTracking(resumeTrackId = activeTrackId.value)
         }
       } else {
         logger.d("No active track to restore; stopping service")
@@ -475,10 +466,11 @@ class LocationTrackingService : Service() {
   }
 
   /**
-   * Location を保存用エンティティへ変換する。記録時にしか取れない付随情報（精度の内訳・MSL高度・
+   * Location を生の点へ変換する。記録時にしか取れない付随情報（精度の内訳・MSL高度・
    * provider・単調時刻・モック判定）も、提供されていれば取りこぼさず保存する（minSdk 34）。
    */
-  private fun Location.toGpsPointEntity(trackId: Long): GpsPointEntity = GpsPointEntity(
+  private fun Location.toGpsPoint(trackId: Long): GpsPoint = GpsPoint(
+    id = 0L,
     trackId = trackId,
     latitude = latitude,
     longitude = longitude,
@@ -496,6 +488,7 @@ class LocationTrackingService : Service() {
     isMock = isMock,
     extrasJson = serializeExtras(extras),
     timestamp = Date(time),
+    createdAt = Date(),
   )
 
   /**

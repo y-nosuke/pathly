@@ -142,7 +142,7 @@ class PlaceEditUseCase @Inject constructor(
       details?.toFacilityLink() ?: FacilityLink(googlePlaceId = id, name = googleName)
     }
     val registration = unitOfWork.run {
-      // 場所を見つける・作るのは、まだ今の道（検出と共用 → #368）。ロックは取らない。
+      // 場所を見つける・作るのは、まだ今の道（検出と共用 → #395）。ロックは取らない。
       val registration = wishlistRepository.findOrCreatePlaceForRegistration(latitude, longitude, googlePlaceId, forceNewPlace)
       val place = checkNotNull(load(places, PlaceId(registration.placeId))) { "見つけた・作った場所が無い" }
       val now = clock.instant()
@@ -262,12 +262,10 @@ class PlaceEditUseCase @Inject constructor(
 
   /**
    * 場所の名前（自分で付けた名前）を変える（空なら未命名に戻す。その場所の全ての訪問に効く）。
-   * 立ち寄り中の場所なら、次の位置の更新を待たずに記録画面の表示も変える。
+   * 立ち寄り中の表示は、場所の表から読み出すので、すぐ変わる（書き込み側から押し込まない）。
    */
   suspend fun rename(placeId: Long, name: String) {
     editPlace(placeId) { place, now -> place.rename(PlaceName.of(name), now) }
-    // 記録中の表示はまだ前の窓口が持っている（#368 で読み出しにする）。ロックを取るので Unit of Work の後で呼ぶ。
-    placeRepository.refreshLiveStopPlace(placeId)
   }
 
   /** 場所のメモを変える（空ならメモなし。行きたいと独立）。 */

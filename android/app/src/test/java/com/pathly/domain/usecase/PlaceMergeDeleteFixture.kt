@@ -11,9 +11,10 @@ import com.pathly.domain.policy.PlanItemsOfPlacePolicy
 import com.pathly.domain.policy.Policy
 import com.pathly.domain.policy.ReconcileWishesPolicy
 import com.pathly.domain.policy.RecycleUnusedPlacesPolicy
+import com.pathly.domain.policy.RepointMergedPlaceRecordingPolicy
 import com.pathly.domain.policy.RepointMergedPlaceStopsPolicy
-import com.pathly.domain.shared.PlaceId
-import com.pathly.domain.shared.TrackId
+import com.pathly.domain.recording.FakeRecordingQueries
+import com.pathly.domain.recording.FakeRecordingRepository
 import com.pathly.domain.shared.testUnitOfWork
 import com.pathly.domain.track.FakeTrackRepository
 import com.pathly.domain.track.TrackBackedPlaceStopsQueries
@@ -37,7 +38,8 @@ class PlaceMergeDeleteFixture(
   val plans = FakePlanRepository()
   val planQueries = FakePlanLinkQueries(plans, FakePlanDraftRepository())
   val history = FakePlanHistoryWriter(plans)
-  val liveStops = FakeLiveStopPlaces()
+  val recordings = FakeRecordingRepository()
+  private val recordingQueries = FakeRecordingQueries(recordings)
   val clock: Clock = Clock.fixed(at(1000), ZoneOffset.UTC)
   private val stops = TrackBackedPlaceStopsQueries(tracks)
 
@@ -45,16 +47,18 @@ class PlaceMergeDeleteFixture(
     ReconcileWishesPolicy(places, stops, clock),
     RepointMergedPlaceStopsPolicy(tracks, stops),
     PlanItemsOfPlacePolicy(plans, planQueries, clock),
-    RecycleUnusedPlacesPolicy(places, stops, planQueries, liveStops),
+    RecycleUnusedPlacesPolicy(places, stops, planQueries, recordingQueries),
+    RepointMergedPlaceRecordingPolicy(recordings, recordingQueries),
     PlanHistoryProjection(history),
   ).filter { it::class.java !in without }
 
   val unitOfWork = testUnitOfWork(*order(policies).toTypedArray())
-  val merge = MergePlacesUseCase(unitOfWork, places, planQueries, liveStops, clock)
-  val delete = DeletePlaceUseCase(unitOfWork, places, stops, liveStops)
+  val merge = MergePlacesUseCase(unitOfWork, places, planQueries, clock)
+  val delete = DeletePlaceUseCase(unitOfWork, places, stops, recordingQueries)
 
   init {
     places.onDelete = { id ->
+      check(recordings.all.none { id in it.heldPlaces }) { "記録中の滞在が場所 ${id.value} を使ったまま（外部キー）" }
       check(tracks.allStops().none { it.placeId == id }) { "立ち寄りが場所 ${id.value} を指したまま（外部キー）" }
       check(plans.all.none { p -> p.content.items.any { it.placeId == id } }) { "計画の行が場所 ${id.value} を指したまま（外部キー）" }
     }
@@ -64,27 +68,11 @@ class PlaceMergeDeleteFixture(
   fun snapshot(): String = buildString {
     for (id in 1L..99L) places[id]?.let { appendLine(it.describe()) }
     for (id in 1L..9L) tracks[id]?.let { t -> appendLine("track $id: ${t.stops.map { "${it.id?.value}@${it.placeId.value}" }}") }
+    for (r in recordings.all) appendLine("recording ${r.id.value}: ${r.heldPlaces.map { it.value }}")
     for (p in plans.all) appendLine("plan ${p.id?.value}: ${p.content.items.map { "${it.id}@${it.placeId?.value}" }} ${p.updatedAt}")
     for (v in history.versions) appendLine("version ${v.planId.value} ${v.reason} ${v.content.items.map { it.placeId?.value }}")
   }
 
   private fun Place.describe(): String = "place ${id.value}: $source name=${name?.value} note=${note?.value} wish=${wish?.let { "${it.priority}/${it.wishedAt}" }} " +
     "visited=$visitedMarkedAt rounds=${fulfillments.map { "${it.stopId?.value}/${it.fulfilledAt}" }} facility=${facility?.googlePlaceId}"
-
-  /** 記録中の滞在が覚えている場所の偽物（[repoint] は [live] の経路を差し替える）。 */
-  class FakeLiveStopPlaces : LiveStopPlaces {
-    val live = mutableMapOf<TrackId, PlaceId>()
-
-    override fun repoint(from: PlaceId, into: PlaceId): Set<TrackId> {
-      val replaced = live.filterValues { it == from }.keys
-      replaced.forEach { live[it] = into }
-      return replaced.toSet()
-    }
-
-    override fun restore(trackIds: Set<TrackId>, from: PlaceId, into: PlaceId) {
-      trackIds.filter { live[it] == into }.forEach { live[it] = from }
-    }
-
-    override fun holds(placeId: PlaceId): Boolean = placeId in live.values
-  }
 }

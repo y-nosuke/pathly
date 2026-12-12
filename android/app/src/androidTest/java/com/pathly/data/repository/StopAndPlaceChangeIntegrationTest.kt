@@ -94,16 +94,12 @@ class StopAndPlaceChangeIntegrationTest {
     val resolver = PlacesNameResolver(context)
     val placeOperations = PlaceOperations(
       database.placeDao(),
-      database.stopDao(),
       database.placeResolutionDao(),
       database.googlePlaceDao(),
       database.googlePlaceCategoryDao(),
-      database.wishlistDao(),
-      database.wishlistFulfillmentDao(),
-      database.planDao(),
       resolver,
-      kit.unitOfWork,
-      kit.mergePlaces,
+      { kit.unitOfWork },
+      { kit.mergePlaces },
     )
     placeRepository = PlaceRepositoryImpl(
       database.placeDao(),
@@ -338,11 +334,11 @@ class StopAndPlaceChangeIntegrationTest {
     val stopId = insertStop(dup, arrival = BASE, departure = BASE + 10 * MINUTE)
     val planId = plan(dup)
     val broken = UnitOfWork(
-      SessionWriteLock(kit.session),
+      kit.session,
       RoomTransactionRunner(database),
       linkedSetOf<Policy>(kit.reconcileWishesPolicy, PlanItemsOfPlacePolicy(kit.plans, kit.planLinks, kit.clock), PlanHistoryProjection(kit.planHistory)),
     )
-    val merge = MergePlacesUseCase(broken, kit.places, kit.planLinks, kit.session, kit.clock)
+    val merge = MergePlacesUseCase(broken, kit.places, kit.planLinks, kit.clock)
 
     val error = runCatching { merge.merge(dup, holder) }.exceptionOrNull()
 
@@ -359,9 +355,9 @@ class StopAndPlaceChangeIntegrationTest {
     // 計画の行を消し忘れたら、場所の Repository と外部キー（plan_items.placeId）が止める。
     val placeId = insertPlace(PlaceSource.USER, name = "消す場所")
     val planId = plan(placeId)
-    val broken = UnitOfWork(SessionWriteLock(kit.session), RoomTransactionRunner(database), linkedSetOf<Policy>(PlanHistoryProjection(kit.planHistory)))
+    val broken = UnitOfWork(kit.session, RoomTransactionRunner(database), linkedSetOf<Policy>(PlanHistoryProjection(kit.planHistory)))
 
-    val error = runCatching { DeletePlaceUseCase(broken, kit.places, kit.placeStops, kit.session).delete(placeId) }.exceptionOrNull()
+    val error = runCatching { DeletePlaceUseCase(broken, kit.places, kit.placeStops, kit.recordingQueries).delete(placeId) }.exceptionOrNull()
 
     assertNotNull("消せずに止まる", error)
     assertNotNull(database.placeDao().getById(placeId))

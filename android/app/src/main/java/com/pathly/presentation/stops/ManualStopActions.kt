@@ -3,8 +3,8 @@ package com.pathly.presentation.stops
 import com.pathly.domain.model.NearbyStopPrompt
 import com.pathly.domain.model.PlaceSearchResult
 import com.pathly.domain.model.RegisteredPlace
-import com.pathly.domain.repository.LiveStopRepository
 import com.pathly.domain.usecase.AddManualStopUseCase
+import com.pathly.domain.usecase.LiveStopUseCase
 import com.pathly.domain.usecase.StopEditUseCase
 import com.pathly.presentation.common.failureMessage
 import kotlinx.coroutines.CoroutineScope
@@ -27,7 +27,7 @@ class ManualStopActions internal constructor(
   private val scope: CoroutineScope,
   private val addManualStopUseCase: AddManualStopUseCase,
   private val stopEditUseCase: StopEditUseCase,
-  private val liveStopRepository: LiveStopRepository,
+  private val liveStopUseCase: LiveStopUseCase,
   private val trackId: () -> Long?,
   private val shownOnMap: () -> (RegisteredPlace) -> Boolean,
   private val onMessage: (String) -> Unit,
@@ -126,7 +126,7 @@ class ManualStopActions internal constructor(
     val id = trackId() ?: return
     scope.launch {
       try {
-        liveStopRepository.startLiveStop(
+        liveStopUseCase.start(
           trackId = id,
           anchorLatitude = anchorLatitude,
           anchorLongitude = anchorLongitude,

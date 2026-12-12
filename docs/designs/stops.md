@@ -22,41 +22,39 @@
 `StopDetector` の貪欲スキャンは**境界より手前の点に依存しない**（クラスタを確定したら次へ飛ぶだけ）ので、
 末尾のクラスタ分割は全点で検出した場合と**一致する**。検出コストは「直近の確定立ち寄り以降の点数」に比例する。
 
-**境界は削除で下げない。** 境界はトラック単位で**メモリに保持**し、記録セッション中は**単調増加**させる。
-未設定のとき（プロセス再起動後の再開など）だけ、保存済み立ち寄りの最終 `departureTime` で種をまき直す。
+**境界は削除で下げない。** 境界は記録中の集約（`Recording.detectionBoundary`。表は `recordings`）に保存し、記録中は**単調増加**させる。
 こうすると、記録中に削除した立ち寄りの区間は境界より手前になって検出スライスに入らず、
-**GPS が同じでも再挿入されない**（→ [ADR-0002](../adr/0002-incremental-live-stop-detection.md)）。
+**GPS が同じでも再挿入されない**（→ [ADR-0002](../adr/0002-incremental-live-stop-detection.md)）。DB に保存するので、プロセスが kill されて
+再開しても境界は戻らない（→ [ADR-0072](../adr/0072-recording-aggregate-persisted-in-recordings-table.md)）。
 
-> 既知の端: 記録中にプロセスが kill され、かつ**末尾の立ち寄りを削除した直後にクラッシュ**した場合のみ、
-> DB の最終 departure で種をまき直すため、その 1 件が再検出されうる（中間削除は影響なし）。
-
-**place は滞在中に先に確定し、stop は離脱で確定する（案A）。** 滞在がしきい値を超えた時点で
-重心から `findOrCreatePlace` して place を作り、オンラインなら名前解決まで済ませる。
+**place は滞在中に先に確定し、stop は離脱で確定する（案A）。** 滞在がしきい値を超え、今の位置が半径の中にある時点で
+記録中の集約が `StopStarted` を出し、ポリシーが重心から place を確保する。名前解決はコミットの後（オンラインのとき）。
 これで「立ち寄り中」を場所名つきで出せる。stop はまだ保存せず、離脱または `isFinal` で保存する。
 
 **確保はひとつの滞在につき 1 回**（→ [ADR-0023](../adr/0023-place-identity-and-coordinate-anchor.md)）。
-確保した placeId をトラック単位でメモリに覚え、その滞在の間は使い回す。**ティックごとに探し直さない。**
+確保した placeId は記録中の集約が滞在（到着時刻）と一緒に覚え、その滞在の間は使い回す。**ティックごとに探し直さない。**
 位置バッチは既定 10 秒ごとに届くので、毎回確保しにいくと同じ滞在で place と Places 呼び出しが積み上がる。
 
-**「立ち寄り中」の表示だけは生の現在地（`GpsPointDao.getLatestPoint`）で離脱を判定する。**
+**「立ち寄り中」の表示だけは生の現在地（最新の生の点）で離脱を判定する。**
 補正後点は末尾が確定保留でラグがあり、さらに半径を抜けきるまでクラスタが末尾を吸収し続けるため、
 補正後点で判定すると表示が消えない。**表示のみ**の判定で、保存する立ち寄りには影響しない。
 
 ```text
-新しい点が保存・補正される
-  └─ updateStopsForTrack(trackId, isFinal)
-       - 境界 = メモリの高水位 ?: 保存済み立ち寄りの最終 departure ?: なし（＝全点）
+生の点を書く（Unit of Work の前）
+  └─ RecordingUseCase（1 つの Unit of Work）
+       - 生の点を全部補正し、記録中の集約の recordPoints(…, isFinal) に渡す
+       - 境界 = Recording.detectionBoundary ?: なし（＝全点）
        - StopDetector.detect(境界より後の補正点だけ) で DetectedStop 群を得る
        - 末尾の「滞在中」クラスタ（末尾点を含む）:
-           しきい値超なら（その滞在で未確保のときだけ）findOrCreatePlace → (online) resolve、
-           確保済みなら覚えた placeId を使う。"立ち寄り中" を StateFlow で公開
-           離れて確定 or isFinal なら stops に保存し、公開を解除
+           今の位置が半径の中で、その滞在で未確保のときだけ StopStarted → ポリシーが place を確保して覚えさせる。
+           確保済みなら覚えた placeId を使う。"立ち寄り中" は recordings の行から読む（RecordingQueries）
+           離れて確定 or isFinal なら StopEnded → ポリシーが経路に立ち寄りを足す
        - それ以外の確定クラスタ（すべて境界より後＝新規）:
-           findOrCreatePlace → stops に保存、境界を確定分の最終 departure まで進める
-           オンラインなら未解決 place を resolve（オフラインは行を作らず後でキャッチアップ）
+           StopEnded（場所はポリシーが確保）、境界を確定分の最終 departure まで進める
+  └─ コミットの後: オンラインなら未解決 place を resolve（オフラインは行を作らず後でキャッチアップ）
 ```
 
-境界はメモリ保持で、記録終了（`isFinal`）時に破棄する。
+記録を終えると、記録中の集約（境界・立ち寄り中）は消える。
 
 ---
 
@@ -145,8 +143,8 @@
 | 検出                     | `domain/model/StopDetector.kt`（返り値は `DetectedStop`・しきい値の定数もここ）                                     |
 | ドメイン                 | `domain/track/Track.kt`（経路の集約と立ち寄りの決まり）, `domain/model/Stop.kt`（読み出し）, `DetectedStop.kt`      |
 | Entity / DAO             | `data/local/entity/StopEntity.kt`, `StopWithPlace.kt` / `data/local/dao/StopDao.kt`                                 |
-| 記録中の検出・保存       | `service/LocationTrackingService.kt` → `LiveStopRepository.updateStopsForTrack`                                     |
-| ライブ立ち寄り中         | 記録中サービスの `StateFlow`（非永続）→ `data/tracking/TrackingController` → `presentation/tracking/`               |
+| 記録中の検出・保存       | `service/LocationTrackingService.kt` → `domain/usecase/RecordingUseCase.kt` → `domain/recording/Recording.kt`       |
+| ライブ立ち寄り中         | `recordings` の行 → `domain/query/RecordingQueries`（`observeCurrentStop`）→ `presentation/tracking/`               |
 | 再解析                   | `StopRepository.detectMissingStops` / `StopEditUseCase.addCandidates`                                               |
 | 手動追加                 | `domain/usecase/AddManualStopUseCase.kt` ＋ `presentation/stops/ManualStopSheet.kt`                                 |
 | 手動追加・付け替えの部品 | `presentation/stops/ManualStopActions.kt`（確認待ち・結果の一言まで含めて記録画面と経路詳細で共有）                 |

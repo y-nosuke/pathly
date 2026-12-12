@@ -2,8 +2,9 @@ package com.pathly.presentation.tracking
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.pathly.data.tracking.TrackingController
 import com.pathly.domain.model.PlanCompletePrompt
-import com.pathly.domain.query.PlanQueries
+import com.pathly.domain.shared.TrackId
 import com.pathly.domain.usecase.PlanCompletionUseCase
 import com.pathly.util.Logger
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -14,7 +15,6 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
-import java.time.LocalDate
 import javax.inject.Inject
 
 /**
@@ -23,7 +23,7 @@ import javax.inject.Inject
  */
 @HiltViewModel
 class PlanCompletePromptViewModel @Inject constructor(
-  private val planQueries: PlanQueries,
+  private val trackingController: TrackingController,
   private val completion: PlanCompletionUseCase,
 ) : ViewModel() {
 
@@ -33,23 +33,27 @@ class PlanCompletePromptViewModel @Inject constructor(
   val prompt: StateFlow<PlanCompletePrompt?> = _prompt.asStateFlow()
 
   /**
-   * [trackId] の記録を止めた。確定（立ち寄りの検出）を終えて経路が閉じるのを待ち、結び付いた計画が聞く条件に当たれば聞く
-   * （完了は自動では付かないので、最後の日の後に止めても聞く → adr/0060）。
+   * 記録サービスで [trackId] の記録を止めた。記録を終える操作の結果（確定して経路を閉じた後に返る）を待ち、
+   * 結び付いた計画が聞く条件に当たっていれば聞く（完了は自動では付かないので、最後の日の後に止めても聞く → adr/0060）。
    */
-  fun onTrackingStopped(trackId: Long, today: () -> LocalDate = LocalDate::now) {
+  fun onTrackingStopped(trackId: Long) {
     viewModelScope.launch {
       try {
-        val planId = planQueries.observeTrackPlans().first()[trackId]?.first ?: return@launch
-        withTimeoutOrNull(FINISH_WAIT_MILLIS) {
-          planQueries.observeTrackStarts().first { starts -> starts.none { it.trackId == trackId && it.isActive } }
+        val finished = withTimeoutOrNull(FINISH_WAIT_MILLIS) {
+          trackingController.finishedRecordings.first { it.trackId == TrackId(trackId) }
         } ?: return@launch
-        _prompt.value = completion.checkOnStop(planId, today()) ?: return@launch
+        show(finished.planCompletePrompt)
       } catch (e: CancellationException) {
         throw e
       } catch (e: Exception) {
         logger.e("Failed to prepare plan complete prompt", e)
       }
     }
+  }
+
+  /** 記録を終える操作が返した中身で聞く（中断していた記録を「完了にする」とき）。null なら聞かない。 */
+  fun show(prompt: PlanCompletePrompt?) {
+    _prompt.value = prompt ?: return
   }
 
   /** 答えた（［完了にする］なら [complete]。「もう聞かない」に付けていたら [stopAsking]）。 */

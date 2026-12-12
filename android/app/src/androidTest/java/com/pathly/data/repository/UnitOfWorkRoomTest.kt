@@ -93,7 +93,7 @@ class UnitOfWorkRoomTest {
     database.close()
   }
 
-  private fun unitOfWork(vararg policies: Policy) = UnitOfWork(SessionWriteLock(PlaceStopSession()), RoomTransactionRunner(database), linkedSetOf(*policies))
+  private fun unitOfWork(vararg policies: Policy) = UnitOfWork(SessionWriteLock(), RoomTransactionRunner(database), linkedSetOf(*policies))
 
   private suspend fun UnitOfWorkScope.renamePlace(newName: String) {
     val place = checkNotNull(load(places, placeId))

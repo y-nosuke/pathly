@@ -1,8 +1,8 @@
 package com.pathly.presentation.stops
 
 import com.pathly.domain.model.RegisteredPlace
-import com.pathly.domain.repository.LiveStopRepository
 import com.pathly.domain.usecase.AddManualStopUseCase
+import com.pathly.domain.usecase.LiveStopUseCase
 import com.pathly.domain.usecase.StopEditUseCase
 import io.mockk.coEvery
 import io.mockk.coVerify
@@ -23,7 +23,7 @@ class ManualStopActionsTest {
 
   private val useCase = mockk<AddManualStopUseCase>(relaxed = true)
   private val stopEditUseCase = mockk<StopEditUseCase>(relaxed = true)
-  private val liveStopRepository = mockk<LiveStopRepository>(relaxed = true)
+  private val liveStopUseCase = mockk<LiveStopUseCase>(relaxed = true)
 
   private val messages = mutableListOf<String>()
   private val errors = mutableListOf<String>()
@@ -36,7 +36,7 @@ class ManualStopActionsTest {
     scope = this,
     addManualStopUseCase = useCase,
     stopEditUseCase = stopEditUseCase,
-    liveStopRepository = liveStopRepository,
+    liveStopUseCase = liveStopUseCase,
     trackId = { trackId },
     shownOnMap = { { false } },
     onMessage = { messages += it },

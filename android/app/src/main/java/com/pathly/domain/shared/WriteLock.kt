@@ -1,7 +1,7 @@
 package com.pathly.domain.shared
 
 /**
- * 書き込みを直列化する 1 つのロック（→ adr/0067。今の `PlaceStopSession.mutex` を引き継ぐ）。
+ * 書き込みを直列化する 1 つのロック（→ adr/0067。実装は data の `SessionWriteLock`）。
  *
  * **再入できない**。持ったまま、もう一度取ろうとすると止まる（[UnitOfWork] の中から別のアプリケーションサービスを呼ばない）。
  */

@@ -857,6 +857,46 @@ class MigrationTest {
   }
 
   @Test
+  fun migrate29To30_createsRecordingsForTracksBeingRecorded() {
+    helper.createDatabase(TEST_DB, 29).apply {
+      execSQL("INSERT INTO places (id, name, latitude, longitude, note, source, createdAt, updatedAt) VALUES (1, '場所', 35.0, 135.0, NULL, 'USER', 0, 0)")
+      execSQL("INSERT INTO places (id, name, latitude, longitude, note, source, createdAt, updatedAt) VALUES (2, '立ち寄り中', 35.0, 135.0, NULL, 'DETECTED', 0, 0)")
+      // 記録中の経路（立ち寄りあり・なし）と、終えた経路。
+      execSQL("INSERT INTO gps_tracks (id, startTime, endTime, isActive, isFavorite, createdAt, updatedAt) VALUES (10, 0, NULL, 1, 0, 0, 0)")
+      execSQL("INSERT INTO gps_tracks (id, startTime, endTime, isActive, isFavorite, createdAt, updatedAt) VALUES (11, 0, NULL, 1, 0, 0, 0)")
+      execSQL("INSERT INTO gps_tracks (id, startTime, endTime, isActive, isFavorite, createdAt, updatedAt) VALUES (12, 0, 1, 0, 0, 0, 0)")
+      execSQL("INSERT INTO stops (id, placeId, trackId, arrivalTime, departureTime, note, createdAt) VALUES (21, 1, 10, 150, 160, NULL, 0)")
+      execSQL("INSERT INTO stops (id, placeId, trackId, arrivalTime, departureTime, note, createdAt) VALUES (22, 1, 10, 300, 420, NULL, 0)")
+      execSQL("INSERT INTO stops (id, placeId, trackId, arrivalTime, departureTime, note, createdAt) VALUES (23, 1, 12, 500, 900, NULL, 0)")
+      close()
+    }
+
+    val db = helper.runMigrationsAndValidate(TEST_DB, 30, true, DatabaseMigrations.MIGRATION_29_30)
+
+    db.query("SELECT trackId, detectionBoundary, detectedPlaceId, manualPlaceId, detectedVisible, manualCreatedPlace, manualDismissed FROM recordings ORDER BY trackId").use {
+      assertTrue(it.moveToFirst())
+      assertEquals(10L, it.getLong(0))
+      assertEquals("到達点は確定した立ち寄りの最後の出発（消した立ち寄りを検出がまた足さない）", 420L, it.getLong(1))
+      assertTrue(it.isNull(2))
+      assertTrue(it.isNull(3))
+      assertEquals(0, it.getInt(4))
+      assertEquals(0, it.getInt(5))
+      assertEquals(0, it.getInt(6))
+      assertTrue(it.moveToNext())
+      assertEquals(11L, it.getLong(0))
+      assertTrue("立ち寄りが無ければ到達点も無い", it.isNull(1))
+      assertFalse("終えた経路には作らない", it.moveToNext())
+    }
+    db.execSQL("PRAGMA foreign_keys = ON")
+    // 記録中の滞在が使っている場所を消すと、コミットで外部キーの違反になる。
+    db.execSQL("UPDATE recordings SET manualPlaceId = 2 WHERE trackId = 11")
+    assertThrows(android.database.sqlite.SQLiteConstraintException::class.java) {
+      db.execSQL("DELETE FROM places WHERE id = 2")
+    }
+    db.close()
+  }
+
+  @Test
   fun migrate26To27_defersStopForeignKey_keepingHistory() {
     helper.createDatabase(TEST_DB, 26).apply {
       execSQL("INSERT INTO places (id, name, latitude, longitude, note, source, createdAt, updatedAt) VALUES (1, '場所', 35.0, 135.0, NULL, 'USER', 0, 0)")

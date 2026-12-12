@@ -347,6 +347,19 @@ class Place(
     return true
   }
 
+  /**
+   * 記録中の立ち寄り中のために作ったが、使わなくなった場所を片付ける（選び直した・やめた → ポリシーから → [PlaceDeleted]）。
+   * 自分で作った場所（USER）でも消すが、立ち寄り・行きたい・行きたいの履歴・計画（[inPlan]）のどれかから使われていれば残す。
+   * 行を消すのは呼び出し側（`UnitOfWorkScope.delete`）。
+   *
+   * @return 消すなら true。
+   */
+  fun discardIfUnused(stops: PlaceStops, inPlan: Boolean): Boolean {
+    if (stops.any || wish != null || fulfillments.isNotEmpty() || inPlan) return false
+    record(PlaceDeleted(id))
+    return true
+  }
+
   private fun touched(now: Instant) {
     updatedAt = now
   }

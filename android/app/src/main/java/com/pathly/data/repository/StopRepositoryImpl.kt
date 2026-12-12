@@ -1,5 +1,6 @@
 package com.pathly.data.repository
 
+import com.pathly.data.local.dao.RecordingDao
 import com.pathly.data.local.dao.SmoothedPointDao
 import com.pathly.data.local.dao.StopDao
 import com.pathly.data.local.entity.StopEntity
@@ -10,9 +11,9 @@ import com.pathly.domain.model.Stop
 import com.pathly.domain.model.StopCandidate
 import com.pathly.domain.model.StopDetector
 import com.pathly.domain.repository.StopRepository
+import com.pathly.domain.shared.WriteLock
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
-import kotlinx.coroutines.sync.withLock
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -26,21 +27,19 @@ class StopRepositoryImpl @Inject constructor(
   private val smoothedPointDao: SmoothedPointDao,
   private val placesNameResolver: PlacesNameResolver,
   private val places: PlaceOperations,
-  private val session: PlaceStopSession,
+  private val writeLock: WriteLock,
+  private val recordingDao: RecordingDao,
 ) : StopRepository {
-
-  private val mutex get() = session.mutex
 
   override fun getStopsForTrack(trackId: Long): Flow<List<Stop>> = stopDao.getStopsWithPlaceByTrack(trackId).map { list -> list.map { it.toStop() } }
 
-  override suspend fun detectMissingStops(trackId: Long): List<StopCandidate> = mutex.withLock {
+  override suspend fun detectMissingStops(trackId: Long): List<StopCandidate> = writeLock.withLock {
     val smoothed = smoothedPointDao.getByTrack(trackId).map { it.toGpsPoint() }
-    // 記録中（この端末プロセスでライブ検出が動作中＝境界エントリがある）は、ライブ検出が
-    // 受け持つ末尾（境界より後）を候補から外し、確定済みの「過去」だけを対象にする。これで
-    // 「滞在中の立ち寄り」や、あとでライブ検出が確定保存する区間との二重登録を防ぐ。境界（＝最後に
-    // 確定した立ち寄りの departure）以前なら、記録中に誤って消した立ち寄りも候補に出せる。
-    // 終了済みの経路は境界エントリが無いので全点が対象（従来どおり）。
-    val boundaryMillis = session.detectionHighWaterMillis[trackId]
+    // 記録中（記録中の集約がある。中断した経路も）は、記録中の検出が受け持つ末尾（到達点より後）を候補から外し、
+    // 確定済みの「過去」だけを対象にする。これで「立ち寄り中」や、あとで記録中の検出が確定保存する区間との二重登録を防ぐ。
+    // 到達点（＝最後に確定した立ち寄りの出発）以前なら、記録中に誤って消した立ち寄りも候補に出せる。
+    // 到達点がまだ無ければ、記録中は何も候補にしない。終えた経路は記録中の集約が無いので全点が対象。
+    val boundaryMillis = recordingDao.get(trackId)?.let { it.detectionBoundary?.time ?: Long.MIN_VALUE }
     val detected = StopDetector.detect(smoothed).let { list ->
       if (boundaryMillis != null) list.filter { it.departureTime.time <= boundaryMillis } else list
     }

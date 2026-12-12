@@ -20,8 +20,8 @@ import com.pathly.domain.model.StoredPlanDraft
 import com.pathly.domain.model.TrackStart
 import com.pathly.domain.model.TrackVisit
 import com.pathly.domain.query.PlanQueries
+import com.pathly.domain.query.RecordingQueries
 import com.pathly.domain.repository.GpsTrackRepository
-import com.pathly.domain.repository.LiveStopRepository
 import com.pathly.domain.repository.PlaceSearchRepository
 import com.pathly.domain.repository.StopRepository
 import com.pathly.domain.repository.WishlistRepository
@@ -77,7 +77,7 @@ class PlanDetailViewModelTest {
     coEvery { it.before(any(), any()) } returns null
     coEvery { it.checkOnSave(any(), any(), any()) } returns null
   }
-  private val liveStopRepository = mockk<LiveStopRepository>(relaxed = true).also { every { it.currentStop } returns liveStop }
+  private val recordingQueries = mockk<RecordingQueries>(relaxed = true).also { every { it.observeCurrentStop() } returns liveStop }
 
   // 経路・立ち寄り・手の結び付き（DB の購読）。
   private val trackStarts = MutableStateFlow<List<TrackStart>>(emptyList())
@@ -123,7 +123,7 @@ class PlanDetailViewModelTest {
     placeSearchRepository,
     gpsTrackRepository,
     stopRepository,
-    liveStopRepository,
+    recordingQueries,
     // 線の読み込みもテストのディスパッチャーで走らせる（Dispatchers.Default だと、テストが終わった後に
     // Main へ戻ろうとして次のテストを落とす）。
     testDispatcher,
@@ -614,7 +614,7 @@ class PlanDetailViewModelTest {
     coEvery { planEdit.savePlan(any(), any(), any(), any()) } returns 2L
     coEvery { planEdit.saveDraft(any(), any(), any(), any()) } returns 5L
     tracks.value = listOf(gpsTrack(30L, Date(0)))
-    val vm = PlanDetailViewModel(planRepository, planEdit, SavedStateHandle(), useCase, wishlistRepository, placeSearchRepository, gpsTrackRepository, stopRepository, liveStopRepository, testDispatcher, completion)
+    val vm = PlanDetailViewModel(planRepository, planEdit, SavedStateHandle(), useCase, wishlistRepository, placeSearchRepository, gpsTrackRepository, stopRepository, recordingQueries, testDispatcher, completion)
     backgroundScope.launch { vm.actuals.state.collect {} }
     advanceUntilIdle()
 
