@@ -16,9 +16,13 @@ import com.pathly.domain.shared.PlaceId
 import com.pathly.domain.shared.StayPeriod
 import com.pathly.domain.shared.TrackId
 import com.pathly.domain.usecase.DeletePlaceUseCase
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.onStart
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.withTimeout
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -117,6 +121,26 @@ class RecordingRoomTest {
     assertNotNull(error)
     val stored = checkNotNull(database.recordingDao().get(trackId.value))
     assertNull("記録中の集約は書く前のまま", stored.manualPlaceId)
+  }
+
+  @Test
+  fun renamingPlaceOfStayBeingRecorded_updatesTheCurrentStopAtOnce() = runBlocking {
+    val trackId = kit.recording.start()
+    kit.recording.record(trackId, dwell())
+    val placeId = checkNotNull(kit.recordingQueries.observeCurrentStop().first()).place.id
+
+    // 見張っている間に名前を変える（書き込み側から押し込まなくても流し直すこと）。
+    val subscribed = CompletableDeferred<Unit>()
+    val renamed = async {
+      kit.recordingQueries.observeCurrentStop()
+        .onStart { subscribed.complete(Unit) }
+        .first { it?.place?.displayName == "駅前のカフェ" }
+    }
+    subscribed.await()
+    database.placeDao().updateName(placeId, "駅前のカフェ", Date())
+
+    val stop = withTimeout(5_000) { renamed.await() }
+    assertEquals(placeId, stop?.place?.id)
   }
 
   @Test
