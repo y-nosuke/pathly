@@ -1,6 +1,25 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "hooks": {
+    "PreToolUse": [
+      {
+        "matcher": "Bash|PowerShell",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "bash \"$CLAUDE_PROJECT_DIR/.claude/hooks/check-gh-conventions.sh\"",
+            "shell": "bash",
+            "timeout": 30
+          },
+          {
+            "type": "command",
+            "command": "bash \"$CLAUDE_PROJECT_DIR/.claude/hooks/guard-shared-processes.sh\"",
+            "shell": "bash",
+            "timeout": 10
+          }
+        ]
+      }
+    ],
     "PostToolUse": [
       {
         "matcher": "Write|Edit",
@@ -11,6 +30,18 @@
             "shell": "bash",
             "timeout": 60,
             "statusMessage": "Prettierで整形中..."
+          }
+        ]
+      }
+    ],
+    "SessionStart": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "bash \"$CLAUDE_PROJECT_DIR/.claude/hooks/check-local-permissions.sh\"",
+            "shell": "bash",
+            "timeout": 10
           }
         ]
       }
@@ -37,6 +68,41 @@
       "mcp__ccd_pr__set_auto_merge"
     ],
     "allow": [
+      "Bash(git add *)",
+      "PowerShell(git add *)",
+      "Bash(git commit *)",
+      "PowerShell(git commit *)",
+      "Bash(git push *)",
+      "PowerShell(git push *)",
+      "Bash(git pull *)",
+      "PowerShell(git pull *)",
+      "Bash(git fetch *)",
+      "PowerShell(git fetch *)",
+      "Bash(git status *)",
+      "PowerShell(git status *)",
+      "Bash(git diff *)",
+      "PowerShell(git diff *)",
+      "Bash(git log *)",
+      "PowerShell(git log *)",
+      "Bash(git show *)",
+      "PowerShell(git show *)",
+      "Bash(git switch -c *)",
+      "PowerShell(git switch -c *)",
+      "Bash(git checkout -b *)",
+      "PowerShell(git checkout -b *)",
+      "Bash(git branch -m *)",
+      "PowerShell(git branch -m *)",
+      "Bash(git branch --show-current)",
+      "PowerShell(git branch --show-current)",
+      "Bash(./gradlew compile*)",
+      "Bash(./gradlew :app:compile*)",
+      "Bash(./gradlew testDebugUnitTest*)",
+      "Bash(./gradlew :app:testDebugUnitTest*)",
+      "Bash(./gradlew spotlessCheck*)",
+      "Bash(./gradlew spotlessApply*)",
+      "Bash(./gradlew :app:spotless*)",
+      "Bash(.claude/skills/emulator-check/run-build.sh*)",
+      "WebSearch",
       "Bash(adb devices)",
       "Bash(adb logcat -d *)",
       "mcp__aws-mcp__aws___read_documentation",

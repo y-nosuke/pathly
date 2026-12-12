@@ -31,31 +31,20 @@ PHONE=$($ADB devices | grep -oE '^adb-[^[:space:]]+' | head -1)
 ## 2. 入れる
 
 ```bash
-$ADB -s "$PHONE" shell dumpsys activity services com.pathly.debug | grep -c LocationTrackingService   # 0 = 開発版で記録中でない
-.claude/skills/phone-check/installed-dev.sh "$PHONE"   # 0 = 上書きでよい / 1 = 入っていない / 2 = 入れ替え / 3 = DB が同じなので上書き（下）
-cd android && ANDROID_SERIAL="$PHONE" ./gradlew installDebug
-$ADB -s "$PHONE" shell dumpsys package com.pathly.debug | grep -m1 lastUpdateTime                      # 入れた時刻
+.claude/skills/phone-check/install-dev.sh "$PHONE"               # 0 = 入れた / 4 = 開発版で記録中 / 5 = アンインストールが要る
+.claude/skills/phone-check/install-dev.sh "$PHONE" --uninstall   # 5 のとき、ユーザーの OK を取ってから
 ```
 
-- 開発版で記録中なら、上書きで記録が止まる。ユーザーに止めてもらってから入れる。
-- **`installed-dev.sh` が 3 なら、上書きで入れる**（データも残る）。入っているのは祖先でないコミット（別のブランチ・取り消したコミット）の
-  開発版だが、`android/app/schemas` に差が無く、DB の版も形も同じなので読める。versionCode（コミット数）が下がるときは
-  `installDebug` が `INSTALL_FAILED_VERSION_DOWNGRADE` で落ちる（スクリプトが「adb install -r -d で入れる」と出す）。そのときは
-  APK を作って版の巻き戻しを許して入れる（開発版は debuggable なので通る。#254）。
+`install-dev.sh` が、入っている開発版を `installed-dev.sh` で見分けて入れ方を選ぶ（`docs/development/parallel.md` の「開発版の入れ替え」）。
+祖先・DB が同じなら上書きで入り（データも残る。versionCode が下がるときは版の巻き戻しを許して入れる。#254）、DB が違えば止まる。
 
-  ```bash
-  cd android && ./gradlew assembleDebug
-  $ADB -s "$PHONE" install -r -d "$(cygpath -m "$PWD")/app/build/outputs/apk/debug/app-debug.apk"   # adb.exe には D:/... の形で渡す
-  ```
-
-- **`installed-dev.sh` が 2（入れ替え）なら、上書きしない**。入っているのは DB の版や形が違う（または見分けられない）開発版で、
-  上書きでは入らない・落ちる（`docs/development/parallel.md` の「開発版の入れ替え」）。次の順にする。
+- **4（記録中）**: 上書きで記録が切れる。ユーザーに記録を止めてもらってからやり直す。
+- **5（アンインストールが要る）**: DB の版や形が違う（または見分けられない）開発版が入っている。次の順にする。
   1. ユーザーに「開発版をアンインストールしてデータを消してよいか（残したいものがあれば先に開発版から書き出す）」を確かめる。
      アンインストールはデータを消すので、必ず OK を取ってから。
-  2. `$ADB -s "$PHONE" uninstall com.pathly.debug` → `installDebug`。
+  2. `--uninstall` を付けて再実行する。
   3. 3 の手順の「準備」の先頭に、**リリース版で書き出したファイルを開発版の「設定 → データ → 読み込む」で読み込む**ことを書く
      （データの要らない確認なら省いてよい）。
-- 0（祖先）のときは、同じブランチの前のコミットか分岐元の main なので、上書きでよい（データも残る）。
 - 別のセッション（別の worktree）がスマホでの確認をユーザーに頼んでいる最中なら、終わるまで入れない（ユーザーに聞く）。
 - **入れるのはコミットした中身**（作業中の変更を混ぜない）。何を入れたか（コミットの短い ID）を伝える。
 

@@ -28,7 +28,7 @@ Claude Code がこのリポジトリで作業するときの前提と約束。**
 
 ### コード
 
-- 機械が止める約束（LiveData・`android.util.Log`・Material Icons を使わない、層の向き、`@HiltViewModel`、マイグレーションのつながり、`schemas/N.json` の上書き、`PREFS_NAMES`）は、`run-build.sh` と CI が落ちて直し方を出す。その文に従う（[ADR-0071](docs/adr/0071-architecture-tests-with-konsist.md)）。
+- **機械が止める約束（コード・DB・ブランチ名やコミットなどの形式・許可）はここに書かない**。テスト・git や Claude Code のフック・CI・許可の設定が止め、直し方を出すので、その文に従う。何をどこで止めるかは [ai-practice.md](docs/development/ai-practice.md) の「止める段」。
 - 非同期は Coroutines。テーマは `PathlyAndroidTheme`。
 - **座標・住所・施設名はログに出さない**（リリース版でも `i`/`w`/`e` は残る。[designs/logging.md](docs/designs/logging.md)）。
 - クラス・変数・テーブルの名前は [specs/glossary.md](docs/specs/glossary.md)（用語集）に合わせる。新しい用語は用語集に足す。
@@ -46,48 +46,41 @@ Claude Code がこのリポジトリで作業するときの前提と約束。**
 
 - 作業は **Issue** から。「#12 をやって」と言われたら `gh issue view 12` で読み、[Project](https://github.com/users/y-nosuke/projects/3) で In Progress に移してから着手する。やる順番は Project の並び順。未決の案は Claude のメモリに置かず Issue にする（[development/issues-and-adr.md](docs/development/issues-and-adr.md)）。
 - **Claude Desktop では、頼まれた Issue が 1 つならそのセッションで worktree（`EnterWorktree`）を切って進め、2 つ以上なら Issue ごとに子のセッション（worktree）を立てる**。子が仕様を決めて報告し、親が並べ方・順番を計画してから、子が実装に進む。ユーザーは仕様の相談・コードの確認・承認を子のチャットで直接出す（`start-issue` の 2）。
-- ブランチ名は `<種類>/<英語のケバブケース>`、コミットと PR タイトルは `<種類>(<範囲>): <日本語の要約>`。PR 本文に `Closes #12`。PR タイトルはリリースノートになる（[development/branch-and-pr.md](docs/development/branch-and-pr.md)）。
 - 設計の判断（なぜ・没案）は ADR、今の姿は specs / designs に書く。終わった作業の記録は設計書に残さない（[docs/README.md](docs/README.md) の運用ルール）。
 - **案は次の 2 つの観点で評価する**。ユーザーが「こうしたい」と案を出したら、実装の前に評価し、結論（同意 / 条件つき同意 / 反対）を先に述べ、理由と対案を添える。案に合わせるために評価を甘くしない。**Claude が案を出すときも**、推す案と別の選択肢をこの 2 つの観点で比べて示す。
   1. **一般的な設計方針・実装の慣習と比べて**：違うなら、その代償（保守性・性能・テストのしやすさなど）
   2. **AI（Claude）が開発を進めるうえで**：読みやすさ・直しやすさ・間違えやすさ（よく使われる書き方か、暗黙の動きがないか、決まりが文書になっているか、テストで確かめられるか）
 - 課題だけを伝えられたときは、Claude の案を先に出す（ユーザーは自分の案を後から出して比べることがある）。
 - **Claude が案を出すときは、今の設計・実装を前提にせず、あるべき姿を推す**。今の形や移行の途中の都合に合わせた案は、あるべき姿との差と、それを選ぶ理由（つなぎ・費用など）を添えて別の選択肢として示す。
-- **GitHub の操作は `gh` コマンドで行う**（GitHub MCP は使わない）。Project の操作は `gh` にしかなく、入口を 1 つにすると許可の設定も揃う。本文は `--body-file` で渡す。
-- **Issue を並行して進めるとき**は、セッションごとに worktree を切り、実装だけを並行にして確認（build・instrumented test・画面・スマホ）は 1 つずつ回す。2 本まで・DB を変える Issue は同時に 1 つだけ（[development/parallel.md](docs/development/parallel.md)）。
+- **GitHub の操作は `gh` コマンドで行う**（GitHub MCP は使わない）。Project の操作は `gh` にしかなく、入口を 1 つにすると許可の設定も揃う。
+- Issue を並行して進めるときの並べ方は [development/parallel.md](docs/development/parallel.md)。
 - 繰り返す手順はスキル（`.claude/skills/`）にある: `start-issue`（Issue の着手〜PR）・`emulator-check`（エミュレータでのテスト・確認）・`phone-check`（スマホに開発版を入れて動作確認してもらう）・`release`（リリースとスマホの更新）。
 - 実装の後は、**ユーザーにコードを確認してもらう → OK ならコミット → スマホに開発版を入れて動作確認の手順を示す → ユーザーが確かめてから push・PR** の順（`start-issue` の 8・9）。
 - **commit・push・タグ・マージ・GitHub の設定変更は、ユーザーの確認を取ってから**行う。自動マージは push・PR の確認で一緒に取り、その PR が受け持つ完了の条件が全部付いたときだけ有効にする（マージした後でないと確かめられない `（マージ後）` の項目は除く。それが残るなら PR は `Refs` にし、次の Issue に着手するときに一緒に確かめて閉じる）。Issue を閉じる PR なら、マージされたらセッションをアーカイブする設定も一緒にする（`start-issue` の 9）。
-  - 機械（`.claude/settings.json`）が止めるのは、取り返しのつかないものだけ: リリースのタグと main への push・マージ（`gh pr merge`・`set_auto_merge`）は `ask`。commit と作業ブランチへの push はチャットの承認だけで、Auto-fix の直しは聞かずに出る。理由は [ai-practice.md](docs/development/ai-practice.md) の「`ask` の規則」。
 - ユーザーへの返答は**日本語**で書く（途中経過の一言も）。
 
 ## 確かめ方
 
-| いつ                     | 何をする                                                                                                                                                                                                                                                                                                                                                                                                 |
-| ------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| push 前                  | `.claude/skills/emulator-check/run-build.sh`（整形・コンパイル・ユニットテスト・Room のスキーマの上書き。1〜2 分）。lint・release 版は CI の `build` に任せる（手元の `./gradlew build` は 30 分近くかかり、`deny` で拒まれる）。Kotlin を触ったら `spotlessCheck --rerun-tasks`（増分ビルドで検査が飛ばされることがある）。詳しくは [designs/testing.md](docs/designs/testing.md#ci-と-push-前のゲート) |
-| UI・DB を変えたとき      | `.claude/skills/emulator-check/run-instrumented.sh` で、変えた画面のクラスだけ（DB を変えたら `com.pathly.data` のパッケージ）。素の `connectedDebugAndroidTest` は Wi-Fi のスマホを巻き込むので使わない。全部は PR の CI に任せる。UI はスマホに入れる前にエミュレータで画面も見る。詳しくは `emulator-check` スキル                                                                                    |
-| PR を出す前              | コードを変えたら `code-review` スキルで自分の変更をレビューし、指摘を直す（ドキュメントだけなら省く）                                                                                                                                                                                                                                                                                                    |
-| PR を出した後            | Claude Desktop では CI を自分でポーリングしない。アプリの CI 監視（Auto-fix）を有効にし、失敗したら起こしてもらう。通っても知らせは来ない。自動マージにした Issue を閉じる PR は、マージでアプリがセッションをアーカイブする                                                                                                                                                                             |
-| マージ前                 | CI の `build` と `instrumented-test`（どちらも必須）。マージはマージコミットのみ                                                                                                                                                                                                                                                                                                                         |
-| リリース前               | R8 はリリース版にしかかからない。`./gradlew assembleRelease` をエミュレータに入れて一通り触る（[designs/release.md](docs/designs/release.md)）                                                                                                                                                                                                                                                           |
-| 実機でしか見られないもの | GPS の長時間記録など。ユーザーに頼む（Issue の完了の条件に書く）                                                                                                                                                                                                                                                                                                                                         |
+| いつ                     | 何をする                                                                                                                                                                                                                                                                                                              |
+| ------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| push 前                  | `.claude/skills/emulator-check/run-build.sh`（1〜2 分）。lint・release 版は CI の `build` に任せる。Kotlin を触ったら `spotlessCheck --rerun-tasks`（増分ビルドで検査が飛ばされることがある）。詳しくは [designs/testing.md](docs/designs/testing.md#ci-と-push-前のゲート)                                           |
+| UI・DB を変えたとき      | `.claude/skills/emulator-check/run-instrumented.sh` で、変えた画面のクラスだけ（DB を変えたら `com.pathly.data` のパッケージ）。素の `connectedDebugAndroidTest` は Wi-Fi のスマホを巻き込むので使わない。全部は PR の CI に任せる。UI はスマホに入れる前にエミュレータで画面も見る。詳しくは `emulator-check` スキル |
+| PR を出す前              | コードを変えたら `code-review` スキルで自分の変更をレビューし、指摘を直す（ドキュメントだけなら省く）                                                                                                                                                                                                                 |
+| PR を出した後            | Claude Desktop では CI を自分でポーリングしない。アプリの CI 監視（Auto-fix）を有効にし、失敗したら起こしてもらう。通っても知らせは来ない。自動マージにした Issue を閉じる PR は、マージでアプリがセッションをアーカイブする                                                                                          |
+| リリース前               | R8 はリリース版にしかかからない。`./gradlew assembleRelease` をエミュレータに入れて一通り触る（[designs/release.md](docs/designs/release.md)）                                                                                                                                                                        |
+| 実機でしか見られないもの | GPS の長時間記録など。ユーザーに頼む（Issue の完了の条件に書く）                                                                                                                                                                                                                                                      |
 
 ## 手元の環境（Windows + Git Bash）の落とし穴
 
 - **シェルの使い分け**: コマンドとスキルのスクリプト（`.sh`）は Git Bash で回す（Android Studio・エミュレータ・adb が Windows 側にあるため）。PowerShell はユーザーが自分で打つ用で、示すコマンドは PowerShell で書く。WSL は Windows で動かない道具（`scripts/skill-trigger-eval.sh`）だけに使う。WSL の `claude` は Windows と別に入っていて、ログインと版を別に保つ。WSL の git は worktree の `.git`（Windows のパス）を読めず、`/mnt` 越しの CRLF と実行権を「変更」と見る。
-- worktree で gradle が「SDK location not found」で落ちたら、`android/local.properties`（git に入らない）が無い。`.claude/skills/start-issue/setup-worktree.sh` で本体からコピーする（`run-build.sh`・`run-instrumented.sh` は自動でやる）。
 - adb に端末側のパス（`/data/local/tmp/...`）を渡すときは `MSYS_NO_PATHCONV=1` を付ける。付けないと Git Bash が Windows のパスに書き換える。
 - `adb` が PATH に無いシェルでは `C:/Users/yoichi/AppData/Local/Android/Sdk/platform-tools/adb` を使う。Wi-Fi の接続が切れたら `adb mdns services` で見つけ直す。
-- `sed -i` は CRLF を LF に変えて spotless を落とすことがある。使ったら `./gradlew spotlessApply`。
 - エミュレータの UI を adb で操作するときは、1 操作ごとに画面を待つ（メニューが開き切る前に次を押すと空振りする）。
 
 ## よく使うコマンド（`android/` で実行）
 
 ```bash
-./gradlew spotlessCheck testDebugUnitTest compileDebugAndroidTestKotlin   # push 前の確認（run-build.sh の既定）
-./gradlew build                      # CI と同じ全部入り（lint・release・R8。手元だと 30 分近く。Claude からは deny、要るならユーザーが打つ）
-./gradlew installDebug               # 開発版 com.pathly.debug を入れる（リリース版 com.pathly とは別アプリ・別データ）
+../.claude/skills/phone-check/install-dev.sh <シリアル>   # 開発版 com.pathly.debug を入れる（リリース版 com.pathly とは別アプリ・別データ）
 ./gradlew spotlessApply              # 整形の崩れを直す
 ./gradlew assembleRelease            # リリース版（リリース鍵は `$GRADLE_USER_HOME/gradle.properties` から。無ければ未署名）
 ```

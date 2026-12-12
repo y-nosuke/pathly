@@ -27,7 +27,8 @@ git_a() { (cd "$ANDROID_DIR" && git "$@"); }
 # どの worktree から呼ばれても 1 つずつ走らせる。ロックは本体の .git の下（全 worktree で共通）に mkdir で作る。
 # 持ち主のシェルが死んでいれば（強制終了されて片付けられなかったとき）取り上げる。
 CHECK_LOCK=${CHECK_LOCK:-"$(git_a rev-parse --path-format=absolute --git-common-dir)/pathly-check.lock"}
-LOCK_WAIT_MIN=${LOCK_WAIT_MIN:-60}
+# 15 分を超えたら黙って待たずにユーザーに聞く（docs/development/parallel.md）。待ち続けると決めたら LOCK_WAIT_MIN=<分> を付けて再実行する。
+LOCK_WAIT_MIN=${LOCK_WAIT_MIN:-15}
 
 lock_owner() { cat "$CHECK_LOCK/owner" 2> /dev/null; }
 
@@ -37,7 +38,7 @@ release_check_lock() {
   return 0
 }
 
-# ロックを取るまで待つ。LOCK_WAIT_MIN 分待っても取れなければ終了コード 123 で終える。
+# ロックを取るまで待つ。LOCK_WAIT_MIN 分待っても取れなければ、何を待っているかとユーザーに聞くことを出して終了コード 123 で終える。
 acquire_check_lock() {
   local what=$1 waited=0 pid said=
   while ! mkdir "$CHECK_LOCK" 2> /dev/null; do
@@ -59,8 +60,13 @@ acquire_check_lock() {
       said=$pid
     fi
     if [ "$waited" -ge $((LOCK_WAIT_MIN * 60)) ]; then
-      echo "${LOCK_WAIT_MIN} 分待っても順番が来ない。持ち主: $(lock_owner | tr '\n' ' ')"
-      echo "走っていないのに残っているなら、$CHECK_LOCK を消してやり直す。"
+      if [ -n "$(lock_owner)" ]; then
+        echo "${LOCK_WAIT_MIN} 分待っても順番が来ない。待っているもの: $(lock_owner | sed -n 's/^branch=//p') の $(lock_owner | sed -n 's/^what=//p')（$(lock_owner | sed -n 's/^since=//p') から。pid $pid）。"
+      else
+        echo "${LOCK_WAIT_MIN} 分待っても順番が来ない。持ち主が分からない（$CHECK_LOCK/owner が無い）。"
+      fi
+      echo "黙って待ち直さず、ユーザーに聞く: 待ち続ける（LOCK_WAIT_MIN=<分> を付けて再実行）・相手のセッションに区切りを頼む・先へ進む。"
+      echo "相手のロックや gradle を聞かずに止めたり消したりしない（走っていないのに残っているかも、ユーザーと確かめる）。"
       exit 123
     fi
     sleep 10
