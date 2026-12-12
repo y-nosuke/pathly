@@ -102,7 +102,7 @@ debug APK（開発版 `com.pathly.debug`）と lint/test レポートをアー�
 > CI で落ちる（どちらも実際に落としたことがある）。整形の崩れは `./gradlew spotlessApply` で直る。
 >
 > **lint・release 版（コンパイル・`lintVitalRelease`・R8）・APK の組み立ては手元で回さず、CI の `build` に任せる**（#280）。
-> 手元（Windows のノート）で `./gradlew build` を回すと 30 分近くかかり、手元の確認は 1〜2 分で済む。CI の `build` は 9〜13 分で、
+> 手元（Windows のノート）で `./gradlew build` を回すと 30 分近くかかり、手元の確認は 1〜2 分で済む。Claude が打たないよう、`.claude/settings.json` の `deny` で拒む。CI の `build` は 9〜13 分で、
 > マージの必須チェックなので、手元で外したものも main に入る前に必ず見られる。lint の指摘は PR の CI で初めて分かる
 > （直して push し直す）。debug APK はスマホに入れる（`installDebug`）ときに組み立てる。
 > 重いのは lint（4 本）と R8 で、手元では CPU を取り合う。Gradle のヒープを上げても速くならない（測った結果は #280）。
@@ -168,7 +168,7 @@ main の ruleset で **`build` と `instrumented-test` の両方が必須**（�
 
 ```bash
 ./gradlew spotlessCheck testDebugUnitTest compileDebugAndroidTestKotlin   # push 前の確認
-./gradlew build                                                           # CI と同じ全部入り（手元だと 30 分ほど）
+./gradlew build                                                           # CI と同じ全部入り（手元だと 30 分ほど。Claude からは deny）
 ```
 
 ```bash

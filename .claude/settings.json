@@ -17,20 +17,31 @@
     ]
   },
   "permissions": {
+    "deny": [
+      "Bash(./gradlew build)",
+      "Bash(./gradlew build *)",
+      "Bash(./gradlew.bat build)",
+      "Bash(./gradlew.bat build *)",
+      "PowerShell(./gradlew build)",
+      "PowerShell(./gradlew build *)",
+      "PowerShell(.\\gradlew.bat build)",
+      "PowerShell(.\\gradlew.bat build *)"
+    ],
     "ask": [
       "Bash(git push origin v*)",
       "PowerShell(git push origin v*)",
       "Bash(git push origin main*)",
-      "PowerShell(git push origin main*)"
+      "PowerShell(git push origin main*)",
+      "Bash(gh pr merge *)",
+      "PowerShell(gh pr merge *)",
+      "mcp__ccd_pr__set_auto_merge"
     ],
     "allow": [
-      "Bash(./gradlew build)",
       "Bash(adb devices)",
       "Bash(adb logcat -d *)",
       "mcp__aws-mcp__aws___read_documentation",
       "mcp__Claude_Browser__read_page",
       "Bash(gh project item-list *)",
-      "Bash(gh pr merge *)",
       "mcp__Claude_Browser__read_console_messages",
       "mcp__aws-mcp__aws___search_documentation",
       "mcp__Claude_Browser__read_network_requests",
