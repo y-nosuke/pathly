@@ -238,6 +238,8 @@ dependencies {
   testImplementation(libs.androidx.core.testing)
   testImplementation(libs.mockk)
   testImplementation(libs.turbine)
+  // アーキテクチャテスト（import・層の向き・@HiltViewModel など。→ adr/0071）
+  testImplementation(libs.konsist)
 
   androidTestImplementation(libs.androidx.junit)
   androidTestImplementation(libs.androidx.espresso.core)

@@ -52,6 +52,10 @@ domain 層は DDD（集約・値オブジェクト・ドメインイベント）
 
 ほかに data のものが画面から要るようになったら、まず domain にインターフェースを置き、`di/RepositoryModule` の `@Binds` で実装を差す。
 
+この向き（domain は他の層を import しない・presentation は service を import せず、data は上の 3 つだけ）と、ViewModel に
+`@HiltViewModel` を付けることは、ユニットテストの `architecture/ArchitectureTest` が import と注釈で確かめる
+（→ [ADR-0071](../adr/0071-architecture-tests-with-konsist.md)）。例外を足すときは、この節とテストの両方を直す。
+
 ---
 
 ## データフロー

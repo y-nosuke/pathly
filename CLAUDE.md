@@ -22,19 +22,17 @@ Claude Code がこのリポジトリで作業するときの前提と約束。**
 パッケージ構成の図は [android/README.md](android/README.md)、レイヤーと「なぜこの構成か」は [designs/architecture.md](docs/designs/architecture.md)。ここには図から読めない約束だけを書く。
 
 - 依存の向き: Screen ← StateFlow ← ViewModel → Repository interface（重複する手順は UseCase）→ 実装 → Room。詳細は [designs/architecture.md](docs/designs/architecture.md)。
-- **ViewModel は Service を直接触らない。** 記録サービスの起動・バインドと端末状態（権限・位置情報 ON/OFF）は `data/tracking/TrackingController`。
+- 端末の状態（権限・位置情報 ON/OFF）と記録サービスの起動・バインドは `data/tracking/TrackingController` を通す（テストが見るのは Service の import だけ）。
 
 ## 守ること
 
 ### コード
 
-- DI は Hilt（`@HiltViewModel` / `@AndroidEntryPoint`）。状態は StateFlow（LiveData は使わない）。非同期は Coroutines。
-- テーマは `PathlyAndroidTheme`。**Material Icons は使わない**（`res/drawable` のベクター + `painterResource`）。
-- ログは `com.pathly.util.Logger`。**座標・住所・施設名はログに出さない**（リリース版でも `i`/`w`/`e` は残る。[designs/logging.md](docs/designs/logging.md)）。
+- 機械が止める約束（LiveData・`android.util.Log`・Material Icons を使わない、層の向き、`@HiltViewModel`、マイグレーションのつながり、`schemas/N.json` の上書き、`PREFS_NAMES`）は、`run-build.sh` と CI が落ちて直し方を出す。その文に従う（[ADR-0071](docs/adr/0071-architecture-tests-with-konsist.md)）。
+- 非同期は Coroutines。テーマは `PathlyAndroidTheme`。
+- **座標・住所・施設名はログに出さない**（リリース版でも `i`/`w`/`e` は残る。[designs/logging.md](docs/designs/logging.md)）。
 - クラス・変数・テーブルの名前は [specs/glossary.md](docs/specs/glossary.md)（用語集）に合わせる。新しい用語は用語集に足す。
-- **DB のスキーマを変えたら `DatabaseMigrations` に正式なマイグレーションを足す**（破壊的フォールバックは無効）。版は `PathlyDatabase.VERSION`。変更の経緯は各 ADR と `schemas/*.json`。
-  - **version を上げる前にコンパイルしない**。前の版の `schemas/N.json` が上書きされて壊れる（build では気づけない）。
-- SharedPreferences のファイルを増やしたら、書き出しの対象 `DataBackupManager.PREFS_NAMES` にも足す。
+- **DB のスキーマを変えるときは、`PathlyDatabase.VERSION` を上げてからコンパイルする**（先にコンパイルすると今の版の `schemas/N.json` が上書きされ、検査で落ちて戻すことになる）。変更の経緯は各 ADR と `schemas/*.json`。
 - WorkManager は Hilt でワーカーを組み立てるため自動初期化を止めてあり、`PathlyApplication`（`Configuration.Provider`）が担う。
 
 ### ビルド・依存
@@ -65,15 +63,15 @@ Claude Code がこのリポジトリで作業するときの前提と約束。**
 
 ## 確かめ方
 
-| いつ                     | 何をする                                                                                                                                                                                                                                                                                                                                                                        |
-| ------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| push 前                  | `.claude/skills/emulator-check/run-build.sh`（整形・コンパイル・ユニットテスト。1〜2 分）。lint・release 版は CI の `build` に任せる（手元の `./gradlew build` は 30 分近くかかり、`deny` で拒まれる）。Kotlin を触ったら `spotlessCheck --rerun-tasks`（増分ビルドで検査が飛ばされることがある）。詳しくは [designs/testing.md](docs/designs/testing.md#ci-と-push-前のゲート) |
-| UI・DB を変えたとき      | `.claude/skills/emulator-check/run-instrumented.sh` で、変えた画面のクラスだけ（DB を変えたら `com.pathly.data` のパッケージ）。素の `connectedDebugAndroidTest` は Wi-Fi のスマホを巻き込むので使わない。全部は PR の CI に任せる。UI はスマホに入れる前にエミュレータで画面も見る。詳しくは `emulator-check` スキル                                                           |
-| PR を出す前              | コードを変えたら `code-review` スキルで自分の変更をレビューし、指摘を直す（ドキュメントだけなら省く）                                                                                                                                                                                                                                                                           |
-| PR を出した後            | Claude Desktop では CI を自分でポーリングしない。アプリの CI 監視（Auto-fix）を有効にし、失敗したら起こしてもらう。通っても知らせは来ない。自動マージにした Issue を閉じる PR は、マージでアプリがセッションをアーカイブする                                                                                                                                                    |
-| マージ前                 | CI の `build` と `instrumented-test`（どちらも必須）。マージはマージコミットのみ                                                                                                                                                                                                                                                                                                |
-| リリース前               | R8 はリリース版にしかかからない。`./gradlew assembleRelease` をエミュレータに入れて一通り触る（[designs/release.md](docs/designs/release.md)）                                                                                                                                                                                                                                  |
-| 実機でしか見られないもの | GPS の長時間記録など。ユーザーに頼む（Issue の完了の条件に書く）                                                                                                                                                                                                                                                                                                                |
+| いつ                     | 何をする                                                                                                                                                                                                                                                                                                                                                                                                 |
+| ------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| push 前                  | `.claude/skills/emulator-check/run-build.sh`（整形・コンパイル・ユニットテスト・Room のスキーマの上書き。1〜2 分）。lint・release 版は CI の `build` に任せる（手元の `./gradlew build` は 30 分近くかかり、`deny` で拒まれる）。Kotlin を触ったら `spotlessCheck --rerun-tasks`（増分ビルドで検査が飛ばされることがある）。詳しくは [designs/testing.md](docs/designs/testing.md#ci-と-push-前のゲート) |
+| UI・DB を変えたとき      | `.claude/skills/emulator-check/run-instrumented.sh` で、変えた画面のクラスだけ（DB を変えたら `com.pathly.data` のパッケージ）。素の `connectedDebugAndroidTest` は Wi-Fi のスマホを巻き込むので使わない。全部は PR の CI に任せる。UI はスマホに入れる前にエミュレータで画面も見る。詳しくは `emulator-check` スキル                                                                                    |
+| PR を出す前              | コードを変えたら `code-review` スキルで自分の変更をレビューし、指摘を直す（ドキュメントだけなら省く）                                                                                                                                                                                                                                                                                                    |
+| PR を出した後            | Claude Desktop では CI を自分でポーリングしない。アプリの CI 監視（Auto-fix）を有効にし、失敗したら起こしてもらう。通っても知らせは来ない。自動マージにした Issue を閉じる PR は、マージでアプリがセッションをアーカイブする                                                                                                                                                                             |
+| マージ前                 | CI の `build` と `instrumented-test`（どちらも必須）。マージはマージコミットのみ                                                                                                                                                                                                                                                                                                                         |
+| リリース前               | R8 はリリース版にしかかからない。`./gradlew assembleRelease` をエミュレータに入れて一通り触る（[designs/release.md](docs/designs/release.md)）                                                                                                                                                                                                                                                           |
+| 実機でしか見られないもの | GPS の長時間記録など。ユーザーに頼む（Issue の完了の条件に書く）                                                                                                                                                                                                                                                                                                                                         |
 
 ## 手元の環境（Windows + Git Bash）の落とし穴
 
