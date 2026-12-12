@@ -202,15 +202,15 @@ Claude が判断するのに要る情報を、要るときに、要る分だけ�
 
 約束は、どこで止めるかで手間と確かさが変わる。足すときは、まず上の段に置けないかを考える。
 
-| 段                       | pathly                                                                                                                           |
-| ------------------------ | -------------------------------------------------------------------------------------------------------------------------------- |
-| 構造（そもそもできない） | Material Icons は依存に無く、足すと直し方を添えてビルドが落ちる。main の ruleset（削除・force push の禁止）                      |
-| 書いた瞬間（フック）     | Markdown の整形（`.claude/hooks/format-markdown.sh`。失敗したら終了コード 2 で Claude に知らせる）                               |
-| 許可                     | リリースのタグと main への `git push` は `ask`（auto モードでも毎回聞かれる）。共有の `.claude/settings.json`                    |
-| 手元の確かめ             | `run-build.sh`（見張り・worktree をまたぐ順番待ち）、git の pre-commit（Markdown の整形。`core.hooksPath` で worktree にも効く） |
-| CI                       | 必須チェック `build`・`instrumented-test`、`spec-test-map.mjs`。落ちたら Desktop の Auto-fix が Claude を起こす                  |
-| レビュー・人             | `code-review` スキル、コードの確認・スマホでの確認・push の承認（`start-issue` の 8・9）                                         |
-| 文章のお願い             | `CLAUDE.md` の「ログに座標を出さない」「ViewModel は Service を直接触らない」など。機械は見ていない                              |
+| 段                       | pathly                                                                                                                                                                                                                                                                                                                          |
+| ------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 構造（そもそもできない） | Material Icons は依存に無く、足すと直し方を添えてビルドが落ちる。main の ruleset（削除・force push の禁止）                                                                                                                                                                                                                     |
+| 書いた瞬間（フック）     | Markdown の整形（`.claude/hooks/format-markdown.sh`。失敗したら終了コード 2 で Claude に知らせる）                                                                                                                                                                                                                              |
+| 許可                     | リリースのタグと main への `git push` は `ask`（auto モードでも毎回聞かれる）。共有の `.claude/settings.json`                                                                                                                                                                                                                   |
+| 手元の確かめ             | `run-build.sh`（見張り・worktree をまたぐ順番待ち）。コードの約束のテスト（import・層の向き・`@HiltViewModel`・マイグレーションのつながり・`PREFS_NAMES`）と `check-room-schemas.sh`（[ADR-0071](../adr/0071-architecture-tests-with-konsist.md)）。git の pre-commit（Markdown の整形。`core.hooksPath` で worktree にも効く） |
+| CI                       | 必須チェック `build`（上のテストと `check-room-schemas.sh` も）・`instrumented-test`、`spec-test-map.mjs`。落ちたら Desktop の Auto-fix が Claude を起こす                                                                                                                                                                      |
+| レビュー・人             | `code-review` スキル、コードの確認・スマホでの確認・push の承認（`start-issue` の 8・9）                                                                                                                                                                                                                                        |
+| 文章のお願い             | `CLAUDE.md` の「ログに座標を出さない」「名前は用語集に合わせる」など。機械は見ていない                                                                                                                                                                                                                                          |
 
 - **作業場所の隔離は worktree**（[parallel.md](parallel.md)）。コンテナは使わない。エミュレータ・スマホ・確かめる人が 1 つなので、確認は順番待ちで 1 つずつ。
 - **人を挟む場所は取り返しがつくかで決める**。コミット・ブランチへの push は取り消せる（承認はチャットで取り、機械では止めない）。マージは必須チェックと自動マージの条件（受け持つ完了の条件が全部付いた）で、スマホのデータは開発版を別アプリにして守る。スマホで動かす確認は機械に替えられない。
@@ -224,6 +224,7 @@ Claude が判断するのに要る情報を、要るときに、要る分だけ�
   - Desktop で呼ばれるかは、呼ばれたらホームのログに日時と `command -v npx` の結果を 1 行書く試しのフックを置き、新しいセッションで `.md` を書かせて確かめた。
 - **Project の項目の取り方**（`start-issue` の 1・4）: 次の Issue は `gh project item-list --query 'status:Todo'` で GitHub 側に絞らせ（並び順は Project のまま）、`totalCount` と比べて取りこぼしを知らせる。1 件の項目 id は、一覧を引かずに Issue から GraphQL の `projectItems` で読む。`gh project item-add` も載っていれば今の id を返すが、載っていない Issue を黙って足す。`gh issue view --json projectItems` は id を返さない。
 - **依存の検査**（`app/build.gradle.kts`）: `rejectAll()` と `because` の制約では、落ちても `because` の文が出なかった。`resolutionStrategy.eachDependency` で例外を投げると、直し方の文がそのままエラーに出る。
+- **コードの約束のテスト**（#386・[ADR-0071](../adr/0071-architecture-tests-with-konsist.md)）: Konsist で import・継承・注釈を見る。層の向きは Konsist の層の決まり（`assertArchitecture`）ではなく import で見る。ADR-0048 の例外をそのまま書けるため。`schemas/N.json` の上書きは、ファイルが変わったかではなく `identityHash` で見る。Room を上げて JSON の書き方だけ変わったときに、Dependabot の PR を止めないため。
 - 見送ったもの: ターミナルの `claude -p` で人を挟まずに回す（#337 Loop で扱う）、`settings.local.json` に積もった許可の掃除（#342 Security で扱う）、スキルを中身で測るための外への作用を止めた砂場（#335 で挙げた。#338 Eval で、測るときに作る）。
 
 ### 学び
