@@ -1,17 +1,25 @@
 #!/usr/bin/env bash
-# Pathly pre-commit: stageされたMarkdown(.md/.mdx)をPrettierで整形し再stageする。
-# 有効化(クローンごとに1回): git config core.hooksPath .githooks
+# Pathly pre-commit: stage された Markdown（.md/.mdx）を prettier で整形し、stage し直す。
+# 版は package.json で固定した prettier（.claude/hooks/lib.sh の find_prettier。#394）。
+# 有効化（クローンごとに 1 回）: git config core.hooksPath .githooks（→ docs/development/branch-and-pr.md）
 set -euo pipefail
 
-# stage済みの追加/変更/コピー/リネームされた .md/.mdx を取得（削除は除外）
+# stage 済みの追加・変更・コピー・リネームされた .md/.mdx（削除は除く）
 mapfile -t files < <(git diff --cached --name-only --diff-filter=ACMR -- '*.md' '*.mdx')
 [ ${#files[@]} -eq 0 ] && exit 0
 
-# npx(node) が無い環境（GUIコミット等）ではブロックせずスキップ
-if ! command -v npx >/dev/null 2>&1; then
-  echo "pre-commit: npx が見つからないためMarkdown整形をスキップしました" >&2
+. "$(dirname "$0")/../.claude/hooks/lib.sh"
+
+# node が無い環境（GUI のコミットなど）では止めずに飛ばす（崩れは CI の markdown-format が見つける）
+if ! ensure_node; then
+  echo "pre-commit: node が見つからないので Markdown の整形を飛ばした" >&2
   exit 0
 fi
 
-npx --yes prettier --write "${files[@]}"
+if ! find_prettier .; then
+  echo "pre-commit: Markdown を整形できない。$PRETTIER_ERROR" >&2
+  exit 1
+fi
+
+node "$PRETTIER_JS" --write "${files[@]}"
 git add -- "${files[@]}"
