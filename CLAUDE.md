@@ -40,7 +40,7 @@ Claude Code がこのリポジトリで作業するときの前提と約束。**
 ### ビルド・依存
 
 - AGP・Gradle・Kotlin（AGP 内蔵）・KSP。版は `android/gradle/libs.versions.toml` と `gradle-wrapper.properties` が正。
-- Kotlin の版は `libs.versions.toml` の `kotlin`（`kotlin.plugin.compose` が引く KGP）で決まる。上げるときは KSP・Hilt の追随を `./gradlew build` と instrumented test で確かめる。
+- Kotlin の版は `libs.versions.toml` の `kotlin`（`kotlin.plugin.compose` が引く KGP）で決まる。上げるときは KSP・Hilt の追随を PR の CI（`build`・`instrumented-test`）で確かめる。
 - minSdk 34 / compileSdk 37.1 / targetSdk 37。ビルド用の JDK は 25（`gradle-daemon-jvm.properties`）、アプリのバイトコードは 17。
 - 依存の更新は Dependabot が月 1 回 PR を作る。中身を見てからマージする。CI が落ちたら、直しはその Dependabot のブランチにコミットする（別の PR にしない。[development/branch-and-pr.md](docs/development/branch-and-pr.md)）。
 
@@ -60,20 +60,20 @@ Claude Code がこのリポジトリで作業するときの前提と約束。**
 - 繰り返す手順はスキル（`.claude/skills/`）にある: `start-issue`（Issue の着手〜PR）・`emulator-check`（エミュレータでのテスト・確認）・`phone-check`（スマホに開発版を入れて動作確認してもらう）・`release`（リリースとスマホの更新）。
 - 実装の後は、**ユーザーにコードを確認してもらう → OK ならコミット → スマホに開発版を入れて動作確認の手順を示す → ユーザーが確かめてから push・PR** の順（`start-issue` の 8・9）。
 - **commit・push・タグ・マージ・GitHub の設定変更は、ユーザーの確認を取ってから**行う。自動マージは push・PR の確認で一緒に取り、その PR が受け持つ完了の条件が全部付いたときだけ有効にする（マージした後でないと確かめられない `（マージ後）` の項目は除く。それが残るなら PR は `Refs` にし、次の Issue に着手するときに一緒に確かめて閉じる）。Issue を閉じる PR なら、マージされたらセッションをアーカイブする設定も一緒にする（`start-issue` の 9）。
-  - push の承認はチャットで取る（`start-issue` の 9）。`.claude/settings.json` の `ask` で機械に止めさせるのは、取り返しのつかないリリースのタグ（`git push origin v*`）と main への push だけ。作業ブランチへの push は、Auto-fix で CI を直したときも聞かずに出る（自動マージの PR なら、CI が通ればその直しも入る）。
+  - 機械（`.claude/settings.json`）が止めるのは、取り返しのつかないものだけ: リリースのタグと main への push・マージ（`gh pr merge`・`set_auto_merge`）は `ask`。commit と作業ブランチへの push はチャットの承認だけで、Auto-fix の直しは聞かずに出る。理由は [ai-practice.md](docs/development/ai-practice.md) の「`ask` の規則」。
 - ユーザーへの返答は**日本語**で書く（途中経過の一言も）。
 
 ## 確かめ方
 
-| いつ                     | 何をする                                                                                                                                                                                                                                                                                                                                                            |
-| ------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| push 前                  | `.claude/skills/emulator-check/run-build.sh`（整形・コンパイル・ユニットテスト。1〜2 分）。lint・release 版は CI の `build` に任せ、手元で `./gradlew build` は回さない（30 分近くかかる）。Kotlin を触ったら `spotlessCheck --rerun-tasks`（増分ビルドで検査が飛ばされることがある）。詳しくは [designs/testing.md](docs/designs/testing.md#ci-と-push-前のゲート) |
-| UI・DB を変えたとき      | `.claude/skills/emulator-check/run-instrumented.sh` で、変えた画面のクラスだけ（DB を変えたら `com.pathly.data` のパッケージ）。素の `connectedDebugAndroidTest` は Wi-Fi のスマホを巻き込むので使わない。全部は PR の CI に任せる。UI はスマホに入れる前にエミュレータで画面も見る。詳しくは `emulator-check` スキル                                               |
-| PR を出す前              | コードを変えたら `code-review` スキルで自分の変更をレビューし、指摘を直す（ドキュメントだけなら省く）                                                                                                                                                                                                                                                               |
-| PR を出した後            | Claude Desktop では CI を自分でポーリングしない。アプリの CI 監視（Auto-fix）を有効にし、失敗したら起こしてもらう。通っても知らせは来ない。自動マージにした Issue を閉じる PR は、マージでアプリがセッションをアーカイブする                                                                                                                                        |
-| マージ前                 | CI の `build` と `instrumented-test`（どちらも必須）。マージはマージコミットのみ                                                                                                                                                                                                                                                                                    |
-| リリース前               | R8 はリリース版にしかかからない。`./gradlew assembleRelease` をエミュレータに入れて一通り触る（[designs/release.md](docs/designs/release.md)）                                                                                                                                                                                                                      |
-| 実機でしか見られないもの | GPS の長時間記録など。ユーザーに頼む（Issue の完了の条件に書く）                                                                                                                                                                                                                                                                                                    |
+| いつ                     | 何をする                                                                                                                                                                                                                                                                                                                                                                        |
+| ------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| push 前                  | `.claude/skills/emulator-check/run-build.sh`（整形・コンパイル・ユニットテスト。1〜2 分）。lint・release 版は CI の `build` に任せる（手元の `./gradlew build` は 30 分近くかかり、`deny` で拒まれる）。Kotlin を触ったら `spotlessCheck --rerun-tasks`（増分ビルドで検査が飛ばされることがある）。詳しくは [designs/testing.md](docs/designs/testing.md#ci-と-push-前のゲート) |
+| UI・DB を変えたとき      | `.claude/skills/emulator-check/run-instrumented.sh` で、変えた画面のクラスだけ（DB を変えたら `com.pathly.data` のパッケージ）。素の `connectedDebugAndroidTest` は Wi-Fi のスマホを巻き込むので使わない。全部は PR の CI に任せる。UI はスマホに入れる前にエミュレータで画面も見る。詳しくは `emulator-check` スキル                                                           |
+| PR を出す前              | コードを変えたら `code-review` スキルで自分の変更をレビューし、指摘を直す（ドキュメントだけなら省く）                                                                                                                                                                                                                                                                           |
+| PR を出した後            | Claude Desktop では CI を自分でポーリングしない。アプリの CI 監視（Auto-fix）を有効にし、失敗したら起こしてもらう。通っても知らせは来ない。自動マージにした Issue を閉じる PR は、マージでアプリがセッションをアーカイブする                                                                                                                                                    |
+| マージ前                 | CI の `build` と `instrumented-test`（どちらも必須）。マージはマージコミットのみ                                                                                                                                                                                                                                                                                                |
+| リリース前               | R8 はリリース版にしかかからない。`./gradlew assembleRelease` をエミュレータに入れて一通り触る（[designs/release.md](docs/designs/release.md)）                                                                                                                                                                                                                                  |
+| 実機でしか見られないもの | GPS の長時間記録など。ユーザーに頼む（Issue の完了の条件に書く）                                                                                                                                                                                                                                                                                                                |
 
 ## 手元の環境（Windows + Git Bash）の落とし穴
 
@@ -88,7 +88,7 @@ Claude Code がこのリポジトリで作業するときの前提と約束。**
 
 ```bash
 ./gradlew spotlessCheck testDebugUnitTest compileDebugAndroidTestKotlin   # push 前の確認（run-build.sh の既定）
-./gradlew build                      # CI と同じ全部入り（lint・release・R8。手元だと 30 分近く）
+./gradlew build                      # CI と同じ全部入り（lint・release・R8。手元だと 30 分近く。Claude からは deny、要るならユーザーが打つ）
 ./gradlew installDebug               # 開発版 com.pathly.debug を入れる（リリース版 com.pathly とは別アプリ・別データ）
 ./gradlew spotlessApply              # 整形の崩れを直す
 ./gradlew assembleRelease            # リリース版（リリース鍵は `$GRADLE_USER_HOME/gradle.properties` から。無ければ未署名）
