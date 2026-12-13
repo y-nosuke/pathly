@@ -68,30 +68,4 @@ interface PlaceRepository {
    * **失敗時は例外を投げる**（再試行するかは呼び出し元が決める）。
    */
   suspend fun resolveAllUnresolvedNames()
-
-  /**
-   * 近く（30m以内）に既存の場所があれば再利用し、無ければ新規作成して place の id を返す。
-   * 立ち寄りと行きたい場所で同じ場所を共有するための同定（重複排除）。
-   *
-   * [source] は新規作成時の由来（既定は自動検出＝[PlaceSource.DETECTED]）。再利用時、既存が
-   * DETECTED でも [source] が USER なら USER に昇格する（ユーザーが触った場所を自動回収から守る）。
-   */
-  suspend fun findOrCreatePlace(
-    latitude: Double,
-    longitude: Double,
-    source: PlaceSource = PlaceSource.DETECTED,
-  ): Long
-
-  /**
-   * **施設の同一性（googlePlaceId）で**同定する。同じ googlePlaceId を持つ place があれば再利用し、
-   * 無ければ新規作成する（座標同定はしない＝30m以内の隣接する別施設に相乗りしない）。座標は POI の
-   * Google 座標を渡す前提。返り値は (placeId, 既に登録済みだったか)。
-   * 呼び出し側は必要なら google_places に名前・住所・カテゴリを控える。
-   */
-  suspend fun findOrCreateByGooglePlaceId(
-    googlePlaceId: String,
-    latitude: Double,
-    longitude: Double,
-    source: PlaceSource = PlaceSource.USER,
-  ): Pair<Long, Boolean>
 }

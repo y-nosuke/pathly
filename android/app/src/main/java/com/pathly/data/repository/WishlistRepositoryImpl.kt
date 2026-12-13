@@ -9,7 +9,6 @@ import com.pathly.data.local.entity.PlaceWithWishlist
 import com.pathly.domain.model.Place
 import com.pathly.domain.model.PlaceListItem
 import com.pathly.domain.model.PlaceRegion
-import com.pathly.domain.model.PlaceRegistration
 import com.pathly.domain.model.PlaceSearchResult
 import com.pathly.domain.model.PlaceSource
 import com.pathly.domain.model.PlaceVisit
@@ -70,22 +69,6 @@ class WishlistRepositoryImpl @Inject constructor(
   }
 
   override suspend fun fetchPlaceDetails(googlePlaceId: String): PlaceSearchResult? = placeSearchRepository.fetch(googlePlaceId)
-
-  override suspend fun findOrCreatePlaceForRegistration(
-    latitude: Double,
-    longitude: Double,
-    googlePlaceId: String?,
-    forceNewPlace: Boolean,
-  ): PlaceRegistration {
-    // POI 由来（googlePlaceId あり）は施設の同一性で同定（隣接店を分離・同一POIはまとめる）。
-    // forceNewPlace（近接確認で「新規」/ 表示ONでそのまま登録）なら座標同定せず必ず新規。無ければ座標同定にフォールバック。
-    val (placeId, alreadyExisted) = when {
-      googlePlaceId != null -> placeRepository.findOrCreateByGooglePlaceId(googlePlaceId, latitude, longitude, PlaceSource.USER)
-      forceNewPlace -> placeDao.insert(PlaceEntity(latitude = latitude, longitude = longitude, source = PlaceSource.USER.name)) to false
-      else -> placeRepository.findOrCreatePlace(latitude, longitude, PlaceSource.USER) to false
-    }
-    return PlaceRegistration(placeId, alreadyExisted)
-  }
 
   override suspend fun isFacilityNamed(googlePlaceId: String): Boolean {
     val holder = googlePlaceDao.getPlaceIdByGoogleId(googlePlaceId) ?: return false

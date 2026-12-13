@@ -55,7 +55,7 @@ class TrackBoundsQueryTest {
   }
 
   private suspend fun stopAt(trackId: Long, latitude: Double, longitude: Double, google: Pair<Double, Double>? = null) {
-    val placeId = database.placeDao().insert(PlaceEntity(latitude = latitude, longitude = longitude))
+    val placeId = database.placeAggregateDao().insertPlace(PlaceEntity(latitude = latitude, longitude = longitude))
     google?.let { (lat, lng) ->
       database.googlePlaceDao().upsert(GooglePlaceEntity(placeId = placeId, googlePlaceId = "gp-$placeId", latitude = lat, longitude = lng))
     }

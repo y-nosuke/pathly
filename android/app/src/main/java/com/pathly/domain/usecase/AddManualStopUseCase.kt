@@ -1,8 +1,12 @@
 package com.pathly.domain.usecase
 
 import com.pathly.domain.model.RegisteredPlace
+import com.pathly.domain.place.FacilityLink
+import com.pathly.domain.place.PlaceAllocation
 import com.pathly.domain.repository.PlaceRepository
+import com.pathly.domain.shared.Coordinate
 import com.pathly.domain.shared.PlaceId
+import com.pathly.domain.shared.PlaceName
 import com.pathly.domain.shared.StayPeriod
 import com.pathly.domain.shared.TrackId
 import com.pathly.domain.shared.UnitOfWork
@@ -21,7 +25,7 @@ import javax.inject.Singleton
  * Composable にそれぞれ書かれていた（保留内容を持つ private data class も別々に定義されていた）。
  * 場所登録側（[PlaceEditUseCase.registerWithNearbyCheck]）と同じ形でここに集約する。
  *
- * 足すのは Unit of Work の中で、場所を決める（[StopPlaces]）→ 経路の集約に立ち寄りを足して保存する。行きたいの見直しは、集約が出す
+ * 足すのは Unit of Work の中で、場所を決める（[PlaceAllocation]）→ 経路の集約に立ち寄りを足して保存する。行きたいの見直しは、集約が出す
  * `StopsChanged` を受けたポリシーが行う。
  */
 @Singleton
@@ -29,7 +33,7 @@ class AddManualStopUseCase @Inject constructor(
   private val placeRepository: PlaceRepository,
   private val unitOfWork: UnitOfWork,
   private val tracks: TrackRepository,
-  private val stopPlaces: StopPlaces,
+  private val allocation: PlaceAllocation,
   private val clock: Clock,
 ) {
 
@@ -79,14 +83,13 @@ class AddManualStopUseCase @Inject constructor(
         ?.let { return AddResult.NearbyFound(it) }
     }
     val stopId = addStop(trackId, arrivalTime, departureTime) {
-      stopPlaces.placeForManualStop(
+      // 施設（googlePlaceId あり）は施設の同一性で寄せるので、新規にはしない。
+      placeForManualStop(
         latitude,
         longitude,
         name,
-        googlePlaceId,
-        googleName,
-        // 施設（googlePlaceId あり）は施設の同一性で同定するので、新規にはしない。
-        forceNewPlace = pointedOnMap && googlePlaceId == null,
+        googlePlaceId?.let { FacilityLink(googlePlaceId = it, name = googleName) },
+        newPlace = pointedOnMap && googlePlaceId == null,
       )
     }
     return AddResult.Added(stopId)
@@ -102,7 +105,7 @@ class AddManualStopUseCase @Inject constructor(
     name: String?,
   ): AddResult.Added = AddResult.Added(
     addStop(trackId, arrivalTime, departureTime) {
-      stopPlaces.placeForManualStop(latitude, longitude, name, googlePlaceId = null, googleName = null, forceNewPlace = true)
+      placeForManualStop(latitude, longitude, name, facility = null, newPlace = true)
     },
   )
 
@@ -116,6 +119,19 @@ class AddManualStopUseCase @Inject constructor(
     arrivalTime: Date,
     departureTime: Date,
   ): AddResult.Added = AddResult.Added(addStop(trackId, arrivalTime, departureTime) { PlaceId(placeId) })
+
+  /**
+   * 手で足す立ち寄りの場所（自分で選んだ場所 → [PlaceAllocation.forUser]）。名前・施設を付け、解決の記録も付けて、
+   * 以後の自動の名前の解決（記録中のライブ検出）で近くの別の施設名に上書きされないようにする（名前なしで足したときも未命名のまま保つ）。
+   */
+  private suspend fun UnitOfWorkScope.placeForManualStop(latitude: Double, longitude: Double, name: String?, facility: FacilityLink?, newPlace: Boolean): PlaceId = allocation.forUser(
+    this,
+    anchor = Coordinate(latitude, longitude),
+    facility = facility,
+    name = PlaceName.of(name),
+    newPlace = newPlace,
+    markResolved = true,
+  ).placeId
 
   /**
    * Unit of Work の中で場所を決め（[placeOf]）、経路に立ち寄りを足して保存し、足した立ち寄りの id を返す。

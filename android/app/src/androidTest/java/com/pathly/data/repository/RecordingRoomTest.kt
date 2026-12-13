@@ -59,7 +59,7 @@ class RecordingRoomTest {
     database.close()
   }
 
-  private suspend fun insertPlace(name: String? = null): Long = database.placeDao().insert(PlaceEntity(name = name, latitude = 35.0, longitude = 139.0))
+  private suspend fun insertPlace(name: String? = null): Long = database.placeAggregateDao().insertPlace(PlaceEntity(name = name, latitude = 35.0, longitude = 139.0))
 
   private fun point(lat: Double, lon: Double, timeSec: Long) = GpsPoint(
     id = 0L,

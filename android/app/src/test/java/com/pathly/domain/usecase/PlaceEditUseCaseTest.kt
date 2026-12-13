@@ -3,7 +3,6 @@ package com.pathly.domain.usecase
 import com.pathly.domain.model.Place
 import com.pathly.domain.model.PlaceCategory
 import com.pathly.domain.model.PlaceListItem
-import com.pathly.domain.model.PlaceRegistration
 import com.pathly.domain.model.PlaceSearchResult
 import com.pathly.domain.model.PlaceWithDistance
 import com.pathly.domain.model.Priority
@@ -18,6 +17,7 @@ import com.pathly.domain.place.PlaceStops
 import com.pathly.domain.place.StopFact
 import com.pathly.domain.place.Wish
 import com.pathly.domain.place.testPlace
+import com.pathly.domain.place.testPlaceAllocation
 import com.pathly.domain.repository.PlaceRepository
 import com.pathly.domain.repository.TransactionRunner
 import com.pathly.domain.repository.WishlistRepository
@@ -59,7 +59,9 @@ class PlaceEditUseCaseTest {
 
   private val wishlistRepository = mockk<WishlistRepository>(relaxed = true)
   private val placeRepository = mockk<PlaceRepository>(relaxed = true)
-  private val places = FakePlaceRepository()
+
+  /** 登録で作る場所には 100 から id を振る。 */
+  private val places = FakePlaceRepository(firstId = 100L)
   private val stops = FakePlaceStopsQueries()
   private val now = Instant.parse("2026-12-10T03:00:00Z")
   private val clock = Clock.fixed(now, ZoneOffset.UTC)
@@ -84,6 +86,7 @@ class PlaceEditUseCaseTest {
     placeRepository,
     unitOfWork,
     places,
+    testPlaceAllocation(places, clock),
     stops,
     mockk<MergePlacesUseCase>(relaxed = true),
     mockk<DeletePlaceUseCase>(relaxed = true),
@@ -92,11 +95,6 @@ class PlaceEditUseCaseTest {
 
   @Before
   fun setup() {
-    // 登録する場所は 100（見つける・作るは今の道。偽物では「作った」ことにして集約を置く）。
-    coEvery { wishlistRepository.findOrCreatePlaceForRegistration(any(), any(), any(), any()) } answers {
-      if (places[100L] == null) places.put(testPlace(100L))
-      PlaceRegistration(placeId = 100L, alreadyExisted = false)
-    }
     coEvery { wishlistRepository.isFacilityNamed(any()) } returns false
     coEvery { wishlistRepository.fetchPlaceDetails(any()) } returns null
     coEvery { wishlistRepository.placeHoldingFacility(any(), any()) } returns null
@@ -119,8 +117,9 @@ class PlaceEditUseCaseTest {
     )
 
     assertTrue(result is PlaceEditUseCase.RegisterResult.Registered)
-    // 施設の同一性で同定するので forceNewPlace は false。
-    coVerify { wishlistRepository.findOrCreatePlaceForRegistration(35.0, 139.0, "gp-1", false) }
+    // 施設の同一性で寄せる（施設が無ければ作る）。
+    assertEquals(PlaceEditUseCase.RegisterResult.Registered(100L, alreadyExisted = false), result)
+    assertEquals("gp-1", places[100L]?.facility?.googlePlaceId)
     assertEquals("カフェ", places[100L]?.name?.value)
     // POI は確認不要なので近くの既存は探さない。
     coVerify(exactly = 0) { wishlistRepository.findNearbyPlaces(any(), any()) }
@@ -199,6 +198,7 @@ class PlaceEditUseCaseTest {
 
   @Test
   fun `近くの既存が地図に見えていれば近接確認せず新規で登録する`() = runTest {
+    places.put(testPlace(5L, name = "隣の店"))
     val nearby = RegisteredPlace(placeId = 5L, name = "隣の店", latitude = 35.0, longitude = 139.0)
     coEvery { wishlistRepository.findNearbyPlaces(any(), any()) } returns listOf(nearby)
 
@@ -214,8 +214,9 @@ class PlaceEditUseCaseTest {
       isShownOnMap = { true },
     )
 
-    assertTrue(result is PlaceEditUseCase.RegisterResult.Registered)
-    coVerify { wishlistRepository.findOrCreatePlaceForRegistration(35.0, 139.0, null, true) }
+    // 30m 以内の場所に寄せず、新しく作る。
+    assertEquals(PlaceEditUseCase.RegisterResult.Registered(100L, alreadyExisted = false), result)
+    assertEquals(PlaceId(5L), places[5L]?.id)
   }
 
   @Test
@@ -238,7 +239,7 @@ class PlaceEditUseCaseTest {
     )
 
     assertEquals(PlaceEditUseCase.RegisterResult.NearbyFound(hidden), result)
-    coVerify(exactly = 0) { wishlistRepository.findOrCreatePlaceForRegistration(any(), any(), any(), any()) }
+    assertTrue("作らない", places.all.none { it.id.value >= 100L })
   }
 
   @Test
@@ -260,7 +261,7 @@ class PlaceEditUseCaseTest {
 
     assertEquals(PlaceEditUseCase.RegisterResult.NearbyFound(nearby), result)
     // ユーザーが選ぶまで登録しない。
-    coVerify(exactly = 0) { wishlistRepository.findOrCreatePlaceForRegistration(any(), any(), any(), any()) }
+    assertTrue("作らない", places.all.none { it.id.value >= 100L })
   }
 
   @Test
@@ -279,8 +280,7 @@ class PlaceEditUseCaseTest {
       isShownOnMap = { false },
     )
 
-    assertTrue(result is PlaceEditUseCase.RegisterResult.Registered)
-    coVerify { wishlistRepository.findOrCreatePlaceForRegistration(35.0, 139.0, null, true) }
+    assertEquals(PlaceEditUseCase.RegisterResult.Registered(100L, alreadyExisted = false), result)
   }
 
   @Test
@@ -289,7 +289,7 @@ class PlaceEditUseCaseTest {
     assertNull(places[100L]?.wish)
 
     useCase.register(35.0, 139.0, null, wishlist = true, Priority.HIGH, visited = false, null, null, forceNewPlace = true)
-    assertEquals(Priority.HIGH, places[100L]?.wish?.priority)
+    assertEquals(Priority.HIGH, places[101L]?.wish?.priority)
   }
 
   @Test

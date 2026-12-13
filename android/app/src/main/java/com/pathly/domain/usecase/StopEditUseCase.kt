@@ -4,8 +4,13 @@ import com.pathly.domain.model.PlaceSearchResult
 import com.pathly.domain.model.StopCandidate
 import com.pathly.domain.model.StopDeletionResult
 import com.pathly.domain.model.StopMergeResult
+import com.pathly.domain.place.FacilityLink
+import com.pathly.domain.place.PlaceAllocation
 import com.pathly.domain.place.PlaceRepository
+import com.pathly.domain.place.toFacilityLink
+import com.pathly.domain.shared.Coordinate
 import com.pathly.domain.shared.Note
+import com.pathly.domain.shared.PlaceName
 import com.pathly.domain.shared.StayPeriod
 import com.pathly.domain.shared.StopId
 import com.pathly.domain.shared.TrackId
@@ -31,6 +36,7 @@ class StopEditUseCase @Inject constructor(
   private val unitOfWork: UnitOfWork,
   private val tracks: TrackRepository,
   private val places: PlaceRepository,
+  private val allocation: PlaceAllocation,
   private val stopPlaces: StopPlaces,
   private val clock: Clock,
 ) {
@@ -51,7 +57,10 @@ class StopEditUseCase @Inject constructor(
       val now = clock.instant()
       for (candidate in candidates) {
         val d = candidate.detected
-        track.addStop(stopPlaces.placeForCandidate(candidate), StayPeriod.of(d.arrivalTime, d.departureTime), note = null, now)
+        // 候補は検出時に施設まで引けていることがある。分かっているなら施設の同一性で寄せる（座標だけだと、同じ施設の別の位置で作った場所が
+        // 30m を外れて 2 つ目になる → adr/0025）。作るときのアンカーは検出した重心（施設の代表点は表示用 → adr/0023）。
+        val placeId = allocation.forCandidate(this, Coordinate(d.latitude, d.longitude), candidate.toFacilityLink()).placeId
+        track.addStop(placeId, StayPeriod.of(d.arrivalTime, d.departureTime), note = null, now)
       }
       save(tracks, track)
       afterCommit { stopPlaces.resolveUnresolvedPlaces(id) }
@@ -70,7 +79,14 @@ class StopEditUseCase @Inject constructor(
     unitOfWork.run {
       val track = load(tracks, TrackId(trackId)) ?: return@run
       val stop = track.stops.firstOrNull { it.id == StopId(stopId) } ?: return@run
-      val newPlaceId = if (chosen != null) stopPlaces.placeForChoice(chosen) else stopPlaces.newNamedPlaceAt(stop.placeId, checkNotNull(name))
+      val newPlaceId = if (chosen != null) {
+        // 施設を選んだ: 施設の同一性で寄せる（隣の店と分ける）。作るときのアンカーは施設の座標。
+        allocation.forUser(this, Coordinate(chosen.latitude, chosen.longitude), chosen.toFacilityLink(), name = null, newPlace = false, markResolved = true)
+      } else {
+        // 名前だけ入れた: 前の場所のアンカーで、その名前の新しい場所を作る（座標で寄せず、隣と分ける）。
+        val anchor = checkNotNull(load(places, stop.placeId)) { "立ち寄りの場所 ${stop.placeId.value} が無い" }.anchor
+        allocation.forUser(this, anchor, facility = null, PlaceName.of(name), newPlace = true, markResolved = true)
+      }.placeId
       val oldPlaceId = track.reassignStop(StopId(stopId), newPlaceId) ?: return@run
       save(tracks, track)
       logger.i("Reassigned stop $stopId from place ${oldPlaceId.value} to ${newPlaceId.value}")
@@ -142,4 +158,15 @@ class StopEditUseCase @Inject constructor(
       save(tracks, track)
     }
   }
+}
+
+/** 検出の候補が持つ施設（検出のときに引いたもの）。施設が分かっていなければ null。 */
+private fun StopCandidate.toFacilityLink(): FacilityLink? = googlePlaceId?.let { id ->
+  FacilityLink(
+    googlePlaceId = id,
+    name = name,
+    address = address,
+    category = category,
+    coordinate = googleLatitude?.let { lat -> googleLongitude?.let { lng -> Coordinate(lat, lng) } },
+  )
 }

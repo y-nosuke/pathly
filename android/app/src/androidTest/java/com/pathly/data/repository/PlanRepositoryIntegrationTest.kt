@@ -416,7 +416,7 @@ class PlanRepositoryIntegrationTest {
 
   private suspend fun place(placeId: Long) = repository.observePlanPlaces().first()[placeId]!!
 
-  private suspend fun insertPlace(name: String?, latitude: Double = 35.0): Long = database.placeDao().insert(
+  private suspend fun insertPlace(name: String?, latitude: Double = 35.0): Long = database.placeAggregateDao().insertPlace(
     PlaceEntity(
       name = name,
       latitude = latitude,

@@ -57,7 +57,7 @@ class RoomPlaceRepositoryTest {
     database = Room.inMemoryDatabaseBuilder(context, PathlyDatabase::class.java).build()
     kit = PlaceAggregateTestKit(database)
     placeId = PlaceId(
-      database.placeDao().insert(
+      database.placeAggregateDao().insertPlace(
         PlaceEntity(latitude = 35.0, longitude = 135.0, source = PlaceSource.USER.name, createdAt = Date.from(base), updatedAt = Date.from(base)),
       ),
     )

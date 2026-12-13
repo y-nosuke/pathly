@@ -8,7 +8,9 @@ import com.pathly.domain.model.RegisteredPlace
 import com.pathly.domain.model.UnrecordedVisit
 import com.pathly.domain.place.FacilityLink
 import com.pathly.domain.place.Place
+import com.pathly.domain.place.PlaceAllocation
 import com.pathly.domain.place.PlaceRepository
+import com.pathly.domain.place.toFacilityLink
 import com.pathly.domain.query.PlaceStopsQueries
 import com.pathly.domain.repository.WishlistRepository
 import com.pathly.domain.shared.Coordinate
@@ -49,6 +51,7 @@ class PlaceEditUseCase @Inject constructor(
   private val placeRepository: PlaceOperationsRepository,
   private val unitOfWork: UnitOfWork,
   private val places: PlaceRepository,
+  private val allocation: PlaceAllocation,
   private val placeStops: PlaceStopsQueries,
   private val mergePlaces: MergePlacesUseCase,
   private val deletePlaceUseCase: DeletePlaceUseCase,
@@ -141,21 +144,29 @@ class PlaceEditUseCase @Inject constructor(
       // オフライン等で取れなくても、id とタップ時に分かっている施設名は控える（少なくとも未命名にはならない）。
       details?.toFacilityLink() ?: FacilityLink(googlePlaceId = id, name = googleName)
     }
-    val registration = unitOfWork.run {
-      // 場所を見つける・作るのは、まだ今の道（検出と共用 → #395）。ロックは取らない。
-      val registration = wishlistRepository.findOrCreatePlaceForRegistration(latitude, longitude, googlePlaceId, forceNewPlace)
-      val place = checkNotNull(load(places, PlaceId(registration.placeId))) { "見つけた・作った場所が無い" }
+    val allocated = unitOfWork.run {
+      // POI 由来（googlePlaceId あり）は施設の同一性で寄せる（隣の店と分け、同じ施設はまとめる）。forceNewPlace（近接確認で「新規」・
+      // 表示 ON でそのまま登録）なら座標で寄せず必ず新しく作る。どちらでもなければ 30m 以内に寄せる（→ PlaceAllocation）。
+      // 施設名がもう分かっている施設なら [facility] は null だが、施設の同一性では寄せる（名前の無い紐付けは、分かっている施設情報を上書きしない）。
+      val allocated = allocation.forUser(
+        this,
+        anchor = Coordinate(latitude, longitude),
+        facility = facility ?: googlePlaceId?.let { FacilityLink(googlePlaceId = it, name = null) },
+        name = PlaceName.of(name),
+        newPlace = forceNewPlace,
+        markResolved = false,
+      )
+      val place = checkNotNull(load(places, allocated.placeId)) { "見つけた・作った場所が無い" }
       val now = clock.instant()
-      place.nameIfUnnamed(PlaceName.of(name), now)
       Note.of(memo)?.let { place.editNote(it, now) }
-      facility?.let { place.linkFacilityIfUnnamed(it, now) }
       if (wishlist) place.addWish(priority, now)
       // 行きたいとは独立の軸。「前に行ったことがある場所」を登録と同時に訪問済みにできる。
       if (visited) place.markVisited(true, placeStops.stopsOf(place.id), now)
       save(places, place)
-      registration
+      allocated
     }
-    return RegisterResult.Registered(registration.placeId, registration.alreadyExisted)
+    // 相乗りと言うのは、施設の同一性で既存の場所に寄せたときだけ（座標で寄せたときは言わない。前からの決まり）。
+    return RegisterResult.Registered(allocated.placeId.value, alreadyExisted = googlePlaceId != null && !allocated.created)
   }
 
   /** 近接確認で「この場所に紐付け」を選んだとき。既存の場所に行きたい／訪問済み／メモを反映する（新規は作らない）。 */
@@ -323,15 +334,6 @@ class PlaceEditUseCase @Inject constructor(
     val linkRefused: Boolean,
   )
 }
-
-/** 検索・候補で選んだ施設を、場所の集約の施設の紐付けにする。 */
-private fun PlaceSearchResult.toFacilityLink(): FacilityLink = FacilityLink(
-  googlePlaceId = googlePlaceId,
-  name = name,
-  address = address,
-  category = category,
-  coordinate = Coordinate(latitude, longitude),
-)
 
 /** 画面で選んだ行った日（今日以前しか選べない）を値オブジェクトにする。[today] は注入した Clock の今日（端末のタイムゾーン）。 */
 private fun UnrecordedVisit.toVisitDate(today: LocalDate): VisitDate? = visitedOn?.let { VisitDate.of(it, today) }

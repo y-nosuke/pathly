@@ -75,7 +75,7 @@ class PlaceEditSaveTransactionTest {
       placeRepository,
       PlacesTextSearcher(context),
     )
-    placeId = database.placeDao().insert(PlaceEntity(name = "前の名前", latitude = 35.0, longitude = 139.0, note = "前のメモ"))
+    placeId = database.placeAggregateDao().insertPlace(PlaceEntity(name = "前の名前", latitude = 35.0, longitude = 139.0, note = "前のメモ"))
   }
 
   @After
@@ -89,6 +89,7 @@ class PlaceEditSaveTransactionTest {
     mockk<PlaceRepository>(),
     kit.unitOfWork,
     places,
+    kit.allocation,
     kit.placeStops,
     kit.mergePlaces,
     kit.deletePlace,

@@ -1,7 +1,6 @@
 package com.pathly.domain.repository
 
 import com.pathly.domain.model.PlaceListItem
-import com.pathly.domain.model.PlaceRegistration
 import com.pathly.domain.model.PlaceSearchResult
 import com.pathly.domain.model.PlaceVisit
 import com.pathly.domain.model.RegisteredPlace
@@ -40,18 +39,6 @@ interface WishlistRepository {
    * オフライン・失敗時は null。
    */
   suspend fun fetchPlaceDetails(googlePlaceId: String): PlaceSearchResult?
-
-  /**
-   * 場所の登録（地図タップ・検索）で、登録する場所を見つけるか作る（名前・メモ・施設・行きたいは書かない。それは場所の集約が書く）。
-   * [googlePlaceId]（POI タップ・検索由来）があれば施設の同一性で、[forceNewPlace] なら必ず新しく、どちらでもなければ座標（30m）で同定する。
-   * 見つけた場所がユーザーの登録でなかったら、ユーザーの登録に上げる（自動回収から守る）。ロックは取らない（Unit of Work の中から呼べる）。
-   */
-  suspend fun findOrCreatePlaceForRegistration(
-    latitude: Double,
-    longitude: Double,
-    googlePlaceId: String?,
-    forceNewPlace: Boolean,
-  ): PlaceRegistration
 
   /** [googlePlaceId] の施設を持つ場所があり、施設名も分かっているか（登録で施設の詳細を引き直すかの判断に使う）。 */
   suspend fun isFacilityNamed(googlePlaceId: String): Boolean

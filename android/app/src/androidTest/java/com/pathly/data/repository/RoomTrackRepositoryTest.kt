@@ -51,8 +51,8 @@ class RoomTrackRepositoryTest {
       .allowMainThreadQueries()
       .build()
     kit = PlaceAggregateTestKit(database)
-    placeA = database.placeDao().insert(PlaceEntity(latitude = 35.0, longitude = 139.0))
-    placeB = database.placeDao().insert(PlaceEntity(latitude = 35.1, longitude = 139.1))
+    placeA = database.placeAggregateDao().insertPlace(PlaceEntity(latitude = 35.0, longitude = 139.0))
+    placeB = database.placeAggregateDao().insertPlace(PlaceEntity(latitude = 35.1, longitude = 139.1))
   }
 
   @After

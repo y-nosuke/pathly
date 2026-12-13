@@ -1,7 +1,6 @@
 package com.pathly.data.local.dao
 
 import androidx.room.Dao
-import androidx.room.Insert
 import androidx.room.Query
 import androidx.room.Update
 import com.pathly.data.local.entity.NamedPlaceRow
@@ -35,38 +34,14 @@ private const val SAME_FACILITY_COLUMNS =
 @Dao
 interface PlaceDao {
 
-  @Insert
-  suspend fun insert(place: PlaceEntity): Long
-
   @Query("SELECT * FROM places")
   suspend fun getAll(): List<PlaceEntity>
-
-  /**
-   * 矩形に入る場所を id 順に返す（近傍検索の**前段の絞り込み**）。
-   * 矩形は円より広いので、正確な距離判定は呼び出し側で行うこと。
-   * 座標索引が効くため、場所が増えても全表走査にならない。
-   *
-   * 見るのは `places` の**アンカー**（同定用・不変）。表示座標（Google 由来）は見ない（→ adr/0023）。
-   * 記録中は位置バッチごとに引かれる**最も熱い経路**なので、索引が効く形を崩さないこと。
-   */
-  @Query(
-    "SELECT * FROM places " +
-      "WHERE latitude BETWEEN :minLatitude AND :maxLatitude " +
-      "AND longitude BETWEEN :minLongitude AND :maxLongitude " +
-      "ORDER BY id",
-  )
-  suspend fun getInBounds(
-    minLatitude: Double,
-    maxLatitude: Double,
-    minLongitude: Double,
-    maxLongitude: Double,
-  ): List<PlaceEntity>
 
   /**
    * 矩形に入る場所を、Google 由来の情報付きで返す（候補の表示名を無料で再利用するため）。
    * place ごとに google_places を引き直す N+1 を避ける。
    *
-   * 座標は**アンカー**（[getInBounds] と同じ同定の土俵で距離を測るため）。
+   * 座標は**アンカー**（場所の確保の寄せ先探し `PlaceAggregateDao.anchorsInBounds` と同じ同定の土俵で距離を測るため）。
    * Google の座標は、候補に焼き込んで表示へ引き継ぐために別列で持ち出す。
    */
   @Query(
@@ -170,7 +145,7 @@ interface PlaceDao {
    *
    * 「地図で見えているピンの近くに登録済みがあるか」を問う機能なので、**表示座標**で絞る
    * （→ adr/0023）。COALESCE を挟むため `places(latitude, longitude)` の索引は効かないが、
-   * これはタップ 1 回につき 1 度の問い合わせで、記録中に毎バッチ引かれる [getInBounds]（同定・
+   * これはタップ 1 回につき 1 度の問い合わせで、記録中に引かれる `PlaceAggregateDao.anchorsInBounds`（同定・
    * アンカー）とは別。熱い方の索引は保たれる。
    */
   @Query(
@@ -261,10 +236,6 @@ interface PlaceDao {
 
   @Query("UPDATE places SET name = :name, updatedAt = :updatedAt WHERE id = :id")
   suspend fun updateName(id: Long, name: String?, updatedAt: Date)
-
-  /** 由来を更新する（例: 検出で作った場所をユーザーが触ったら USER に昇格して自動回収から守る）。 */
-  @Query("UPDATE places SET source = :source WHERE id = :id")
-  suspend fun updateSource(id: Long, source: String)
 
   // 座標を更新する DAO は**置かない**。places の座標は同定に使うアンカーで、作成時に決まったら
   // 動かさない（→ adr/0023）。Google の座標は google_places 側に書く（GooglePlaceDao）。

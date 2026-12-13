@@ -43,7 +43,7 @@ class UnitOfWorkRoomTest {
     }
   }
 
-  private class NamedPlaceRepository(private val placeDao: PlaceDao) : AggregateRepository<PlaceId, NamedPlace> {
+  private class NamedPlaceRepository(private val placeDao: PlaceDao, private val insertPlace: suspend (PlaceEntity) -> Long) : AggregateRepository<PlaceId, NamedPlace> {
     override suspend fun load(id: PlaceId, access: UnitOfWork.Access): NamedPlace? = placeDao.getById(id.value)?.let { NamedPlace(PlaceId(it.id), it.name) }
 
     override fun copyOf(aggregate: NamedPlace) = NamedPlace(aggregate.id, aggregate.name)
@@ -55,7 +55,7 @@ class UnitOfWorkRoomTest {
         return PlaceId(existing.id)
       }
       val entity = PlaceEntity(id = aggregate.id?.value ?: 0, name = aggregate.name, latitude = 35.0, longitude = 135.0)
-      return PlaceId(placeDao.insert(entity))
+      return PlaceId(insertPlace(entity))
     }
 
     override suspend fun delete(id: PlaceId, access: UnitOfWork.Access) = placeDao.deleteById(id.value)
@@ -84,8 +84,8 @@ class UnitOfWorkRoomTest {
   fun setup() = runBlocking {
     val context = ApplicationProvider.getApplicationContext<Context>()
     database = Room.inMemoryDatabaseBuilder(context, PathlyDatabase::class.java).build()
-    places = NamedPlaceRepository(database.placeDao())
-    placeId = PlaceId(database.placeDao().insert(PlaceEntity(name = "前の名前", latitude = 35.0, longitude = 135.0)))
+    places = NamedPlaceRepository(database.placeDao()) { database.placeAggregateDao().insertPlace(it) }
+    placeId = PlaceId(database.placeAggregateDao().insertPlace(PlaceEntity(name = "前の名前", latitude = 35.0, longitude = 135.0)))
   }
 
   @After

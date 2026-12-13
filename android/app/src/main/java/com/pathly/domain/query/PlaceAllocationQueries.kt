@@ -1,0 +1,17 @@
+package com.pathly.domain.query
+
+import com.pathly.domain.shared.Coordinate
+import com.pathly.domain.shared.PlaceId
+
+/**
+ * 場所の確保（`com.pathly.domain.place.PlaceAllocation`）が寄せ先を探す読み出し（実装は data）。どちらも 1 回の問い合わせで引き、
+ * 場所の数で読み込みの回数が増えない。Unit of Work の中で呼ぶと、同じトランザクションの中の今の姿（その中で作った場所も）を読む。
+ */
+interface PlaceAllocationQueries {
+
+  /** [center] から [radiusMeters] 以内にある場所のうち、id の小さいもの（古いもの）。無ければ null。距離はアンカーで測る（→ adr/0023）。 */
+  suspend fun firstPlaceWithin(center: Coordinate, radiusMeters: Double): PlaceId?
+
+  /** [googlePlaceId] の施設を紐付けている場所（施設は 1 つの場所にしか付かない → adr/0025）。無ければ null。 */
+  suspend fun placeHolding(googlePlaceId: String): PlaceId?
+}

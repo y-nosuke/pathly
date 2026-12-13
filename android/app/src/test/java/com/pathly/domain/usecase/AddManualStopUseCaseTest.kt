@@ -1,8 +1,13 @@
 package com.pathly.domain.usecase
 
 import com.pathly.domain.model.RegisteredPlace
+import com.pathly.domain.place.AllocatedPlace
+import com.pathly.domain.place.FacilityLink
+import com.pathly.domain.place.PlaceAllocation
 import com.pathly.domain.repository.PlaceRepository
+import com.pathly.domain.shared.Coordinate
 import com.pathly.domain.shared.PlaceId
+import com.pathly.domain.shared.PlaceName
 import com.pathly.domain.shared.StayPeriod
 import com.pathly.domain.shared.testUnitOfWork
 import com.pathly.domain.track.FakeTrackRepository
@@ -30,8 +35,8 @@ class AddManualStopUseCaseTest {
 
   private val placeRepository = mockk<PlaceRepository>(relaxed = true)
 
-  /** 場所を決める道（ここでは呼ばれ方だけを見る）。 */
-  private val stopPlaces = mockk<StopPlaces>(relaxed = true)
+  /** 場所の確保（ここでは呼ばれ方だけを見る。寄せ方は PlaceAllocationTest）。 */
+  private val allocation = mockk<PlaceAllocation>()
 
   /** 経路 1 を置いた経路の集約。足した立ち寄りには id 100 から振られる。 */
   private val tracks = FakeTrackRepository().apply { put(testTrack(id = 1L, recording = true)) }
@@ -39,7 +44,7 @@ class AddManualStopUseCaseTest {
     placeRepository,
     testUnitOfWork(),
     tracks,
-    stopPlaces,
+    allocation,
     Clock.fixed(Instant.parse("2026-05-01T00:00:00Z"), ZoneOffset.UTC),
   )
 
@@ -48,7 +53,7 @@ class AddManualStopUseCaseTest {
 
   @Before
   fun setup() {
-    coEvery { stopPlaces.placeForManualStop(any(), any(), any(), any(), any(), any()) } returns PlaceId(55L)
+    coEvery { allocation.forUser(any(), any(), any(), any(), any(), any()) } returns AllocatedPlace(PlaceId(55L), created = true)
   }
 
   @Test
@@ -66,7 +71,7 @@ class AddManualStopUseCaseTest {
 
     assertEquals(AddManualStopUseCase.AddResult.Added(100L), result)
     coVerify(exactly = 0) { placeRepository.findNearbyPlaces(any(), any()) }
-    coVerify { stopPlaces.placeForManualStop(35.0, 139.0, "カフェ", "gp-1", null, false) }
+    coVerify { allocation.forUser(any(), Coordinate(35.0, 139.0), FacilityLink("gp-1", null), PlaceName.of("カフェ"), false, markResolved = true) }
   }
 
   @Test
@@ -107,7 +112,7 @@ class AddManualStopUseCaseTest {
     )
 
     assertEquals(AddManualStopUseCase.AddResult.Added(100L), result)
-    coVerify { stopPlaces.placeForManualStop(35.0001, 139.0, null, null, null, true) }
+    coVerify { allocation.forUser(any(), Coordinate(35.0001, 139.0), null, null, true, markResolved = true) }
   }
 
   @Test
@@ -127,7 +132,7 @@ class AddManualStopUseCaseTest {
       pointedOnMap = false,
     )
 
-    coVerify { stopPlaces.placeForManualStop(35.0, 139.0, null, null, null, false) }
+    coVerify { allocation.forUser(any(), Coordinate(35.0, 139.0), null, null, false, markResolved = true) }
   }
 
   @Test
@@ -144,7 +149,7 @@ class AddManualStopUseCaseTest {
       pointedOnMap = true,
     )
 
-    coVerify { stopPlaces.placeForManualStop(35.0, 139.0, "カフェ", "gp-1", null, false) }
+    coVerify { allocation.forUser(any(), Coordinate(35.0, 139.0), FacilityLink("gp-1", null), PlaceName.of("カフェ"), false, markResolved = true) }
   }
 
   @Test
@@ -187,7 +192,7 @@ class AddManualStopUseCaseTest {
     assertEquals(AddManualStopUseCase.AddResult.NearbyFound(nearby), result)
     // ユーザーが選ぶまで追加しない。
     assertTrue(tracks.stopsOf(1L).isEmpty())
-    coVerify(exactly = 0) { stopPlaces.placeForManualStop(any(), any(), any(), any(), any(), any()) }
+    coVerify(exactly = 0) { allocation.forUser(any(), any(), any(), any(), any(), any()) }
   }
 
   @Test
@@ -207,14 +212,14 @@ class AddManualStopUseCaseTest {
 
     assertEquals(AddManualStopUseCase.AddResult.Added(100L), result)
     // 座標同定に任せる（近くに何も無いので相乗りする相手もいない）。
-    coVerify { stopPlaces.placeForManualStop(35.0, 139.0, "名無し", null, null, false) }
+    coVerify { allocation.forUser(any(), Coordinate(35.0, 139.0), null, PlaceName.of("名無し"), false, markResolved = true) }
   }
 
   @Test
   fun `新規で追加を選んだら座標同定せず必ず新しい場所を作る`() = runTest {
     useCase.addAsNew(1L, 35.0, 139.0, arrival, departure, "新しい場所")
 
-    coVerify { stopPlaces.placeForManualStop(35.0, 139.0, "新しい場所", null, null, true) }
+    coVerify { allocation.forUser(any(), Coordinate(35.0, 139.0), null, PlaceName.of("新しい場所"), true, markResolved = true) }
   }
 
   @Test
@@ -226,6 +231,6 @@ class AddManualStopUseCaseTest {
     assertEquals(PlaceId(9L), stop.placeId)
     assertEquals(StayPeriod.of(arrival, departure), stop.period)
     // 新しい場所は作らない。
-    coVerify(exactly = 0) { stopPlaces.placeForManualStop(any(), any(), any(), any(), any(), any()) }
+    coVerify(exactly = 0) { allocation.forUser(any(), any(), any(), any(), any(), any()) }
   }
 }

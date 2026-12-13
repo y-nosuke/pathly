@@ -107,13 +107,4 @@ class PlaceRepositoryImpl @Inject constructor(
     placeResolutionDao.keepSeparate(placeId)
     logger.i("Kept place $placeId separate from the place of the same facility")
   }
-
-  override suspend fun findOrCreatePlace(latitude: Double, longitude: Double, source: PlaceSource): Long = places.findOrCreatePlace(latitude, longitude, source)
-
-  override suspend fun findOrCreateByGooglePlaceId(
-    googlePlaceId: String,
-    latitude: Double,
-    longitude: Double,
-    source: PlaceSource,
-  ): Pair<Long, Boolean> = places.findOrCreateByGooglePlaceId(googlePlaceId, latitude, longitude, source)
 }

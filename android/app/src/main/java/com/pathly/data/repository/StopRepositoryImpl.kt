@@ -10,6 +10,7 @@ import com.pathly.domain.model.Geo
 import com.pathly.domain.model.Stop
 import com.pathly.domain.model.StopCandidate
 import com.pathly.domain.model.StopDetector
+import com.pathly.domain.place.PlaceAllocation
 import com.pathly.domain.repository.StopRepository
 import com.pathly.domain.shared.WriteLock
 import kotlinx.coroutines.flow.Flow
@@ -59,7 +60,7 @@ class StopRepositoryImpl @Inject constructor(
     // 近傍だけを Google 情報つきの1クエリで取る（以前は全件を読み、place ごとに
     // google_places を引き直す N+1 になっていた）。
     for (place in places.namedPlacesNear(d.latitude, d.longitude)) {
-      if (Geo.distanceMeters(place.latitude, place.longitude, d.latitude, d.longitude) > PlaceOperations.DEDUPE_RADIUS_METERS) continue
+      if (Geo.distanceMeters(place.latitude, place.longitude, d.latitude, d.longitude) > PlaceAllocation.SAME_PLACE_RADIUS_METERS) continue
       val name = place.name ?: place.googleName
       if (name != null) {
         return StopCandidate(
