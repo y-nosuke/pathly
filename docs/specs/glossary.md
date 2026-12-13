@@ -80,7 +80,7 @@
 | 　　└ 平滑化                 | accuracy-weighted smoothing | 精度重み付き移動平均でならす                                                                                                                                     | `accuracyWeightedSmooth`                                                              |
 | 　└ **立ち寄り検出**         | detect / detection          | 補正後点列 → DetectedStop                                                                                                                                        | `StopDetector.detect`                                                                 |
 | **確定**                     | finalize / commit           | 暫定でなくすこと（下記補足）。立ち寄りは DetectedStop を Place+Stop として保存                                                                                   | `Recording.recordPoints`（`StopEnded`）                                               |
-| 　└ 場所の同定（重複排除）   | find-or-create              | 近くの既存 place を再利用、無ければ新規作成（[places.md](places.md)）                                                                                            | `findOrCreatePlace`                                                                   |
+| 　└ 場所の同定（重複排除）   | find-or-create              | 近くの既存 place（施設が分かれば同じ施設の place）を再利用、無ければ新規作成（[places.md](places.md)）。コードでは「場所の確保」                                 | `PlaceAllocation`                                                                     |
 | **名前解決**                 | resolve / resolution        | Google から場所名を**取得**（外部・オンライン・課金）。**自動**                                                                                                  | `PlacesNameResolver.resolve`                                                          |
 | **命名**（手動）             | rename / edit name          | ユーザーが名前を付け替える                                                                                                                                       | `PlaceEditUseCase.rename`                                                             |
 | **メモ**（訪問メモ）         | note / stop note            | ユーザーがその**訪問**にメモを付ける（stop 単位。空で null）                                                                                                     | `StopEditUseCase.editNote`                                                            |
@@ -128,29 +128,30 @@
 
 ドメイン層の作り（[ADR-0067](../adr/0067-domain-driven-design-with-cqrs-and-events.md)）で使う言葉。置き場と流れは [designs/domain-model.md](../designs/domain-model.md)。
 
-| 日本語               | 英語（コード）      | 意味                                                                                               | 実体                                                    |
-| -------------------- | ------------------- | -------------------------------------------------------------------------------------------------- | ------------------------------------------------------- |
-| 集約                 | aggregate           | 一緒に読み書きし、決まりを守る単位（場所・経路・計画・記録）。ほかの集約は id で指す               | `AggregateRoot`                                         |
-| 集約の Repository    | aggregate repo      | 集約を丸ごと読む・保存する・消すだけの窓口。Unit of Work を通してしか呼べない                      | `AggregateRepository`                                   |
-| ドメインイベント     | domain event        | 集約の中で起きたこと（過去形で名付ける）。保存のときにポリシーへ回る                               | `DomainEvent`                                           |
-| ポリシー             | policy              | イベントを受け、同じトランザクションで別の集約を直す、集約をまたぐ決まり                           | `Policy`（`〜Policy`）                                  |
-| Unit of Work         | unit of work        | 1 つのロックと 1 つのトランザクションを 1 組にした書き込みの単位。中でイベントをポリシーへ回す     | `UnitOfWork` / `UnitOfWorkScope`                        |
-| 取り消しの控え       | undo record         | 書き込みで書いた集約の前の姿。最新の 1 件だけ持ち、取り消しで戻す。画面は控えの番号を持つ          | `UndoToken`                                             |
-| 座標                 | coordinate          | 緯度・経度の組（範囲の外は作れない）                                                               | `Coordinate`                                            |
-| 場所の名前           | place name          | 自分で付けた名前（前後の空白を落とし、空なら名前なし）                                             | `PlaceName`                                             |
-| メモ（値）           | note                | 場所・立ち寄りのメモ（前後の空白を落とし、空ならメモなし）                                         | `Note`                                                  |
-| 期間（滞在）         | stay period         | 立ち寄りの到着〜出発（到着 ≤ 出発）                                                                | `StayPeriod`                                            |
-| 行った日             | visit date          | 記録なしで行った日（今日以前。分からなければ無し）                                                 | `VisitDate`                                             |
-| 投影                 | projection          | イベントを受け、集約の外の記録（計画の版・状態の変化など）を同じトランザクションで書き足すポリシー | `PlanHistoryProjection`                                 |
-| id（種類ごとの型）   | id                  | 場所・立ち寄り・経路・計画・計画の下書きの id。種類ごとに別の型                                    | `PlaceId`・`StopId`・`TrackId`・`PlanId`・`PlanDraftId` |
-| 場所（集約）         | place               | 名前・メモ・地域・施設の紐付け・行きたい・訪問済みの印・行きたいの履歴を一緒に持つ集約             | `Place`                                                 |
-| 行きたい（集約の中） | wish                | 場所のいまの行きたい（優先度・入れた日時）。1 つの場所に最大 1 件                                  | `Wish`                                                  |
-| 行きたいの回         | wish fulfillment    | 行きたいで行った 1 回（立ち寄りで終わった／記録なしで行った）                                      | `WishFulfillment`                                       |
-| 施設の紐付け         | facility link       | 場所に紐付けた Google の施設（id・名前・住所・業種・座標）                                         | `FacilityLink`                                          |
-| 施設の解決の記録     | facility resolution | 施設を確かめた日時・同じ施設の相手・別の場所として残すと決めたか                                   | `FacilityResolution`                                    |
-| 立ち寄りの事実       | stop facts          | 場所の立ち寄りの id と到着時刻の一覧。場所の集約が行きたい・訪問済みの判断に使う                   | `PlaceStops`・`StopFact`                                |
-| 計画（集約）         | plan                | 中身・状態・「完了にしますか？」を聞くか・結び付いた経路を一緒に持つ集約。下書きは別の集約         | `Plan`・`PlanDraft`                                     |
-| 計画の中身           | plan content        | 題名・メモ・日付・日数・行。計画と下書きが持つ                                                     | `PlanContent`                                           |
+| 日本語               | 英語（コード）      | 意味                                                                                                                                                   | 実体                                                    |
+| -------------------- | ------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------- |
+| 集約                 | aggregate           | 一緒に読み書きし、決まりを守る単位（場所・経路・計画・記録）。ほかの集約は id で指す                                                                   | `AggregateRoot`                                         |
+| 集約の Repository    | aggregate repo      | 集約を丸ごと読む・保存する・消すだけの窓口。Unit of Work を通してしか呼べない                                                                          | `AggregateRepository`                                   |
+| ドメインイベント     | domain event        | 集約の中で起きたこと（過去形で名付ける）。保存のときにポリシーへ回る                                                                                   | `DomainEvent`                                           |
+| ポリシー             | policy              | イベントを受け、同じトランザクションで別の集約を直す、集約をまたぐ決まり                                                                               | `Policy`（`〜Policy`）                                  |
+| Unit of Work         | unit of work        | 1 つのロックと 1 つのトランザクションを 1 組にした書き込みの単位。中でイベントをポリシーへ回す                                                         | `UnitOfWork` / `UnitOfWorkScope`                        |
+| 取り消しの控え       | undo record         | 書き込みで書いた集約の前の姿。最新の 1 件だけ持ち、取り消しで戻す。画面は控えの番号を持つ                                                              | `UndoToken`                                             |
+| 座標                 | coordinate          | 緯度・経度の組（範囲の外は作れない）                                                                                                                   | `Coordinate`                                            |
+| 場所の名前           | place name          | 自分で付けた名前（前後の空白を落とし、空なら名前なし）                                                                                                 | `PlaceName`                                             |
+| メモ（値）           | note                | 場所・立ち寄りのメモ（前後の空白を落とし、空ならメモなし）                                                                                             | `Note`                                                  |
+| 期間（滞在）         | stay period         | 立ち寄りの到着〜出発（到着 ≤ 出発）                                                                                                                    | `StayPeriod`                                            |
+| 行った日             | visit date          | 記録なしで行った日（今日以前。分からなければ無し）                                                                                                     | `VisitDate`                                             |
+| 投影                 | projection          | イベントを受け、集約の外の記録（計画の版・状態の変化など）を同じトランザクションで書き足すポリシー                                                     | `PlanHistoryProjection`                                 |
+| id（種類ごとの型）   | id                  | 場所・立ち寄り・経路・計画・計画の下書きの id。種類ごとに別の型                                                                                        | `PlaceId`・`StopId`・`TrackId`・`PlanId`・`PlanDraftId` |
+| 場所（集約）         | place               | 名前・メモ・地域・施設の紐付け・行きたい・訪問済みの印・行きたいの履歴を一緒に持つ集約                                                                 | `Place`                                                 |
+| 場所の確保           | place allocation    | 立ち寄り・登録の行き先の場所を、既存の場所に寄せるか作ること。場所を作る道はここだけ（[ADR-0073](../adr/0073-place-allocation-and-id-before-save.md)） | `PlaceAllocation`・`AllocatedPlace`                     |
+| 行きたい（集約の中） | wish                | 場所のいまの行きたい（優先度・入れた日時）。1 つの場所に最大 1 件                                                                                      | `Wish`                                                  |
+| 行きたいの回         | wish fulfillment    | 行きたいで行った 1 回（立ち寄りで終わった／記録なしで行った）                                                                                          | `WishFulfillment`                                       |
+| 施設の紐付け         | facility link       | 場所に紐付けた Google の施設（id・名前・住所・業種・座標）                                                                                             | `FacilityLink`                                          |
+| 施設の解決の記録     | facility resolution | 施設を確かめた日時・同じ施設の相手・別の場所として残すと決めたか                                                                                       | `FacilityResolution`                                    |
+| 立ち寄りの事実       | stop facts          | 場所の立ち寄りの id と到着時刻の一覧。場所の集約が行きたい・訪問済みの判断に使う                                                                       | `PlaceStops`・`StopFact`                                |
+| 計画（集約）         | plan                | 中身・状態・「完了にしますか？」を聞くか・結び付いた経路を一緒に持つ集約。下書きは別の集約                                                             | `Plan`・`PlanDraft`                                     |
+| 計画の中身           | plan content        | 題名・メモ・日付・日数・行。計画と下書きが持つ                                                                                                         | `PlanContent`                                           |
 
 ---
 

@@ -48,7 +48,7 @@ class PlaceRegionDaoTest {
     SavePlaceRegionUseCase(kit.unitOfWork, kit.places, kit.clock).save(placeId, region)
   }
 
-  private suspend fun place(lat: Double = 35.68, lng: Double = 139.76): Long = database.placeDao().insert(PlaceEntity(latitude = lat, longitude = lng))
+  private suspend fun place(lat: Double = 35.68, lng: Double = 139.76): Long = database.placeAggregateDao().insertPlace(PlaceEntity(latitude = lat, longitude = lng))
 
   @Test
   fun newPlaces_areUnresolved_untilRegionIsWritten() = runTest {

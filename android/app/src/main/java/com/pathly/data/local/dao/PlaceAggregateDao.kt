@@ -98,6 +98,35 @@ interface PlaceAggregateDao {
   @Query("DELETE FROM wishlist_fulfillments WHERE id IN (:ids)")
   suspend fun deleteFulfillments(ids: List<Long>)
 
+  // ---- 場所の確保（新しい id・寄せ先） ----
+
+  /**
+   * いちばん大きい場所の id（`places` は AUTOINCREMENT なので、消した場所の id も `sqlite_sequence` に残る）。
+   * 次の id はこれ + 1（→ `RoomPlaceRepository.nextId`・adr/0073）。消した id を使い直さない。
+   */
+  @Query(
+    "SELECT MAX(" +
+      "COALESCE((SELECT seq FROM sqlite_sequence WHERE name = 'places'), 0), " +
+      "COALESCE((SELECT MAX(id) FROM places), 0))",
+  )
+  suspend fun lastPlaceId(): Long
+
+  /**
+   * 矩形に入る場所のアンカー（id 順。寄せ先を探す前段の絞り込み。正確な距離は呼び出し側で測る）。座標の索引が効くので、場所が増えても全表走査にならない。
+   * 見るのは `places` の**アンカー**（同定用・不変）。表示座標（Google 由来）は見ない（→ adr/0023）。
+   */
+  @Query(
+    "SELECT id, latitude, longitude FROM places " +
+      "WHERE latitude BETWEEN :minLatitude AND :maxLatitude " +
+      "AND longitude BETWEEN :minLongitude AND :maxLongitude " +
+      "ORDER BY id",
+  )
+  suspend fun anchorsInBounds(minLatitude: Double, maxLatitude: Double, minLongitude: Double, maxLongitude: Double): List<PlaceAnchorRow>
+
+  /** [googlePlaceId] の施設を紐付けている場所の id。無ければ null。 */
+  @Query("SELECT placeId FROM google_places WHERE googlePlaceId = :googlePlaceId LIMIT 1")
+  suspend fun placeIdHolding(googlePlaceId: String): Long?
+
   // ---- 行きたいの見直しが読む事実 ----
 
   /** [placeIds] の場所の立ち寄り（id・場所・到着時刻）。 */
@@ -112,6 +141,9 @@ interface PlaceAggregateDao {
   @Query("SELECT COUNT(*) FROM plan_items WHERE placeId = :placeId")
   suspend fun countPlanItemsAt(placeId: Long): Int
 }
+
+/** [PlaceAggregateDao.anchorsInBounds] の 1 行。 */
+data class PlaceAnchorRow(val id: Long, val latitude: Double, val longitude: Double)
 
 /** [PlaceAggregateDao.stopArrivals] の 1 行。 */
 data class StopArrivalRow(val id: Long, val placeId: Long, val arrivalTime: Date)

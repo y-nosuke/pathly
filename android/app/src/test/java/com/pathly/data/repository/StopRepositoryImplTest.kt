@@ -35,8 +35,6 @@ class StopRepositoryImplTest : PlaceStopRepositoryTestBase() {
     }
     coEvery { smoothedPointDao.getByTrack(1L) } returns points
     coEvery { stopDao.getByTrack(1L) } returns emptyList()
-    coEvery { placeDao.getInBounds(any(), any(), any(), any()) } returns emptyList()
-    coEvery { placeDao.insert(any()) } returns 50L
     coEvery { placeDao.getById(50L) } returns
       PlaceEntity(id = 50L, latitude = 35.01, longitude = 139.01)
     coEvery { stopDao.insert(any()) } returns 500L
@@ -63,7 +61,6 @@ class StopRepositoryImplTest : PlaceStopRepositoryTestBase() {
   fun detectMissingStops_noExisting_returnsAllDetected() = runTest {
     coEvery { smoothedPointDao.getByTrack(1L) } returns finishedVisitPoints()
     coEvery { stopDao.getByTrack(1L) } returns emptyList()
-    coEvery { placeDao.getInBounds(any(), any(), any(), any()) } returns emptyList()
     coEvery { resolver.resolve(any(), any()) } returns PlacesNameResolver.Outcome.NotAttempted
 
     val result = stops.detectMissingStops(1L)
@@ -77,7 +74,6 @@ class StopRepositoryImplTest : PlaceStopRepositoryTestBase() {
   fun detectMissingStops_addsDisplayName_fromPlaces() = runTest {
     coEvery { smoothedPointDao.getByTrack(1L) } returns finishedVisitPoints()
     coEvery { stopDao.getByTrack(1L) } returns emptyList()
-    coEvery { placeDao.getInBounds(any(), any(), any(), any()) } returns emptyList()
     coEvery { resolver.resolve(any(), any()) } returns
       PlacesNameResolver.Outcome.Found("カフェ", "住所", PlaceCategory("cafe", "カフェ・喫茶"), "gp-1", 35.5, 139.5)
 
@@ -87,7 +83,6 @@ class StopRepositoryImplTest : PlaceStopRepositoryTestBase() {
     assertEquals("カフェ", result.single().name)
     assertEquals("gp-1", result.single().googlePlaceId)
     coVerify(exactly = 0) { stopDao.insert(any()) }
-    coVerify(exactly = 0) { placeDao.insert(any()) }
   }
 
   @Test
@@ -136,7 +131,6 @@ class StopRepositoryImplTest : PlaceStopRepositoryTestBase() {
     coEvery { stopDao.getByTrack(1L) } returns listOf(
       StopEntity(id = 1L, placeId = 10L, trackId = 1L, arrivalTime = Date(10_000_000), departureTime = Date(10_100_000)),
     )
-    coEvery { placeDao.getInBounds(any(), any(), any(), any()) } returns emptyList()
     coEvery { resolver.resolve(any(), any()) } returns PlacesNameResolver.Outcome.NotAttempted
 
     val result = stops.detectMissingStops(1L)

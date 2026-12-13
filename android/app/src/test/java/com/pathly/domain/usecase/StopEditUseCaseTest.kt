@@ -6,11 +6,13 @@ import com.pathly.domain.model.PlaceSource
 import com.pathly.domain.model.Priority
 import com.pathly.domain.model.StopCandidate
 import com.pathly.domain.model.WishFulfillmentSource
+import com.pathly.domain.place.FacilityLink
 import com.pathly.domain.place.FakePlaceRepository
 import com.pathly.domain.place.Place
 import com.pathly.domain.place.Wish
 import com.pathly.domain.place.WishFulfillment
 import com.pathly.domain.place.testPlace
+import com.pathly.domain.place.testPlaceAllocation
 import com.pathly.domain.plan.FakePlanDraftRepository
 import com.pathly.domain.plan.FakePlanLinkQueries
 import com.pathly.domain.plan.FakePlanRepository
@@ -50,7 +52,9 @@ import java.util.Date
 class StopEditUseCaseTest {
 
   private val tracks = FakeTrackRepository()
-  private val places = FakePlaceRepository()
+
+  /** 確保で作る場所には 30 から id を振る。 */
+  private val places = FakePlaceRepository(firstId = 30L)
   private val stopPlaces = FakeStopPlaces()
   private val clock = Clock.fixed(at(1000), ZoneOffset.UTC)
   private val recorded = RecordingPolicy()
@@ -60,7 +64,7 @@ class StopEditUseCaseTest {
     RecycleUnusedPlacesPolicy(places, TrackBackedPlaceStopsQueries(tracks), FakePlanLinkQueries(plans, FakePlanDraftRepository()), FakeRecordingQueries(FakeRecordingRepository())),
     recorded,
   )
-  private val useCase = StopEditUseCase(unitOfWork, tracks, places, stopPlaces, clock)
+  private val useCase = StopEditUseCase(unitOfWork, tracks, places, testPlaceAllocation(places, clock), stopPlaces, clock)
 
   /** 行きたい（[T0] から 60 分後に入れた）がある場所。 */
   private fun wishedPlace(id: Long, source: PlaceSource = PlaceSource.USER): Place = testPlace(id, wish = Wish(500 + id, Priority.HIGH, at(60), at(60))).withSource(source)
@@ -87,8 +91,8 @@ class StopEditUseCaseTest {
   @Test
   fun addCandidates_addsStops_fulfillsWish_andResolvesNamesAfterCommit() = runTest {
     tracks.put(testTrack())
+    // 候補の座標の 30m 以内にある場所に寄せる。
     places.put(wishedPlace(10))
-    stopPlaces.nextPlace = PlaceId(10)
 
     val added = useCase.addCandidates(1L, listOf(candidate(arrivalMin = 90)))
 
@@ -114,8 +118,8 @@ class StopEditUseCaseTest {
   fun reassign_toChosenFacility_reportsBothPlaces_restoresOldWish_andDisposesUnusedOldPlace() = runTest {
     tracks.put(testTrack(stops = listOf(testStop(1, 10, arrivalMin = 90))))
     places.put(fulfilledPlace(10, stopId = 1, arrivalMin = 90).withSource(PlaceSource.DETECTED))
-    places.put(testPlace(20))
-    stopPlaces.nextPlace = PlaceId(20)
+    // 選んだ施設を持つ場所に寄せる。
+    places.put(testPlace(20, facility = FacilityLink("g-1", "売店")))
     // 行きたいが戻るので、前の場所は使われている（検出由来でも片付けない）。
 
     useCase.reassign(1L, 1L, chosen = facility(), customName = null)
@@ -135,7 +139,12 @@ class StopEditUseCaseTest {
 
     useCase.reassign(1L, 1L, chosen = null, customName = "  売店 ")
 
-    assertEquals("名前だけなら前の場所の座標で新しい場所を作る", listOf(PlaceId(10) to "売店"), stopPlaces.namedPlaces)
+    // 名前だけなら、前の場所のアンカーで新しい場所を作る（座標で寄せない）。
+    val created = checkNotNull(places[30])
+    assertEquals(PlaceId(30), tracks.stopsOf(1L).single().placeId)
+    assertEquals("売店", created.name?.value)
+    assertEquals(PlaceSource.USER, created.source)
+    assertEquals(places.all.first { it.id == PlaceId(30) }.anchor, testPlace(10).anchor)
     assertNull(places[10])
   }
 
@@ -271,7 +280,6 @@ class StopEditUseCaseTest {
     // 記録中の検出などが、取り消すまでに同じ経路へ立ち寄りを足したら、取り消しは何もしない（足した立ち寄りを消さない）。
     tracks.put(testTrack(stops = listOf(testStop(1, 10, arrivalMin = 90))))
     val deleted = useCase.delete(1L, listOf(1L))
-    stopPlaces.nextPlace = PlaceId(30)
     useCase.addCandidates(1L, listOf(candidate(arrivalMin = 300)))
 
     assertFalse(useCase.undo(deleted.undoToken))
@@ -316,33 +324,9 @@ class StopEditUseCaseTest {
     updatedAt = updatedAt,
   )
 
-  /** 場所を決める・片付ける今の道の偽物。 */
+  /** 場所の名前を引く今の道の偽物（引いた経路を覚える）。 */
   class FakeStopPlaces : StopPlaces {
-    var nextPlace = PlaceId(1)
-    val namedPlaces = mutableListOf<Pair<PlaceId, String>>()
     val resolvedTracks = mutableListOf<TrackId>()
-
-    override suspend fun placeForCandidate(candidate: StopCandidate): PlaceId = nextPlace
-
-    override suspend fun placeForManualStop(
-      latitude: Double,
-      longitude: Double,
-      name: String?,
-      googlePlaceId: String?,
-      googleName: String?,
-      forceNewPlace: Boolean,
-    ): PlaceId = nextPlace
-
-    override suspend fun placeForChoice(chosen: PlaceSearchResult): PlaceId = nextPlace
-
-    override suspend fun newNamedPlaceAt(near: PlaceId, name: String): PlaceId {
-      namedPlaces += near to name
-      return PlaceId(99)
-    }
-
-    override suspend fun placeForDetectedStay(center: Coordinate): PlaceId = nextPlace
-
-    override suspend fun placeForLiveStop(latitude: Double, longitude: Double, name: String?, googlePlaceId: String?, googleName: String?): AllocatedPlace = AllocatedPlace(nextPlace, created = false)
 
     override suspend fun resolvePlaceIfUnresolved(placeId: PlaceId) = Unit
 

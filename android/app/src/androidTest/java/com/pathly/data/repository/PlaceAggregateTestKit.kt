@@ -7,6 +7,7 @@ import com.pathly.data.places.PlacesNameResolver
 import com.pathly.domain.model.PlanDetail
 import com.pathly.domain.model.PlanStatus
 import com.pathly.domain.model.PlanTrackSource
+import com.pathly.domain.place.PlaceAllocation
 import com.pathly.domain.policy.AddRecordedStopPolicy
 import com.pathly.domain.policy.AllocateStayPlacePolicy
 import com.pathly.domain.policy.CloseFinishedTrackPolicy
@@ -57,7 +58,7 @@ class PlaceAggregateTestKit(
   val recordings = RoomRecordingRepository(database.recordingDao())
   val recordedPoints = RoomRecordedPoints(database.gpsPointDao(), database.smoothedPointDao())
 
-  // 場所を見つける・作る今の道（名前の解決で同じ施設の場所へまとめるときだけ Unit of Work を使う）。
+  // 名前を引く今の道（名前の解決で同じ施設の場所へまとめるときだけ Unit of Work を使う）。
   val placeOperations: PlaceOperations = PlaceOperations(
     database.placeDao(),
     database.placeResolutionDao(),
@@ -67,7 +68,8 @@ class PlaceAggregateTestKit(
     { unitOfWork },
     { mergePlaces },
   )
-  val stopPlaces = RoomStopPlaces(database.placeDao(), database.placeResolutionDao(), database.googlePlaceDao(), placeOperations)
+  val stopPlaces = RoomStopPlaces(database.placeDao(), database.placeResolutionDao(), placeOperations)
+  val allocation = PlaceAllocation(places, RoomPlaceAllocationQueries(database.placeAggregateDao()), clock)
   val recordingQueries: RecordingQueries = recordingQueries ?: RoomRecordingQueries(database.recordingDao(), placeOperations)
 
   val plans = RoomPlanRepository(database.planDao())
@@ -87,8 +89,8 @@ class PlaceAggregateTestKit(
       RecycleUnusedPlacesPolicy(places, placeStops, planLinks, this.recordingQueries),
       PlanHistoryProjection(planHistory),
       SmoothedPointsProjection(recordedPoints),
-      AllocateStayPlacePolicy(recordings, stopPlaces),
-      AddRecordedStopPolicy(tracks, stopPlaces, clock),
+      AllocateStayPlacePolicy(recordings, allocation),
+      AddRecordedStopPolicy(tracks, allocation, clock),
       CloseFinishedTrackPolicy(tracks, clock),
       ReleaseStayPlacePolicy(places, placeStops, planLinks, this.recordingQueries),
       RepointMergedPlaceRecordingPolicy(recordings, this.recordingQueries),

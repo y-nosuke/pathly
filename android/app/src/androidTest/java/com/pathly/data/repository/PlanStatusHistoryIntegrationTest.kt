@@ -276,7 +276,7 @@ class PlanStatusHistoryIntegrationTest {
 
   private suspend fun place(placeId: Long) = plans.observePlanPlaces().first()[placeId]!!
 
-  private suspend fun insertPlace(name: String): Long = database.placeDao().insert(
+  private suspend fun insertPlace(name: String): Long = database.placeAggregateDao().insertPlace(
     PlaceEntity(name = name, latitude = 35.0, longitude = 135.0, source = PlaceSource.USER.name, createdAt = Date(0), updatedAt = Date(0)),
   )
 }

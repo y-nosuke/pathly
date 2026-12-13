@@ -136,7 +136,7 @@ class ReconcileWishesCostTest {
     val trackId = database.gpsTrackDao().insertTrack(GpsTrackEntity(startTime = Date(BASE), endTime = Date(BASE), isActive = false, createdAt = Date(BASE), updatedAt = Date(BASE)))
     val firstStop = mutableMapOf<Long, Long>()
     for (place in 1L..places) {
-      database.placeDao().insert(PlaceEntity(id = place, latitude = 35.0 + place * 1e-4, longitude = 135.0, createdAt = Date(BASE), updatedAt = Date(BASE)))
+      database.placeAggregateDao().insertPlace(PlaceEntity(id = place, latitude = 35.0 + place * 1e-4, longitude = 135.0, createdAt = Date(BASE), updatedAt = Date(BASE)))
       for (n in 0 until 3) {
         val arrival = Date(BASE + (n + 1) * DAY + place * MINUTE)
         val stopId = database.stopDao().insert(StopEntity(placeId = place, trackId = trackId, arrivalTime = arrival, departureTime = arrival))

@@ -10,6 +10,7 @@ import com.pathly.data.local.entity.PlaceResolutionEntity
 import com.pathly.data.local.entity.VisitedPlaceEntity
 import com.pathly.data.local.entity.WishlistEntity
 import com.pathly.data.local.entity.WishlistFulfillmentEntity
+import com.pathly.domain.model.Geo
 import com.pathly.domain.model.PlaceCategory
 import com.pathly.domain.model.PlaceRegion
 import com.pathly.domain.model.PlaceSource
@@ -23,6 +24,7 @@ import com.pathly.domain.place.PlaceStops
 import com.pathly.domain.place.StopFact
 import com.pathly.domain.place.Wish
 import com.pathly.domain.place.WishFulfillment
+import com.pathly.domain.query.PlaceAllocationQueries
 import com.pathly.domain.query.PlaceStopsQueries
 import com.pathly.domain.shared.Coordinate
 import com.pathly.domain.shared.Note
@@ -37,7 +39,7 @@ import javax.inject.Singleton
 
 /**
  * 場所の集約の Repository の実装（Room の 6 表 → docs/designs/domain-model.md の「場所」）。
- * 前の窓口 [PlaceRepositoryImpl]（場所の確保・名前の解決・まとめる）とは別物。
+ * 前の窓口 [PlaceRepositoryImpl]（名前の解決・近くの場所の読み出し）とは別物。
  *
  * - 読むのは場所の id の一覧でまとめて（表ごとに 1 回）。
  * - 保存は丸ごとの姿を書くが、**Unit of Work が渡す DB の今の姿と比べて、変わった行だけ書く**（DB を読み直さない。変わらない行・列に触らない。
@@ -53,6 +55,15 @@ class RoomPlaceRepository @Inject constructor(
   override suspend fun load(id: PlaceId, access: UnitOfWork.Access): Place? = loadAll(listOf(id), access).firstOrNull()
 
   override suspend fun loadAll(ids: Collection<PlaceId>, access: UnitOfWork.Access): List<Place> = readRows(ids.map { it.value }.distinct()).map { it.toPlace() }
+
+  /**
+   * まだ使っていない id（いちばん大きい id の次。[issued] とも重ならないもの → adr/0073）。書き込みのロックの中で呼ばれるので、ほかの書き込みと競らない。
+   * その id で入れると、SQLite が `sqlite_sequence` を進める（Room の自動の採番と混ぜても重ならない）。
+   */
+  override suspend fun nextId(issued: Set<PlaceId>, access: UnitOfWork.Access): PlaceId {
+    val last = maxOf(dao.lastPlaceId(), issued.maxOfOrNull { it.value } ?: 0L)
+    return PlaceId(last + 1)
+  }
 
   override fun copyOf(aggregate: Place): Place = with(aggregate) {
     Place(
@@ -267,6 +278,20 @@ class RoomPlaceStopsQueries @Inject constructor(private val dao: PlaceAggregateD
   }
 
   override suspend fun tracksWithStopsAt(placeId: PlaceId): List<TrackId> = dao.trackIdsWithStopsAt(placeId.value).map(::TrackId)
+}
+
+/** 場所の確保が寄せ先を探す読み出し（→ [PlaceAllocationQueries]）。 */
+@Singleton
+class RoomPlaceAllocationQueries @Inject constructor(private val dao: PlaceAggregateDao) : PlaceAllocationQueries {
+
+  override suspend fun firstPlaceWithin(center: Coordinate, radiusMeters: Double): PlaceId? {
+    val bounds = Geo.boundsAround(center.latitude, center.longitude, radiusMeters)
+    return dao.anchorsInBounds(bounds.minLatitude, bounds.maxLatitude, bounds.minLongitude, bounds.maxLongitude)
+      .firstOrNull { Geo.distanceMeters(it.latitude, it.longitude, center.latitude, center.longitude) <= radiusMeters }
+      ?.let { PlaceId(it.id) }
+  }
+
+  override suspend fun placeHolding(googlePlaceId: String): PlaceId? = dao.placeIdHolding(googlePlaceId)?.let(::PlaceId)
 }
 
 /** `IN (...)` に渡す値の数を、SQLite の変数の上限より十分小さく分けて問い合わせる。 */

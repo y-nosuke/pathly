@@ -108,14 +108,9 @@ class StopAndPlaceChangeIntegrationTest {
       placeOperations,
       session,
     )
-    val stopPlaces = RoomStopPlaces(
-      database.placeDao(),
-      database.placeResolutionDao(),
-      database.googlePlaceDao(),
-      placeOperations,
-    )
-    stopEdit = StopEditUseCase(kit.unitOfWork, kit.tracks, kit.places, stopPlaces, kit.clock)
-    addManualStop = AddManualStopUseCase(placeRepository, kit.unitOfWork, kit.tracks, stopPlaces, kit.clock)
+    val stopPlaces = RoomStopPlaces(database.placeDao(), database.placeResolutionDao(), placeOperations)
+    stopEdit = StopEditUseCase(kit.unitOfWork, kit.tracks, kit.places, kit.allocation, stopPlaces, kit.clock)
+    addManualStop = AddManualStopUseCase(placeRepository, kit.unitOfWork, kit.tracks, kit.allocation, kit.clock)
     trackEdit = TrackEditUseCase(kit.unitOfWork, kit.tracks, kit.clock)
     wishlistRepository = WishlistRepositoryImpl(
       database.wishlistFulfillmentDao(),
@@ -1049,7 +1044,7 @@ class StopAndPlaceChangeIntegrationTest {
     latitude: Double = LAT,
     name: String? = null,
     note: String? = null,
-  ): Long = database.placeDao().insert(
+  ): Long = database.placeAggregateDao().insertPlace(
     PlaceEntity(
       name = name,
       latitude = latitude,

@@ -1,6 +1,7 @@
 package com.pathly.di
 
 import com.pathly.data.repository.PlanHistory
+import com.pathly.data.repository.RoomPlaceAllocationQueries
 import com.pathly.data.repository.RoomPlaceRepository
 import com.pathly.data.repository.RoomPlaceStopsQueries
 import com.pathly.data.repository.RoomPlanDraftRepository
@@ -29,6 +30,7 @@ import com.pathly.domain.policy.RepointMergedPlaceRecordingPolicy
 import com.pathly.domain.policy.RepointMergedPlaceStopsPolicy
 import com.pathly.domain.policy.SmoothedPointsProjection
 import com.pathly.domain.policy.UnlinkDeletedTrackPolicy
+import com.pathly.domain.query.PlaceAllocationQueries
 import com.pathly.domain.query.PlaceStopsQueries
 import com.pathly.domain.query.RecordingQueries
 import com.pathly.domain.recording.RecordedPoints
@@ -76,7 +78,11 @@ abstract class UnitOfWorkModule {
   @Singleton
   abstract fun bindTrackRepository(repository: RoomTrackRepository): TrackRepository
 
-  /** 立ち寄りのアプリケーションサービスが使う、場所を決める・片付ける今の道（つなぎ → [StopPlaces]）。 */
+  @Binds
+  @Singleton
+  abstract fun bindPlaceAllocationQueries(queries: RoomPlaceAllocationQueries): PlaceAllocationQueries
+
+  /** 記録・立ち寄りのアプリケーションサービスが使う、場所の名前を引く今の道（つなぎ → [StopPlaces]。#369 で消す）。 */
   @Binds
   @Singleton
   abstract fun bindStopPlaces(stopPlaces: RoomStopPlaces): StopPlaces

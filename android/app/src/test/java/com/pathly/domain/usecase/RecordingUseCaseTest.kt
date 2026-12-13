@@ -2,6 +2,8 @@ package com.pathly.domain.usecase
 
 import com.pathly.domain.model.GpsPoint
 import com.pathly.domain.model.PlanCompletePrompt
+import com.pathly.domain.place.FakePlaceRepository
+import com.pathly.domain.place.testPlaceAllocation
 import com.pathly.domain.policy.AddRecordedStopPolicy
 import com.pathly.domain.policy.AllocateStayPlacePolicy
 import com.pathly.domain.policy.CloseFinishedTrackPolicy
@@ -43,17 +45,18 @@ class RecordingUseCaseTest {
   private val recordings = FakeRecordingRepository()
   private val points = FakeRecordedPoints()
   private val clock: Clock = Clock.fixed(Instant.parse("2026-05-01T12:00:00Z"), ZoneOffset.UTC)
-  private var nextPlace = 100L
-  private val stopPlaces = mockk<StopPlaces>(relaxed = true).also {
-    coEvery { it.placeForDetectedStay(any()) } answers { PlaceId(nextPlace++) }
-  }
+
+  /** 検出で作る場所には 100 から id を振る。 */
+  private val places = FakePlaceRepository(firstId = 100L)
+  private val allocation = testPlaceAllocation(places, clock)
+  private val stopPlaces = mockk<StopPlaces>(relaxed = true)
   private val planLinks = mockk<PlanLinkQueries>().also { coEvery { it.planOfTrack(any()) } returns null }
   private val completion = mockk<PlanCompletionUseCase>()
 
   private val unitOfWork = testUnitOfWork(
     SmoothedPointsProjection(points),
-    AllocateStayPlacePolicy(recordings, stopPlaces),
-    AddRecordedStopPolicy(tracks, stopPlaces, clock),
+    AllocateStayPlacePolicy(recordings, allocation),
+    AddRecordedStopPolicy(tracks, allocation, clock),
     CloseFinishedTrackPolicy(tracks, clock),
   )
   private val useCase = RecordingUseCase(unitOfWork, tracks, recordings, points, stopPlaces, planLinks, completion, clock)
@@ -122,7 +125,7 @@ class RecordingUseCaseTest {
 
     assertTrue("滞在中は立ち寄りを保存しない", tracks.stopsOf(trackId.value).isEmpty())
     assertEquals(PlaceId(100), recordings[trackId.value]?.currentStay?.placeId)
-    coVerify(exactly = 1) { stopPlaces.placeForDetectedStay(any()) }
+    assertEquals("1 つの滞在に 1 回だけ確保する", listOf(PlaceId(100)), places.all.map { it.id })
   }
 
   @Test

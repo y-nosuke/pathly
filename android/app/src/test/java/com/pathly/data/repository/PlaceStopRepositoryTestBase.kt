@@ -86,13 +86,6 @@ abstract class PlaceStopRepositoryTestBase {
     recordingDao,
   )
 
-  protected val stopPlaces = RoomStopPlaces(
-    placeDao,
-    placeResolutionDao,
-    googlePlaceDao,
-    placeOperations,
-  )
-
   protected val places = PlaceRepositoryImpl(
     placeDao,
     placeResolutionDao,
@@ -144,24 +137,6 @@ abstract class PlaceStopRepositoryTestBase {
     sp(35.0101, 139.0101, 480, 8),
     sp(35.0100, 139.0100, 540, 9),
   )
-
-  /** 挿入した place を覚えて返す簡易ストア（今ここを立ち寄りのテスト用）。 */
-  protected fun storePlaces(): MutableList<PlaceEntity> {
-    val stored = mutableListOf<PlaceEntity>()
-    var nextId = 1L
-    coEvery { placeDao.insert(any()) } answers {
-      val id = nextId++
-      stored += firstArg<PlaceEntity>().copy(id = id)
-      id
-    }
-    coEvery { placeDao.getInBounds(any(), any(), any(), any()) } returns emptyList()
-    coEvery { placeDao.getById(any()) } answers { stored.find { place -> place.id == firstArg<Long>() } }
-    coEvery { googlePlaceDao.getWithCategoryByPlace(any()) } returns null
-    coEvery { placeDao.getUnresolvedPlacesForTrack(1L) } returns emptyList()
-    coEvery { stopDao.getByTrack(1L) } returns emptyList()
-    coEvery { resolver.resolve(any(), any()) } returns PlacesNameResolver.Outcome.NotAttempted
-    return stored
-  }
 
   protected fun gpAt(lat: Double, lon: Double, timeSec: Long) = gp(lat, lon).copy(timestamp = Date(timeSec * 1000L))
 

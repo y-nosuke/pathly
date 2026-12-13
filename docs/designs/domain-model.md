@@ -107,6 +107,9 @@ sequenceDiagram
 - **保存は DB を読み直さない**。Unit of Work は読んだ集約の写し（`AggregateRepository.copyOf`）を DB の今の姿として持ち、`save(aggregate, stored)` に渡す。
   Repository はそれと比べて変わった行だけ書く。読まずに保存する集約と、同じ書き込みで 2 回目に保存する集約だけ、Unit of Work が DB から読んで渡す
   （保存で振られた行の id を写しは知らないため）。
+- 作ったことを id 入りのイベントで出す集約（今は場所だけ）は、Repository が `IdIssuingRepository` で、`scope.newId` で保存の前に id を振る
+  （同じ書き込みで何度振っても重ならない。行が無いと分かっているので保存で DB を読まない → [ADR-0073](../adr/0073-place-allocation-and-id-before-save.md)）。
+  ほかの集約は id を null で作り、保存で振られた id を受け取る。
 - **イベントは先入れ先出しで処理し、新しいイベントが無くなるまで回す**。回す数に上限があり、超えたら（ポリシーが輪になったら）全部戻す。
 - **集約を消すのは登録だけ**（`scope.delete`）。行を消すのはポリシーを回し終えた後・コミットの前なので、ポリシーは消える集約とそれへの参照をまだ読める。
 - **ポリシーやブロックが失敗したら、ブロックで保存した集約も含めて何も書かれない**。
@@ -227,6 +230,7 @@ classDiagram
 
 | コマンド（例）                           | 出すイベント                    |
 | ---------------------------------------- | ------------------------------- |
+| 作る（場所の確保から）                   | `PlaceCreated`                  |
 | 名前・メモを直す                         | `PlaceEdited`                   |
 | 行きたいに入れる・外す・優先度を変える   | `WishChanged`                   |
 | 記録なしで行った                         | `WishFulfilled`                 |
@@ -240,7 +244,13 @@ classDiagram
 - 手動の訪問済みの印を付け外しできるのは、立ち寄りが無いときだけ。これも「立ち寄りの事実」で決める。
 - 地域の書き込み（`SavePlaceRegionUseCase`）も Unit of Work を通す。地域は引いた時刻と一緒に持ち、入れても更新日時は変えない。
 - 名前・メモ・行きたい・訪問済み・施設の紐付け・地域は、アプリケーションサービス（`PlaceEditUseCase`・`SavePlaceRegionUseCase`）から集約で書く。
-  まとめる・消すは `MergePlacesUseCase`・`DeletePlaceUseCase`。場所を作るのは、まだ今の窓口（`PlaceOperations`）が書く（場所の集約に移すのは #395）。
+  まとめる・消すは `MergePlacesUseCase`・`DeletePlaceUseCase`。
+- **場所を作るのはドメインサービスの場所の確保（`PlaceAllocation`）だけ**（[ADR-0073](../adr/0073-place-allocation-and-id-before-save.md)）。
+  施設が分かっていれば施設の同一性で、必ず新しくと言われたら寄せず、それ以外は 30m 以内（id の小さいもの）で既存の場所に寄せ、無ければ `Place.create` で作る
+  （寄せ先は `PlaceAllocationQueries` で 1 回ずつ引く）。使い手は記録中の検出（ポリシー）・今ここを立ち寄り・手で足す・再解析・選び直し・場所の登録。
+  自分で選んだ場所は DETECTED から USER に上げ（`Place.claimByUser`）、手で決めた場所には解決の記録を付ける（`Place.markFacilityResolved`）。
+  結果（`AllocatedPlace`）は作ったかを持つ（今ここを立ち寄りで、やめたときに片付けるか）。
+- 新しい場所の id は保存の前に振る（`UnitOfWorkScope.newId`）。`Place.create` が id 入りの `PlaceCreated` を出す。
 - まとめるとき、残る場所が消える場所を吸い込む（`Place.absorb`。名前・メモ・行きたい・訪問済みの印・行きたいの履歴・施設の紐付け。決まりは ADR-0037）。
   施設は 1 つの場所にしか付かないので、消える場所を先に保存して施設を外し、それから残る場所を保存する。
 - 聞かずにまとめてよいか（`Place.isMergeableWithoutAsking`。名前の解決で同じ施設と分かったとき）・手で消してよいか（`Place.delete`。立ち寄りが無いこと）・
@@ -269,7 +279,7 @@ classDiagram
   どちらも集約を丸ごと読み書きするので Unit of Work のロックで順に行われる）。
 - まとめるとき、吸い込まれる立ち寄りで終わった行きたいの履歴は、アプリケーションサービスが場所の集約（`Place.repointFulfillments`）で
   残る立ち寄りへ指し直してから保存する（見直しに任せると、後の回がある履歴が消える → ADR-0065）。
-- 立ち寄りの場所を決めるのは、今の道のつなぎ（`StopPlaces`）がする（場所の集約に移すのは #395）。使われなくなった自動の場所は回収のポリシーが片付ける。
+- 立ち寄りの場所を決めるのは場所の確保（`PlaceAllocation`。「場所」の節）。使われなくなった自動の場所は回収のポリシーが片付ける。
 
 ### 計画（`Plan`）と計画の下書き（`PlanDraft`）
 

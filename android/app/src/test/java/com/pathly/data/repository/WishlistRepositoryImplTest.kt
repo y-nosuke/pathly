@@ -5,15 +5,11 @@ import com.pathly.data.local.dao.PlaceDao
 import com.pathly.data.local.dao.StopDao
 import com.pathly.data.local.dao.WishlistFulfillmentDao
 import com.pathly.data.local.entity.GooglePlaceEntity
-import com.pathly.domain.model.PlaceRegistration
-import com.pathly.domain.model.PlaceSource
 import com.pathly.domain.repository.PlaceRepository
 import com.pathly.domain.repository.PlaceSearchRepository
 import io.mockk.coEvery
-import io.mockk.coVerify
 import io.mockk.mockk
 import kotlinx.coroutines.test.runTest
-import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -35,29 +31,8 @@ class WishlistRepositoryImplTest {
     placeSearchRepository,
   )
 
-  // 施設の紐付け・登録の名前と施設情報の書き込みは場所の集約へ移った（→ PlaceEditUseCaseTest・RoomPlaceRepositoryTest）。
-  // ここに残るのは、登録する場所を見つける・作るところだけ。
-
-  @Test
-  fun findOrCreatePlaceForRegistration_withGooglePlaceId_identifiesByFacility() = runTest {
-    coEvery { placeRepository.findOrCreateByGooglePlaceId("gp-42", 35.65, 139.9, PlaceSource.USER) } returns (7L to true)
-
-    val registration = repository.findOrCreatePlaceForRegistration(35.65, 139.9, googlePlaceId = "gp-42", forceNewPlace = false)
-
-    assertEquals(PlaceRegistration(7L, alreadyExisted = true), registration)
-    coVerify(exactly = 0) { placeDao.insert(any()) }
-  }
-
-  @Test
-  fun findOrCreatePlaceForRegistration_forceNew_insertsUserPlace() = runTest {
-    coEvery { placeDao.insert(any()) } returns 9L
-
-    val registration = repository.findOrCreatePlaceForRegistration(35.0, 139.0, googlePlaceId = null, forceNewPlace = true)
-
-    assertEquals(PlaceRegistration(9L, alreadyExisted = false), registration)
-    coVerify { placeDao.insert(match { it.source == PlaceSource.USER.name && it.latitude == 35.0 }) }
-    coVerify(exactly = 0) { placeRepository.findOrCreatePlace(any(), any(), any()) }
-  }
+  // 施設の紐付け・登録の名前と施設情報の書き込みは場所の集約へ、登録する場所を見つける・作るのは場所の確保へ移った
+  // （→ PlaceEditUseCaseTest・PlaceAllocationTest）。
 
   @Test
   fun isFacilityNamed_onlyWhenAPlaceHoldsTheFacilityWithAName() = runTest {

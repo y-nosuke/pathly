@@ -205,6 +205,20 @@ class UnitOfWork @Inject constructor(
       return aggregates
     }
 
+    /** この Unit of Work で振った id（Repository ごと）。振っただけでまだ保存していない id とも重ならないように渡す。 */
+    private val issuedIds = HashMap<AggregateRepository<*, *>, MutableSet<Any>>()
+
+    override suspend fun <ID : Any, A : AggregateRoot<ID>> newId(repository: IdIssuingRepository<ID, A>): ID {
+      checkOpen()
+      @Suppress("UNCHECKED_CAST")
+      val issued = issuedIds.getOrPut(repository) { mutableSetOf() } as MutableSet<ID>
+      val id = repository.nextId(issued.toSet(), Granted)
+      check(issued.add(id)) { "同じ id をもう振った: $id" }
+      // まだ行が無いと分かっているので、保存のときに DB を読み直さない。
+      stored[Key(repository, id)] = null
+      return id
+    }
+
     override suspend fun <ID : Any, A : AggregateRoot<ID>> save(repository: AggregateRepository<ID, A>, aggregate: A): ID {
       checkOpen()
       val current = aggregate.id?.let { storedImage(repository, it) }

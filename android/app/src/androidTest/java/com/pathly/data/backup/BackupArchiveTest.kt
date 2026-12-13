@@ -138,7 +138,7 @@ class BackupArchiveTest {
   @Test
   fun exportThenApplyRestoresPlansWithTheirRowsDraftsLinkedTracksAndHistory() = runBlocking {
     val db = openDatabase()
-    val placeId = db.placeDao().insert(PlaceEntity(name = "店", latitude = 35.0, longitude = 135.0))
+    val placeId = db.placeAggregateDao().insertPlace(PlaceEntity(name = "店", latitude = 35.0, longitude = 135.0))
     val planDao = db.planDao()
     val planId = planDao.insertPlan(PlanEntity(title = "旅行", note = "メモ", startDate = 20_000, dayCount = 2))
     val items = listOf(

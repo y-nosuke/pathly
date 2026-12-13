@@ -11,6 +11,11 @@ sealed interface PlaceEvent : DomainEvent {
   val placeId: PlaceId
 }
 
+/**
+ * 作った（→ [Place.create]）。地域・名前はまだ無い。地域の解決を積むポリシーは #369 が足す。
+ */
+data class PlaceCreated(override val placeId: PlaceId) : PlaceEvent
+
 /** 名前・メモを直した。 */
 data class PlaceEdited(override val placeId: PlaceId) : PlaceEvent
 

@@ -1,9 +1,12 @@
 package com.pathly.domain.usecase
 
+import com.pathly.domain.place.FacilityLink
+import com.pathly.domain.place.PlaceAllocation
 import com.pathly.domain.recording.Recording
 import com.pathly.domain.recording.RecordingRepository
 import com.pathly.domain.shared.Coordinate
 import com.pathly.domain.shared.Note
+import com.pathly.domain.shared.PlaceName
 import com.pathly.domain.shared.TrackId
 import com.pathly.domain.shared.UnitOfWork
 import com.pathly.util.Logger
@@ -19,15 +22,18 @@ import javax.inject.Singleton
 class LiveStopUseCase @Inject constructor(
   private val unitOfWork: UnitOfWork,
   private val recordings: RecordingRepository,
-  private val stopPlaces: StopPlaces,
+  private val allocation: PlaceAllocation,
 ) {
 
   private val logger = Logger("LiveStopUseCase")
 
   /**
    * 「今ここを立ち寄り」: その場で立ち寄り中を始める（3 分待たない）。到着は [arrivalTime]。押した地点（[anchorLatitude]・[anchorLongitude]）から
-   * 検出と同じ半径の外に出たら確定する。場所は手で足す立ち寄りと同じ決め方（[StopPlaces.placeForLiveStop]）。
-   * すでに立ち寄り中なら、到着はそのままに場所だけ選び直す。
+   * 検出と同じ半径の外に出たら確定する。場所は手で足す立ち寄りと同じ決め方（[PlaceAllocation.forUser]。候補を選んだら施設、
+   * 名前だけなら GPS の誤差を見て 30m 以内の既存か新規）。名前も施設も選ばなかったときは、検出の立ち寄りと同じく後で自動で名前を引けるように、
+   * 解決の記録を付けない。すでに立ち寄り中なら、到着はそのままに場所だけ選び直す。
+   *
+   * この立ち寄り中のために場所を新しく作ったかは、確保の結果で集約に渡す（選び直す・やめるときに片付ける）。
    */
   suspend fun start(
     trackId: Long,
@@ -42,7 +48,15 @@ class LiveStopUseCase @Inject constructor(
   ) {
     unitOfWork.run {
       val recording = load(recordings, TrackId(trackId)) ?: return@run
-      val place = stopPlaces.placeForLiveStop(latitude, longitude, name, googlePlaceId, googleName)
+      val placeName = PlaceName.of(name)
+      val place = allocation.forUser(
+        this,
+        anchor = Coordinate(latitude, longitude),
+        facility = googlePlaceId?.let { FacilityLink(googlePlaceId = it, name = googleName) },
+        name = placeName,
+        newPlace = false,
+        markResolved = googlePlaceId != null || placeName != null,
+      )
       recording.startStay(place.placeId, place.created, Coordinate(anchorLatitude, anchorLongitude), arrivalTime.toInstant())
       save(recordings, recording)
       logger.i("Started live stop (place ${place.placeId.value}) for track $trackId")

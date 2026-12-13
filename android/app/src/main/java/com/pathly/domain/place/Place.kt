@@ -24,7 +24,7 @@ import java.time.ZoneId
  * - 「今」は呼び出し側が渡す（テストで時刻を決められるように）。
  * - 読み書きは [com.pathly.domain.shared.UnitOfWorkScope] を通す。
  *
- * コンストラクタは Repository が DB から組み立てるためのもの。場所を作るのは、まだ今の道（場所の確保 `findOrCreate*` → #368）。
+ * コンストラクタは Repository が DB から組み立てるためのもの。新しい場所は [create] で作る（寄せるか作るかを決めるのは場所の確保 [PlaceAllocation]）。
  */
 class Place(
   override val id: PlaceId,
@@ -78,6 +78,32 @@ class Place(
   var updatedAt: Instant = updatedAt
     private set
 
+  // ---- 由来・解決の記録 ----
+
+  /**
+   * 自分で触った（手で足した・選んだ・登録した）場所を、自動の回収から守る（DETECTED → USER）。もう USER なら何もしない。
+   * USER から DETECTED には戻さない。画面に出ない値なのでイベントは出さない。
+   *
+   * @return 上げたら true（保存が要る）。
+   */
+  fun claimByUser(): Boolean {
+    if (source == PlaceSource.USER) return false
+    source = PlaceSource.USER
+    return true
+  }
+
+  /**
+   * 施設の解決の記録がまだ無ければ付ける（以後、自動の名前の解決をしない）。手で足した場所に、自分で決めた印として付ける。
+   * 記録があれば（確認待ち・別のまま残すを含めて）そのまま。
+   *
+   * @return 付けたら true（保存が要る）。
+   */
+  fun markFacilityResolved(now: Instant): Boolean {
+    if (resolution != null) return false
+    resolution = FacilityResolution(resolvedAt = now)
+    return true
+  }
+
   // ---- 名前・メモ ----
 
   /** 自分で付けた名前を直す（null で未命名に戻す）。変わらなければ何もしない。 */
@@ -88,9 +114,11 @@ class Place(
     record(PlaceEdited(id))
   }
 
-  /** 未命名のときだけ名前を付ける（登録で、ほかの場面で付けた名前を上書きしない）。 */
-  fun nameIfUnnamed(newName: PlaceName?, now: Instant) {
-    if (name == null && newName != null) rename(newName, now)
+  /** 未命名のときだけ名前を付ける（登録・手で足す立ち寄りで、ほかの場面で付けた名前を上書きしない）。付けたら true。 */
+  fun nameIfUnnamed(newName: PlaceName?, now: Instant): Boolean {
+    if (name != null || newName == null) return false
+    rename(newName, now)
+    return true
   }
 
   /** メモを直す（null でメモなし）。変わらなければ何もしない。 */
@@ -241,9 +269,11 @@ class Place(
     record(PlaceLinked(id))
   }
 
-  /** 施設の名前がまだ分かっていないときだけ紐付ける（登録で、分かっている施設情報を上書きしない）。 */
-  fun linkFacilityIfUnnamed(link: FacilityLink, now: Instant) {
-    if (facility?.name == null) linkFacility(link, now)
+  /** 施設の名前がまだ分かっていないときだけ紐付ける（登録・手で足す立ち寄りで、分かっている施設情報を上書きしない）。紐付けたら true。 */
+  fun linkFacilityIfUnnamed(link: FacilityLink, now: Instant): Boolean {
+    if (facility?.name != null) return false
+    linkFacility(link, now)
+    return true
   }
 
   /**
@@ -362,5 +392,31 @@ class Place(
 
   private fun touched(now: Instant) {
     updatedAt = now
+  }
+
+  private fun recordCreated() = record(PlaceCreated(id))
+
+  companion object {
+    /**
+     * 新しい場所（名前・メモ・施設・行きたいなし）を作る（→ [PlaceCreated]）。[id] は保存の前に振ったもの
+     * （`UnitOfWorkScope.newId` → adr/0073）。寄せるか作るかは場所の確保（[PlaceAllocation]）が決める。
+     *
+     * @param anchor 同定に使うアンカー（検出した重心・押した地点・施設の座標）。後から動かさない（→ adr/0023）。
+     */
+    fun create(id: PlaceId, anchor: Coordinate, source: PlaceSource, now: Instant): Place = Place(
+      id = id,
+      anchor = anchor,
+      source = source,
+      name = null,
+      note = null,
+      region = null,
+      facility = null,
+      resolution = null,
+      wish = null,
+      visitedMarkedAt = null,
+      fulfillments = emptyList(),
+      createdAt = now,
+      updatedAt = now,
+    ).also { it.recordCreated() }
   }
 }

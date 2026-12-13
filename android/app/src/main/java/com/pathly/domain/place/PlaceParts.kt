@@ -1,6 +1,7 @@
 package com.pathly.domain.place
 
 import com.pathly.domain.model.PlaceCategory
+import com.pathly.domain.model.PlaceSearchResult
 import com.pathly.domain.model.Priority
 import com.pathly.domain.model.WishFulfillmentSource
 import com.pathly.domain.shared.Coordinate
@@ -51,6 +52,15 @@ data class FacilityLink(
   val address: String? = null,
   val category: PlaceCategory? = null,
   val coordinate: Coordinate? = null,
+)
+
+/** 検索・候補で選んだ施設を、施設の紐付けにする（座標は施設の代表点。表示用）。 */
+fun PlaceSearchResult.toFacilityLink(): FacilityLink = FacilityLink(
+  googlePlaceId = googlePlaceId,
+  name = name,
+  address = address,
+  category = category,
+  coordinate = Coordinate(latitude, longitude),
 )
 
 /**

@@ -19,6 +19,7 @@ import com.pathly.domain.model.Place
 import com.pathly.domain.model.PlaceCategory
 import com.pathly.domain.model.PlaceSource
 import com.pathly.domain.model.Stop
+import com.pathly.domain.place.PlaceAllocation
 import com.pathly.domain.shared.UnitOfWork
 import com.pathly.domain.usecase.MergePlacesUseCase
 import com.pathly.util.Logger
@@ -28,10 +29,10 @@ import javax.inject.Provider
 import javax.inject.Singleton
 
 /**
- * 場所と立ち寄りの 3 つの窓口が共有する、場所の確保・名前解決・同じ施設の自動まとめ・後片付けの処理（→ adr/0049）。
+ * 場所と立ち寄りの窓口が共有する、名前解決・同じ施設の自動まとめの処理（→ adr/0049）。場所を作るのは場所の確保
+ * （`com.pathly.domain.place.PlaceAllocation`）だけ。
  *
- * どれもロックを取らない。呼び出しは書き込みのロック（[SessionWriteLock]）の下で行う
- * （[findOrCreatePlace]・[findOrCreateByGooglePlaceId] は Unit of Work の中から呼ぶ）。
+ * どれもロックを取らない。呼び出しは書き込みのロック（[SessionWriteLock]）の下で行う。
  */
 @Singleton
 class PlaceOperations @Inject constructor(
@@ -47,82 +48,6 @@ class PlaceOperations @Inject constructor(
 ) {
 
   private val logger = Logger("PlaceOperations")
-
-  /**
-   * 近く（[DEDUPE_RADIUS_METERS] 以内）に既存の場所があれば再利用、無ければ新規作成する。
-   *
-   * 記録中は位置バッチごとに（滞在中は毎回）呼ばれるため、以前の「全 place を読んで
-   * 線形走査」は場所が増えるほど重くなっていた。矩形で絞ってから距離判定する。
-   */
-  suspend fun findOrCreatePlace(latitude: Double, longitude: Double, source: PlaceSource = PlaceSource.DETECTED): Long {
-    val existing = placesNear(latitude, longitude).firstOrNull {
-      Geo.distanceMeters(it.latitude, it.longitude, latitude, longitude) <= DEDUPE_RADIUS_METERS
-    }
-    if (existing != null) {
-      // ユーザーが触った場所は自動回収から守るため、DETECTED を USER に昇格する（降格はしない）。
-      if (source == PlaceSource.USER && existing.source != PlaceSource.USER.name) {
-        placeDao.updateSource(existing.id, PlaceSource.USER.name)
-      }
-      return existing.id
-    }
-    return placeDao.insert(PlaceEntity(latitude = latitude, longitude = longitude, source = source.name))
-  }
-
-  suspend fun findOrCreateByGooglePlaceId(
-    googlePlaceId: String,
-    latitude: Double,
-    longitude: Double,
-    source: PlaceSource = PlaceSource.USER,
-  ): Pair<Long, Boolean> {
-    googlePlaceDao.getPlaceIdByGoogleId(googlePlaceId)?.let { existingId ->
-      // 施設の同一性で再利用。ユーザーが触ったので USER に昇格して自動回収から守る。
-      if (source == PlaceSource.USER) placeDao.updateSource(existingId, PlaceSource.USER.name)
-      return existingId to true
-    }
-    // 座標同定はしない（隣接する別施設に相乗りしない）。POI の Google 座標で新規作成する。
-    val id = placeDao.insert(PlaceEntity(latitude = latitude, longitude = longitude, source = source.name))
-    return id to false
-  }
-
-  /**
-   * 手動で足す立ち寄り（手動追加・今ここを立ち寄り）の place を決めて、名前・施設・解決ログを付ける。
-   */
-  suspend fun prepareManualPlace(
-    latitude: Double,
-    longitude: Double,
-    name: String?,
-    googlePlaceId: String?,
-    googleName: String?,
-    forceNewPlace: Boolean,
-    // 解決ログを書いて、以後の自動命名から外すか（今ここを立ち寄りで名前も施設も選ばなかったときは外さない）。
-    markResolved: Boolean = true,
-  ): Long {
-    // 手動追加はユーザーの明示操作なので USER 由来（自動回収から守る）。
-    // POI 候補を選んだ（googlePlaceId あり）ときは施設の同一性で同定（隣接店を分離）。座標は Google 座標。
-    // forceNewPlace（近接確認で「新規」を選択）なら座標同定せず必ず新規。無いときは座標同定にフォールバック。
-    val placeId = when {
-      googlePlaceId != null -> findOrCreateByGooglePlaceId(googlePlaceId, latitude, longitude, PlaceSource.USER).first
-      forceNewPlace -> placeDao.insert(PlaceEntity(latitude = latitude, longitude = longitude, source = PlaceSource.USER.name))
-      else -> findOrCreatePlace(latitude, longitude, PlaceSource.USER)
-    }
-    // 手入力の名前はユーザー名（places.name）として、未命名の place にだけ焼き込む
-    // （他の履歴で既に命名済みの共有 place を上書きしない）。
-    val trimmedName = name?.trim()?.ifBlank { null }
-    if (trimmedName != null && placeDao.getById(placeId)?.name == null) {
-      placeDao.updateName(placeId, trimmedName, Date())
-    }
-    // POI 由来の googlePlaceId があれば google_places に控える。施設名も Google 由来なので
-    // ここに入れる（places.name はユーザーが付けた名前の列。表示は displayName が拾う）。
-    if (googlePlaceId != null && googlePlaceDao.getByPlace(placeId)?.name == null) {
-      googlePlaceDao.upsert(GooglePlaceEntity(placeId, googlePlaceId, googleName))
-    }
-    // 手動追加は「ユーザーが名前を決めた」印として解決ログを残し、以後の自動命名（記録中のライブ検出）で
-    // 勝手に近くの別施設名に上書きされないようにする。名前なしで追加した場合も未命名のまま保つ。
-    if (markResolved && placeResolutionDao.getByPlace(placeId) == null) {
-      placeResolutionDao.upsert(PlaceResolutionEntity(placeId, Date()))
-    }
-    return placeId
-  }
 
   /**
    * 施設の解決の結果。[placeId] は以後その place として扱う id（統合されたら寄せ先の id）。
@@ -185,21 +110,10 @@ class PlaceOperations @Inject constructor(
 
   suspend fun categoryIdOf(category: PlaceCategory?): Long? = googlePlaceCategoryDao.idOf(category)
 
-  /** 同一場所とみなす距離の矩形に入る場所（id 順）。正確な距離判定は呼び出し側で行う。 */
-  private suspend fun placesNear(latitude: Double, longitude: Double): List<PlaceEntity> {
-    val bounds = Geo.boundsAround(latitude, longitude, DEDUPE_RADIUS_METERS)
-    return placeDao.getInBounds(bounds.minLatitude, bounds.maxLatitude, bounds.minLongitude, bounds.maxLongitude)
-  }
-
-  /** [placesNear] の Google 情報つき版（表示名の解決用）。 */
+  /** 同じ場所とみなす距離の矩形に入る場所の、Google 情報つきの行（表示名の解決用。正確な距離は呼び出し側で測る）。 */
   suspend fun namedPlacesNear(latitude: Double, longitude: Double): List<NamedPlaceRow> {
-    val bounds = Geo.boundsAround(latitude, longitude, DEDUPE_RADIUS_METERS)
+    val bounds = Geo.boundsAround(latitude, longitude, PlaceAllocation.SAME_PLACE_RADIUS_METERS)
     return placeDao.getNamedPlacesInBounds(bounds.minLatitude, bounds.maxLatitude, bounds.minLongitude, bounds.maxLongitude)
-  }
-
-  companion object {
-    /** 同一場所とみなす距離（重複排除）。 */
-    const val DEDUPE_RADIUS_METERS = 30.0
   }
 }
 
