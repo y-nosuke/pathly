@@ -286,15 +286,18 @@ class Place(
   }
 
   /**
-   * 同じ施設の相手がいても、施設情報なしで別の場所として残す（→ adr/0037）。以後は聞かず、「未取得」にも数えない。
-   * 確認待ち（[refuseFacility] の記録）でなければ、またはもう残すと決めていれば何もしない。
+   * 同じ施設の相手がいても、施設情報なしで別の場所として残す（→ adr/0037）。以後は聞かず、「未取得」にも数えず、問い合わせ直さない。
+   *
+   * 残す印は場所ごとの決定で、どの施設と別にしたかは持たない（確認待ちの記録があれば、それに印を足す）。
+   * 確認待ちのダイアログからも、場所の編集で施設を選んだ直後（保存の前。まだ記録が無いことがある）のダイアログからも呼ばれる。
+   * 付いている施設情報には触れない。もう残すと決めていれば何もしない。
    *
    * @return 変えたら true（保存が要る）。
    */
-  fun keepSeparate(): Boolean {
-    val current = resolution ?: return false
-    if (current.sameFacilityGooglePlaceId == null || current.keptSeparate) return false
-    resolution = current.copy(keptSeparate = true)
+  fun keepSeparate(now: Instant): Boolean {
+    val current = resolution
+    if (current?.keptSeparate == true) return false
+    resolution = (current ?: FacilityResolution(resolvedAt = now)).copy(keptSeparate = true)
     return true
   }
 

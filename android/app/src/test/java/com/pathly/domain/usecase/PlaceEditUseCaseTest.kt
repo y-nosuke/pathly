@@ -689,6 +689,15 @@ class PlaceEditUseCaseTest {
   }
 
   @Test
+  fun `施設を選んだ直後に別のまま残すと_解決の記録が無い場所にも残す印が付く`() = runTest {
+    places.put(testPlace(1, name = "裏の入口"))
+
+    useCase.keepAsSeparatePlace(1L)
+
+    assertEquals(FacilityResolution(now, keptSeparate = true), places[1]?.resolution)
+  }
+
+  @Test
   fun `場所を読んで保存するまでのほかの書き込みを待ってから残すので_残す印が消えない`() = runTest {
     places.put(testPlace(1, name = "裏の入口", resolution = FacilityResolution(now, sameFacilityGooglePlaceId = "gp-same")))
     val loaded = CompletableDeferred<Unit>()

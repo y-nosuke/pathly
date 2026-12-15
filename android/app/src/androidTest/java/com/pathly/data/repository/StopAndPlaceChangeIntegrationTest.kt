@@ -1089,7 +1089,7 @@ class StopAndPlaceChangeIntegrationTest {
   /** 別の場所として残す（場所の編集と同じく、場所の集約を Unit of Work で書く）。 */
   private suspend fun keepSeparate(placeId: Long) = kit.unitOfWork.run {
     val place = load(kit.places, PlaceId(placeId))!!
-    assertTrue(place.keepSeparate())
+    assertTrue(place.keepSeparate(Instant.now()))
     save(kit.places, place)
   }
 

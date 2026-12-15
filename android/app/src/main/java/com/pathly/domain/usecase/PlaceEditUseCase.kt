@@ -320,7 +320,7 @@ class PlaceEditUseCase @Inject constructor(
   suspend fun keepAsSeparatePlace(placeId: Long) {
     unitOfWork.run {
       val place = load(places, PlaceId(placeId)) ?: return@run
-      if (place.keepSeparate()) save(places, place)
+      if (place.keepSeparate(clock.instant())) save(places, place)
     }
   }
 
