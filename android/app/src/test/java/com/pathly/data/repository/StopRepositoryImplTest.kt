@@ -14,6 +14,7 @@ import com.pathly.domain.model.StopCandidate
 import io.mockk.coEvery
 import io.mockk.coVerify
 import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.withTimeoutOrNull
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -67,6 +68,24 @@ class StopRepositoryImplTest : PlaceStopRepositoryTestBase() {
     // 一覧が空なので検出した立ち寄りがそのまま候補になる。永続化はしない。
     assertEquals(1, result.size)
     coVerify(exactly = 0) { stopDao.insert(any()) }
+  }
+
+  // Places に問い合わせている間は、書き込みのロックを持っていない（→ adr/0067。持ったまま待つと記録中の書き込みまで止まる）。
+  @Test
+  fun detectMissingStops_looksUpNames_withoutHoldingTheWriteLock() = runTest {
+    coEvery { smoothedPointDao.getByTrack(1L) } returns finishedVisitPoints()
+    coEvery { stopDao.getByTrack(1L) } returns emptyList()
+    var lockWasFree: Boolean? = null
+    coEvery { resolver.resolve(any(), any()) } coAnswers {
+      // ロックを持ったままなら取れずに時間切れになる（再入できないため）。
+      lockWasFree = withTimeoutOrNull(1_000L) { session.withLock { true } } ?: false
+      PlacesNameResolver.Outcome.Found("カフェ", "住所", null, "gp-1", 35.5, 139.5)
+    }
+
+    val result = stops.detectMissingStops(1L)
+
+    assertEquals(true, lockWasFree)
+    assertEquals("カフェ", result.single().name)
   }
 
   @Test

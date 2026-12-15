@@ -131,7 +131,7 @@ class RoomTrackRepositoryTest {
   fun departureBeforeArrival_inOldRows_isReadAsZeroLengthStay() = runTest {
     val id = newTrackWithStops()
     val row = stopRows(id).first()
-    // 古い版・読み込んだデータの逆転した行（今の道では作れない）。
+    // 古い版・読み込んだデータの逆転した行（今の書き込みでは作れない）。
     database.stopDao().insert(row.copy(id = 0, arrivalTime = Date.from(at(100)), departureTime = Date.from(at(90))))
 
     val stop = loaded(id)!!.stops.last()

@@ -67,8 +67,7 @@ class UnitOfWork @Inject constructor(
    * 戻せなかったとき（控えを取った後の書き込みが、控えの中の新しい集約を指していて、消すと外部キーの違反になる など）は、
    * 何も戻さずに控えを捨てて false（画面は「戻せなかった」と出す）。
    *
-   * 控えを捨てる判断は Unit of Work を通る書き込みしか見ない。**移している間は、今の道（Unit of Work を通らない Repository）でも書く集約を、
-   * 控えを取る操作で書かない**（今の道で書いた新しい変更を、取り消しが前の姿で上書きして消してしまう）。
+   * 控えを捨てる判断は Unit of Work を通る書き込みしか見ない（集約の表を書くのは Unit of Work を通る道だけなので、それで足りる）。
    */
   suspend fun undo(token: UndoToken): Boolean = lock.withLock { inner.undo(token) }
 

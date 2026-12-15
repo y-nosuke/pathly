@@ -70,7 +70,6 @@ abstract class PlaceStopRepositoryTestBase {
 
   protected val places = PlaceRepositoryImpl(
     placeDao,
-    placeResolutionDao,
     resolver,
   )
 

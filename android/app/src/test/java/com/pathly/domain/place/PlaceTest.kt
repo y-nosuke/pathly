@@ -367,6 +367,28 @@ class PlaceTest {
   }
 
   @Test
+  fun `確認待ちの場所を別のまま残すと_残す印が付き_どの施設かは覚えたまま`() {
+    val place = testPlace()
+    place.refuseFacility("gp-1", t0)
+
+    assertTrue(place.keepSeparate())
+
+    assertEquals(FacilityResolution(t0, sameFacilityGooglePlaceId = "gp-1", keptSeparate = true), place.resolution)
+    assertFalse("もう残すと決めていれば何もしない", place.keepSeparate())
+  }
+
+  @Test
+  fun `確認待ちでない場所は別のまま残せない`() {
+    val unresolved = testPlace()
+    assertFalse(unresolved.keepSeparate())
+    assertNull(unresolved.resolution)
+
+    val resolved = testPlace(resolution = FacilityResolution(t0))
+    assertFalse(resolved.keepSeparate())
+    assertEquals(FacilityResolution(t0), resolved.resolution)
+  }
+
+  @Test
   fun `施設名が分かっていれば登録で施設情報を上書きしない`() {
     val place = testPlace(facility = FacilityLink("gp-1", "神社", "住所"))
 

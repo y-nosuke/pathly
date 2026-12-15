@@ -104,7 +104,7 @@ class RoomTrackRepository @Inject constructor(
   private fun StopEntity.toStop(): Stop = Stop(
     id = StopId(id),
     placeId = PlaceId(placeId),
-    // 到着が出発より後の行は、今の道では作れないが、古い版や読み込んだデータにあっても経路ごと読めなくしない（出発を到着に揃えて読む）。
+    // 到着が出発より後の行は、今の書き込みでは作れないが、古い版や読み込んだデータにあっても経路ごと読めなくしない（出発を到着に揃えて読む）。
     period = StayPeriod.of(arrivalTime, if (departureTime.before(arrivalTime)) arrivalTime else departureTime),
     note = Note.of(note),
     createdAt = createdAt.toInstant(),

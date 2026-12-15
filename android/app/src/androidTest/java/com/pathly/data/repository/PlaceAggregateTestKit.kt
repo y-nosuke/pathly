@@ -124,7 +124,7 @@ class PlaceAggregateTestKit(
   val resolveRegion = ResolvePlaceRegionUseCase(unitOfWork, places, regionLookup, clock)
   val outboxProcessor = OutboxProcessor(database.outboxDao(), resolveName, resolveRegion)
 
-  /** 計画の読み出しと書き込みを、前の窓口と同じ形で呼ぶもの（テストを読みやすくするため）。 */
+  /** 計画の読み出しと書き込みを、1 つの窓口の形で呼ぶもの（テストを読みやすくするため）。 */
   val planWindow = PlanTestWindow(planQueries, planEdit)
 }
 

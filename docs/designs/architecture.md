@@ -114,21 +114,21 @@ UseCase を呼ぶだけの ViewModel の関数でも、確認待ち・結果の�
 依存を反転させ、domain を技術（Room/Places）から独立させる。テストでは Repository をモックして
 ViewModel・UseCase を単体テストできる（[testing.md](./testing.md)）。
 
-### 場所と立ち寄りの今の窓口は、書き込みのロックを 1 つ共有する
+### 場所と立ち寄りの読み出しの窓口
 
-場所と立ち寄りの書き込みは集約（場所・経路・記録中）と Unit of Work に移っている（→ [ADR-0068](../adr/0068-aggregates-place-track-plan-recording.md)・
-[domain-model.md](domain-model.md)）。まだ残っている今の窓口（domain のインターフェース。→ [ADR-0049](../adr/0049-split-place-repository-by-responsibility.md)）は 2 つ。
+場所と立ち寄りの書き込みは、すべて集約（場所・経路・記録中）と Unit of Work を通る（→ [ADR-0068](../adr/0068-aggregates-place-track-plan-recording.md)・
+[domain-model.md](domain-model.md)）。読み出しの窓口（domain のインターフェース。→ [ADR-0049](../adr/0049-split-place-repository-by-responsibility.md)）は 2 つ。
 
-- `StopRepository` … 記録された立ち寄りの読み出しと再解析（記録中は検出の到達点より前だけを候補にする）。
-- `PlaceRepository` … 場所の読み出し・近くの場所・名前の取得。場所をまとめる・消すはアプリケーションサービス（`MergePlacesUseCase`・`DeletePlaceUseCase`）。
+- `StopRepository` … 記録された立ち寄りの読み出しと再解析の候補（記録中は検出の到達点より前だけを候補にする）。
+- `PlaceRepository` … 場所の読み出し・近くの場所・確認待ち。場所を書き換える操作は、すべてアプリケーションサービス（`PlaceEditUseCase`・`MergePlacesUseCase`・`DeletePlaceUseCase` など）。
 
 記録中の立ち寄り（検出・「今ここを立ち寄り」・立ち寄り中の直し）は記録中の集約（`Recording`）と `RecordingUseCase`・`LiveStopUseCase`、
 画面の「立ち寄り中」は `RecordingQueries` が読む。
 
-今の窓口と Unit of Work は、**書き込みのロック 1 つ**（`data/repository/SessionWriteLock`。domain の `WriteLock`）を共有する。
-`PlaceOperations` は窓口が共有する読み出しの処理（場所の表示名など）。`Mutex` は再入できないので、
-**ロックを持ったまま別の窓口の公開メソッドや Unit of Work を呼ばない**。名前・地域の解決（ネットワーク）はロックの外で引く
-（→ [ADR-0074](../adr/0074-place-resolution-outbox.md)）。
+書き込みのロックは 1 つ（`data/repository/SessionWriteLock`。domain の `WriteLock`）で、Unit of Work が使う。再解析の候補も、DB を同じ時点の姿で
+読むために取る。`PlaceOperations` は窓口が共有する読み出しの処理（近くの命名済みの場所など）。`Mutex` は再入できないので、
+**ロックを持ったまま別の窓口の公開メソッドや Unit of Work を呼ばない**。**ロックを持ったまま通信しない**。名前・地域の解決・再解析の候補の名前
+（ネットワーク）はロックの外で引く（→ [ADR-0074](../adr/0074-place-resolution-outbox.md)）。
 
 ### 編集を溜めて保存する画面は、下書き・保存中・戻りの待ちの形にそろえる
 

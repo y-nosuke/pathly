@@ -285,6 +285,19 @@ class Place(
     record(PlaceLinked(id))
   }
 
+  /**
+   * 同じ施設の相手がいても、施設情報なしで別の場所として残す（→ adr/0037）。以後は聞かず、「未取得」にも数えない。
+   * 確認待ち（[refuseFacility] の記録）でなければ、またはもう残すと決めていれば何もしない。
+   *
+   * @return 変えたら true（保存が要る）。
+   */
+  fun keepSeparate(): Boolean {
+    val current = resolution ?: return false
+    if (current.sameFacilityGooglePlaceId == null || current.keptSeparate) return false
+    resolution = current.copy(keptSeparate = true)
+    return true
+  }
+
   // ---- 地域 ----
 
   /** 引いた地域を入れる（→ adr/0029）。 */

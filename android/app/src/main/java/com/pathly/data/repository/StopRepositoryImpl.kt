@@ -34,31 +34,35 @@ class StopRepositoryImpl @Inject constructor(
 
   override fun getStopsForTrack(trackId: Long): Flow<List<Stop>> = stopDao.getStopsWithPlaceByTrack(trackId).map { list -> list.map { it.toStop() } }
 
-  override suspend fun detectMissingStops(trackId: Long): List<StopCandidate> = writeLock.withLock {
-    val smoothed = smoothedPointDao.getByTrack(trackId).map { it.toGpsPoint() }
-    // 記録中（記録中の集約がある。中断した経路も）は、記録中の検出が受け持つ末尾（到達点より後）を候補から外し、
-    // 確定済みの「過去」だけを対象にする。これで「立ち寄り中」や、あとで記録中の検出が確定保存する区間との二重登録を防ぐ。
-    // 到達点（＝最後に確定した立ち寄りの出発）以前なら、記録中に誤って消した立ち寄りも候補に出せる。
-    // 到達点がまだ無ければ、記録中は何も候補にしない。終えた経路は記録中の集約が無いので全点が対象。
-    val boundaryMillis = recordingDao.get(trackId)?.let { it.detectionBoundary?.time ?: Long.MIN_VALUE }
-    val detected = StopDetector.detect(smoothed).let { list ->
-      if (boundaryMillis != null) list.filter { it.departureTime.time <= boundaryMillis } else list
+  /**
+   * DB を読んで候補を出し、近くの命名済みの場所から名前を借りるところまでを書き込みのロックの中で行う（同じ時点の姿で比べるため）。
+   * **Places で名前を引くのはロックを放した後**（ロックを持ったまま通信すると、記録中の書き込みまで止まる → adr/0067）。
+   */
+  override suspend fun detectMissingStops(trackId: Long): List<StopCandidate> {
+    val candidates = writeLock.withLock {
+      val smoothed = smoothedPointDao.getByTrack(trackId).map { it.toGpsPoint() }
+      // 記録中（記録中の集約がある。中断した経路も）は、記録中の検出が受け持つ末尾（到達点より後）を候補から外し、
+      // 確定済みの「過去」だけを対象にする。これで「立ち寄り中」や、あとで記録中の検出が確定保存する区間との二重登録を防ぐ。
+      // 到達点（＝最後に確定した立ち寄りの出発）以前なら、記録中に誤って消した立ち寄りも候補に出せる。
+      // 到達点がまだ無ければ、記録中は何も候補にしない。終えた経路は記録中の集約が無いので全点が対象。
+      val boundaryMillis = recordingDao.get(trackId)?.let { it.detectionBoundary?.time ?: Long.MIN_VALUE }
+      val detected = StopDetector.detect(smoothed).let { list ->
+        if (boundaryMillis != null) list.filter { it.departureTime.time <= boundaryMillis } else list
+      }
+      val existing = stopDao.getByTrack(trackId)
+      // 既存の立ち寄りと時間帯が重なる候補は「一覧に有る」とみなして除外する（非破壊・追加提案）。
+      val missing = detected.filter { candidate -> existing.none { timeOverlaps(candidate, it) } }
+      missing.map { it to reusedName(it) }
     }
-    val existing = stopDao.getByTrack(trackId)
-    // 既存の立ち寄りと時間帯が重なる候補は「一覧に有る」とみなして除外する（非破壊・追加提案）。
-    val missing = detected.filter { candidate -> existing.none { timeOverlaps(candidate, it) } }
     // 追加前の判断用に表示名を用意する（永続化はしない）。
-    missing.map { resolveCandidate(it) }
+    return candidates.map { (detected, reused) -> reused ?: lookUpName(detected) }
   }
 
   /**
-   * 候補に表示名を添える。近く（30m）に命名済み place があれば無料で再利用し、無ければ
-   * オンライン時のみ Places で1回引く。オフライン／POI無しは名前 null。永続化はしない。
+   * 近く（30m）に「名前のある」place（自分の名前 or Google 名）があれば、その名前を無料で借りた候補を返す（無ければ null）。
+   * 近傍だけを Google 情報つきの1クエリで取る（以前は全件を読み、place ごとに google_places を引き直す N+1 になっていた）。
    */
-  private suspend fun resolveCandidate(d: DetectedStop): StopCandidate {
-    // 近く（30m）に「名前のある」place（自分の名前 or Google 名）があれば無料で再利用する。
-    // 近傍だけを Google 情報つきの1クエリで取る（以前は全件を読み、place ごとに
-    // google_places を引き直す N+1 になっていた）。
+  private suspend fun reusedName(d: DetectedStop): StopCandidate? {
     for (place in places.namedPlacesNear(d.latitude, d.longitude)) {
       if (Geo.distanceMeters(place.latitude, place.longitude, d.latitude, d.longitude) > PlaceAllocation.SAME_PLACE_RADIUS_METERS) continue
       val name = place.name ?: place.googleName
@@ -74,20 +78,23 @@ class StopRepositoryImpl @Inject constructor(
         )
       }
     }
-    return when (val outcome = placesNameResolver.resolve(d.latitude, d.longitude)) {
-      is PlacesNameResolver.Outcome.Found ->
-        StopCandidate(
-          d,
-          outcome.name,
-          outcome.address,
-          outcome.category,
-          outcome.googlePlaceId,
-          outcome.latitude,
-          outcome.longitude,
-        )
+    return null
+  }
 
-      PlacesNameResolver.Outcome.NoMatch, PlacesNameResolver.Outcome.NotAttempted -> StopCandidate(d)
-    }
+  /** オンライン時のみ Places で1回引いて名前を添える。オフライン／POI無しは名前 null。**ロックの外で呼ぶ**。 */
+  private suspend fun lookUpName(d: DetectedStop): StopCandidate = when (val outcome = placesNameResolver.resolve(d.latitude, d.longitude)) {
+    is PlacesNameResolver.Outcome.Found ->
+      StopCandidate(
+        d,
+        outcome.name,
+        outcome.address,
+        outcome.category,
+        outcome.googlePlaceId,
+        outcome.latitude,
+        outcome.longitude,
+      )
+
+    PlacesNameResolver.Outcome.NoMatch, PlacesNameResolver.Outcome.NotAttempted -> StopCandidate(d)
   }
 
   /** 検出候補と既存の立ち寄りの滞在時間帯が重なるか（重なれば同じ訪問とみなす）。 */
