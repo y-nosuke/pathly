@@ -25,6 +25,13 @@ CI（`android-build.yml`）と同じ Play なしの `google_apis`・API 36・x86
 カメラ・音・使わないセンサーは切ってある（GPS と加速度センサーは残す）。地図に要る Play 開発者サービスは入っている。
 名前・イメージは `emulator-lib.sh`、設定は `create-test-avd.sh` が正。
 
+- **Play 開発者サービス（GMS）は古いまま更新されない**（Play ストアが無い。rev 7 は 25.26.35、スマホは毎月更新される）。
+  古い地図の部品はネットに出るときに Apache HTTP を使うので、アプリの manifest で `org.apache.http.legacy` を宣言してある
+  （宣言を外すと、ネットにつないだまま起動して 30 秒ほどで `NoClassDefFoundError: org/apache/http/ProtocolVersion` で落ちる。#382）。暫定策で、イメージを替えて外すのは #404。
+  ネットにつないだまま触り、地図のタイルや Places の候補も見られる。
+- スマホでは起きず、エミュレータでだけ落ちるもの（`dynamite_mapsdynamite` などの GMS の部品の中）は、まず GMS の版の差を疑う
+  （`$ADB -s <シリアル> shell dumpsys package com.google.android.gms | grep versionName` を両方で見比べる）。
+
 起動の直後は重い（load が数十まで上がり、ランチャーや systemui の「応答なし」がテストのフォーカスを奪う。#364）。
 このため、**冷えた状態から起動して落ち着くまで待った状態を、スナップショット `pathly_test` に保存してあり**、
 `run-instrumented.sh` は毎回そこから起動する（`-snapshot pathly_test -no-snapshot-save`。動いていればそこに戻す）。

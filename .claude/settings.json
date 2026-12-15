@@ -64,8 +64,7 @@
       "Bash(git push origin main*)",
       "PowerShell(git push origin main*)",
       "Bash(gh pr merge *)",
-      "PowerShell(gh pr merge *)",
-      "mcp__ccd_pr__set_auto_merge"
+      "PowerShell(gh pr merge *)"
     ],
     "allow": [
       "Bash(git add *)",
@@ -116,6 +115,7 @@
       "mcp__Claude_in_Chrome__read_network_requests",
       "mcp__ccd_pr__get_status",
       "mcp__ccd_pr__set_monitor",
+      "mcp__ccd_pr__set_auto_merge",
       "Bash(gh run watch *)",
       "Bash(gh label list *)",
       "mcp__Claude_Browser__find",
