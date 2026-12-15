@@ -4,7 +4,7 @@ import com.pathly.domain.shared.DomainEvent
 import com.pathly.domain.shared.PlaceId
 
 // 場所の集約（[Place]）が出すイベント（→ docs/designs/domain-model.md の「場所」）。
-// 受けるポリシーは [PlaceMerged]・[PlaceDeleted] だけ（→ docs/designs/domain-model.md の「ポリシー」）。ほかはアウトボックス（#369）が足す。
+// 受けるポリシーは [PlaceCreated]・[PlaceMerged]・[PlaceDeleted] だけ（→ docs/designs/domain-model.md の「ポリシー」）。
 
 /** 場所の集約が出すイベント。 */
 sealed interface PlaceEvent : DomainEvent {
@@ -12,7 +12,7 @@ sealed interface PlaceEvent : DomainEvent {
 }
 
 /**
- * 作った（→ [Place.create]）。地域・名前はまだ無い。地域の解決を積むポリシーは #369 が足す。
+ * 作った（→ [Place.create]）。地域・名前はまだ無い。地域の解決をアウトボックスに積む（`RequestPlaceRegionPolicy` → adr/0074）。
  */
 data class PlaceCreated(override val placeId: PlaceId) : PlaceEvent
 

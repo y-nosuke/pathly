@@ -173,11 +173,12 @@ class Recording(
   /** 確定した、手で始めた立ち寄り中。[persist] が false（やめたもの）なら保存しない。 */
   private class ManualFinish(val stay: ManualStay, val persist: Boolean)
 
-  /** 検出の立ち寄り中に確保した場所を覚える（ポリシーから → [StopStarted]）。その滞在がもう終わっていれば何もしない。 */
+  /** 検出の立ち寄り中に確保した場所を覚える（ポリシーから → [StopStarted]。覚えたら [StayPlaceAssigned]）。その滞在がもう終わっていれば何もしない。 */
   fun assignStayPlace(arrival: Instant, placeId: PlaceId) {
     val stay = detectedStay ?: return
     if (stay.period.arrival != arrival || stay.placeId != null) return
     detectedStay = stay.copy(placeId = placeId)
+    record(StayPlaceAssigned(id, placeId))
   }
 
   // ---- 今ここを立ち寄り・直す・やめる ----
@@ -211,6 +212,7 @@ class Recording(
       note = manual?.note,
       dismissed = false,
     )
+    record(StayPlaceAssigned(id, placeId))
   }
 
   /** 立ち寄り中のメモを付ける・直す（null で消す）。確定した立ち寄りに入る。立ち寄り中でなければ何もしない。 */

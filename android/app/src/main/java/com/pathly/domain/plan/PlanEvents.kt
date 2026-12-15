@@ -29,5 +29,5 @@ data class PlanSaved(
 /** 保存の外で状態が変わった（手で完了・中止・取り消し、記録の開始の結び付け、外した、経路が消えた）。 */
 data class PlanStatusChanged(val planId: PlanId, val transition: PlanStatusTransition) : DomainEvent
 
-/** 計画を消した。受けるポリシーはまだ無い（アウトボックスは #369）。 */
+/** 計画を消した。受けるポリシーはまだ無い。 */
 data class PlanDeleted(val planId: PlanId) : DomainEvent

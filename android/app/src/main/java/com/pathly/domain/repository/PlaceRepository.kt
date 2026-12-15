@@ -9,9 +9,9 @@ import kotlinx.coroutines.flow.Flow
 
 /**
  * 場所（places）の登録・同定・命名・まとめるを担う。
- * 命名は「記録中（自動）」「場所を取得ボタン」「オンライン復帰後のキャッチアップ」で行う。
+ * 名前を Places から引くのは `ResolvePlaceNameUseCase`（アウトボックス・「場所を取得」→ adr/0074）。
  * 立ち寄りは [StopRepository]、記録中の立ち寄り中は記録中の集約（`RecordingUseCase`・`RecordingQueries`）。
- * 詳細は docs/designs/places-and-stops.md を参照。分け方は adr/0049。
+ * 詳細は docs/designs/places.md・stops.md を参照。分け方は adr/0049。
  */
 interface PlaceRepository {
 
@@ -42,14 +42,6 @@ interface PlaceRepository {
   suspend fun nearbyPois(latitude: Double, longitude: Double): List<PlaceSearchResult>
 
   /**
-   * その経路の未取得（googlePlaceId 無し）の place を Places で取り直す（手動「場所を取得」）。
-   *
-   * 返すのは「**同じ施設を既に他の場所が持っていたため、施設情報を付けなかった**」件数
-   * （→ adr/0025）。押しても何も起きなかったように見えるので、呼び出し側で理由を伝えるために使う。
-   */
-  suspend fun resolveUnresolvedNames(trackId: Long): Int
-
-  /**
    * ある経路の場所のうち、同じ施設の相手がいて、まとめるか別のまま残すかをまだ決めていないもの
    * （経路詳細の「確認待ち」 → adr/0037）。決めたり相手が消えたりすると外れる。
    */
@@ -60,12 +52,4 @@ interface PlaceRepository {
    * 以後は聞かず、「未取得」にも数えず、Google に問い合わせ直さない。
    */
   suspend fun keepAsSeparatePlace(placeId: Long)
-
-  /**
-   * 全経路で、まだ一度も解決していない立ち寄り場所をまとめて名前解決する（オンライン復帰後のキャッチアップ）。
-   * オフライン記録などで未解決のまま残った place を拾う。オフライン時は各 place で no-op（課金なし）。
-   *
-   * **失敗時は例外を投げる**（再試行するかは呼び出し元が決める）。
-   */
-  suspend fun resolveAllUnresolvedNames()
 }

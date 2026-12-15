@@ -7,7 +7,7 @@ import com.pathly.domain.shared.TrackId
 
 // 経路の集約（[Track]）が出すイベント（→ docs/designs/domain-model.md の「経路」）。立ち寄りの変化は [StopsChanged]。
 
-/** 名前・お気に入りを変えた。受けるポリシーはまだ無い（アウトボックスは #369）。 */
+/** 名前・お気に入りを変えた。受けるポリシーはまだ無い。 */
 data class TrackEdited(val trackId: TrackId) : DomainEvent
 
 /** 記録を終えた（→ adr/0021）。受けるポリシーはまだ無い（計画は #366、記録の集約は #368）。 */

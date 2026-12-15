@@ -38,13 +38,22 @@ interface UnitOfWorkScope {
   suspend fun <ID : Any, A : AggregateRoot<ID>> delete(repository: AggregateRepository<ID, A>, aggregate: A)
 
   /**
+   * 後で処理するイベントを積む（→ [DeferredEvent]）。登録された削除の後・コミットの前にアウトボックスに書き、コミットの後に処理を予約する。
+   * 同じイベントを何度積んでも 1 つ。
+   */
+  fun defer(event: DeferredEvent)
+
+  /** アウトボックスの [event] が済んだ（コミットと同じトランザクションで消す）。処理の結果を書くアプリケーションサービスが呼ぶ。 */
+  fun completeDeferred(event: DeferredEvent)
+
+  /**
    * 取り消しのときに、集約を戻すのと同じトランザクションで行う手順を足す。
    * ポリシーが集約の外に書き足した行（計画の版・状態の変化など）を消すために使う。控えを取る操作（[UnitOfWork.runUndoable]）でだけ使われる。
    */
   fun onUndo(step: suspend () -> Unit)
 
   /**
-   * コミットの後に 1 回だけ行う（ロックはまだ持っている）。コミットの後の名前の解決・ワーカーの予約・メモリの状態の差し替えに使う。
+   * コミットの後に 1 回だけ行う（ロックはまだ持っている）。メモリの状態の差し替えなどに使う。
    * ここで失敗してもコミットは戻らない（ログに残す）。
    */
   fun afterCommit(action: suspend () -> Unit)

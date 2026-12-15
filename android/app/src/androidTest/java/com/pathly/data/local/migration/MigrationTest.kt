@@ -857,6 +857,57 @@ class MigrationTest {
   }
 
   @Test
+  fun migrate30To31_queuesPlacesNotYetResolved() {
+    helper.createDatabase(TEST_DB, 30).apply {
+      fun place(id: Int, regionResolvedAt: String = "NULL") = execSQL("INSERT INTO places (id, name, latitude, longitude, note, source, createdAt, updatedAt, regionResolvedAt) VALUES ($id, NULL, 35.0, 135.0, NULL, 'DETECTED', 0, 0, $regionResolvedAt)")
+      place(1) // 立ち寄りあり・名前を引いていない
+      place(2) // 立ち寄りあり・名前を引いた
+      place(3) // 立ち寄りなし（行きたいに座標だけで登録した場所など）
+      place(4) // 記録中の立ち寄り中が使っている
+      place(5, regionResolvedAt = "1") // 地域を引いた
+      execSQL("INSERT INTO gps_tracks (id, startTime, endTime, isActive, isFavorite, createdAt, updatedAt) VALUES (10, 0, NULL, 1, 0, 0, 0)")
+      execSQL("INSERT INTO stops (id, placeId, trackId, arrivalTime, departureTime, note, createdAt) VALUES (21, 1, 10, 0, 10, NULL, 0)")
+      execSQL("INSERT INTO stops (id, placeId, trackId, arrivalTime, departureTime, note, createdAt) VALUES (22, 2, 10, 20, 30, NULL, 0)")
+      execSQL("INSERT INTO place_resolutions (placeId, resolvedAt, sameFacilityGooglePlaceId, keptSeparate) VALUES (2, 0, NULL, 0)")
+      execSQL(
+        "INSERT INTO recordings (trackId, detectionBoundary, detectedVisible, manualPlaceId, manualArrival, manualCreatedPlace, manualDismissed) " +
+          "VALUES (10, NULL, 0, 4, 40, 1, 0)",
+      )
+      close()
+    }
+
+    // 表・索引・外部キーの DDL が Room の生成物とずれていればここで失敗する。
+    val db = helper.runMigrationsAndValidate(TEST_DB, 31, true, DatabaseMigrations.MIGRATION_30_31)
+
+    val queued = mutableListOf<String>()
+    db.query("SELECT type, placeId FROM outbox_events ORDER BY id").use {
+      while (it.moveToNext()) queued += "${it.getString(0)}:${it.getLong(1)}"
+    }
+    assertEquals(
+      "名前は立ち寄り・立ち寄り中に使われた未解決の場所、地域は未解決の場所の全部（→ adr/0074）",
+      listOf(
+        "RESOLVE_PLACE_NAME:1",
+        "RESOLVE_PLACE_NAME:4",
+        "RESOLVE_PLACE_REGION:1",
+        "RESOLVE_PLACE_REGION:2",
+        "RESOLVE_PLACE_REGION:3",
+        "RESOLVE_PLACE_REGION:4",
+      ),
+      queued,
+    )
+    db.execSQL("PRAGMA foreign_keys = ON")
+    // 場所を消すと、その場所のイベントも消える（CASCADE）。同じ種類・場所は 2 つ積まない。
+    db.execSQL("INSERT OR IGNORE INTO outbox_events (type, placeId, createdAt) VALUES ('RESOLVE_PLACE_NAME', 1, 0)")
+    db.execSQL("DELETE FROM stops WHERE placeId = 1")
+    db.execSQL("DELETE FROM places WHERE id = 1")
+    db.query("SELECT COUNT(*) FROM outbox_events WHERE placeId = 1").use {
+      assertTrue(it.moveToFirst())
+      assertEquals(0, it.getInt(0))
+    }
+    db.close()
+  }
+
+  @Test
   fun migrate29To30_createsRecordingsForTracksBeingRecorded() {
     helper.createDatabase(TEST_DB, 29).apply {
       execSQL("INSERT INTO places (id, name, latitude, longitude, note, source, createdAt, updatedAt) VALUES (1, '場所', 35.0, 135.0, NULL, 'USER', 0, 0)")

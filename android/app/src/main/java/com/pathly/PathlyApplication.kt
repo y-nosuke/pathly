@@ -10,10 +10,9 @@ import com.google.android.libraries.places.api.Places
 import com.pathly.data.backup.DataBackupManager
 import com.pathly.data.crash.CrashHandler
 import com.pathly.data.crash.CrashReportStore
-import com.pathly.data.local.dao.PlaceRegionDao
+import com.pathly.data.outbox.RoomOutbox
 import com.pathly.data.settings.MaintenanceStore
-import com.pathly.data.work.PlaceNameCatchUpWorker
-import com.pathly.data.work.PlaceRegionCatchUpWorker
+import com.pathly.data.work.OutboxWorker
 import com.pathly.domain.model.TrackSmoother
 import com.pathly.domain.repository.GpsTrackRepository
 import com.pathly.util.Logger
@@ -21,8 +20,6 @@ import dagger.hilt.android.HiltAndroidApp
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
-import kotlinx.coroutines.flow.distinctUntilChanged
-import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import javax.inject.Inject
 
@@ -34,7 +31,7 @@ class PathlyApplication :
 
   private val logger = Logger("PathlyApplication")
 
-  // オフライン記録などで未解決のまま残った立ち寄り場所を、起動時にまとめて名前解決する（キャッチアップ）ためのスコープ。
+  // 起動時にアウトボックスを状態と突き合わせる（まだ引いていない名前・地域を積み直す → adr/0074）ためのスコープ。
   private val appScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
   @Inject
@@ -47,7 +44,7 @@ class PathlyApplication :
   lateinit var workerFactory: HiltWorkerFactory
 
   @Inject
-  lateinit var placeRegionDao: PlaceRegionDao
+  lateinit var outbox: RoomOutbox
 
   @Inject
   lateinit var crashReportStore: CrashReportStore
@@ -80,18 +77,11 @@ class PathlyApplication :
       logger.w("GOOGLE_MAPS_API_KEY is blank; Places naming disabled")
     }
 
-    // オフライン記録で未解決のまま残った立ち寄り場所の名前解決を予約する。
+    // 名前・地域をまだ引いていない場所の仕事をアウトボックスに積み直し、残っていれば処理を予約する（→ adr/0074）。
+    // 取り消しで戻した場所・読み込んだファイルの場所のように、イベントを通らずに残ったものを拾う。
     // ネットワーク接続を制約にしているので、いま繋がっていなくても復帰した時点で走る。
-    PlaceNameCatchUpWorker.enqueue(this)
-
-    // 地域（都道府県・市区町村）をまだ引いていない場所が出てきたら、引くのを予約する（→ adr/0029）。
-    // 場所は記録中にも増えるので、起動時だけでなく数を見続ける。0 → 1 以上に変わったときだけ予約する。
-    appScope.launch {
-      placeRegionDao.observeUnresolvedCount()
-        .map { it > 0 }
-        .distinctUntilChanged()
-        .collect { hasUnresolved -> if (hasUnresolved) PlaceRegionCatchUpWorker.enqueue(this@PathlyApplication) }
-    }
+    OutboxWorker.cancelLegacyWork(this)
+    appScope.launch { outbox.reconcile() }
 
     // 保存済みのデータに対する一度きりの修復。距離を埋めてから補正点を作り直す順にする
     // （作り直しは距離も焼き直すので、逆だと二度手間になる）。

@@ -49,24 +49,7 @@ class PlaceEditSaveTransactionTest {
       .allowMainThreadQueries()
       .build()
     kit = PlaceAggregateTestKit(database)
-    val session = kit.session
-    val resolver = PlacesNameResolver(context)
-    val placeOperations = PlaceOperations(
-      database.placeDao(),
-      database.placeResolutionDao(),
-      database.googlePlaceDao(),
-      database.googlePlaceCategoryDao(),
-      resolver,
-      { kit.unitOfWork },
-      { kit.mergePlaces },
-    )
-    val placeRepository = PlaceRepositoryImpl(
-      database.placeDao(),
-      database.placeResolutionDao(),
-      resolver,
-      placeOperations,
-      session,
-    )
+    val placeRepository = PlaceRepositoryImpl(database.placeDao(), database.placeResolutionDao(), PlacesNameResolver(context))
     wishlistRepository = WishlistRepositoryImpl(
       database.wishlistFulfillmentDao(),
       database.placeDao(),

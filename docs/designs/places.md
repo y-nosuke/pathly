@@ -162,8 +162,8 @@ API キー（地図と共用）を**そのまま安全に**使えるため。
 | 同じ施設を他が持つ | 行・ID null・相手の施設 ID  | しない       | しない（確認待ち。相手が消えたらできる） |
 | 別の場所として残す | 行・ID null・`keptSeparate` | しない       | しない                                   |
 
-未解決のまま残った place は `data/work/PlaceNameCatchUpWorker`（WorkManager・**ネットワーク接続を制約**）が
-まとめて拾う。起動時に予約するだけなので、いま圏外でも通信が戻った時点で OS が走らせる。
+名前を引くことは、立ち寄り・立ち寄り中に場所が使われたときにアウトボックスに積み、`data/work/OutboxWorker`（WorkManager・**ネットワーク接続を制約**）が
+引く（→ [ADR-0074](../adr/0074-place-resolution-outbox.md)）。いま圏外でも、通信が戻った時点で OS が走らせる。起動のたびに、まだ引いていない place を積み直す。
 
 解決できたら、施設の名前・住所・カテゴリ・**座標**を `google_places` に書く。手動の紐付け
 （`linkPlaceToGoogle`）も同じ列を上書きする。**どちらも `places` は触らない**（名前も座標も）。
@@ -212,7 +212,7 @@ Intent で Google アプリ／Web に切り替える（API 呼び出しではな
 | 射影            | `PlaceWithWishlist.kt`, `NamedPlaceRow.kt`, `PlaceVisitRow.kt`                                              |
 | DAO             | `data/local/dao/PlaceDao.kt`, `GooglePlaceDao.kt`, `PlaceResolutionDao.kt`, `WishlistDao.kt`                |
 | Places 呼び出し | `data/places/PlacesNameResolver.kt`（Nearby）, `PlacesTextSearcher.kt`（Autocomplete＋fetchPlace）          |
-| キャッチアップ  | `data/work/PlaceNameCatchUpWorker.kt`                                                                       |
+| 後で引く        | `domain/usecase/ResolvePlaceNameUseCase.kt`, `data/outbox/`, `data/work/OutboxWorker.kt`                    |
 | UseCase         | `domain/usecase/PlaceEditUseCase.kt`（登録・近接確認・紐付け・編集の差分適用を 3 画面で共有）               |
 | 編集の部品      | `presentation/places/PlaceEditActions.kt`（確認待ち・結果の一言・削除の取り消しまで含めて 3 画面で共有）    |
 | 編集の UI       | `presentation/places/PlaceEditHost.kt`（`PlaceEditUi`・場所シートと近接確認・削除の取り消しのつなぎ込み）   |

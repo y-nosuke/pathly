@@ -207,7 +207,9 @@ class UnitOfWorkTest {
   private val mirrorPolicy = MirrorPolicy(mirrors, db)
   private val auditPolicy = AuditPolicy(db)
 
-  private fun unitOfWork(vararg policies: Policy) = UnitOfWork(lock, FakeTransactionRunner(db), linkedSetOf(*policies))
+  private val outbox = FakeOutbox()
+
+  private fun unitOfWork(vararg policies: Policy) = UnitOfWork(lock, FakeTransactionRunner(db), linkedSetOf(*policies), outbox)
 
   private val standard get() = unitOfWork(mirrorPolicy, auditPolicy, RemovalPolicy(counters, db))
 
@@ -390,17 +392,67 @@ class UnitOfWorkTest {
     assertFalse(lock.held)
   }
 
+  // ---- 後で処理するイベント（アウトボックス → adr/0074） ----
+
+  private data class Deferred(val name: String) : DeferredEvent
+
   @Test
-  @Suppress("DEPRECATION")
-  fun whileHoldingLock_doesNotTakeTheLockAgain() = runTest {
+  fun defer_writesOnceToTheOutbox_andSchedulesAfterCommit() = runTest {
     db.counters[1] = 0
-    val unitOfWork = standard
+    var scheduledAtCommitHook = -1
 
-    // 今の呼び出し元のように、ロックを持ったまま入る（run だと再入で止まる）。
-    lock.withLock { unitOfWork.whileHoldingLock.run { increment(1, 1) } }
+    standard.run {
+      increment(1, 1)
+      defer(Deferred("a"))
+      defer(Deferred("a"))
+      afterCommit { scheduledAtCommitHook = outbox.scheduled }
+    }
 
-    assertEquals(1, db.counters[1])
-    assertEquals(1, lock.acquired)
+    assertEquals(setOf<DeferredEvent>(Deferred("a")), outbox.pending)
+    // 予約はコミットの後（ほかの afterCommit より先）に 1 回。
+    assertEquals(1, outbox.scheduled)
+    assertEquals(1, scheduledAtCommitHook)
+  }
+
+  @Test
+  fun defer_isDroppedOnRollback_andNotScheduled() = runTest {
+    db.counters[1] = 0
+
+    runCatching {
+      standard.run {
+        defer(Deferred("a"))
+        increment(1, 1)
+        error("失敗")
+      }
+    }
+
+    assertTrue(outbox.pending.isEmpty())
+    assertEquals(0, outbox.scheduled)
+    assertEquals(0, db.counters[1])
+  }
+
+  @Test
+  fun completeDeferred_removesTheEvent_withoutScheduling() = runTest {
+    outbox.add(listOf(Deferred("a"), Deferred("b")))
+
+    standard.run { completeDeferred(Deferred("a")) }
+
+    assertEquals(setOf<DeferredEvent>(Deferred("b")), outbox.pending)
+    assertEquals(0, outbox.scheduled)
+  }
+
+  @Test
+  fun deferredByPolicy_isWritten() = runTest {
+    db.counters[1] = 0
+    val deferring = object : Policy {
+      override fun handles(event: DomainEvent) = event is Incremented
+      override suspend fun on(event: DomainEvent, scope: UnitOfWorkScope) = scope.defer(Deferred("from policy"))
+    }
+
+    unitOfWork(deferring).run { increment(1, 1) }
+
+    assertEquals(setOf<DeferredEvent>(Deferred("from policy")), outbox.pending)
+    assertEquals(1, outbox.scheduled)
   }
 
   // ---- 取り消し ----

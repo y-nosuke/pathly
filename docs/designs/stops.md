@@ -51,7 +51,7 @@
            離れて確定 or isFinal なら StopEnded → ポリシーが経路に立ち寄りを足す
        - それ以外の確定クラスタ（すべて境界より後＝新規）:
            StopEnded（場所はポリシーが確保）、境界を確定分の最終 departure まで進める
-  └─ コミットの後: オンラインなら未解決 place を resolve（オフラインは行を作らず後でキャッチアップ）
+  └─ 場所が決まったら、名前を引いていなければアウトボックスに積む（コミットの後に WorkManager が引く → ADR-0074）
 ```
 
 記録を終えると、記録中の集約（境界・立ち寄り中）は消える。
@@ -72,7 +72,7 @@
   - **記録中は候補を境界以前に絞る**。`detectMissingStops` は `detectionHighWaterMillis` に境界エントリが
     あれば `departure <= 境界` で絞り、ライブ検出が受け持つ末尾・滞在中を外して二重登録を防ぐ。
     終了済みの経路は境界エントリが無いので全点が対象。境界は削除で下がらないため、消した過去は候補に残る。
-- **立ち寄りを追加**: `AddManualStopUseCase.addWithNearbyCheck`（記録画面と共有）。近接確認の要否を決め、場所を決めて（`StopPlaces.placeForManualStop`）
+- **立ち寄りを追加**: `AddManualStopUseCase.addWithNearbyCheck`（記録画面と共有）。近接確認の要否を決め、場所を決めて（場所の確保 `PlaceAllocation`）
   経路に立ち寄りを足す。到着/出発は指した地点の最寄り軌跡点から導出する。
   - 地図の空き地点（`ManualStopOrigin.MapPoint`）から足すときは、近接確認を通ったら `forceNewPlace = true`
     （近くの登録済みの場所とは別の場所にする。場所の登録と同じ）。「今ここ」は GPS の誤差があるので `false`（30m の座標同定）。

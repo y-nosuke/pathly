@@ -37,15 +37,14 @@ class StopEditUseCase @Inject constructor(
   private val tracks: TrackRepository,
   private val places: PlaceRepository,
   private val allocation: PlaceAllocation,
-  private val stopPlaces: StopPlaces,
   private val clock: Clock,
 ) {
 
   private val logger = Logger("StopEditUseCase")
 
   /**
-   * 再解析の候補を立ち寄りとして足す。場所は候補の施設・座標で寄せるか作る。名前の無い場所は、コミットの後に Places で引く
-   * （Unit of Work の中でネットワークを呼ばない）。
+   * 再解析の候補を立ち寄りとして足す。場所は候補の施設・座標で寄せるか作る。名前の無い場所は、ポリシーがアウトボックスに積み、
+   * 後で Places で引く（→ adr/0074）。
    *
    * @return 足した件数。経路が無ければ 0。
    */
@@ -63,7 +62,6 @@ class StopEditUseCase @Inject constructor(
         track.addStop(placeId, StayPeriod.of(d.arrivalTime, d.departureTime), note = null, now)
       }
       save(tracks, track)
-      afterCommit { stopPlaces.resolveUnresolvedPlaces(id) }
       logger.i("Added ${candidates.size} stops for track $trackId")
       candidates.size
     }

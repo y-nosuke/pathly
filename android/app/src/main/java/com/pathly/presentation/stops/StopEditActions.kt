@@ -6,6 +6,7 @@ import com.pathly.domain.repository.PlaceRepository
 import com.pathly.domain.shared.UndoToken
 import com.pathly.domain.usecase.LiveStopUseCase
 import com.pathly.domain.usecase.PlaceEditUseCase
+import com.pathly.domain.usecase.ResolvePlaceNameUseCase
 import com.pathly.domain.usecase.StopEditUseCase
 import com.pathly.presentation.common.failureMessage
 import com.pathly.presentation.history.SameFacilityReview
@@ -45,6 +46,7 @@ class StopEditActions internal constructor(
   private val stopEditUseCase: StopEditUseCase,
   private val liveStopUseCase: LiveStopUseCase,
   private val placeEditUseCase: PlaceEditUseCase,
+  private val resolvePlaceName: ResolvePlaceNameUseCase,
   trackId: Flow<Long?>,
   private val placeEdit: PlaceEditActions,
   private val onError: (String) -> Unit,
@@ -202,8 +204,14 @@ class StopEditActions internal constructor(
   fun resolveNames() {
     val id = trackId.value ?: return
     scope.launch {
-      val skipped = placeRepository.resolveUnresolvedNames(id)
-      if (skipped > 0) _sameFacilityDialogOpen.value = true
+      try {
+        val skipped = resolvePlaceName.resolveAgain(id)
+        if (skipped > 0) _sameFacilityDialogOpen.value = true
+      } catch (e: CancellationException) {
+        throw e
+      } catch (e: Exception) {
+        onError(failureMessage("場所を取得できませんでした", e))
+      }
     }
   }
 

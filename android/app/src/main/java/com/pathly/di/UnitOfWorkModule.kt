@@ -1,7 +1,13 @@
 package com.pathly.di
 
+import com.pathly.data.outbox.OutboxScheduler
+import com.pathly.data.outbox.RoomOutbox
+import com.pathly.data.outbox.WorkManagerOutboxScheduler
+import com.pathly.data.places.GeocoderPlaceRegionLookup
+import com.pathly.data.places.PlacesPlaceNameLookup
 import com.pathly.data.repository.PlanHistory
 import com.pathly.data.repository.RoomPlaceAllocationQueries
+import com.pathly.data.repository.RoomPlaceNameQueries
 import com.pathly.data.repository.RoomPlaceRepository
 import com.pathly.data.repository.RoomPlaceStopsQueries
 import com.pathly.data.repository.RoomPlanDraftRepository
@@ -9,9 +15,10 @@ import com.pathly.data.repository.RoomPlanRepository
 import com.pathly.data.repository.RoomRecordedPoints
 import com.pathly.data.repository.RoomRecordingQueries
 import com.pathly.data.repository.RoomRecordingRepository
-import com.pathly.data.repository.RoomStopPlaces
 import com.pathly.data.repository.RoomTrackRepository
 import com.pathly.data.repository.SessionWriteLock
+import com.pathly.domain.place.PlaceNameLookup
+import com.pathly.domain.place.PlaceRegionLookup
 import com.pathly.domain.place.PlaceRepository
 import com.pathly.domain.plan.PlanDraftRepository
 import com.pathly.domain.plan.PlanHistoryWriter
@@ -28,16 +35,19 @@ import com.pathly.domain.policy.RecycleUnusedPlacesPolicy
 import com.pathly.domain.policy.ReleaseStayPlacePolicy
 import com.pathly.domain.policy.RepointMergedPlaceRecordingPolicy
 import com.pathly.domain.policy.RepointMergedPlaceStopsPolicy
+import com.pathly.domain.policy.RequestPlaceNamePolicy
+import com.pathly.domain.policy.RequestPlaceRegionPolicy
 import com.pathly.domain.policy.SmoothedPointsProjection
 import com.pathly.domain.policy.UnlinkDeletedTrackPolicy
 import com.pathly.domain.query.PlaceAllocationQueries
+import com.pathly.domain.query.PlaceNameQueries
 import com.pathly.domain.query.PlaceStopsQueries
 import com.pathly.domain.query.RecordingQueries
 import com.pathly.domain.recording.RecordedPoints
 import com.pathly.domain.recording.RecordingRepository
+import com.pathly.domain.shared.Outbox
 import com.pathly.domain.shared.WriteLock
 import com.pathly.domain.track.TrackRepository
-import com.pathly.domain.usecase.StopPlaces
 import dagger.Binds
 import dagger.Module
 import dagger.Provides
@@ -81,11 +91,6 @@ abstract class UnitOfWorkModule {
   @Binds
   @Singleton
   abstract fun bindPlaceAllocationQueries(queries: RoomPlaceAllocationQueries): PlaceAllocationQueries
-
-  /** 記録・立ち寄りのアプリケーションサービスが使う、場所の名前を引く今の道（つなぎ → [StopPlaces]。#369 で消す）。 */
-  @Binds
-  @Singleton
-  abstract fun bindStopPlaces(stopPlaces: RoomStopPlaces): StopPlaces
 
   @Binds
   @Singleton
@@ -162,6 +167,34 @@ abstract class UnitOfWorkModule {
   @Binds
   @IntoSet
   abstract fun bindDiscardDeletedTrackRecordingPolicy(policy: DiscardDeletedTrackRecordingPolicy): Policy
+
+  @Binds
+  @Singleton
+  abstract fun bindOutbox(outbox: RoomOutbox): Outbox
+
+  @Binds
+  @Singleton
+  abstract fun bindOutboxScheduler(scheduler: WorkManagerOutboxScheduler): OutboxScheduler
+
+  @Binds
+  @Singleton
+  abstract fun bindPlaceNameLookup(lookup: PlacesPlaceNameLookup): PlaceNameLookup
+
+  @Binds
+  @Singleton
+  abstract fun bindPlaceRegionLookup(lookup: GeocoderPlaceRegionLookup): PlaceRegionLookup
+
+  @Binds
+  @Singleton
+  abstract fun bindPlaceNameQueries(queries: RoomPlaceNameQueries): PlaceNameQueries
+
+  @Binds
+  @IntoSet
+  abstract fun bindRequestPlaceNamePolicy(policy: RequestPlaceNamePolicy): Policy
+
+  @Binds
+  @IntoSet
+  abstract fun bindRequestPlaceRegionPolicy(policy: RequestPlaceRegionPolicy): Policy
 
   companion object {
     /** 集約・ポリシーに渡す「今」（テストでは決まった時刻の Clock に差し替える）。 */

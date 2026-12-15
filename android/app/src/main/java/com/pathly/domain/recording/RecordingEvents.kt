@@ -22,6 +22,12 @@ data class PointsRecorded(val trackId: TrackId, val firstSeq: Int, val points: L
 data class StopStarted(val trackId: TrackId, val arrival: Instant, val center: Coordinate) : DomainEvent
 
 /**
+ * 立ち寄り中の場所が決まった（検出の立ち寄り中に場所を確保した・今ここを立ち寄りで場所を選んだ）。
+ * ポリシーが、名前をまだ引いていなければ後で引くよう積む（→ `RequestPlaceNamePolicy`）。
+ */
+data class StayPlaceAssigned(val trackId: TrackId, val placeId: PlaceId) : DomainEvent
+
+/**
  * 記録中の立ち寄りが確定した（離れた・記録を終えた）。ポリシーが経路に立ち寄りを足す。
  *
  * @property placeId 滞在中に確保した場所。無ければ null で、ポリシーが [center] で確保する。

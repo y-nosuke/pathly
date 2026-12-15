@@ -7,7 +7,11 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.pathly.data.local.PathlyDatabase
 import com.pathly.data.local.RoomTransactionRunner
 import com.pathly.data.local.dao.PlaceDao
+import com.pathly.data.local.entity.OutboxEventEntity
 import com.pathly.data.local.entity.PlaceEntity
+import com.pathly.data.outbox.RoomOutbox
+import com.pathly.domain.place.ResolvePlaceName
+import com.pathly.domain.place.ResolvePlaceRegion
 import com.pathly.domain.policy.Policy
 import com.pathly.domain.shared.AggregateRepository
 import com.pathly.domain.shared.AggregateRoot
@@ -24,6 +28,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
+import java.time.Clock
 
 /**
  * Unit of Work が本物の Room で 1 つのトランザクションになることを確かめる（→ docs/designs/domain-model.md の「書き込みの流れ」）。
@@ -93,7 +98,16 @@ class UnitOfWorkRoomTest {
     database.close()
   }
 
-  private fun unitOfWork(vararg policies: Policy) = UnitOfWork(SessionWriteLock(), RoomTransactionRunner(database), linkedSetOf(*policies))
+  private var scheduled = 0
+
+  private fun unitOfWork(vararg policies: Policy) = UnitOfWork(
+    SessionWriteLock(),
+    RoomTransactionRunner(database),
+    linkedSetOf(*policies),
+    RoomOutbox(database.outboxDao(), Clock.systemUTC()) { scheduled++ },
+  )
+
+  private suspend fun outboxRows() = database.outboxDao().oldest(afterId = 0, limit = 100).map { it.type to it.placeId }
 
   private suspend fun UnitOfWorkScope.renamePlace(newName: String) {
     val place = checkNotNull(load(places, placeId))
@@ -144,5 +158,41 @@ class UnitOfWorkRoomTest {
     assertTrue(unitOfWork.undo(token))
 
     assertEquals("前の名前", database.placeDao().getById(placeId.value)?.name)
+  }
+
+  @Test
+  fun deferredEvent_isWrittenWithTheAggregate_andScheduledAfterCommit() = runTest {
+    unitOfWork().run {
+      renamePlace("新しい名前")
+      defer(ResolvePlaceName(placeId))
+      defer(ResolvePlaceName(placeId))
+    }
+
+    assertEquals(listOf(OutboxEventEntity.TYPE_RESOLVE_PLACE_NAME to placeId.value), outboxRows())
+    assertEquals(1, scheduled)
+  }
+
+  @Test
+  fun deferredEvent_isRolledBackWithTheAggregate() = runTest {
+    val result = runCatching {
+      unitOfWork(FailingPolicy()).run {
+        renamePlace("新しい名前")
+        defer(ResolvePlaceName(placeId))
+      }
+    }
+
+    assertTrue(result.exceptionOrNull() is IllegalStateException)
+    assertTrue(outboxRows().isEmpty())
+    assertEquals(0, scheduled)
+  }
+
+  @Test
+  fun deletingThePlace_removesItsEvents() = runTest {
+    unitOfWork().run { defer(ResolvePlaceRegion(placeId)) }
+
+    unitOfWork().run { delete(places, checkNotNull(load(places, placeId))) }
+
+    // 外部キーの CASCADE（アウトボックスは集約ではないので、確認を遅らせた外部キーにしない → adr/0074）。
+    assertTrue(outboxRows().isEmpty())
   }
 }

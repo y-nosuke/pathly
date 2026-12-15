@@ -23,7 +23,7 @@ import javax.inject.Singleton
  * 中断した記録を「完了にする」画面が呼ぶ。決まりは記録中の集約（[Recording]）とポリシーにあり、ここは読む・渡す・保存するだけ。
  *
  * - 生の点は事実なので、Unit of Work の前に単独のトランザクションで書く（失敗しても点は残り、次のバッチで追いつく → [RecordedPoints]）。
- * - 名前の解決（ネットワーク）は Unit of Work のコミットの後（`afterCommit`。ロックの外に出すのは #369）。
+ * - 名前の解決（ネットワーク）はここでは呼ばない。立ち寄り・立ち寄り中の場所が決まると、ポリシーがアウトボックスに積む（→ adr/0074）。
  */
 @Singleton
 class RecordingUseCase @Inject constructor(
@@ -31,7 +31,6 @@ class RecordingUseCase @Inject constructor(
   private val tracks: TrackRepository,
   private val recordings: RecordingRepository,
   private val points: RecordedPoints,
-  private val stopPlaces: StopPlaces,
   private val planLinks: PlanLinkQueries,
   private val completion: PlanCompletionUseCase,
   private val clock: Clock,
@@ -72,7 +71,6 @@ class RecordingUseCase @Inject constructor(
       // 保存してから消す（手放した場所の片付けが、手放した後の姿を読むため）。
       save(recordings, recording)
       delete(recordings, recording)
-      afterCommit { stopPlaces.resolveUnresolvedPlaces(trackId) }
       true
     }
     if (!finished) return null
@@ -88,12 +86,6 @@ class RecordingUseCase @Inject constructor(
       val recording = loadRecording(this, trackId) ?: return@run
       feed(recording, isFinal = false)
       save(recordings, recording)
-      val stayPlace = recording.currentStay?.placeId
-      // 確定した立ち寄りと立ち寄り中の場所の名前を引く（オフラインなら後のバッチで引く）。
-      afterCommit {
-        stopPlaces.resolveUnresolvedPlaces(trackId)
-        stayPlace?.let { stopPlaces.resolvePlaceIfUnresolved(it) }
-      }
     }
   }
 

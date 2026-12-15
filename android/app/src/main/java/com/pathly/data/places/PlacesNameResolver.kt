@@ -25,7 +25,7 @@ import javax.inject.Singleton
  * 結果は [Outcome] で 3 通りを区別する:
  *  - [Outcome.Found]        … POI が見つかった（places 更新＋解決ログに googlePlaceId）
  *  - [Outcome.NoMatch]      … オンラインで叩いたが POI 無し（解決ログに null 行＝自動では二度と叩かない）
- *  - [Outcome.NotAttempted] … 未実施（オフライン・未初期化・例外）。解決ログを残さず後でキャッチアップ
+ *  - [Outcome.NotAttempted] … 未実施（オフライン・未初期化・例外）。解決ログを残さず、アウトボックスが後で引き直す
  */
 @Singleton
 class PlacesNameResolver @Inject constructor(
