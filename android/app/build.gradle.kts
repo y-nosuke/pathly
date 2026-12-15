@@ -205,6 +205,9 @@ dependencies {
   implementation(libs.hilt.android)
   implementation(libs.hilt.lifecycle.viewmodel.compose)
   ksp(libs.hilt.compiler)
+  // Hilt の集約（hiltJavaCompile）が同梱する kotlin-metadata-jvm は Kotlin の新しい版のメタデータを読めないことがある
+  // （例: Hilt 2.61 は 2.4 まで）。Kotlin と同じ版をプロセッサのパスに足し、Kotlin を上げても追随させる。
+  ksp(libs.kotlin.metadata.jvm)
 
   // WorkManager（オンライン復帰後の名前解決キャッチアップ）
   implementation(libs.androidx.work.runtime)
