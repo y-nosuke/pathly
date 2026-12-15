@@ -3,25 +3,29 @@ package com.pathly.domain.usecase
 import com.pathly.domain.model.GpsPoint
 import com.pathly.domain.model.PlanCompletePrompt
 import com.pathly.domain.place.FakePlaceRepository
+import com.pathly.domain.place.ResolvePlaceName
+import com.pathly.domain.place.ResolvePlaceRegion
 import com.pathly.domain.place.testPlaceAllocation
 import com.pathly.domain.policy.AddRecordedStopPolicy
 import com.pathly.domain.policy.AllocateStayPlacePolicy
 import com.pathly.domain.policy.CloseFinishedTrackPolicy
+import com.pathly.domain.policy.RequestPlaceNamePolicy
+import com.pathly.domain.policy.RequestPlaceRegionPolicy
 import com.pathly.domain.policy.SmoothedPointsProjection
 import com.pathly.domain.query.PlanLinkQueries
 import com.pathly.domain.recording.FakeRecordedPoints
 import com.pathly.domain.recording.FakeRecordingRepository
-import com.pathly.domain.recording.Recording
+import com.pathly.domain.shared.FakeOutbox
 import com.pathly.domain.shared.PlaceId
 import com.pathly.domain.shared.PlanId
 import com.pathly.domain.shared.TrackId
 import com.pathly.domain.shared.testUnitOfWork
 import com.pathly.domain.track.FakeTrackRepository
 import com.pathly.domain.track.T0
+import com.pathly.domain.track.TrackBackedPlaceStopsQueries
 import com.pathly.domain.track.testStop
 import com.pathly.domain.track.testTrack
 import io.mockk.coEvery
-import io.mockk.coVerify
 import io.mockk.mockk
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
@@ -49,7 +53,7 @@ class RecordingUseCaseTest {
   /** 検出で作る場所には 100 から id を振る。 */
   private val places = FakePlaceRepository(firstId = 100L)
   private val allocation = testPlaceAllocation(places, clock)
-  private val stopPlaces = mockk<StopPlaces>(relaxed = true)
+  private val outbox = FakeOutbox()
   private val planLinks = mockk<PlanLinkQueries>().also { coEvery { it.planOfTrack(any()) } returns null }
   private val completion = mockk<PlanCompletionUseCase>()
 
@@ -58,8 +62,11 @@ class RecordingUseCaseTest {
     AllocateStayPlacePolicy(recordings, allocation),
     AddRecordedStopPolicy(tracks, allocation, clock),
     CloseFinishedTrackPolicy(tracks, clock),
+    RequestPlaceNamePolicy(places, TrackBackedPlaceStopsQueries(tracks)),
+    RequestPlaceRegionPolicy(),
+    outbox = outbox,
   )
-  private val useCase = RecordingUseCase(unitOfWork, tracks, recordings, points, stopPlaces, planLinks, completion, clock)
+  private val useCase = RecordingUseCase(unitOfWork, tracks, recordings, points, planLinks, completion, clock)
 
   private fun point(lat: Double, lon: Double, timeSec: Long) = GpsPoint(
     id = 0L,
@@ -112,7 +119,8 @@ class RecordingUseCaseTest {
 
     val stop = tracks.stopsOf(trackId.value).single()
     assertEquals(PlaceId(100), stop.placeId)
-    coVerify { stopPlaces.resolveUnresolvedPlaces(trackId) }
+    // 名前・地域は通信しないで、アウトボックスに積む（→ adr/0074）。
+    assertEquals(setOf(ResolvePlaceRegion(PlaceId(100)), ResolvePlaceName(PlaceId(100))), outbox.pending)
   }
 
   @Test
@@ -126,6 +134,7 @@ class RecordingUseCaseTest {
     assertTrue("滞在中は立ち寄りを保存しない", tracks.stopsOf(trackId.value).isEmpty())
     assertEquals(PlaceId(100), recordings[trackId.value]?.currentStay?.placeId)
     assertEquals("1 つの滞在に 1 回だけ確保する", listOf(PlaceId(100)), places.all.map { it.id })
+    assertTrue("立ち寄り中の場所の名前も、確保したときに積む", ResolvePlaceName(PlaceId(100)) in outbox.pending)
   }
 
   @Test

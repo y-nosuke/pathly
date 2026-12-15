@@ -865,6 +865,37 @@ object DatabaseMigrations {
     )
   }
 
+  /**
+   * v30 → v31（→ adr/0074・#369）: アウトボックスの表 `outbox_events` を足す（名前・地域の解決を後で処理するイベントにする）。
+   * 場所が消えたら仕事も要らないので CASCADE。今まだ引いていない場所から仕事を積む（起動時の突き合わせ `OutboxDao.seedNames`・`seedRegions` と同じ条件）。
+   */
+  val MIGRATION_30_31 = loggedMigration(30, 31) { db ->
+    db.execSQL(
+      "CREATE TABLE IF NOT EXISTS `outbox_events` (" +
+        "`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, " +
+        "`type` TEXT NOT NULL, " +
+        "`placeId` INTEGER NOT NULL, " +
+        "`createdAt` INTEGER NOT NULL, " +
+        "FOREIGN KEY(`placeId`) REFERENCES `places`(`id`) ON UPDATE NO ACTION ON DELETE CASCADE )",
+    )
+    db.execSQL("CREATE UNIQUE INDEX IF NOT EXISTS `index_outbox_events_type_placeId` ON `outbox_events` (`type`, `placeId`)")
+    db.execSQL("CREATE INDEX IF NOT EXISTS `index_outbox_events_placeId` ON `outbox_events` (`placeId`)")
+    // マイグレーションは後から変えないので、DAO の定数を使わず SQL をここに書く（同じ条件を書き写したもの）。
+    val now = System.currentTimeMillis()
+    db.execSQL(
+      "INSERT OR IGNORE INTO `outbox_events` (`type`, `placeId`, `createdAt`) " +
+        "SELECT 'RESOLVE_PLACE_NAME', p.`id`, $now FROM `places` p " +
+        "WHERE NOT EXISTS (SELECT 1 FROM `place_resolutions` r WHERE r.`placeId` = p.`id`) " +
+        "AND (EXISTS (SELECT 1 FROM `stops` s WHERE s.`placeId` = p.`id`) " +
+        "OR EXISTS (SELECT 1 FROM `recordings` c WHERE c.`detectedPlaceId` = p.`id` OR c.`manualPlaceId` = p.`id`)) " +
+        "ORDER BY p.`id`",
+    )
+    db.execSQL(
+      "INSERT OR IGNORE INTO `outbox_events` (`type`, `placeId`, `createdAt`) " +
+        "SELECT 'RESOLVE_PLACE_REGION', `id`, $now FROM `places` WHERE `regionResolvedAt` IS NULL ORDER BY `id`",
+    )
+  }
+
   val ALL_MIGRATIONS = arrayOf(
     MIGRATION_1_2,
     MIGRATION_2_3,
@@ -895,6 +926,7 @@ object DatabaseMigrations {
     MIGRATION_27_28,
     MIGRATION_28_29,
     MIGRATION_29_30,
+    MIGRATION_30_31,
     // 将来のマイグレーションをここに追加
   )
 }

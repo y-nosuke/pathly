@@ -89,3 +89,4 @@
 | [0071](0071-architecture-tests-with-konsist.md)                        | コードの約束は Konsist のアーキテクチャテストで止め、Room のスキーマの上書きは identityHash で見る                                        | Accepted |
 | [0072](0072-recording-aggregate-persisted-in-recordings-table.md)      | 記録中の集約の状態は全部 `recordings` の表に保存し、生の点は Unit of Work の前に書き、記録を終えるのは 1 つの Unit of Work にする         | Accepted |
 | [0073](0073-place-allocation-and-id-before-save.md)                    | 場所を作る道は場所の確保（ドメインサービス）1 つにし、新しい場所の id は保存の前に振って、作ったときに `PlaceCreated` を出す              | Accepted |
+| [0074](0074-place-resolution-outbox.md)                                | 場所の名前・地域の解決は、Unit of Work の中でアウトボックスの表に積み、WorkManager がロックの外で引いて結果だけを書く                     | Accepted |

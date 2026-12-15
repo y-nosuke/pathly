@@ -9,6 +9,7 @@ import com.pathly.domain.model.WishFulfillmentSource
 import com.pathly.domain.place.FacilityLink
 import com.pathly.domain.place.FakePlaceRepository
 import com.pathly.domain.place.Place
+import com.pathly.domain.place.ResolvePlaceName
 import com.pathly.domain.place.Wish
 import com.pathly.domain.place.WishFulfillment
 import com.pathly.domain.place.testPlace
@@ -18,13 +19,14 @@ import com.pathly.domain.plan.FakePlanLinkQueries
 import com.pathly.domain.plan.FakePlanRepository
 import com.pathly.domain.policy.ReconcileWishesPolicy
 import com.pathly.domain.policy.RecycleUnusedPlacesPolicy
+import com.pathly.domain.policy.RequestPlaceNamePolicy
 import com.pathly.domain.recording.FakeRecordingQueries
 import com.pathly.domain.recording.FakeRecordingRepository
 import com.pathly.domain.shared.Coordinate
+import com.pathly.domain.shared.FakeOutbox
 import com.pathly.domain.shared.PlaceId
 import com.pathly.domain.shared.StayPeriod
 import com.pathly.domain.shared.StopId
-import com.pathly.domain.shared.TrackId
 import com.pathly.domain.shared.testUnitOfWork
 import com.pathly.domain.track.FakeTrackRepository
 import com.pathly.domain.track.RecordingPolicy
@@ -55,7 +57,7 @@ class StopEditUseCaseTest {
 
   /** 確保で作る場所には 30 から id を振る。 */
   private val places = FakePlaceRepository(firstId = 30L)
-  private val stopPlaces = FakeStopPlaces()
+  private val outbox = FakeOutbox()
   private val clock = Clock.fixed(at(1000), ZoneOffset.UTC)
   private val recorded = RecordingPolicy()
   private val plans = FakePlanRepository()
@@ -63,8 +65,10 @@ class StopEditUseCaseTest {
     ReconcileWishesPolicy(places, TrackBackedPlaceStopsQueries(tracks), clock),
     RecycleUnusedPlacesPolicy(places, TrackBackedPlaceStopsQueries(tracks), FakePlanLinkQueries(plans, FakePlanDraftRepository()), FakeRecordingQueries(FakeRecordingRepository())),
     recorded,
+    RequestPlaceNamePolicy(places, TrackBackedPlaceStopsQueries(tracks)),
+    outbox = outbox,
   )
-  private val useCase = StopEditUseCase(unitOfWork, tracks, places, testPlaceAllocation(places, clock), stopPlaces, clock)
+  private val useCase = StopEditUseCase(unitOfWork, tracks, places, testPlaceAllocation(places, clock), clock)
 
   /** 行きたい（[T0] から 60 分後に入れた）がある場所。 */
   private fun wishedPlace(id: Long, source: PlaceSource = PlaceSource.USER): Place = testPlace(id, wish = Wish(500 + id, Priority.HIGH, at(60), at(60))).withSource(source)
@@ -89,7 +93,7 @@ class StopEditUseCaseTest {
   // ---- 足す（再解析） ----
 
   @Test
-  fun addCandidates_addsStops_fulfillsWish_andResolvesNamesAfterCommit() = runTest {
+  fun addCandidates_addsStops_fulfillsWish_andDefersNameResolution() = runTest {
     tracks.put(testTrack())
     // 候補の座標の 30m 以内にある場所に寄せる。
     places.put(wishedPlace(10))
@@ -103,7 +107,8 @@ class StopEditUseCaseTest {
     // 入れた後の立ち寄りで「行った」になる（→ adr/0036）。
     assertNull(places[10]?.wish)
     assertEquals(stop.id, places[10]?.fulfillments?.single()?.stopId)
-    assertEquals("名前の解決はコミットの後", listOf(TrackId(1)), stopPlaces.resolvedTracks)
+    // 名前の解決は通信しないで、アウトボックスに積む（→ adr/0074）。
+    assertEquals(setOf(ResolvePlaceName(PlaceId(10))), outbox.pending)
   }
 
   @Test
@@ -323,15 +328,4 @@ class StopEditUseCaseTest {
     createdAt = createdAt,
     updatedAt = updatedAt,
   )
-
-  /** 場所の名前を引く今の道の偽物（引いた経路を覚える）。 */
-  class FakeStopPlaces : StopPlaces {
-    val resolvedTracks = mutableListOf<TrackId>()
-
-    override suspend fun resolvePlaceIfUnresolved(placeId: PlaceId) = Unit
-
-    override suspend fun resolveUnresolvedPlaces(trackId: TrackId) {
-      resolvedTracks += trackId
-    }
-  }
 }

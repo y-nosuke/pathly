@@ -90,26 +90,8 @@ class StopAndPlaceChangeIntegrationTest {
 
     // 本番と同じく、窓口どうしで 1 つのロックと状態を共有する（→ adr/0049）。
     kit = PlaceAggregateTestKit(database)
-    val session = kit.session
-    val resolver = PlacesNameResolver(context)
-    val placeOperations = PlaceOperations(
-      database.placeDao(),
-      database.placeResolutionDao(),
-      database.googlePlaceDao(),
-      database.googlePlaceCategoryDao(),
-      resolver,
-      { kit.unitOfWork },
-      { kit.mergePlaces },
-    )
-    placeRepository = PlaceRepositoryImpl(
-      database.placeDao(),
-      database.placeResolutionDao(),
-      resolver,
-      placeOperations,
-      session,
-    )
-    val stopPlaces = RoomStopPlaces(database.placeDao(), database.placeResolutionDao(), placeOperations)
-    stopEdit = StopEditUseCase(kit.unitOfWork, kit.tracks, kit.places, kit.allocation, stopPlaces, kit.clock)
+    placeRepository = PlaceRepositoryImpl(database.placeDao(), database.placeResolutionDao(), PlacesNameResolver(context))
+    stopEdit = StopEditUseCase(kit.unitOfWork, kit.tracks, kit.places, kit.allocation, kit.clock)
     addManualStop = AddManualStopUseCase(placeRepository, kit.unitOfWork, kit.tracks, kit.allocation, kit.clock)
     trackEdit = TrackEditUseCase(kit.unitOfWork, kit.tracks, kit.clock)
     wishlistRepository = WishlistRepositoryImpl(
@@ -332,6 +314,7 @@ class StopAndPlaceChangeIntegrationTest {
       kit.session,
       RoomTransactionRunner(database),
       linkedSetOf<Policy>(kit.reconcileWishesPolicy, PlanItemsOfPlacePolicy(kit.plans, kit.planLinks, kit.clock), PlanHistoryProjection(kit.planHistory)),
+      kit.outbox,
     )
     val merge = MergePlacesUseCase(broken, kit.places, kit.planLinks, kit.clock)
 
@@ -350,7 +333,7 @@ class StopAndPlaceChangeIntegrationTest {
     // 計画の行を消し忘れたら、場所の Repository と外部キー（plan_items.placeId）が止める。
     val placeId = insertPlace(PlaceSource.USER, name = "消す場所")
     val planId = plan(placeId)
-    val broken = UnitOfWork(kit.session, RoomTransactionRunner(database), linkedSetOf<Policy>(PlanHistoryProjection(kit.planHistory)))
+    val broken = UnitOfWork(kit.session, RoomTransactionRunner(database), linkedSetOf<Policy>(PlanHistoryProjection(kit.planHistory)), kit.outbox)
 
     val error = runCatching { DeletePlaceUseCase(broken, kit.places, kit.placeStops, kit.recordingQueries).delete(placeId) }.exceptionOrNull()
 

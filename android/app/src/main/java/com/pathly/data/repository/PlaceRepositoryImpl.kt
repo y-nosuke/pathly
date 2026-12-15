@@ -6,14 +6,12 @@ import com.pathly.data.local.entity.RegisteredPlaceRow
 import com.pathly.data.places.PlacesNameResolver
 import com.pathly.domain.model.Geo
 import com.pathly.domain.model.PlaceSearchResult
-import com.pathly.domain.model.PlaceSource
 import com.pathly.domain.model.PlaceWithDistance
 import com.pathly.domain.model.RegisteredPlace
 import com.pathly.domain.model.SameFacilityPending
 import com.pathly.domain.model.SameFacilityPlace
 import com.pathly.domain.model.StopDetector
 import com.pathly.domain.repository.PlaceRepository
-import com.pathly.domain.shared.WriteLock
 import com.pathly.util.Logger
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
@@ -25,8 +23,6 @@ class PlaceRepositoryImpl @Inject constructor(
   private val placeDao: PlaceDao,
   private val placeResolutionDao: PlaceResolutionDao,
   private val placesNameResolver: PlacesNameResolver,
-  private val places: PlaceOperations,
-  private val writeLock: WriteLock,
 ) : PlaceRepository {
 
   private val logger = Logger("PlaceRepositoryImpl")
@@ -67,37 +63,6 @@ class PlaceRepositoryImpl @Inject constructor(
   override fun unresolvedCountForTrack(trackId: Long): Flow<Int> = placeDao.countPlacesWithoutGoogleIdForTrack(trackId)
 
   override suspend fun nearbyPois(latitude: Double, longitude: Double): List<PlaceSearchResult> = placesNameResolver.searchNearbyCandidates(latitude, longitude)
-
-  override suspend fun resolveUnresolvedNames(trackId: Long): Int {
-    try {
-      return writeLock.withLock {
-        // 手動再取得: googlePlaceId が無い place を対象に（NoMatch・過去失敗も）叩き直す。
-        var skipped = 0
-        for (place in placeDao.getPlacesWithoutGoogleIdForTrack(trackId)) {
-          if (places.resolvePlace(place).skippedByConflict) skipped++
-        }
-        skipped
-      }
-    } catch (e: Exception) {
-      logger.e("resolveUnresolvedNames failed for track $trackId", e)
-      return 0
-    }
-  }
-
-  /**
-   * 例外はここで握らず呼び出し元へ返す。再試行するかどうかは呼び出し元（WorkManager）の判断で、
-   * ここで飲んでしまうと「失敗したのに成功として扱われる」ため。
-   */
-  override suspend fun resolveAllUnresolvedNames() {
-    // 未解決（place_resolutions 行が無い）立ち寄り場所を全経路から拾い、オンライン時のみ解決する。
-    // resolvePlace はオフラインで NotAttempted（行を残さない）＝再訪時にまた拾えるので安全。
-    val unresolved = writeLock.withLock { placeDao.getUnresolvedPlaces() }
-    if (unresolved.isEmpty()) return
-    logger.i("Catching up ${unresolved.size} unresolved places")
-    for (place in unresolved) {
-      writeLock.withLock { places.resolvePlace(place) }
-    }
-  }
 
   override fun observeSameFacilityPending(trackId: Long): Flow<List<SameFacilityPending>> = placeDao.observeSameFacilityPendingForTrack(trackId).map { rows ->
     rows.map { SameFacilityPending(it.placeId, it.placeName, SameFacilityPlace(it.otherPlaceId, it.otherName)) }

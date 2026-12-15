@@ -169,28 +169,6 @@ interface PlaceDao {
   ): List<RegisteredPlaceRow>
 
   /**
-   * ある経路の場所のうち、まだ一度も Google に問い合わせていないもの（自動命名の対象）。
-   * 「叩いたか」は `place_resolutions` の行の有無で判定する（name の有無では判定しない）。
-   */
-  @Query(
-    "SELECT DISTINCT p.* FROM places p INNER JOIN stops s ON s.placeId = p.id " +
-      "WHERE s.trackId = :trackId " +
-      "AND NOT EXISTS (SELECT 1 FROM place_resolutions r WHERE r.placeId = p.id)",
-  )
-  suspend fun getUnresolvedPlacesForTrack(trackId: Long): List<PlaceEntity>
-
-  /**
-   * 全経路で、まだ一度も Google に問い合わせていない立ち寄り場所（オンライン復帰後の一括キャッチアップ用）。
-   * オフライン記録などで未解決のまま残った place を、アプリ起動時にまとめて名前解決する。
-   * 「叩いたか」は `place_resolutions` の行の有無で判定する（NoMatch 済みは対象外＝再課金しない）。
-   */
-  @Query(
-    "SELECT DISTINCT p.* FROM places p INNER JOIN stops s ON s.placeId = p.id " +
-      "WHERE NOT EXISTS (SELECT 1 FROM place_resolutions r WHERE r.placeId = p.id)",
-  )
-  suspend fun getUnresolvedPlaces(): List<PlaceEntity>
-
-  /**
    * ある経路の場所のうち、Google の place ID が付いていないもの（手動「場所を取得」の対象）。
    * POI 無し・過去失敗・未実施を、ユーザー操作で取り直すため。
    * 同じ施設の確認待ちと、施設情報なしで残すと決めた場所は除く（問い合わせ直しても付かない → adr/0037）。

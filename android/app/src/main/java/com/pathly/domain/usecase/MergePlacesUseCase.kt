@@ -49,7 +49,7 @@ class MergePlacesUseCase @Inject constructor(
    * 名前の解決で、[fromPlaceId] が [intoPlaceId] と同じ施設と分かったとき、聞かずにまとめてよければまとめる
    * （[Place.isMergeableWithoutAsking]。中身を入れた場所・計画に入っている場所はまとめない）。取り消しの控えは取らない（今と同じ）。
    *
-   * [scope] は呼び出し側の Unit of Work（記録中の検出・名前の解決はロックを持ったまま入る → `UnitOfWork.whileHoldingLock`）。
+   * [scope] は呼び出し側の Unit of Work（名前の解決の結果を書く Unit of Work → [ResolvePlaceNameUseCase]）。
    *
    * @return まとめたら true。まとめてよくない・どちらかが無いなら false（何も書かない）。
    */

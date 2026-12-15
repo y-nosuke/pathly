@@ -38,7 +38,6 @@ class StopRepositoryImplTest : PlaceStopRepositoryTestBase() {
     coEvery { placeDao.getById(50L) } returns
       PlaceEntity(id = 50L, latitude = 35.01, longitude = 139.01)
     coEvery { stopDao.insert(any()) } returns 500L
-    coEvery { placeDao.getUnresolvedPlacesForTrack(1L) } returns emptyList()
     coEvery { placeResolutionDao.getByPlace(50L) } returns null
     coEvery { resolver.resolve(any(), any()) } returns PlacesNameResolver.Outcome.NotAttempted
     // 生の現在地はクラスタB（滞在中）の中心付近にある＝滞在中。

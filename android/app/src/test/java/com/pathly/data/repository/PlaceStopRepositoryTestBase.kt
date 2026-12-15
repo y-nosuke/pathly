@@ -13,20 +13,12 @@ import com.pathly.data.local.dao.VisitedPlaceDao
 import com.pathly.data.local.dao.WishlistDao
 import com.pathly.data.local.dao.WishlistFulfillmentDao
 import com.pathly.data.local.entity.GpsPointEntity
-import com.pathly.data.local.entity.PlaceEntity
 import com.pathly.data.local.entity.SmoothedPointEntity
 import com.pathly.data.local.entity.StopEntity
 import com.pathly.data.places.PlacesNameResolver
-import com.pathly.domain.shared.testUnitOfWork
-import com.pathly.domain.track.FakeTrackRepository
-import com.pathly.domain.track.testTrack
-import com.pathly.domain.usecase.MergePlacesUseCase
 import io.mockk.coEvery
 import io.mockk.mockk
 import org.junit.Before
-import java.time.Clock
-import java.time.Instant
-import java.time.ZoneOffset
 import java.util.Date
 
 /**
@@ -49,7 +41,6 @@ abstract class PlaceStopRepositoryTestBase {
   protected val resolver = mockk<PlacesNameResolver>(relaxed = true)
 
   /** 場所をまとめる手順（名前の解決で同じ施設と分かったとき呼ぶ）。中身は `MergePlacesUseCaseTest` で確かめ、ここでは呼ばれたかだけを見る。 */
-  protected val mergePlaces = mockk<MergePlacesUseCase>(relaxed = true)
 
   @Before
   fun stubNullableLongs() {
@@ -62,19 +53,10 @@ abstract class PlaceStopRepositoryTestBase {
   protected val recordingDao = mockk<RecordingDao>(relaxed = true)
   protected val session = SessionWriteLock()
 
-  /** 経路の集約（記録中に確定した立ち寄りはここへ保存される）。経路 1 を記録中として置いておく。 */
-  protected val tracks = FakeTrackRepository().apply { put(testTrack(id = 1L, recording = true)) }
-  protected val clock: Clock = Clock.fixed(Instant.parse("2026-05-01T00:00:00Z"), ZoneOffset.UTC)
-  protected val unitOfWork = testUnitOfWork()
-
   protected val placeOperations = PlaceOperations(
     placeDao,
-    placeResolutionDao,
     googlePlaceDao,
     googlePlaceCategoryDao,
-    resolver,
-    { unitOfWork },
-    { mergePlaces },
   )
 
   protected val stops = StopRepositoryImpl(
@@ -90,8 +72,6 @@ abstract class PlaceStopRepositoryTestBase {
     placeDao,
     placeResolutionDao,
     resolver,
-    placeOperations,
-    session,
   )
 
   protected fun gp(lat: Double, lon: Double) = GpsPointEntity(

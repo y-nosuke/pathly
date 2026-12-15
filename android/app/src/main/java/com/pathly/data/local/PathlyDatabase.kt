@@ -11,9 +11,9 @@ import com.pathly.data.local.dao.GooglePlaceCategoryDao
 import com.pathly.data.local.dao.GooglePlaceDao
 import com.pathly.data.local.dao.GpsPointDao
 import com.pathly.data.local.dao.GpsTrackDao
+import com.pathly.data.local.dao.OutboxDao
 import com.pathly.data.local.dao.PlaceAggregateDao
 import com.pathly.data.local.dao.PlaceDao
-import com.pathly.data.local.dao.PlaceRegionDao
 import com.pathly.data.local.dao.PlaceResolutionDao
 import com.pathly.data.local.dao.PlanDao
 import com.pathly.data.local.dao.RecordingDao
@@ -27,6 +27,7 @@ import com.pathly.data.local.entity.GooglePlaceCategoryEntity
 import com.pathly.data.local.entity.GooglePlaceEntity
 import com.pathly.data.local.entity.GpsPointEntity
 import com.pathly.data.local.entity.GpsTrackEntity
+import com.pathly.data.local.entity.OutboxEventEntity
 import com.pathly.data.local.entity.PlaceEntity
 import com.pathly.data.local.entity.PlaceResolutionEntity
 import com.pathly.data.local.entity.PlanDraftEntity
@@ -64,6 +65,7 @@ import com.pathly.util.Logger
     PlanVersionEntity::class,
     PlanStatusChangeEntity::class,
     RecordingEntity::class,
+    OutboxEventEntity::class,
   ],
   version = PathlyDatabase.VERSION,
   exportSchema = true,
@@ -84,15 +86,15 @@ abstract class PathlyDatabase : RoomDatabase() {
   abstract fun wishlistDao(): WishlistDao
   abstract fun visitedPlaceDao(): VisitedPlaceDao
   abstract fun wishlistFulfillmentDao(): WishlistFulfillmentDao
-  abstract fun placeRegionDao(): PlaceRegionDao
   abstract fun planDao(): PlanDao
   abstract fun recordingDao(): RecordingDao
+  abstract fun outboxDao(): OutboxDao
 
   companion object {
     const val DATABASE_NAME = "pathly_database"
 
     /** スキーマのバージョン。上げるときは DatabaseMigrations にマイグレーションを足す。 */
-    const val VERSION = 30
+    const val VERSION = 31
     private val logger = Logger("PathlyDatabase")
 
     @Volatile

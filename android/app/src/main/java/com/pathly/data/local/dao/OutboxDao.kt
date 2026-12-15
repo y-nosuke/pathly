@@ -1,0 +1,61 @@
+package com.pathly.data.local.dao
+
+import androidx.room.Dao
+import androidx.room.Query
+import com.pathly.data.local.entity.OutboxEventEntity
+import java.util.Date
+
+/** アウトボックス（`outbox_events` → [OutboxEventEntity]）の読み書き。 */
+@Dao
+interface OutboxDao {
+
+  /**
+   * [placeId] の場所に [type] の仕事を積む。同じ仕事がもうある・場所がもう無い（同じトランザクションの中で消した）なら何もしない。
+   */
+  @Query(
+    "INSERT OR IGNORE INTO outbox_events (type, placeId, createdAt) " +
+      "SELECT :type, :placeId, :createdAt WHERE EXISTS (SELECT 1 FROM places WHERE id = :placeId)",
+  )
+  suspend fun add(type: String, placeId: Long, createdAt: Date)
+
+  /** [placeId] の場所の [type] の仕事を消す（済んだ）。 */
+  @Query("DELETE FROM outbox_events WHERE type = :type AND placeId = :placeId")
+  suspend fun remove(type: String, placeId: Long)
+
+  /** 古い順に [limit] 件。[afterId] より後のものだけ（同じ回で、残した仕事を読み直さないため）。 */
+  @Query("SELECT * FROM outbox_events WHERE id > :afterId ORDER BY id LIMIT :limit")
+  suspend fun oldest(afterId: Long, limit: Int): List<OutboxEventEntity>
+
+  @Query("SELECT COUNT(*) FROM outbox_events")
+  suspend fun count(): Int
+
+  /**
+   * 今の状態から、まだ積まれていない仕事を積む（起動時の突き合わせ・マイグレーションと同じ条件 → [SEED_NAME_SQL]・[SEED_REGION_SQL]）。
+   * 取り消しで戻した場所・読み込んだファイルの場所のように、イベントを通らずに「引いていない」状態になった場所を拾う。
+   */
+  @Query(SEED_NAME_SQL)
+  suspend fun seedNames(createdAt: Date)
+
+  @Query(SEED_REGION_SQL)
+  suspend fun seedRegions(createdAt: Date)
+
+  companion object {
+    /**
+     * 名前: 立ち寄りがある・立ち寄り中の場所で、解決の記録（`place_resolutions`）が無いもの（→ adr/0014。名前を引くのは使われた場所だけ）。
+     * `:createdAt` は Room の型変換と同じ、エポックからのミリ秒。
+     */
+    const val SEED_NAME_SQL =
+      "INSERT OR IGNORE INTO outbox_events (type, placeId, createdAt) " +
+        "SELECT '${OutboxEventEntity.TYPE_RESOLVE_PLACE_NAME}', p.id, :createdAt FROM places p " +
+        "WHERE NOT EXISTS (SELECT 1 FROM place_resolutions r WHERE r.placeId = p.id) " +
+        "AND (EXISTS (SELECT 1 FROM stops s WHERE s.placeId = p.id) " +
+        "OR EXISTS (SELECT 1 FROM recordings c WHERE c.detectedPlaceId = p.id OR c.manualPlaceId = p.id)) " +
+        "ORDER BY p.id"
+
+    /** 地域: まだ引いていない場所の全部（→ adr/0029）。 */
+    const val SEED_REGION_SQL =
+      "INSERT OR IGNORE INTO outbox_events (type, placeId, createdAt) " +
+        "SELECT '${OutboxEventEntity.TYPE_RESOLVE_PLACE_REGION}', id, :createdAt FROM places " +
+        "WHERE regionResolvedAt IS NULL ORDER BY id"
+  }
+}

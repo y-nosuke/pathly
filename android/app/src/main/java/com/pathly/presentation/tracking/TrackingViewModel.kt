@@ -30,6 +30,7 @@ import com.pathly.domain.usecase.AddManualStopUseCase
 import com.pathly.domain.usecase.LiveStopUseCase
 import com.pathly.domain.usecase.PlaceEditUseCase
 import com.pathly.domain.usecase.RecordingUseCase
+import com.pathly.domain.usecase.ResolvePlaceNameUseCase
 import com.pathly.domain.usecase.StopEditUseCase
 import com.pathly.domain.usecase.TrackEditUseCase
 import com.pathly.presentation.common.failureMessage
@@ -68,6 +69,7 @@ class TrackingViewModel @Inject constructor(
   private val wishlistRepository: WishlistRepository,
   private val settingsRepository: SettingsRepository,
   private val placeEditUseCase: PlaceEditUseCase,
+  private val resolvePlaceName: ResolvePlaceNameUseCase,
   private val addManualStopUseCase: AddManualStopUseCase,
   private val stopEditUseCase: StopEditUseCase,
   private val trackEditUseCase: TrackEditUseCase,
@@ -206,6 +208,7 @@ class TrackingViewModel @Inject constructor(
     stopEditUseCase = stopEditUseCase,
     liveStopUseCase = liveStopUseCase,
     placeEditUseCase = placeEditUseCase,
+    resolvePlaceName = resolvePlaceName,
     trackId = _uiState.map { it.currentTrackId },
     placeEdit = placeEdit,
     onError = ::showError,

@@ -61,7 +61,8 @@ app/src/main/java/com/pathly/
 │   ├── places/        # Google Places 連携（命名・テキスト検索）
 │   ├── settings/      # SharedPreferences（記録間隔・位置の取り方・地図の表示）
 │   ├── tracking/      # 記録サービスの制御と端末の状態（TrackingController）
-│   ├── work/          # WorkManager のジョブ（名前解決のキャッチアップ）
+│   ├── outbox/        # アウトボックス（後で引く名前・地域の表と処理）
+│   ├── work/          # WorkManager のジョブ（アウトボックスの処理）
 │   ├── crash/         # 異常終了の記録（端末内に残す・設定で見る）
 │   └── backup/        # データの書き出し・読み込み
 ├── domain/            # ドメイン層

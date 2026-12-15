@@ -1,13 +1,15 @@
 package com.pathly.data.repository
 
-import androidx.test.core.app.ApplicationProvider
 import com.pathly.data.local.PathlyDatabase
 import com.pathly.data.local.RoomTransactionRunner
-import com.pathly.data.places.PlacesNameResolver
+import com.pathly.data.outbox.OutboxProcessor
+import com.pathly.data.outbox.RoomOutbox
 import com.pathly.domain.model.PlanDetail
 import com.pathly.domain.model.PlanStatus
 import com.pathly.domain.model.PlanTrackSource
 import com.pathly.domain.place.PlaceAllocation
+import com.pathly.domain.place.PlaceNameLookup
+import com.pathly.domain.place.PlaceRegionLookup
 import com.pathly.domain.policy.AddRecordedStopPolicy
 import com.pathly.domain.policy.AllocateStayPlacePolicy
 import com.pathly.domain.policy.CloseFinishedTrackPolicy
@@ -20,10 +22,13 @@ import com.pathly.domain.policy.RecycleUnusedPlacesPolicy
 import com.pathly.domain.policy.ReleaseStayPlacePolicy
 import com.pathly.domain.policy.RepointMergedPlaceRecordingPolicy
 import com.pathly.domain.policy.RepointMergedPlaceStopsPolicy
+import com.pathly.domain.policy.RequestPlaceNamePolicy
+import com.pathly.domain.policy.RequestPlaceRegionPolicy
 import com.pathly.domain.policy.SmoothedPointsProjection
 import com.pathly.domain.policy.UnlinkDeletedTrackPolicy
 import com.pathly.domain.query.PlanQueries
 import com.pathly.domain.query.RecordingQueries
+import com.pathly.domain.shared.Coordinate
 import com.pathly.domain.shared.UndoToken
 import com.pathly.domain.shared.UnitOfWork
 import com.pathly.domain.usecase.DeletePlaceUseCase
@@ -31,6 +36,8 @@ import com.pathly.domain.usecase.MergePlacesUseCase
 import com.pathly.domain.usecase.PlanCompletionUseCase
 import com.pathly.domain.usecase.PlanEditUseCase
 import com.pathly.domain.usecase.RecordingUseCase
+import com.pathly.domain.usecase.ResolvePlaceNameUseCase
+import com.pathly.domain.usecase.ResolvePlaceRegionUseCase
 import com.pathly.domain.usecase.TrackEditUseCase
 import java.time.Clock
 import java.time.Instant
@@ -58,17 +65,17 @@ class PlaceAggregateTestKit(
   val recordings = RoomRecordingRepository(database.recordingDao())
   val recordedPoints = RoomRecordedPoints(database.gpsPointDao(), database.smoothedPointDao())
 
-  // 名前を引く今の道（名前の解決で同じ施設の場所へまとめるときだけ Unit of Work を使う）。
-  val placeOperations: PlaceOperations = PlaceOperations(
-    database.placeDao(),
-    database.placeResolutionDao(),
-    database.googlePlaceDao(),
-    database.googlePlaceCategoryDao(),
-    PlacesNameResolver(ApplicationProvider.getApplicationContext()),
-    { unitOfWork },
-    { mergePlaces },
-  )
-  val stopPlaces = RoomStopPlaces(database.placeDao(), database.placeResolutionDao(), placeOperations)
+  // 表示用の読み出し（記録中の立ち寄りの場所の表示名）。
+  val placeOperations: PlaceOperations = PlaceOperations(database.placeDao(), database.googlePlaceDao(), database.googlePlaceCategoryDao())
+
+  /** アウトボックス（本物の表）。処理の予約は数えるだけ（WorkManager を動かさない）。 */
+  var outboxScheduled = 0
+    private set
+  val outbox = RoomOutbox(database.outboxDao(), clock) { outboxScheduled++ }
+
+  /** Places・Geocoder の偽物（通信しない。テストが答えを決める）。 */
+  val nameLookup = FakePlaceNameLookup()
+  val regionLookup = FakePlaceRegionLookup()
   val allocation = PlaceAllocation(places, RoomPlaceAllocationQueries(database.placeAggregateDao()), clock)
   val recordingQueries: RecordingQueries = recordingQueries ?: RoomRecordingQueries(database.recordingDao(), placeOperations)
 
@@ -95,13 +102,27 @@ class PlaceAggregateTestKit(
       ReleaseStayPlacePolicy(places, placeStops, planLinks, this.recordingQueries),
       RepointMergedPlaceRecordingPolicy(recordings, this.recordingQueries),
       DiscardDeletedTrackRecordingPolicy(recordings),
+      RequestPlaceNamePolicy(places, placeStops),
+      RequestPlaceRegionPolicy(),
     ),
+    outbox,
   )
   val planEdit = PlanEditUseCase(unitOfWork, plans, planDrafts, planLinks, planHistory, clock)
   val mergePlaces: MergePlacesUseCase = MergePlacesUseCase(unitOfWork, places, planLinks, clock)
   val deletePlace = DeletePlaceUseCase(unitOfWork, places, placeStops, this.recordingQueries)
-  val recording = RecordingUseCase(unitOfWork, tracks, recordings, recordedPoints, stopPlaces, planLinks, PlanCompletionUseCase(planQueries, planEdit), clock)
+  val recording = RecordingUseCase(unitOfWork, tracks, recordings, recordedPoints, planLinks, PlanCompletionUseCase(planQueries, planEdit), clock)
   val trackEdit = TrackEditUseCase(unitOfWork, tracks, clock)
+  val resolveName = ResolvePlaceNameUseCase(
+    unitOfWork,
+    places,
+    nameLookup,
+    RoomPlaceAllocationQueries(database.placeAggregateDao()),
+    RoomPlaceNameQueries(database.placeDao()),
+    mergePlaces,
+    clock,
+  )
+  val resolveRegion = ResolvePlaceRegionUseCase(unitOfWork, places, regionLookup, clock)
+  val outboxProcessor = OutboxProcessor(database.outboxDao(), resolveName, resolveRegion)
 
   /** 計画の読み出しと書き込みを、前の窓口と同じ形で呼ぶもの（テストを読みやすくするため）。 */
   val planWindow = PlanTestWindow(planQueries, planEdit)
@@ -145,4 +166,23 @@ class MutableTestClock(var now: Instant = Instant.parse("2026-01-01T00:00:00Z"))
   override fun getZone(): ZoneId = ZoneOffset.UTC
   override fun withZone(zone: ZoneId?): Clock = this
   override fun instant(): Instant = now
+}
+
+/** テスト用の Places（通信しない）。[result] を返し、呼ばれた回数を数える。 */
+class FakePlaceNameLookup : PlaceNameLookup {
+  var result: PlaceNameLookup.Result = PlaceNameLookup.Result.NotAttempted
+  var calls = 0
+    private set
+
+  override suspend fun lookup(at: Coordinate): PlaceNameLookup.Result {
+    calls++
+    return result
+  }
+}
+
+/** テスト用の Geocoder（通信しない）。 */
+class FakePlaceRegionLookup : PlaceRegionLookup {
+  var result: PlaceRegionLookup.Result = PlaceRegionLookup.Result.Failed
+
+  override suspend fun lookup(at: Coordinate): PlaceRegionLookup.Result = result
 }

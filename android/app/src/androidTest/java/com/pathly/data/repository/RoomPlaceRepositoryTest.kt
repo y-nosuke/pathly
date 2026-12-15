@@ -13,13 +13,13 @@ import com.pathly.domain.model.Priority
 import com.pathly.domain.model.WishFulfillmentSource
 import com.pathly.domain.place.FacilityLink
 import com.pathly.domain.place.Place
+import com.pathly.domain.place.PlaceRegionLookup
 import com.pathly.domain.place.PlaceStops
 import com.pathly.domain.shared.Coordinate
 import com.pathly.domain.shared.Note
 import com.pathly.domain.shared.PlaceId
 import com.pathly.domain.shared.PlaceName
 import com.pathly.domain.shared.VisitDate
-import com.pathly.domain.usecase.SavePlaceRegionUseCase
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.async
 import kotlinx.coroutines.runBlocking
@@ -150,7 +150,7 @@ class RoomPlaceRepositoryTest {
    */
   @Test
   fun regionWrittenWhileEditing_isKeptTogetherWithTheEdit() = runBlocking {
-    val saveRegion = SavePlaceRegionUseCase(kit.unitOfWork, kit.places, kit.clock)
+    kit.regionLookup.result = PlaceRegionLookup.Result.Found(PlaceRegion("JP", "東京都", "千代田区"))
     val editLoaded = CompletableDeferred<Unit>()
 
     val editing = async {
@@ -161,7 +161,7 @@ class RoomPlaceRepositoryTest {
     }
     editLoaded.await()
     // 編集が場所を読んだ後で、地域を書きに行く（編集の書き込みが終わるまで待つ）。
-    saveRegion.save(placeId.value, PlaceRegion("JP", "東京都", "千代田区"))
+    kit.resolveRegion.resolveDeferred(placeId)
     editing.await()
 
     val after = database.placeDao().getById(placeId.value)!!

@@ -125,7 +125,7 @@ class TrackEditUseCaseTest {
     plans.put(testPlan(5, status = PlanStatus.TRAVELING, tracks = listOf(PlanTrack(TrackId(1), PlanTrackSource.START))))
     val before = plans[5]!!
 
-    StopEditUseCase(unitOfWork, tracks, places, testPlaceAllocation(places, clock), StopEditUseCaseTest.FakeStopPlaces(), clock).delete(1L, listOf(1L))
+    StopEditUseCase(unitOfWork, tracks, places, testPlaceAllocation(places, clock), clock).delete(1L, listOf(1L))
 
     assertEquals(before.tracks, plans[5]!!.tracks)
     assertEquals(PlanStatus.TRAVELING, plans[5]!!.status)

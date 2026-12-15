@@ -16,14 +16,14 @@ import javax.inject.Singleton
  * 3. ブロック（アプリケーションサービスが集約を読む → メソッドを呼ぶ → [UnitOfWorkScope.save]）
  * 4. 溜まったイベントを先入れ先出しでポリシーに渡す。ポリシーが出したイベントも、新しいイベントが無くなるまで回す
  * 5. 登録された削除（[UnitOfWorkScope.delete]）を行う
- * 6. （#369 でアウトボックスにイベントを書くのはここ）
- * 7. コミット → [UnitOfWorkScope.afterCommit]（失敗したら 3〜6 を全部戻し → [UnitOfWorkScope.afterRollback]）
+ * 6. 後で処理するイベント（[UnitOfWorkScope.defer]）をアウトボックスに書き、済んだもの（[UnitOfWorkScope.completeDeferred]）を消す
+ * 7. コミット → 積んだものがあれば処理を予約（[Outbox.schedule]）→ [UnitOfWorkScope.afterCommit]（失敗したら 3〜6 を全部戻し → [UnitOfWorkScope.afterRollback]）
  * 8. ロックを放す
  *
  * 決まり:
  * - **ロックは再入できない**。ブロックやポリシーの中から、別のアプリケーションサービスや、ロックを取る今の Repository のメソッドを呼ばない。
  * - **ブロックやポリシーの中でネットワークを呼ばない**。トランザクションを持ったまま待つと、記録サービスの点の保存まで止まる。
- *   要るものは Unit of Work に入る前に引いておく（後で処理するものはアウトボックス → #369）。
+ *   要るものは Unit of Work に入る前に引いておく。後で処理するものはアウトボックスへ（[UnitOfWorkScope.defer]）。
  * - **集約の表に書くのは Unit of Work を通る道だけ**。ロックの外で同じ表を列ごとに書くと、集約の丸ごとの保存で消える。
  * - 取り消しの控えは最新の 1 件だけ持つ（[runUndoable]・[undo]）。
  */
@@ -32,6 +32,7 @@ class UnitOfWork @Inject constructor(
   private val lock: WriteLock,
   private val transactions: TransactionRunner,
   private val policies: Set<@JvmSuppressWildcards Policy>,
+  private val outbox: Outbox,
 ) {
 
   /**
@@ -48,14 +49,6 @@ class UnitOfWork @Inject constructor(
   /** 控えを取った最新の書き込み（[lock] の下でだけ触る）。 */
   private var lastUndo: UndoRecord? = null
   private var nextUndoToken = 1L
-
-  /**
-   * ロックを持ったまま入る入口（つなぎ）。ロックを持ったまま名前を引き、同じ施設の場所へ自動でまとめるところ
-   * （`afterCommit` の中・再解析・名前の追いつき）のためだけにある。そこから [run] を呼ぶとロックを二重に取って止まるため。
-   * 名前の解決をロックの外に出す（#369）と要らなくなる。
-   */
-  @Deprecated("ロックを持ったまま名前を引く今の呼び出し元のためのつなぎ。#369 で消す。ほかは run を使う")
-  val whileHoldingLock: WhileHoldingLock = WhileHoldingLock()
 
   /** ロックを取り、[block] を 1 つのトランザクションで行う（上の 1〜8）。[block] の戻り値を返す。 */
   suspend fun <T> run(block: suspend UnitOfWorkScope.() -> T): T = lock.withLock { inner.run(block) }
@@ -79,11 +72,10 @@ class UnitOfWork @Inject constructor(
    */
   suspend fun undo(token: UndoToken): Boolean = lock.withLock { inner.undo(token) }
 
-  @Suppress("DEPRECATION")
-  private val inner: WhileHoldingLock get() = whileHoldingLock
+  private val inner = WhileHoldingLock()
 
   /** トランザクションから先（上の 2〜7）。ロックは呼び出し側が持っている前提。 */
-  inner class WhileHoldingLock internal constructor() {
+  private inner class WhileHoldingLock {
 
     suspend fun <T> run(block: suspend UnitOfWorkScope.() -> T): T = execute(undoable = false, block).first
 
@@ -118,6 +110,7 @@ class UnitOfWork @Inject constructor(
         val value = scope.block()
         scope.dispatchEvents()
         scope.flushDeletes()
+        scope.flushOutbox()
         value
       }
     } catch (e: Throwable) {
@@ -127,6 +120,7 @@ class UnitOfWork @Inject constructor(
     }
     scope.close()
     val token = keepUndo(scope, undoable)
+    if (scope.hasDeferred) runHooks(listOf { outbox.schedule() }, "アウトボックスの予約")
     runHooks(scope.afterCommitActions, "コミットの後")
     return result to token
   }
@@ -240,6 +234,21 @@ class UnitOfWork @Inject constructor(
       events.addAll(aggregate.pullEvents())
     }
 
+    /** 積んだ・済んだ後で処理するイベント（同じものは 1 つ）。 */
+    private val deferred = LinkedHashSet<DeferredEvent>()
+    private val completed = LinkedHashSet<DeferredEvent>()
+    val hasDeferred: Boolean get() = deferred.isNotEmpty()
+
+    override fun defer(event: DeferredEvent) {
+      checkOpen()
+      deferred += event
+    }
+
+    override fun completeDeferred(event: DeferredEvent) {
+      checkOpen()
+      completed += event
+    }
+
     override fun onUndo(step: suspend () -> Unit) {
       checkOpen()
       undoSteps += step
@@ -300,6 +309,12 @@ class UnitOfWork @Inject constructor(
     suspend fun flushDeletes() {
       for (delete in pendingDeletes) delete()
       pendingDeletes.clear()
+    }
+
+    /** 済んだものを消してから、積んだものを書く（同じ書き込みで済ませて積み直したものは残す）。 */
+    suspend fun flushOutbox() {
+      if (completed.isNotEmpty()) outbox.complete(completed)
+      if (deferred.isNotEmpty()) outbox.add(deferred)
     }
 
     fun close() {

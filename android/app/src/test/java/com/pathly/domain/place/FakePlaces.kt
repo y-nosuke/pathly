@@ -33,6 +33,11 @@ class FakePlaceRepository(firstId: Long = 1L) : PlaceRepository {
     stored[place.id] = place.copy()
   }
 
+  /** ほかの書き込みが消したことにする（Unit of Work の外の出来事を再現するテスト用）。 */
+  fun remove(id: PlaceId) {
+    stored.remove(id)
+  }
+
   override suspend fun load(id: PlaceId, access: UnitOfWork.Access): Place? = stored[id]?.copy()
 
   /** 振った最後の id（本物の `sqlite_sequence` の代わり。消した id を使い直さない）。 */

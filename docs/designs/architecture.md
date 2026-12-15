@@ -126,9 +126,9 @@ ViewModel・UseCase を単体テストできる（[testing.md](./testing.md)）�
 画面の「立ち寄り中」は `RecordingQueries` が読む。
 
 今の窓口と Unit of Work は、**書き込みのロック 1 つ**（`data/repository/SessionWriteLock`。domain の `WriteLock`）を共有する。
-`PlaceOperations` はロックの中で使う共通の処理（場所の確保・名前解決・同じ施設の自動まとめの呼び出し）。`Mutex` は再入できないので、
-**ロックを持ったまま別の窓口の公開メソッドを呼ばない**（`PlaceOperations` を直接呼ぶ。ロックを持ったまま Unit of Work に入るのは
-`UnitOfWork.whileHoldingLock` だけ。名前の解決をロックの外に出す #369 で消す）。
+`PlaceOperations` は窓口が共有する読み出しの処理（場所の表示名など）。`Mutex` は再入できないので、
+**ロックを持ったまま別の窓口の公開メソッドや Unit of Work を呼ばない**。名前・地域の解決（ネットワーク）はロックの外で引く
+（→ [ADR-0074](../adr/0074-place-resolution-outbox.md)）。
 
 ### 編集を溜めて保存する画面は、下書き・保存中・戻りの待ちの形にそろえる
 
@@ -181,7 +181,7 @@ ViewModel は `TrackingController` が公開する Flow と suspend 関数だけ
 ### バックグラウンドジョブは WorkManager
 
 「オフラインで記録した立ち寄りの名前解決」のように、**アプリが起動していなくても・通信が戻ってから
-一度走ればよい**処理は WorkManager に載せる（`data/work/PlaceNameCatchUpWorker`）。
+一度走ればよい**処理は WorkManager に載せる（アウトボックスの処理 `data/work/OutboxWorker` → [domain-model.md](domain-model.md) の「後で処理するイベント」）。
 起動時に自前で叩くと、そのとき圏外なら次の起動まで解決されないため。
 
 ワーカーの組み立てに Hilt を使うので、WorkManager の自動初期化はマニフェストで止め、

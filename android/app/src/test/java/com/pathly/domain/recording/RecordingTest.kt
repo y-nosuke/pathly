@@ -190,7 +190,8 @@ class RecordingTest {
     val current = checkNotNull(recording.currentStay)
     assertEquals(PlaceId(1), current.placeId)
     assertEquals(sec(30), current.period.arrival)
-    assertTrue(recording.pullEvents().isEmpty())
+    // 場所が決まったことだけを出す（名前を後で引くため → adr/0074）。立ち寄りはまだ確定しない。
+    assertEquals(listOf(StayPlaceAssigned(trackId, PlaceId(1))), recording.pullEvents())
   }
 
   @Test
@@ -244,7 +245,10 @@ class RecordingTest {
 
     recording.startHere(placeId = 2, pressedSec = 200, created = true)
 
-    assertEquals(listOf(StayPlaceReleased(trackId, PlaceId(1), createdForStay = true)), recording.pullEvents())
+    assertEquals(
+      listOf(StayPlaceAssigned(trackId, PlaceId(1)), StayPlaceReleased(trackId, PlaceId(1), createdForStay = true), StayPlaceAssigned(trackId, PlaceId(2))),
+      recording.pullEvents(),
+    )
     assertEquals(PlaceId(2), recording.currentStay?.placeId)
     assertEquals(sec(30), recording.currentStay?.period?.arrival)
   }
@@ -257,7 +261,10 @@ class RecordingTest {
 
     recording.startHere(placeId = 6, pressedSec = 200)
 
-    assertEquals(listOf(StayPlaceReleased(trackId, PlaceId(5), createdForStay = false)), recording.pullEvents())
+    assertEquals(
+      listOf(StayPlaceAssigned(trackId, PlaceId(5)), StayPlaceReleased(trackId, PlaceId(5), createdForStay = false), StayPlaceAssigned(trackId, PlaceId(6))),
+      recording.pullEvents(),
+    )
     assertEquals(sec(0), recording.currentStay?.period?.arrival)
     assertNull(recording.detectedStay)
   }
@@ -301,7 +308,7 @@ class RecordingTest {
 
     recording.dismissStay()
 
-    assertEquals(listOf(StayPlaceReleased(trackId, PlaceId(5), createdForStay = false)), recording.pullEvents())
+    assertEquals(listOf(StayPlaceAssigned(trackId, PlaceId(5)), StayPlaceReleased(trackId, PlaceId(5), createdForStay = false)), recording.pullEvents())
     assertNull(recording.currentStay)
     val again = recording.feed(dwelling(), latest = inside)
     assertTrue("やめたあとは出し直さない", again.filterIsInstance<StopStarted>().isEmpty())
