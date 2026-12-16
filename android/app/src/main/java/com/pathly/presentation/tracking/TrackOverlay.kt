@@ -40,8 +40,8 @@ import com.google.maps.android.compose.GoogleMapComposable
 import com.google.maps.android.compose.MarkerState
 import com.google.maps.android.compose.Polyline
 import com.pathly.R
-import com.pathly.domain.model.GeoBounds
-import com.pathly.domain.model.GpsTrack
+import com.pathly.domain.query.TrackView
+import com.pathly.domain.shared.GeoBounds
 import com.pathly.presentation.common.FloatingSheet
 import com.pathly.presentation.common.FloatingSheetState
 import com.pathly.presentation.common.LIST_SEPARATOR
@@ -151,8 +151,8 @@ private data class OverlayStopIconKey(val colorIndex: Int, val number: Int)
 @Composable
 internal fun ColumnScope.TrackOverlayTabContent(
   state: TrackOverlayState,
-  onToggle: (GpsTrack) -> Unit,
-  onFocus: (GpsTrack) -> Unit,
+  onToggle: (TrackView) -> Unit,
+  onFocus: (TrackView) -> Unit,
   onClearAll: () -> Unit,
   onResearch: () -> Unit,
 ) {
@@ -189,18 +189,18 @@ internal fun ColumnScope.TrackOverlayTabContent(
 @Composable
 internal fun TrackPickerSheet(
   title: String,
-  listed: List<GpsTrack>,
+  listed: List<TrackView>,
   selected: List<OverlayTrack>,
   sheetState: FloatingSheetState,
   emptyText: String,
   outsideLabel: String,
-  onToggle: (GpsTrack) -> Unit,
-  onFocus: (GpsTrack) -> Unit,
+  onToggle: (TrackView) -> Unit,
+  onFocus: (TrackView) -> Unit,
   onClearAll: () -> Unit,
   modifier: Modifier = Modifier,
   isLoading: Boolean = false,
   onFitAll: (() -> Unit)? = null,
-  onOpen: ((GpsTrack) -> Unit)? = null,
+  onOpen: ((TrackView) -> Unit)? = null,
   testTagPrefix: String = "trackOverlay",
 ) {
   FloatingSheet(state = sheetState, modifier = modifier.testTag("${testTagPrefix}Sheet")) {
@@ -239,15 +239,15 @@ internal fun TrackPickerSheet(
  */
 @Composable
 private fun ColumnScope.TrackPickerList(
-  listed: List<GpsTrack>,
+  listed: List<TrackView>,
   selected: List<OverlayTrack>,
   emptyText: String,
   outsideLabel: String,
-  onToggle: (GpsTrack) -> Unit,
-  onFocus: (GpsTrack) -> Unit,
+  onToggle: (TrackView) -> Unit,
+  onFocus: (TrackView) -> Unit,
   isLoading: Boolean,
   errorMessage: String?,
-  onOpen: ((GpsTrack) -> Unit)?,
+  onOpen: ((TrackView) -> Unit)?,
   testTagPrefix: String,
 ) {
   when {
@@ -307,12 +307,12 @@ private fun ColumnScope.TrackPickerList(
 
 @Composable
 private fun TrackPickerRow(
-  track: GpsTrack,
+  track: TrackView,
   colorIndex: Int?,
   canSelectMore: Boolean,
-  onToggle: (GpsTrack) -> Unit,
-  onFocus: (GpsTrack) -> Unit,
-  onOpen: ((GpsTrack) -> Unit)?,
+  onToggle: (TrackView) -> Unit,
+  onFocus: (TrackView) -> Unit,
+  onOpen: ((TrackView) -> Unit)?,
   testTagPrefix: String,
 ) {
   val checked = colorIndex != null

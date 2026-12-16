@@ -1,19 +1,18 @@
 package com.pathly.domain.usecase
 
 import com.pathly.domain.gateway.PlaceSearch
-import com.pathly.domain.model.PlaceListItem
-import com.pathly.domain.model.PlaceSearchResult
-import com.pathly.domain.model.PlaceWithDistance
-import com.pathly.domain.model.Priority
-import com.pathly.domain.model.RegisteredPlace
-import com.pathly.domain.model.UnrecordedVisit
 import com.pathly.domain.place.FacilityLink
 import com.pathly.domain.place.Place
 import com.pathly.domain.place.PlaceAllocation
 import com.pathly.domain.place.PlaceRepository
+import com.pathly.domain.place.PlaceSearchResult
+import com.pathly.domain.place.Priority
 import com.pathly.domain.place.toFacilityLink
+import com.pathly.domain.query.PlaceListItem
 import com.pathly.domain.query.PlaceQueries
 import com.pathly.domain.query.PlaceStopsQueries
+import com.pathly.domain.query.PlaceWithDistance
+import com.pathly.domain.query.RegisteredPlace
 import com.pathly.domain.shared.Coordinate
 import com.pathly.domain.shared.Note
 import com.pathly.domain.shared.PlaceId
@@ -110,7 +109,7 @@ class PlaceEditUseCase @Inject constructor(
         googleName = googleName,
       )
     }
-    placeQueries.findNearbyPlaces(latitude, longitude)
+    placeQueries.loadNearbyPlaces(latitude, longitude)
       .firstOrNull { !isShownOnMap(it) }
       ?.let { return RegisterResult.NearbyFound(it) }
     return register(latitude, longitude, name, wishlist, priority, visited, memo, googlePlaceId = null, forceNewPlace = true)
@@ -160,7 +159,7 @@ class PlaceEditUseCase @Inject constructor(
       Note.of(memo)?.let { place.editNote(it, now) }
       if (wishlist) place.addWish(priority, now)
       // 行きたいとは独立の軸。「前に行ったことがある場所」を登録と同時に訪問済みにできる。
-      if (visited) place.markVisited(true, placeStops.stopsOf(place.id), now)
+      if (visited) place.markVisited(true, placeStops.loadStopsOf(place.id), now)
       save(places, place)
       allocated
     }
@@ -173,7 +172,7 @@ class PlaceEditUseCase @Inject constructor(
     editPlace(placeId) { place, now ->
       Note.of(memo)?.let { place.editNote(it, now) }
       if (wishlist) place.addWish(priority, now)
-      if (visited) place.markVisited(true, placeStops.stopsOf(place.id), now)
+      if (visited) place.markVisited(true, placeStops.loadStopsOf(place.id), now)
     }
   }
 
@@ -209,7 +208,7 @@ class PlaceEditUseCase @Inject constructor(
     // 他の編集はそのまま保存し、断られたことだけ呼び出し側へ返す。
     var linkRefused = false
     if (link != null) {
-      if (placeQueries.placeHoldingFacility(link.googlePlaceId, exceptPlaceId = item.place.id) != null) {
+      if (placeQueries.loadPlaceHoldingFacility(link.googlePlaceId, exceptPlaceId = item.place.id) != null) {
         // どちらの施設か分かったことは記録し、まとめる・選び直す・別のまま残すをユーザーに選んでもらう（→ adr/0037）。
         place.refuseFacility(link.googlePlaceId, now)
         linkRefused = true
@@ -229,7 +228,7 @@ class PlaceEditUseCase @Inject constructor(
     when {
       // 記録なしで行った（行きたいから外し、履歴に 1 回残す）。直した優先度で残す。
       unrecordedVisit != null && shownWish != null -> if (shownWishIsCurrent) {
-        fulfilledWithoutStop = place.fulfillWithoutRecord(priority, unrecordedVisit.toVisitDate(today = now.atZone(ZoneId.systemDefault()).toLocalDate()), ZoneId.systemDefault(), placeStops.stopsOf(place.id), now)
+        fulfilledWithoutStop = place.fulfillWithoutRecord(priority, unrecordedVisit.toVisitDate(today = now.atZone(ZoneId.systemDefault()).toLocalDate()), ZoneId.systemDefault(), placeStops.loadStopsOf(place.id), now)
       }
 
       // 新たに「行きたい」へ（ほかで入れていれば、その回のまま）。
@@ -244,7 +243,7 @@ class PlaceEditUseCase @Inject constructor(
     // 訪問済みは行きたいの有無に関わらず、変更分だけ反映する。
     // 記録なしで行ったなら、印は終えるときに一緒に付けたので触らない。
     if (!fulfilledWithoutStop && item.visitCount == 0 && visited != item.isManuallyVisited) {
-      place.markVisited(visited, placeStops.stopsOf(place.id), now)
+      place.markVisited(visited, placeStops.loadStopsOf(place.id), now)
     }
     save(places, place)
     SaveResult(linkRefused = linkRefused)
@@ -285,7 +284,7 @@ class PlaceEditUseCase @Inject constructor(
 
   /** 手動の訪問済みの印を付け外しする（行きたいと独立 → adr/0020。立ち寄りのある場所では何もしない）。 */
   suspend fun setVisited(placeId: Long, visited: Boolean) {
-    editPlace(placeId) { place, now -> place.markVisited(visited, placeStops.stopsOf(place.id), now) }
+    editPlace(placeId) { place, now -> place.markVisited(visited, placeStops.loadStopsOf(place.id), now) }
   }
 
   /** [placeId] の場所を読み、[edit] で直して保存する（1 つの Unit of Work）。場所が無ければ何もせず null。 */
@@ -300,7 +299,7 @@ class PlaceEditUseCase @Inject constructor(
    * 手でまとめる相手の候補（場所の編集の「ほかの場所とまとめる」→ docs/specs/places.md）。
    * [item] から [MERGE_RADIUS_METERS] 以内のほかの場所を、近い順に返す（[item] 自身は除く）。
    */
-  suspend fun findMergeCandidates(item: PlaceListItem): List<PlaceWithDistance> = placeQueries.findPlacesAround(item.place.latitude, item.place.longitude, MERGE_RADIUS_METERS)
+  suspend fun findMergeCandidates(item: PlaceListItem): List<PlaceWithDistance> = placeQueries.loadPlacesAround(item.place.latitude, item.place.longitude, MERGE_RADIUS_METERS)
     .filter { it.place.placeId != item.place.id }
 
   /**

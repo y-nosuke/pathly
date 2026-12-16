@@ -1,7 +1,7 @@
 package com.pathly.data.local.entity
 
-import com.pathly.domain.model.GpsPoint
-import com.pathly.domain.model.GpsTrack
+import com.pathly.domain.query.TrackView
+import com.pathly.domain.shared.GpsPoint
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -171,7 +171,7 @@ class EntityConversionTest {
     val createdAt = Date(1640995100000L)
     val updatedAt = Date(1640995400000L)
 
-    val track = GpsTrack(
+    val track = TrackView(
       id = 555L,
       startTime = startTime,
       endTime = endTime,
@@ -242,7 +242,7 @@ class EntityConversionTest {
   }
 
   // Extension functions to mimic the private methods in RoomTrackQueries
-  private fun GpsTrackEntity.toGpsTrack(points: List<GpsPoint> = emptyList()): GpsTrack = GpsTrack(
+  private fun GpsTrackEntity.toGpsTrack(points: List<GpsPoint> = emptyList()): TrackView = TrackView(
     id = this.id,
     startTime = this.startTime,
     endTime = this.endTime,

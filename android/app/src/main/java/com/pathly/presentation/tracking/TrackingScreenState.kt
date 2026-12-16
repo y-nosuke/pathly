@@ -20,9 +20,9 @@ import com.google.android.gms.maps.model.LatLng
 import com.google.android.gms.maps.model.LatLngBounds
 import com.google.maps.android.compose.CameraPositionState
 import com.google.maps.android.compose.rememberCameraPositionState
-import com.pathly.domain.model.GeoBounds
-import com.pathly.domain.model.GpsPoint
-import com.pathly.domain.model.Stop
+import com.pathly.domain.query.StopView
+import com.pathly.domain.shared.GeoBounds
+import com.pathly.domain.shared.GpsPoint
 import com.pathly.presentation.common.DefaultMapLocation
 import com.pathly.presentation.common.FloatingSheetState
 import com.pathly.presentation.common.MapInfoWindowState
@@ -91,16 +91,16 @@ internal class TrackingScreenState(
     private set
 
   /** 立ち寄りマーカーをタップして「場所を選び直す」対象（誤検知の訂正）。 */
-  var reassignTarget by mutableStateOf<Stop?>(null)
+  var reassignTarget by mutableStateOf<StopView?>(null)
 
   // 記録のシートの立ち寄りの行から開く編集（経路詳細と同じ）: 場所の名前・訪問のメモ・滞在時間・経路の名前。
-  var editingStop by mutableStateOf<Stop?>(null)
-  var editingNoteStop by mutableStateOf<Stop?>(null)
+  var editingStop by mutableStateOf<StopView?>(null)
+  var editingNoteStop by mutableStateOf<StopView?>(null)
 
-  private var durationEditStopState by mutableStateOf<Stop?>(null)
+  private var durationEditStopState by mutableStateOf<StopView?>(null)
 
   /** 滞在時間を直している立ち寄り。変えると、選んでいる区間を下ろし、軌跡の点を固め直す。 */
-  var durationEditStop: Stop?
+  var durationEditStop: StopView?
     get() = durationEditStopState
     set(value) {
       if (value == durationEditStopState) return
@@ -172,7 +172,7 @@ internal class TrackingScreenState(
   }
 
   /** [stop] の場所へ地図を寄せる。 */
-  fun focusOn(stop: Stop) {
+  fun focusOn(stop: StopView) {
     focusOn(LatLng(stop.place.latitude, stop.place.longitude))
   }
 

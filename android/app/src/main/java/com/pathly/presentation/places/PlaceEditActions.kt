@@ -1,21 +1,21 @@
 package com.pathly.presentation.places
 
+import com.pathly.domain.gateway.PlacePrediction
 import com.pathly.domain.gateway.PlaceSearch
-import com.pathly.domain.model.NearbyRegisterPrompt
-import com.pathly.domain.model.PlaceListItem
-import com.pathly.domain.model.PlacePrediction
-import com.pathly.domain.model.PlaceSearchResult
-import com.pathly.domain.model.PlaceVisit
-import com.pathly.domain.model.PlaceWithDistance
-import com.pathly.domain.model.Priority
-import com.pathly.domain.model.RegisteredPlace
-import com.pathly.domain.model.SameFacilityPlace
-import com.pathly.domain.model.UnrecordedVisit
-import com.pathly.domain.model.WishFulfillment
+import com.pathly.domain.place.PlaceSearchResult
+import com.pathly.domain.place.Priority
+import com.pathly.domain.query.PlaceListItem
 import com.pathly.domain.query.PlaceQueries
+import com.pathly.domain.query.PlaceVisit
+import com.pathly.domain.query.PlaceWithDistance
+import com.pathly.domain.query.RegisteredPlace
+import com.pathly.domain.query.SameFacilityPlace
+import com.pathly.domain.query.WishHistoryEntry
 import com.pathly.domain.shared.UndoToken
 import com.pathly.domain.usecase.DeletePlaceUseCase
 import com.pathly.domain.usecase.PlaceEditUseCase
+import com.pathly.domain.usecase.UnrecordedVisit
+import com.pathly.presentation.common.NearbyRegisterPrompt
 import com.pathly.presentation.common.failureMessage
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -165,8 +165,8 @@ class PlaceEditActions internal constructor(
   override fun observePlace(placeId: Long): Flow<PlaceListItem?> = placeQueries.observePlace(placeId)
 
   /** その場所を含むお出掛けの一覧（編集シートの訪問履歴）。 */
-  override fun visitsFor(placeId: Long): Flow<List<PlaceVisit>> = placeQueries.getVisits(placeId)
-  override fun wishHistoryFor(placeId: Long): Flow<List<WishFulfillment>> = placeQueries.getWishHistory(placeId)
+  override fun visitsFor(placeId: Long): Flow<List<PlaceVisit>> = placeQueries.observeVisits(placeId)
+  override fun wishHistoryFor(placeId: Long): Flow<List<WishHistoryEntry>> = placeQueries.observeWishHistory(placeId)
 
   /**
    * 編集を一括で保存する（名前・メモ・行きたい・優先度・訪問済み・Google 施設の紐付けを差分適用。1 つのトランザクション → adr/0066）。
@@ -197,7 +197,7 @@ class PlaceEditActions internal constructor(
     }
   }
 
-  override suspend fun placeHoldingFacility(googlePlaceId: String, exceptPlaceId: Long): SameFacilityPlace? = placeQueries.placeHoldingFacility(googlePlaceId, exceptPlaceId)
+  override suspend fun loadPlaceHoldingFacility(googlePlaceId: String, exceptPlaceId: Long): SameFacilityPlace? = placeQueries.loadPlaceHoldingFacility(googlePlaceId, exceptPlaceId)
 
   /** 場所シートのプレビュー用: placeId から施設情報（カテゴリ等）を取得する。 */
   override suspend fun fetchPoiDetails(googlePlaceId: String): PlaceSearchResult? = placeSearch.fetch(googlePlaceId)

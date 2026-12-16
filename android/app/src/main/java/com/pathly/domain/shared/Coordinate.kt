@@ -1,7 +1,5 @@
 package com.pathly.domain.shared
 
-import com.pathly.domain.model.Geo
-
 /**
  * 座標（緯度・経度）。範囲の外（NaN を含む）は作れない。
  *

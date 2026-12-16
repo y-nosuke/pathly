@@ -1,11 +1,11 @@
 package com.pathly.presentation.places
 
-import com.pathly.domain.model.Place
-import com.pathly.domain.model.PlaceCategory
-import com.pathly.domain.model.PlaceGrouping
-import com.pathly.domain.model.PlaceListItem
-import com.pathly.domain.model.PlaceRegion
-import com.pathly.domain.model.RegionKey
+import com.pathly.domain.place.PlaceCategory
+import com.pathly.domain.place.PlaceRegion
+import com.pathly.domain.place.RegionKey
+import com.pathly.domain.query.PlaceListItem
+import com.pathly.domain.query.PlaceView
+import com.pathly.domain.settings.PlaceGrouping
 import com.pathly.presentation.common.ListGroupRow
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
@@ -17,7 +17,7 @@ import java.util.Date
 class PlacesGroupingTest {
 
   private fun item(id: Long, region: PlaceRegion, code: String? = null, wishlisted: Boolean = false, name: String = "場所$id") = PlaceListItem(
-    place = Place(
+    place = PlaceView(
       id = id,
       name = name,
       latitude = 35.0,

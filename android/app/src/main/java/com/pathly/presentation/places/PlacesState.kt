@@ -2,16 +2,16 @@ package com.pathly.presentation.places
 
 import androidx.lifecycle.SavedStateHandle
 import com.pathly.R
-import com.pathly.domain.model.PlaceCategoryFacet
-import com.pathly.domain.model.PlaceGrouping
-import com.pathly.domain.model.PlaceListItem
-import com.pathly.domain.model.PlacePrediction
-import com.pathly.domain.model.PlaceSearchResult
-import com.pathly.domain.model.RegionCount
-import com.pathly.domain.model.RegionKey
-import com.pathly.domain.model.categoryFacetCounts
-import com.pathly.domain.model.matchesAnyOf
-import com.pathly.domain.model.regionCounts
+import com.pathly.domain.gateway.PlacePrediction
+import com.pathly.domain.place.PlaceCategoryFacet
+import com.pathly.domain.place.PlaceSearchResult
+import com.pathly.domain.place.RegionCount
+import com.pathly.domain.place.RegionKey
+import com.pathly.domain.place.categoryFacetCounts
+import com.pathly.domain.place.matchesAnyOf
+import com.pathly.domain.place.regionCounts
+import com.pathly.domain.query.PlaceListItem
+import com.pathly.domain.settings.PlaceGrouping
 import com.pathly.presentation.common.ListGroupRow
 import com.pathly.presentation.common.ListMapMode
 import com.pathly.presentation.common.StatsBarItem
@@ -149,7 +149,7 @@ data class PlacesState(
    * 場所で数え、全体にはあるのに絞り込みで 0 件になった業種は 0 で残る（→ [categoryFacetCounts]）。
    */
   val categoryCounts: Map<PlaceCategoryFacet, Int>
-    get() = categoryFacetCounts(items, { listOf(PlaceCategoryFacet.of(it.place)) }) { matchesBase(it) && regionOk(it) }
+    get() = categoryFacetCounts(items, { listOf(it.place.categoryFacet) }) { matchesBase(it) && regionOk(it) }
 
   /** 地域ごとの場所の件数。地域以外の絞り込み（行きたい・訪問・業種・名前の検索）に合う場所で数える（→ [regionCounts]）。 */
   val regionCounts: List<RegionCount>
@@ -205,7 +205,7 @@ data class PlacesState(
   val statsDetails: PlacesStatsDetails
     get() = PlacesStatsDetails.of(visibleItems)
 
-  private fun categoryOk(item: PlaceListItem): Boolean = categoryFilter.isEmpty() || PlaceCategoryFacet.of(item.place) in categoryFilter
+  private fun categoryOk(item: PlaceListItem): Boolean = categoryFilter.isEmpty() || item.place.categoryFacet in categoryFilter
 
   private fun regionOk(item: PlaceListItem): Boolean = regionFilter.matchesAnyOf(listOf(item.region))
 

@@ -1,15 +1,15 @@
 package com.pathly.domain.usecase
 
 import com.pathly.domain.gateway.PlaceNameLookup
-import com.pathly.domain.model.GpsPoint
-import com.pathly.domain.model.NamedPlace
-import com.pathly.domain.model.PlaceCategory
 import com.pathly.domain.place.FacilityLink
+import com.pathly.domain.place.PlaceCategory
+import com.pathly.domain.query.NamedPlace
 import com.pathly.domain.query.PlaceQueries
 import com.pathly.domain.recording.FakeRecordedPoints
 import com.pathly.domain.recording.FakeRecordingRepository
 import com.pathly.domain.recording.Recording
 import com.pathly.domain.shared.Coordinate
+import com.pathly.domain.shared.GpsPoint
 import com.pathly.domain.shared.StayPeriod
 import com.pathly.domain.shared.TrackId
 import com.pathly.domain.shared.testUnitOfWork
@@ -160,7 +160,7 @@ class DetectMissingStopsUseCaseTest {
   fun reusesNearbyNamedPlace_withoutCallingPlaces() = runTest {
     givenTrack(finishedVisitPoints())
     // 候補の座標のすぐ近くに名前のある場所がある → それを借り、Places は叩かない。
-    coEvery { placeQueries.namedPlacesNear(any(), any()) } returns listOf(
+    coEvery { placeQueries.loadNamedPlacesNear(any(), any()) } returns listOf(
       NamedPlace(35.0, 139.0, "自宅", null, null, null, null, null, null),
     )
 

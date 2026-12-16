@@ -1,9 +1,9 @@
 package com.pathly.domain.recording
 
-import com.pathly.domain.model.GpsPoint
-import com.pathly.domain.model.Stop
 import com.pathly.domain.query.RecordingQueries
+import com.pathly.domain.query.StopView
 import com.pathly.domain.shared.Coordinate
+import com.pathly.domain.shared.GpsPoint
 import com.pathly.domain.shared.PlaceId
 import com.pathly.domain.shared.StayPeriod
 import com.pathly.domain.shared.TrackId
@@ -73,13 +73,13 @@ class FakeRecordingRepository : RecordingRepository {
 
 /** [FakeRecordingRepository] の今の姿から読む記録中のクエリ（本物と同じく、保存されている状態を見る）。 */
 class FakeRecordingQueries(private val recordings: FakeRecordingRepository) : RecordingQueries {
-  override fun observeCurrentStop(): Flow<Stop?> = emptyFlow()
+  override fun observeCurrentStop(): Flow<StopView?> = emptyFlow()
 
-  override suspend fun recordingTrackId(): TrackId? = recordings.all.firstOrNull()?.id
+  override suspend fun loadRecordingTrackId(): TrackId? = recordings.all.firstOrNull()?.id
 
-  override suspend fun heldPlaces(placeIds: Collection<PlaceId>): Set<PlaceId> = recordings.all.flatMap { it.heldPlaces }.filter { it in placeIds }.toSet()
+  override suspend fun loadHeldPlaces(placeIds: Collection<PlaceId>): Set<PlaceId> = recordings.all.flatMap { it.heldPlaces }.filter { it in placeIds }.toSet()
 
-  override suspend fun recordingsHolding(placeId: PlaceId): Set<TrackId> = recordings.all.filter { placeId in it.heldPlaces }.map { it.id }.toSet()
+  override suspend fun loadRecordingsHolding(placeId: PlaceId): Set<TrackId> = recordings.all.filter { placeId in it.heldPlaces }.map { it.id }.toSet()
 }
 
 /** テスト用の記録の点の列（メモリ）。 */

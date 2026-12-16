@@ -1,10 +1,5 @@
 package com.pathly.domain.plan
 
-import com.pathly.domain.model.PlanStatus
-import com.pathly.domain.model.PlanStatusReason
-import com.pathly.domain.model.PlanStatusRules
-import com.pathly.domain.model.PlanTrackSource
-import com.pathly.domain.model.PlanVersionReason
 import com.pathly.domain.shared.AggregateRoot
 import com.pathly.domain.shared.PlaceId
 import com.pathly.domain.shared.PlanId
@@ -15,7 +10,7 @@ import java.time.Instant
  * 計画の集約（→ adr/0068・docs/designs/domain-model.md の「計画」）。中身（[PlanContent]）・状態・「完了にしますか？」を聞くか・
  * 結び付いた経路を持ち、計画の決まり（→ docs/specs/plans.md）を守る。
  *
- * 画面の読み出しの `com.pathly.domain.model.Plan`・`PlanDetail` とは別物。下書きは別の集約（[PlanDraft]）。
+ * 画面の読み出しの `com.pathly.domain.query.PlanView`・`PlanDetail` とは別物。下書きは別の集約（[PlanDraft]）。
  *
  * - 自動の状態は「結び付いた経路があるか」だけで決まる（→ adr/0060）。完了・中止は手で付けたもので、自動では変えない。
  * - 保存（[revise]）は [PlanSaved] を 1 つだけ出し、その保存で状態が変わったら、それも [PlanSaved] に入れる（版にひも付けるため）。
@@ -141,7 +136,7 @@ class Plan(
   /** 手で付けた完了・中止を取り消し、自動の状態に戻す（完了・中止のときだけ）。 */
   fun undoFinish(now: Instant) {
     if (!canUndoManually) return
-    change(PlanStatusTransition(PlanStatusRules.autoStatus(tracks.isNotEmpty()), PlanStatusReason.UNDO, now))
+    change(PlanStatusTransition(PlanStatus.auto(tracks.isNotEmpty()), PlanStatusReason.UNDO, now))
   }
 
   /** 「完了にしますか？」を、この計画ではもう聞かない。 */
@@ -163,7 +158,7 @@ class Plan(
   /** 自動の状態を求め直し、変わったら書き換えて、その変化を返す（完了・中止は変えない → adr/0060）。 */
   private fun recompute(reason: PlanStatusReason, now: Instant): PlanStatusTransition? {
     if (status == PlanStatus.DONE || status == PlanStatus.CANCELLED) return null
-    val next = PlanStatusRules.autoStatus(tracks.isNotEmpty())
+    val next = PlanStatus.auto(tracks.isNotEmpty())
     if (next == status) return null
     return PlanStatusTransition(next, reason, now).also { apply(it) }
   }

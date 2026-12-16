@@ -9,7 +9,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import com.pathly.BuildConfig
-import com.pathly.domain.model.GpsTrack
+import com.pathly.domain.query.TrackView
 import com.pathly.presentation.common.MapBackTitle
 import com.pathly.presentation.common.MapOverflowMenuButton
 import com.pathly.presentation.common.MapRegisteredPlaces
@@ -28,7 +28,7 @@ import com.pathly.util.DateFormatters
  */
 @Composable
 internal fun TrackDetailTopBar(
-  track: GpsTrack,
+  track: TrackView,
   mapPlaces: MapRegisteredPlaces,
   tuningMode: Boolean,
   canReanalyze: Boolean,
@@ -87,7 +87,7 @@ internal fun TrackDetailTopBar(
  */
 @Composable
 private fun ColumnScope.TrackDetailMenuItems(
-  track: GpsTrack,
+  track: TrackView,
   tuningMode: Boolean,
   canReanalyze: Boolean,
   canTune: Boolean,

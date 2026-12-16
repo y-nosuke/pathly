@@ -1,8 +1,8 @@
 package com.pathly.presentation.history
 
-import com.pathly.domain.model.GpsTrack
-import com.pathly.domain.model.PlaceRegion
-import com.pathly.domain.model.RegionKey
+import com.pathly.domain.place.PlaceRegion
+import com.pathly.domain.place.RegionKey
+import com.pathly.domain.query.TrackView
 import org.junit.Assert.assertEquals
 import org.junit.Test
 import java.util.Date
@@ -10,7 +10,7 @@ import java.util.Date
 /** 経路一覧の地域の絞り込み（立ち寄った場所の地域で見る → adr/0029）。 */
 class HistoryStateRegionTest {
 
-  private fun track(id: Long, regions: Set<PlaceRegion>, favorite: Boolean = false) = GpsTrack(
+  private fun track(id: Long, regions: Set<PlaceRegion>, favorite: Boolean = false) = TrackView(
     id = id,
     startTime = Date(id * 1000),
     endTime = Date(id * 1000 + 60_000),

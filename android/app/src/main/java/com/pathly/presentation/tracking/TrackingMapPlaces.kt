@@ -1,10 +1,10 @@
 package com.pathly.presentation.tracking
 
-import com.pathly.domain.model.MapPlaceFilter
-import com.pathly.domain.model.MapSurface
-import com.pathly.domain.model.RegisteredPlace
 import com.pathly.domain.query.PlaceQueries
+import com.pathly.domain.query.RegisteredPlace
 import com.pathly.domain.settings.AppSettings
+import com.pathly.domain.settings.MapPlaceFilter
+import com.pathly.domain.settings.MapSurface
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow

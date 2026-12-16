@@ -1,6 +1,6 @@
 package com.pathly.presentation.history
 
-import com.pathly.domain.model.GpsTrack
+import com.pathly.domain.query.TrackView
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Test
@@ -14,9 +14,9 @@ class HistoryStatisticsTest {
   private val zone = ZoneId.of("Asia/Tokyo")
   private val now = YearMonth.of(2026, 11)
 
-  private fun track(id: Long, start: LocalDateTime, minutes: Long, meters: Double): GpsTrack {
+  private fun track(id: Long, start: LocalDateTime, minutes: Long, meters: Double): TrackView {
     val startDate = Date.from(start.atZone(zone).toInstant())
-    return GpsTrack(
+    return TrackView(
       id = id,
       startTime = startDate,
       endTime = Date(startDate.time + minutes * 60_000),

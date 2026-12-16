@@ -27,12 +27,12 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import com.google.android.gms.maps.model.LatLng
-import com.pathly.domain.model.GpsPoint
-import com.pathly.domain.model.GpsTrack
-import com.pathly.domain.model.PlacePrediction
-import com.pathly.domain.model.PlaceSearchResult
-import com.pathly.domain.model.Stop
-import com.pathly.domain.model.StopCandidate
+import com.pathly.domain.gateway.PlacePrediction
+import com.pathly.domain.place.PlaceSearchResult
+import com.pathly.domain.query.StopView
+import com.pathly.domain.query.TrackView
+import com.pathly.domain.shared.GpsPoint
+import com.pathly.domain.usecase.StopCandidate
 import com.pathly.presentation.common.CloseInfoWindowWithSheet
 import com.pathly.presentation.common.LIST_SEPARATOR
 import com.pathly.presentation.common.MapInfoWindowState
@@ -191,7 +191,7 @@ internal fun ManualPickPrompt(
  */
 @Composable
 internal fun BoxScope.TrackDetailModePanels(
-  track: GpsTrack,
+  track: TrackView,
   editPoints: List<GpsPoint>,
   state: TrackDetailScreenState,
   sheets: TrackDetailSheets,
@@ -201,7 +201,7 @@ internal fun BoxScope.TrackDetailModePanels(
   placeEdit: PlaceEditUi,
   manualStop: ManualStopUi,
   infoWindow: MapInfoWindowState,
-  liveStop: Stop?,
+  liveStop: StopView?,
 ) {
   // ---- 補正の調整（デバッグ）: 地図の上に固定高さのパネルで出す ----
   if (state.tuningMode) {
@@ -271,7 +271,7 @@ private fun BoxScope.ManualAddPanels(
   placeEdit: PlaceEditUi,
   manualStop: ManualStopUi,
   infoWindow: MapInfoWindowState,
-  liveStop: Stop?,
+  liveStop: StopView?,
 ) {
   if (state.manualMode && state.manualPick == null) {
     ManualPickPrompt(

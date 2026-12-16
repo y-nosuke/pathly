@@ -40,9 +40,9 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.pathly.R
-import com.pathly.domain.model.GpsTrack
-import com.pathly.domain.model.Stop
-import com.pathly.domain.model.WishlistFlag
+import com.pathly.domain.query.StopView
+import com.pathly.domain.query.TrackView
+import com.pathly.domain.query.WishlistFlag
 import com.pathly.presentation.common.LIST_SEPARATOR
 import com.pathly.presentation.common.SheetContentHorizontalPadding
 import com.pathly.presentation.common.SheetTodoBanner
@@ -62,18 +62,18 @@ import kotlin.math.roundToInt
 
 @Composable
 internal fun TrackDetailSheet(
-  track: GpsTrack,
-  stops: List<Stop>,
+  track: TrackView,
+  stops: List<StopView>,
   unresolvedCount: Int,
   selectionMode: Boolean,
   selectedStopIds: List<Long>,
   highlightedStopId: Long?,
-  onFocusStop: (Stop) -> Unit,
-  onEditStop: (Stop) -> Unit,
-  onEditStopNote: (Stop) -> Unit,
-  onEditStopDuration: (Stop) -> Unit,
-  onReassignStop: (Stop) -> Unit,
-  onDeleteStop: (Stop) -> Unit,
+  onFocusStop: (StopView) -> Unit,
+  onEditStop: (StopView) -> Unit,
+  onEditStopNote: (StopView) -> Unit,
+  onEditStopDuration: (StopView) -> Unit,
+  onReassignStop: (StopView) -> Unit,
+  onDeleteStop: (StopView) -> Unit,
   onResolveNames: () -> Unit,
   // 同じ施設の確認待ち（→ adr/0037）の件数と、それを聞くダイアログを開く。
   sameFacilityPendingCount: Int,
@@ -82,8 +82,8 @@ internal fun TrackDetailSheet(
   // 記録中の経路だけ「今ここを立ち寄り」を出す（null なら出さない）。現在地が取れるまでは押せない。
   onAddStopHere: (() -> Unit)?,
   addStopHereEnabled: Boolean,
-  onEnterSelection: (Stop) -> Unit,
-  onToggleSelect: (Stop) -> Unit,
+  onEnterSelection: (StopView) -> Unit,
+  onToggleSelect: (StopView) -> Unit,
   onSelectAll: () -> Unit,
   onCancelSelection: () -> Unit,
   onDeleteSelected: () -> Unit,
@@ -93,9 +93,9 @@ internal fun TrackDetailSheet(
   canEditDuration: Boolean = true,
   // 場所 id ごとの行きたいの旗の見た目。立ち寄りの行の旗に使う（無ければ輪郭の旗）。
   wishlistFlags: Map<Long, WishlistFlag> = emptyMap(),
-  onToggleWishlist: (Stop) -> Unit = {},
+  onToggleWishlist: (StopView) -> Unit = {},
   // 記録中の経路の立ち寄り中（まだ保存していない）。一覧は古い順なので最後に出す。⋮ は保存前でもできることだけ。
-  liveStop: Stop? = null,
+  liveStop: StopView? = null,
   liveActions: LiveStopActions = LiveStopActions(),
 ) {
   val listState = rememberLazyListState()
@@ -183,7 +183,7 @@ internal fun TrackDetailSheet(
 /** 立ち寄り中の行（[StopRow] の立ち寄り中の形。記録画面のシートと経路詳細で共通）。 */
 @Composable
 internal fun LiveStopRow(
-  stop: Stop,
+  stop: StopView,
   actions: LiveStopActions,
   onFocus: () -> Unit,
   canEditArrival: Boolean,
@@ -218,8 +218,8 @@ internal fun LiveStopRow(
  */
 @Composable
 internal fun TrackSummaryHeader(
-  track: GpsTrack,
-  stops: List<Stop>,
+  track: TrackView,
+  stops: List<StopView>,
   unresolvedCount: Int,
   onResolveNames: () -> Unit,
   onManualAdd: () -> Unit,
@@ -347,7 +347,7 @@ internal fun SelectionBar(
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 internal fun StopRow(
-  stop: Stop,
+  stop: StopView,
   number: Int,
   highlighted: Boolean,
   selectionMode: Boolean,

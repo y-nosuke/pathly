@@ -1,13 +1,13 @@
 package com.pathly.domain.policy
 
-import com.pathly.domain.model.Priority
-import com.pathly.domain.model.WishFulfillmentSource
 import com.pathly.domain.place.FakePlaceRepository
 import com.pathly.domain.place.FakePlaceStopsQueries
 import com.pathly.domain.place.PlaceStops
+import com.pathly.domain.place.Priority
 import com.pathly.domain.place.StopFact
 import com.pathly.domain.place.Wish
 import com.pathly.domain.place.WishFulfillment
+import com.pathly.domain.place.WishFulfillmentSource
 import com.pathly.domain.place.testPlace
 import com.pathly.domain.shared.PlaceId
 import com.pathly.domain.shared.StopId

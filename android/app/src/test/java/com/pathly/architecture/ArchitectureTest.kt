@@ -115,6 +115,74 @@ class ArchitectureTest {
   }
 
   @Test
+  fun `domain に寄せ集めのパッケージ model を置かない`() {
+    Assert.assertTrue(
+      "domain/model は置かない。型は性質で置き場を決める: 読み出しの形とその上の計算は domain/query、1 つの集約だけのものはその集約、" +
+        "集約をまたぐものは domain/shared、通信の戻り値は domain/gateway、設定は domain/settings、アプリケーションサービスの入出力は domain/usecase、" +
+        "画面でしか使わないものは presentation（docs/designs/domain-model.md の「domain のパッケージ構成」）: " +
+        filesIn("com.pathly.domain.model").map { it.path.substringAfterLast("/") },
+      filesIn("com.pathly.domain.model").isEmpty(),
+    )
+  }
+
+  @Test
+  fun `集約と同じ名前の型をほかのパッケージに置かない`() {
+    val inAggregates = AGGREGATE_PACKAGES.flatMap { pkg -> topLevelTypesIn(pkg) }.map { it.second }.toSet()
+    Assert.assertTrue("集約のパッケージの型が読めていない", "Place" in inAggregates && "Stop" in inAggregates)
+    val clashes = topLevelTypesIn("com.pathly").filter { (pkg, name) -> name in inAggregates && AGGREGATE_PACKAGES.none { pkg == it } }
+    Assert.assertTrue(
+      "集約のパッケージの型と同じ名前の型がある（import を取り違えやすい）。読み出しの形なら `〜View`（PlaceView・PlanView など）、" +
+        "ほかは役割の分かる名前にする（docs/designs/domain-model.md の「名付け」）: $clashes",
+      clashes.isEmpty(),
+    )
+  }
+
+  @Test
+  fun `集約はほかの集約のパッケージを使わない`() {
+    AGGREGATE_PACKAGES.forEach { pkg ->
+      val others = AGGREGATE_PACKAGES - pkg
+      filesIn(pkg).assertFalse(
+        additionalMessage = "集約のパッケージには、その集約だけが使う値・計算を置く。2 つ以上の集約が使う型は domain/shared へ移し、" +
+          "集約どうしは id とイベントでつなぐ（docs/designs/domain-model.md の「domain のパッケージ構成」・ADR-0076）",
+      ) { file -> file.imports.any { imp -> others.any { imp.name.startsWith("$it.") } } }
+    }
+  }
+
+  @Test
+  fun `集約は読み出しの型を使わない`() {
+    AGGREGATE_PACKAGES.flatMap { filesIn(it) }.assertFalse(
+      additionalMessage = "集約のパッケージは domain/query の読み出しの形（`〜View` など）を使わない。集約の判断に要る値・決まりは集約のパッケージか " +
+        "domain/shared に置く（`〜Queries` の interface で引くのはよい → ADR-0073 の PlaceAllocation）" +
+        "（docs/designs/domain-model.md の「domain のパッケージ構成」）",
+    ) { file -> file.imports.any { it.name.startsWith("com.pathly.domain.query.") && !it.name.endsWith("Queries") } }
+  }
+
+  @Test
+  fun `クエリのメソッド名は observe か load で始める`() {
+    val wrong = scope.interfaces()
+      .filter { it.packagee?.name == "com.pathly.domain.query" && it.name.endsWith("Queries") }
+      .flatMap { q -> q.functions().map { fn -> q.name to fn } }
+      .filterNot { (_, fn) ->
+        val returnsFlow = fn.returnType?.text?.startsWith("Flow<") == true
+        if (returnsFlow) fn.name.startsWith("observe") else QUERY_LOAD_PREFIXES.any { fn.name.startsWith(it) }
+      }
+      .map { (q, fn) -> "$q.${fn.name}" }
+    Assert.assertTrue(
+      "クエリのメソッド名: Flow を返すものは `observe〜`、suspend で 1 回引くものは `load〜`（真偽は `has〜`・`is〜`）" +
+        "（docs/designs/domain-model.md の「名付け」）: $wrong",
+      wrong.isEmpty(),
+    )
+  }
+
+  /** パッケージ [pkg] の下のトップレベルの型（パッケージ, 名前）。 */
+  private fun topLevelTypesIn(pkg: String): List<Pair<String, String>> = filesIn(pkg).flatMap { file ->
+    val p = file.packagee?.name.orEmpty()
+    file.classes(includeNested = false).map { p to it.name } +
+      file.interfaces(includeNested = false).map { p to it.name } +
+      file.objects(includeNested = false).map { p to it.name }
+  }
+
+  @Test
   fun `ViewModel には HiltViewModel を付ける`() {
     viewModels().assertTrue(
       additionalMessage = "ViewModel を継承するクラスには @HiltViewModel を付け、コンストラクタに @Inject を付ける。" +
@@ -181,6 +249,9 @@ class ArchitectureTest {
 
     /** 集約のパッケージ（集約・その Repository・イベント → docs/designs/domain-model.md）。 */
     val AGGREGATE_PACKAGES = listOf("com.pathly.domain.place", "com.pathly.domain.track", "com.pathly.domain.plan", "com.pathly.domain.recording")
+
+    /** クエリの Flow でないメソッドの名前の頭。 */
+    val QUERY_LOAD_PREFIXES = listOf("load", "has", "is")
 
     val OUTER_LAYERS = listOf("com.pathly.data.", "com.pathly.presentation.", "com.pathly.service.", "com.pathly.di.")
 

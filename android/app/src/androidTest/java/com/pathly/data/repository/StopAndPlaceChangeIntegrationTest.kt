@@ -17,15 +17,15 @@ import com.pathly.data.local.entity.StopEntity
 import com.pathly.data.local.entity.VisitedPlaceEntity
 import com.pathly.data.local.entity.WishlistEntity
 import com.pathly.data.local.entity.WishlistFulfillmentEntity
-import com.pathly.domain.model.PlaceSearchResult
-import com.pathly.domain.model.PlaceSource
-import com.pathly.domain.model.PlanVersionReason
-import com.pathly.domain.model.Priority
-import com.pathly.domain.model.WishFulfillmentSource
-import com.pathly.domain.model.WishlistFlag
+import com.pathly.domain.place.PlaceSearchResult
+import com.pathly.domain.place.PlaceSource
+import com.pathly.domain.place.Priority
+import com.pathly.domain.place.WishFulfillmentSource
+import com.pathly.domain.plan.PlanVersionReason
 import com.pathly.domain.policy.PlanHistoryProjection
 import com.pathly.domain.policy.PlanItemsOfPlacePolicy
 import com.pathly.domain.policy.Policy
+import com.pathly.domain.query.WishlistFlag
 import com.pathly.domain.shared.PlaceId
 import com.pathly.domain.shared.UndoToken
 import com.pathly.domain.shared.UnitOfWork
@@ -624,7 +624,7 @@ class StopAndPlaceChangeIntegrationTest {
     wish(placeId, at = BASE)
     addManualStop.addForExistingPlace(trackId, placeId, Date(BASE + HOUR), Date(BASE + 2 * HOUR))
 
-    val history = kit.placeQueries.getWishHistory(placeId).first()
+    val history = kit.placeQueries.observeWishHistory(placeId).first()
 
     assertEquals(3, history.size)
     assertEquals(WishFulfillmentSource.STOP, history[0].source)
@@ -974,7 +974,7 @@ class StopAndPlaceChangeIntegrationTest {
     insertStop(dup, arrival = BASE, departure = BASE + 10 * MINUTE)
 
     // 確認待ちは「未取得」に数えず、「場所を取得」でも問い合わせ直さない。
-    assertEquals(0, kit.placeQueries.unresolvedCountForTrack(trackId).first())
+    assertEquals(0, kit.placeQueries.observeUnresolvedCountForTrack(trackId).first())
     assertTrue(database.placeDao().getPlacesWithoutGoogleIdForTrack(trackId).isEmpty())
     val pending = kit.placeQueries.observeSameFacilityPending(trackId).first().single()
     assertEquals(dup, pending.placeId)
@@ -989,7 +989,7 @@ class StopAndPlaceChangeIntegrationTest {
 
     assertTrue("決めたら確認待ちから外れる", kit.placeQueries.observeSameFacilityPending(trackId).first().isEmpty())
     assertNull(kit.placeQueries.observePlace(dup).first()!!.sameFacility)
-    assertEquals("別のまま残した場所も「未取得」に数えない", 0, kit.placeQueries.unresolvedCountForTrack(trackId).first())
+    assertEquals("別のまま残した場所も「未取得」に数えない", 0, kit.placeQueries.observeUnresolvedCountForTrack(trackId).first())
   }
 
   @Test
@@ -1004,7 +1004,7 @@ class StopAndPlaceChangeIntegrationTest {
     deletePlace(holder)
 
     assertTrue(kit.placeQueries.observeSameFacilityPending(trackId).first().isEmpty())
-    assertEquals(1, kit.placeQueries.unresolvedCountForTrack(trackId).first())
+    assertEquals(1, kit.placeQueries.observeUnresolvedCountForTrack(trackId).first())
   }
 
   // ---- helpers ----
@@ -1069,7 +1069,7 @@ class StopAndPlaceChangeIntegrationTest {
   private suspend fun fulfillWithoutRecord(placeId: Long, priority: Priority, visitedOn: Long?): Boolean = kit.unitOfWork.run {
     val place = load(kit.places, PlaceId(placeId))!!
     val date = visitedOn?.let { VisitDate.of(Instant.ofEpochMilli(it).atZone(ZoneId.systemDefault()).toLocalDate(), LocalDate.now()) }
-    val stops = kit.placeStops.stopsOf(PlaceId(placeId))
+    val stops = kit.placeStops.loadStopsOf(PlaceId(placeId))
     place.fulfillWithoutRecord(priority, date, ZoneId.systemDefault(), stops, Instant.now()).also { save(kit.places, place) }
   }
 

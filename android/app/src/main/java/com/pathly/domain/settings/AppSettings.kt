@@ -1,13 +1,5 @@
 package com.pathly.domain.settings
 
-import com.pathly.domain.model.GroupOpenState
-import com.pathly.domain.model.LocationAccuracy
-import com.pathly.domain.model.MapPlaceFilter
-import com.pathly.domain.model.MapSurface
-import com.pathly.domain.model.PlaceGrouping
-import com.pathly.domain.model.StatsList
-import com.pathly.domain.model.ThemeMode
-import com.pathly.domain.model.TrackGrouping
 import kotlinx.coroutines.flow.StateFlow
 
 /**

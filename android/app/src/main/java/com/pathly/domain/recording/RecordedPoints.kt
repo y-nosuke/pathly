@@ -1,6 +1,6 @@
 package com.pathly.domain.recording
 
-import com.pathly.domain.model.GpsPoint
+import com.pathly.domain.shared.GpsPoint
 import com.pathly.domain.shared.TrackId
 import java.time.Instant
 

@@ -1,9 +1,5 @@
 package com.pathly.domain.place
 
-import com.pathly.domain.model.PlaceRegion
-import com.pathly.domain.model.PlaceSource
-import com.pathly.domain.model.Priority
-import com.pathly.domain.model.WishFulfillmentSource
 import com.pathly.domain.shared.AggregateRoot
 import com.pathly.domain.shared.Coordinate
 import com.pathly.domain.shared.Note
@@ -18,7 +14,7 @@ import java.time.ZoneId
  * 場所の集約（→ adr/0068・docs/designs/domain-model.md の「場所」）。名前・メモ・アンカー座標・由来・地域・施設の紐付けと解決の状態、
  * 行きたい・手動の訪問済みの印・行きたいの履歴を持ち、行きたいの決まり（→ docs/specs/places.md の「行きたい」）を守る。
  *
- * 画面の読み出しの `com.pathly.domain.model.Place`（表示名などを持つ読み出しのモデル）とは別物。
+ * 画面の読み出しの `com.pathly.domain.query.PlaceView`（表示名などを持つ読み出しのモデル）とは別物。
  *
  * - 立ち寄りの事実（[PlaceStops]）は経路の側にあるので、要るメソッドは引数で受け取る。集約は Repository もクエリも持たない。
  * - 「今」は呼び出し側が渡す（テストで時刻を決められるように）。

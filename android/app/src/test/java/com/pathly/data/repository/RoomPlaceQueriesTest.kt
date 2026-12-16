@@ -41,46 +41,46 @@ class RoomPlaceQueriesTest {
   }
 
   @Test
-  fun findNearbyPlaces_nearestFirstWithinDetectionRadius() = runTest {
+  fun loadNearbyPlaces_nearestFirstWithinDetectionRadius() = runTest {
     coEvery { placeDao.getRegisteredPlacesInBounds(any(), any(), any(), any()) } returns listOf(
       RegisteredPlaceRow(1L, "同じ地点", 35.0, 139.0, 0, 0, null, null, false),
       RegisteredPlaceRow(2L, "約1km先", 35.01, 139.0, 0, 0, null, null, false),
     )
 
-    val near = queries.findNearbyPlaces(35.0, 139.0)
+    val near = queries.loadNearbyPlaces(35.0, 139.0)
 
     assertEquals(listOf(1L), near.map { it.placeId })
   }
 
   @Test
-  fun findNearbyPlaces_noneWithinRadius_returnsEmpty() = runTest {
+  fun loadNearbyPlaces_noneWithinRadius_returnsEmpty() = runTest {
     coEvery { placeDao.getRegisteredPlacesInBounds(any(), any(), any(), any()) } returns listOf(
       RegisteredPlaceRow(2L, "約1km先", 35.01, 139.0, 0, 0, null, null, false),
     )
 
-    assertTrue(queries.findNearbyPlaces(35.0, 139.0).isEmpty())
+    assertTrue(queries.loadNearbyPlaces(35.0, 139.0).isEmpty())
   }
 
   @Test
-  fun findNearbyPlaces_returnsAllWithinRadiusNearestFirst() = runTest {
+  fun loadNearbyPlaces_returnsAllWithinRadiusNearestFirst() = runTest {
     coEvery { placeDao.getRegisteredPlacesInBounds(any(), any(), any(), any()) } returns listOf(
       RegisteredPlaceRow(3L, "約30m先", 35.00027, 139.0, 0, 0, null, null, false),
       RegisteredPlaceRow(1L, "同じ地点", 35.0, 139.0, 0, 0, null, null, false),
       RegisteredPlaceRow(2L, "約1km先", 35.01, 139.0, 0, 0, null, null, false),
     )
 
-    assertEquals(listOf(1L, 3L), queries.findNearbyPlaces(35.0, 139.0).map { it.placeId })
+    assertEquals(listOf(1L, 3L), queries.loadNearbyPlaces(35.0, 139.0).map { it.placeId })
   }
 
   @Test
-  fun findPlacesAround_returnsWithinGivenRadiusNearestFirstWithDistance() = runTest {
+  fun loadPlacesAround_returnsWithinGivenRadiusNearestFirstWithDistance() = runTest {
     coEvery { placeDao.getRegisteredPlacesInBounds(any(), any(), any(), any()) } returns listOf(
       RegisteredPlaceRow(3L, "約150m先", 35.00135, 139.0, 0, 0, null, null, false),
       RegisteredPlaceRow(1L, "同じ地点", 35.0, 139.0, 0, 0, null, null, false),
       RegisteredPlaceRow(2L, "約1km先", 35.01, 139.0, 0, 0, null, null, false),
     )
 
-    val around = queries.findPlacesAround(35.0, 139.0, 200.0)
+    val around = queries.loadPlacesAround(35.0, 139.0, 200.0)
 
     // 半径の外（約1km）は出さず、近い順に距離を付けて返す。
     assertEquals(listOf(1L, 3L), around.map { it.place.placeId })
@@ -89,12 +89,12 @@ class RoomPlaceQueriesTest {
   }
 
   @Test
-  fun namedPlacesNear_carriesNameAndGoogleInfo() = runTest {
+  fun loadNamedPlacesNear_carriesNameAndGoogleInfo() = runTest {
     coEvery { placeDao.getNamedPlacesInBounds(any(), any(), any(), any()) } returns listOf(
       NamedPlaceRow(7L, "自宅", 35.0, 139.0, "gp-7", "Google の名前", "住所", 35.1, 139.1, "cafe", "カフェ・喫茶"),
     )
 
-    val named = queries.namedPlacesNear(35.0, 139.0).single()
+    val named = queries.loadNamedPlacesNear(35.0, 139.0).single()
 
     assertEquals("自宅", named.name)
     assertEquals("Google の名前", named.googleName)

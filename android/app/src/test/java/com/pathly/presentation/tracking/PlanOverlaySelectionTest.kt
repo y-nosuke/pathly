@@ -1,7 +1,7 @@
 package com.pathly.presentation.tracking
 
-import com.pathly.domain.model.Plan
-import com.pathly.domain.model.PlanStatus
+import com.pathly.domain.plan.PlanStatus
+import com.pathly.domain.query.PlanView
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Test
@@ -12,7 +12,7 @@ class PlanOverlaySelectionTest {
 
   private val today = LocalDate.of(2026, 11, 29)
 
-  private fun plan(id: Long, start: LocalDate?, days: Int = 1, status: PlanStatus = PlanStatus.PLANNING) = Plan(
+  private fun plan(id: Long, start: LocalDate?, days: Int = 1, status: PlanStatus = PlanStatus.PLANNING) = PlanView(
     id = id,
     title = "計画$id",
     note = null,

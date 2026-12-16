@@ -1,8 +1,8 @@
 package com.pathly.presentation.history
 
-import com.pathly.domain.model.GpsTrack
-import com.pathly.domain.model.GroupOpenState
-import com.pathly.domain.model.TrackGrouping
+import com.pathly.domain.query.TrackView
+import com.pathly.domain.settings.GroupOpenState
+import com.pathly.domain.settings.TrackGrouping
 import com.pathly.presentation.common.ListGroup
 import com.pathly.presentation.common.ListGroupRow
 import org.junit.Assert.assertEquals
@@ -18,7 +18,7 @@ class HistoryGroupingTest {
 
   private val zone = ZoneId.systemDefault()
 
-  private fun track(id: Long, start: LocalDateTime, meters: Double = 1000.0, name: String? = null) = GpsTrack(
+  private fun track(id: Long, start: LocalDateTime, meters: Double = 1000.0, name: String? = null) = TrackView(
     id = id,
     startTime = Date.from(start.atZone(zone).toInstant()),
     endTime = Date.from(start.plusHours(1).atZone(zone).toInstant()),
@@ -37,7 +37,7 @@ class HistoryGroupingTest {
   private val jan1 = track(5, LocalDateTime.of(2026, 1, 1, 0, 10))
   private val tracks = listOf(nov20, nov1, oct31, jan1, dec31)
 
-  private fun List<ListGroup<GpsTrack>>.describe(): List<String> = flatMap { year ->
+  private fun List<ListGroup<TrackView>>.describe(): List<String> = flatMap { year ->
     listOf(year.label + ":" + year.count) + year.children.map { "  " + it.label + ":" + it.items.map { t -> t.id } }
   }
 

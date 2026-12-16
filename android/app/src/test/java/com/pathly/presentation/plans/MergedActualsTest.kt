@@ -1,9 +1,9 @@
 package com.pathly.presentation.plans
 
-import com.pathly.domain.model.Place
-import com.pathly.domain.model.PlanItem
-import com.pathly.domain.model.PlanPlace
-import com.pathly.domain.model.Stop
+import com.pathly.domain.query.PlaceView
+import com.pathly.domain.query.PlanItemView
+import com.pathly.domain.query.PlanPlace
+import com.pathly.domain.query.StopView
 import org.junit.Assert.assertEquals
 import org.junit.Test
 import java.time.LocalDate
@@ -16,7 +16,7 @@ class MergedActualsTest {
   private val day1 = LocalDate.of(2026, 11, 30)
   private val day2 = day1.plusDays(1)
 
-  private fun row(id: Long, day: Int, placeId: Long?) = PlanItem(
+  private fun row(id: Long, day: Int, placeId: Long?) = PlanItemView(
     id = id,
     planId = 1L,
     dayIndex = day,
@@ -31,7 +31,7 @@ class MergedActualsTest {
   private fun stop(id: Long, placeId: Long, date: LocalDate, hour: Int): ActualStop {
     val at = Date.from(date.atTime(hour, 0).atZone(zone).toInstant())
     return ActualStop(
-      Stop(id, Place(placeId, "場所$placeId", 35.0, 135.0, null, null, null, null, null, Date(0), Date(0)), 1L, at, at),
+      StopView(id, PlaceView(placeId, "場所$placeId", 35.0, 135.0, null, null, null, null, null, Date(0), Date(0)), 1L, at, at),
       onRecording = false,
       live = false,
       date = date,

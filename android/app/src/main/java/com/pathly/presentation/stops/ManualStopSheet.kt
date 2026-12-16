@@ -31,9 +31,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import com.pathly.domain.model.GpsPoint
-import com.pathly.domain.model.PlacePrediction
-import com.pathly.domain.model.PlaceSearchResult
+import com.pathly.domain.gateway.PlacePrediction
+import com.pathly.domain.place.PlaceSearchResult
+import com.pathly.domain.shared.GpsPoint
 import com.pathly.presentation.common.FloatingSheet
 import com.pathly.presentation.common.FloatingSheetState
 import com.pathly.presentation.common.PlaceNameSearchField
@@ -73,7 +73,7 @@ data class ManualStopTarget(
 )
 
 /**
- * 手動追加で確定した内容。名前は出どころで分ける（[com.pathly.domain.model.Place] の設計）。
+ * 手動追加で確定した内容。名前は出どころで分ける（[com.pathly.domain.query.PlaceView] の設計）。
  * [name] は自分で入力したぶんだけ（→ `places.name`）、施設から来た名前は [googleName]（→ `google_places.name`）。
  */
 data class ManualStopInput(

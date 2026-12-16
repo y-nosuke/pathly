@@ -26,9 +26,9 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import com.pathly.domain.model.GpsPoint
-import com.pathly.domain.model.GpsTrack
-import com.pathly.domain.model.Stop
+import com.pathly.domain.query.StopView
+import com.pathly.domain.query.TrackView
+import com.pathly.domain.shared.GpsPoint
 import com.pathly.presentation.common.MapInfoWindowState
 import com.pathly.presentation.common.SameFacilityDialog
 import com.pathly.presentation.places.PlaceEditUi
@@ -129,7 +129,7 @@ internal fun GpsDebugDialog(
 /** 立ち寄り（訪問）のメモを編集するダイアログ。stop 単位・複数行入力。空で保存すると消える。 */
 @Composable
 internal fun StopNoteDialog(
-  stop: Stop,
+  stop: StopView,
   onDismiss: () -> Unit,
   onConfirm: (String?) -> Unit,
 ) {
@@ -177,7 +177,7 @@ internal fun StopNoteDialog(
 @Composable
 internal fun SameFacilityReviewDialog(
   sameFacility: SameFacilityReview,
-  stops: List<Stop>,
+  stops: List<StopView>,
   placeEdit: PlaceEditUi,
   onPickAnother: (placeId: Long) -> Unit,
 ) {
@@ -206,8 +206,8 @@ internal fun SameFacilityReviewDialog(
 /** 経路詳細のダイアログ（同じ施設の確認待ち・名前・メモ・場所の選び直し・再解析の結果・GPS 詳細）。 */
 @Composable
 internal fun TrackDetailDialogs(
-  track: GpsTrack,
-  stops: List<Stop>,
+  track: TrackView,
+  stops: List<StopView>,
   state: TrackDetailScreenState,
   stopActions: TrackStopActions,
   reanalysis: StopReanalysis,

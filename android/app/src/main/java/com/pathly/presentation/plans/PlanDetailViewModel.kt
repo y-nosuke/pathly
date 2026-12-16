@@ -5,23 +5,23 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.pathly.di.ComputeDispatcher
 import com.pathly.domain.gateway.PlaceSearch
-import com.pathly.domain.model.GpsTrack
-import com.pathly.domain.model.PlanActuals
-import com.pathly.domain.model.PlanDetail
-import com.pathly.domain.model.PlanPlace
-import com.pathly.domain.model.withDayRemoved
-import com.pathly.domain.model.withItemMovedToDay
-import com.pathly.domain.model.withItemRemoved
-import com.pathly.domain.model.withItemUpdated
-import com.pathly.domain.model.withMemoAdded
-import com.pathly.domain.model.withOrder
-import com.pathly.domain.model.withPlacesAdded
-import com.pathly.domain.model.withTitleAndNote
 import com.pathly.domain.query.PlaceQueries
+import com.pathly.domain.query.PlanActuals
+import com.pathly.domain.query.PlanDetail
+import com.pathly.domain.query.PlanPlace
 import com.pathly.domain.query.PlanQueries
 import com.pathly.domain.query.RecordingQueries
 import com.pathly.domain.query.StopQueries
 import com.pathly.domain.query.TrackQueries
+import com.pathly.domain.query.TrackView
+import com.pathly.domain.query.withDayRemoved
+import com.pathly.domain.query.withItemMovedToDay
+import com.pathly.domain.query.withItemRemoved
+import com.pathly.domain.query.withItemUpdated
+import com.pathly.domain.query.withMemoAdded
+import com.pathly.domain.query.withOrder
+import com.pathly.domain.query.withPlacesAdded
+import com.pathly.domain.query.withTitleAndNote
 import com.pathly.domain.shared.UndoToken
 import com.pathly.domain.usecase.PlaceEditUseCase
 import com.pathly.domain.usecase.PlanCompletionUseCase
@@ -223,7 +223,7 @@ class PlanDetailViewModel @Inject constructor(
   fun updateTitleAndNote(title: String, note: String?) = change { it.withTitleAndNote(title.trim().ifEmpty { NEW_PLAN_TITLE }, note?.trim()) }
 
   /** [startDate] と [dayCount] にしたとき、日付の外になる結び付いた経路（今結び付いて見えているもの。日付なしなら無い）。 */
-  fun tracksOutside(startDate: LocalDate?, dayCount: Int): List<GpsTrack> {
+  fun tracksOutside(startDate: LocalDate?, dayCount: Int): List<TrackView> {
     val plan = edit?.detail?.plan ?: return emptyList()
     val range = PlanActuals.rangeMillis(plan.copy(startDate = startDate, dayCount = dayCount)) ?: return emptyList()
     return actuals.state.value.linked.map { it.track }.filter { it.startTime.time !in range }

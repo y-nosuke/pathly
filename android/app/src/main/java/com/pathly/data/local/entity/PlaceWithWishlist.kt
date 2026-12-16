@@ -1,6 +1,6 @@
 package com.pathly.data.local.entity
 
-import com.pathly.domain.model.PlaceCategory
+import com.pathly.domain.place.PlaceCategory
 import java.util.Date
 
 /**

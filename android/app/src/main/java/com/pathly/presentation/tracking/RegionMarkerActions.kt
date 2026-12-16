@@ -1,6 +1,6 @@
 package com.pathly.presentation.tracking
 
-import com.pathly.domain.model.GeoBounds
+import com.pathly.domain.shared.GeoBounds
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow

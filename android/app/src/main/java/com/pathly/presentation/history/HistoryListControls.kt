@@ -51,8 +51,8 @@ import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.pathly.R
-import com.pathly.domain.model.GpsTrack
-import com.pathly.domain.model.TrackGrouping
+import com.pathly.domain.query.TrackView
+import com.pathly.domain.settings.TrackGrouping
 import com.pathly.presentation.common.ActiveFilter
 import com.pathly.presentation.common.ActiveFilterChips
 import com.pathly.presentation.common.CategoryFilterSection

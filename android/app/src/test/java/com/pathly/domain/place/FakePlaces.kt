@@ -1,10 +1,9 @@
 package com.pathly.domain.place
 
-import com.pathly.domain.model.Geo
-import com.pathly.domain.model.PlaceSource
 import com.pathly.domain.query.PlaceAllocationQueries
 import com.pathly.domain.query.PlaceStopsQueries
 import com.pathly.domain.shared.Coordinate
+import com.pathly.domain.shared.Geo
 import com.pathly.domain.shared.PlaceId
 import com.pathly.domain.shared.TrackId
 import com.pathly.domain.shared.UnitOfWork
@@ -90,11 +89,11 @@ class FakePlaceRepository(firstId: Long = 1L) : PlaceRepository {
 /** テスト用の、場所の確保が寄せ先を探す読み出し（[FakePlaceRepository] の今の姿を見る）。 */
 class FakePlaceAllocationQueries(private val places: FakePlaceRepository) : PlaceAllocationQueries {
 
-  override suspend fun firstPlaceWithin(center: Coordinate, radiusMeters: Double): PlaceId? = places.all
+  override suspend fun loadFirstPlaceWithin(center: Coordinate, radiusMeters: Double): PlaceId? = places.all
     .filter { Geo.distanceMeters(it.anchor.latitude, it.anchor.longitude, center.latitude, center.longitude) <= radiusMeters }
     .minByOrNull { it.id.value }?.id
 
-  override suspend fun placeHolding(googlePlaceId: String): PlaceId? = places.all.firstOrNull { it.facility?.googlePlaceId == googlePlaceId }?.id
+  override suspend fun loadPlaceHolding(googlePlaceId: String): PlaceId? = places.all.firstOrNull { it.facility?.googlePlaceId == googlePlaceId }?.id
 }
 
 /** テスト用の場所の確保（メモリの場所で寄せ先を探す）。 */
@@ -104,9 +103,9 @@ fun testPlaceAllocation(places: FakePlaceRepository, clock: Clock): PlaceAllocat
 class FakePlaceStopsQueries : PlaceStopsQueries {
   val stops = mutableMapOf<PlaceId, PlaceStops>()
 
-  override suspend fun stopsOf(placeIds: Collection<PlaceId>): Map<PlaceId, PlaceStops> = placeIds.associateWith { stops[it] ?: PlaceStops.NONE }
+  override suspend fun loadStopsOf(placeIds: Collection<PlaceId>): Map<PlaceId, PlaceStops> = placeIds.associateWith { stops[it] ?: PlaceStops.NONE }
 
-  override suspend fun tracksWithStopsAt(placeId: PlaceId): List<TrackId> = emptyList()
+  override suspend fun loadTracksWithStopsAt(placeId: PlaceId): List<TrackId> = emptyList()
 }
 
 /** テスト用の場所（名前・メモ・行きたいなどは引数で）。 */

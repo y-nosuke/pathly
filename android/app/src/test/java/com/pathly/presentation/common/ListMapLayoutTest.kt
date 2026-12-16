@@ -1,6 +1,6 @@
 package com.pathly.presentation.common
 
-import com.pathly.domain.model.GeoBounds
+import com.pathly.domain.shared.GeoBounds
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Test

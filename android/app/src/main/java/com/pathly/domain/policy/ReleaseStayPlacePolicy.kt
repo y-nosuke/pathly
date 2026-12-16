@@ -15,7 +15,7 @@ import javax.inject.Singleton
  *
  * 判断は場所の集約: その立ち寄り中のために作った場所なら [com.pathly.domain.place.Place.discardIfUnused]（自分で作った場所でも消す）、
  * そうでなければ [com.pathly.domain.place.Place.recycleIfUnused]（検出が作った場所だけ）。ここは事実を集めて渡すだけ。
- * 記録中の集約は先に保存されているので、[RecordingQueries.heldPlaces] は手放した後の姿を読む。
+ * 記録中の集約は先に保存されているので、[RecordingQueries.loadHeldPlaces] は手放した後の姿を読む。
  */
 @Singleton
 class ReleaseStayPlacePolicy @Inject constructor(
@@ -30,9 +30,9 @@ class ReleaseStayPlacePolicy @Inject constructor(
   override suspend fun on(event: DomainEvent, scope: UnitOfWorkScope) {
     val released = event as StayPlaceReleased
     val place = scope.load(places, released.placeId) ?: return
-    if (recordings.heldPlaces(listOf(place.id)).isNotEmpty()) return
-    val placeStops = stops.stopsOf(place.id)
-    val inPlan = place.id in plans.placesInPlans(listOf(place.id))
+    if (recordings.loadHeldPlaces(listOf(place.id)).isNotEmpty()) return
+    val placeStops = stops.loadStopsOf(place.id)
+    val inPlan = place.id in plans.loadPlacesInPlans(listOf(place.id))
     val remove = if (released.createdForStay) place.discardIfUnused(placeStops, inPlan) else place.recycleIfUnused(placeStops, inPlan)
     if (remove) scope.delete(places, place)
   }

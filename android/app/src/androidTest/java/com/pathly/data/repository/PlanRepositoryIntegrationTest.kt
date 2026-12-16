@@ -10,18 +10,18 @@ import com.pathly.data.local.entity.GooglePlaceEntity
 import com.pathly.data.local.entity.GpsTrackEntity
 import com.pathly.data.local.entity.PlaceEntity
 import com.pathly.data.local.entity.StopEntity
-import com.pathly.domain.model.Place
-import com.pathly.domain.model.PlaceSource
-import com.pathly.domain.model.PlanTrackLink
-import com.pathly.domain.model.PlanTrackSource
-import com.pathly.domain.model.Stop
-import com.pathly.domain.model.newPlanDetail
-import com.pathly.domain.model.sameContentAs
-import com.pathly.domain.model.withDates
-import com.pathly.domain.model.withMemoAdded
-import com.pathly.domain.model.withPlacesAdded
-import com.pathly.domain.model.withTitleAndNote
+import com.pathly.domain.place.PlaceSource
+import com.pathly.domain.plan.PlanTrackSource
+import com.pathly.domain.query.PlaceView
+import com.pathly.domain.query.PlanTrackLink
 import com.pathly.domain.query.RecordingQueries
+import com.pathly.domain.query.StopView
+import com.pathly.domain.query.newPlanDetail
+import com.pathly.domain.query.sameContentAs
+import com.pathly.domain.query.withDates
+import com.pathly.domain.query.withMemoAdded
+import com.pathly.domain.query.withPlacesAdded
+import com.pathly.domain.query.withTitleAndNote
 import com.pathly.domain.usecase.TrackEditUseCase
 import io.mockk.every
 import io.mockk.mockk
@@ -53,7 +53,7 @@ class PlanRepositoryIntegrationTest {
   private var nextId = -1L
 
   // 記録中の「立ち寄り中」（テストで差し替える）。
-  private val liveStop = MutableStateFlow<Stop?>(null)
+  private val liveStop = MutableStateFlow<StopView?>(null)
   private val recordingQueries = mockk<RecordingQueries>(relaxed = true).also { every { it.observeCurrentStop() } returns liveStop }
 
   @Before
@@ -287,7 +287,7 @@ class PlanRepositoryIntegrationTest {
     assertEquals(0, repository.observePlans().first().single().visitedCount)
 
     // 立ち寄り中（まだ確定していない）でも「行った」。
-    liveStop.value = Stop(1L, Place(a, "A", 35.0, 135.0, null, null, null, null, null, Date(0), Date(0)), track, Date(0), Date(1))
+    liveStop.value = StopView(1L, PlaceView(a, "A", 35.0, 135.0, null, null, null, null, null, Date(0), Date(0)), track, Date(0), Date(1))
     assertEquals(1, repository.observePlans().first().single().visitedCount)
 
     // 立ち寄り中をやめれば外れる。
@@ -296,7 +296,7 @@ class PlanRepositoryIntegrationTest {
   }
 
   @Test
-  fun plansOn_areSavedPlansWhoseDatesCoverTheDay() = runTest {
+  fun loadPlansOn_areSavedPlansWhoseDatesCoverTheDay() = runTest {
     val day = LocalDate.of(2026, 11, 30)
     repository.savePlan(newPlanDetail("京都").withDates(day.minusDays(1), 3), null)
     repository.savePlan(newPlanDetail("嵐山").withDates(day, 1), null)
@@ -304,7 +304,7 @@ class PlanRepositoryIntegrationTest {
     repository.savePlan(newPlanDetail("日付なし"), null)
     repository.saveDraft(null, newPlanDetail("下書き").withDates(day, 1))
 
-    assertEquals(setOf("京都", "嵐山"), repository.plansOn(day).map { it.title }.toSet())
+    assertEquals(setOf("京都", "嵐山"), repository.loadPlansOn(day).map { it.title }.toSet())
   }
 
   @Test

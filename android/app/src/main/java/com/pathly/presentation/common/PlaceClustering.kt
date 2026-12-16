@@ -1,6 +1,6 @@
 package com.pathly.presentation.common
 
-import com.pathly.domain.model.RegisteredPlace
+import com.pathly.domain.query.RegisteredPlace
 import kotlin.math.PI
 import kotlin.math.floor
 import kotlin.math.ln

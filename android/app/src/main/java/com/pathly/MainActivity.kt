@@ -21,8 +21,8 @@ import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.lifecycleScope
-import com.pathly.domain.model.ThemeMode
 import com.pathly.domain.settings.AppSettings
+import com.pathly.domain.settings.ThemeMode
 import com.pathly.presentation.history.TrackDeletionQueue
 import com.pathly.presentation.navigation.PathlyNavHost
 import com.pathly.presentation.places.PlaceListOptionsHub

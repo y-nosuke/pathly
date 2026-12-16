@@ -39,15 +39,15 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.pathly.R
-import com.pathly.domain.model.PlaceListItem
-import com.pathly.domain.model.PlacePrediction
-import com.pathly.domain.model.PlaceSearchResult
-import com.pathly.domain.model.PlaceVisit
-import com.pathly.domain.model.PlaceWithDistance
-import com.pathly.domain.model.Priority
-import com.pathly.domain.model.SameFacilityPlace
-import com.pathly.domain.model.UnrecordedVisit
-import com.pathly.domain.model.WishFulfillment
+import com.pathly.domain.gateway.PlacePrediction
+import com.pathly.domain.place.PlaceSearchResult
+import com.pathly.domain.place.Priority
+import com.pathly.domain.query.PlaceListItem
+import com.pathly.domain.query.PlaceVisit
+import com.pathly.domain.query.PlaceWithDistance
+import com.pathly.domain.query.SameFacilityPlace
+import com.pathly.domain.query.WishHistoryEntry
+import com.pathly.domain.usecase.UnrecordedVisit
 import com.pathly.presentation.common.NearbyCandidatePickerDialog
 import com.pathly.presentation.common.SameFacilityDialog
 import com.pathly.presentation.common.SheetFormLayout
@@ -434,7 +434,7 @@ internal fun ColumnScope.PlaceEditorBody(
   // シートから開いたときの「閉じる」。null なら出さない。
   onClose: (() -> Unit)? = null,
   // 行きたいで行った回ごとの一覧（「行きたいで N 回行った」を押すと開く → adr/0065）。
-  wishHistory: List<WishFulfillment> = emptyList(),
+  wishHistory: List<WishHistoryEntry> = emptyList(),
 ) {
   val context = LocalContext.current
   var wishHistoryOpen by rememberSaveable(item.place.id) { mutableStateOf(false) }

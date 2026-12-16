@@ -18,12 +18,12 @@ import com.google.android.gms.maps.model.CameraPosition
 import com.google.android.gms.maps.model.LatLng
 import com.google.maps.android.compose.CameraPositionState
 import com.google.maps.android.compose.rememberCameraPositionState
-import com.pathly.domain.model.GeoBounds
-import com.pathly.domain.model.GpsPoint
-import com.pathly.domain.model.GpsTrack
-import com.pathly.domain.model.Plan
-import com.pathly.domain.model.PlanDetail
-import com.pathly.domain.model.PlanItem
+import com.pathly.domain.query.PlanDetail
+import com.pathly.domain.query.PlanItemView
+import com.pathly.domain.query.PlanView
+import com.pathly.domain.query.TrackView
+import com.pathly.domain.shared.GeoBounds
+import com.pathly.domain.shared.GpsPoint
 import com.pathly.presentation.common.DefaultMapLocation
 import com.pathly.presentation.common.FloatingSheetState
 import com.pathly.presentation.common.MapInfoWindowState
@@ -203,7 +203,7 @@ internal fun rememberPlanDetailScreenState(initialRegisterDay: Int): PlanDetailS
 /**
  * 計画の日と、実際の経路・立ち寄りの日の対応（→ docs/specs/plans.md の「実際も見る」）。日の色で計画の線と対応させる。
  */
-internal class PlanDays(private val plan: Plan, private val zone: ZoneId = ZoneId.systemDefault()) {
+internal class PlanDays(private val plan: PlanView, private val zone: ZoneId = ZoneId.systemDefault()) {
   /** [date] が計画の何日目か（日付の外・日付なしなら null）。 */
   fun dayOfDate(date: LocalDate?): Int? {
     val start = plan.startDate
@@ -211,7 +211,7 @@ internal class PlanDays(private val plan: Plan, private val zone: ZoneId = ZoneI
   }
 
   /** 経路が計画の何日目か（始めた日で見る）。 */
-  fun dayOfTrack(track: GpsTrack): Int? = dayOfDate(track.startTime.toInstant().atZone(zone).toLocalDate())
+  fun dayOfTrack(track: TrackView): Int? = dayOfDate(track.startTime.toInstant().atZone(zone).toLocalDate())
 
   /** 実際の経路・立ち寄りの色は、その日の色そのもの（計画の線とは線の形で分ける）。日付の外・日付なしは灰青。 */
   fun actualColor(day: Int?): Color = day?.let { planDayColor(it) } ?: PathlyMapColors.PlanActualTrack
@@ -222,9 +222,9 @@ internal class PlanDays(private val plan: Plan, private val zone: ZoneId = ZoneI
  * [lines] は経路の id と、色・線（区間ごとの点）。
  */
 internal data class PlanMapShown(
-  val items: List<PlanItem>,
+  val items: List<PlanItemView>,
   val lines: List<Pair<Long, Pair<Color, List<List<GpsPoint>>>>>,
-  val live: GpsTrack?,
+  val live: TrackView?,
   val stops: List<ActualStop>,
 ) {
   /** 右下の［全体］を出すか（寄せる先が 1 つでもあれば。場所の行が無くても、経路・立ち寄りがあればそこへ寄せる）。 */
@@ -245,7 +245,7 @@ internal fun planMapShown(
   showActualTracks: Boolean,
   actuals: PlanActualsState,
   actualLines: Map<Long, List<List<GpsPoint>>>,
-  liveTrack: GpsTrack?,
+  liveTrack: TrackView?,
   actualStops: List<ActualStop>,
   days: PlanDays,
 ): PlanMapShown {

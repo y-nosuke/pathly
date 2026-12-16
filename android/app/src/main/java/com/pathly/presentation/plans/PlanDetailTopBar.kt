@@ -27,10 +27,10 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.pathly.R
-import com.pathly.domain.model.Plan
-import com.pathly.domain.model.PlanDetail
-import com.pathly.domain.model.PlanStatus
-import com.pathly.domain.model.PlanStatusRules
+import com.pathly.domain.plan.PlanStatus
+import com.pathly.domain.query.PlanDetail
+import com.pathly.domain.query.PlanStatusRules
+import com.pathly.domain.query.PlanView
 import com.pathly.presentation.common.MapBackTitle
 import com.pathly.presentation.common.MapNoticeBanner
 import com.pathly.presentation.common.MapOverflowMenuButton
@@ -63,14 +63,14 @@ internal fun PlanDetailTopBar(
   /** 選んでいる日（null は「すべて」）。 */
   day: Int?,
   /** 保存済みの計画の今の状態（一度も保存していなければ null）。 */
-  savedPlan: Plan?,
+  savedPlan: PlanView?,
   overdue: Boolean,
   completionBanner: String?,
   registeredPlaces: MapRegisteredPlaces,
   linkedTrackCount: Int,
   showActualTracks: Boolean,
   /** 中止を取り消すと日付が重なるほかの計画（メニューを開いたときに見る）。 */
-  cancelUndoOverlap: () -> Plan?,
+  cancelUndoOverlap: () -> PlanView?,
   actions: PlanTopBarActions,
   regionChips: @Composable () -> Unit,
   modifier: Modifier = Modifier,
@@ -182,7 +182,7 @@ internal fun PlanDetailTopBar(
 }
 
 /** 日のチップの行・帯の分だけ、地図の上の余白を足す（マーカーが隠れないように）。 */
-internal fun planTopInset(plan: Plan, hasDraft: Boolean, showPickBanner: Boolean, overdue: Boolean): Dp = MapTopBarInset +
+internal fun planTopInset(plan: PlanView, hasDraft: Boolean, showPickBanner: Boolean, overdue: Boolean): Dp = MapTopBarInset +
   (if (plan.isDayTrip) 0.dp else DayChipRowHeight) +
   (if (hasDraft) DraftBannerHeight else 0.dp) +
   (if (showPickBanner) DraftBannerHeight else 0.dp) +
@@ -245,7 +245,7 @@ internal val DraftBannerHeight = 48.dp
  * 中止を取り消すとほかの計画と日付が重なるときは、重なりを添えて押せなくする（日付を直してから取り消す）。
  */
 @Composable
-private fun PlanStatusMenuItems(plan: Plan, cancelUndoOverlap: Plan?, onSetStatus: (PlanStatus) -> Unit, onUndo: () -> Unit, close: () -> Unit) {
+private fun PlanStatusMenuItems(plan: PlanView, cancelUndoOverlap: PlanView?, onSetStatus: (PlanStatus) -> Unit, onUndo: () -> Unit, close: () -> Unit) {
   if (PlanStatusRules.canFinishManually(plan)) {
     DropdownMenuItem(text = { Text("完了にする") }, onClick = {
       close()
@@ -283,7 +283,7 @@ private fun PlanStatusMenuItems(plan: Plan, cancelUndoOverlap: Plan?, onSetStatu
 }
 
 /** 重なりの文言の日付（「11/30〜12/1」）。 */
-private fun overlapRange(plan: Plan): String {
+private fun overlapRange(plan: PlanView): String {
   val format = java.time.format.DateTimeFormatter.ofPattern("M/d")
   val start = plan.startDate ?: return ""
   return "${format.format(start)}〜${format.format(plan.endDate!!)}"

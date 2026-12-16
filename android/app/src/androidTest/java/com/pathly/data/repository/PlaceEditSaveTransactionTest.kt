@@ -7,9 +7,9 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.pathly.data.local.PathlyDatabase
 import com.pathly.data.local.entity.PlaceEntity
 import com.pathly.domain.gateway.PlaceSearch
-import com.pathly.domain.model.Priority
 import com.pathly.domain.place.Place
 import com.pathly.domain.place.PlaceRepository
+import com.pathly.domain.place.Priority
 import com.pathly.domain.shared.PlaceId
 import com.pathly.domain.shared.UnitOfWork
 import com.pathly.domain.usecase.PlaceEditUseCase

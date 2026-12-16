@@ -13,11 +13,11 @@ import com.pathly.domain.shared.TrackId
 interface PlaceStopsQueries {
 
   /** [placeIds] の場所それぞれの立ち寄りの事実。立ち寄りの無い場所は [PlaceStops.NONE]。 */
-  suspend fun stopsOf(placeIds: Collection<PlaceId>): Map<PlaceId, PlaceStops>
+  suspend fun loadStopsOf(placeIds: Collection<PlaceId>): Map<PlaceId, PlaceStops>
 
   /** [placeId] の場所の立ち寄りの事実。 */
-  suspend fun stopsOf(placeId: PlaceId): PlaceStops = stopsOf(listOf(placeId))[placeId] ?: PlaceStops.NONE
+  suspend fun loadStopsOf(placeId: PlaceId): PlaceStops = loadStopsOf(listOf(placeId))[placeId] ?: PlaceStops.NONE
 
   /** [placeId] の場所の立ち寄りがある経路（場所をまとめたとき、立ち寄りを付け替える経路を引く）。 */
-  suspend fun tracksWithStopsAt(placeId: PlaceId): List<TrackId>
+  suspend fun loadTracksWithStopsAt(placeId: PlaceId): List<TrackId>
 }

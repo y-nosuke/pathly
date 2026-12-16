@@ -3,7 +3,7 @@ package com.pathly.data.settings
 import android.content.Context
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
-import com.pathly.domain.model.PlaceGrouping
+import com.pathly.domain.settings.PlaceGrouping
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Before

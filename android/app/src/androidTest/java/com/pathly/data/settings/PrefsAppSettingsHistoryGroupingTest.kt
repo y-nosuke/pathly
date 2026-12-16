@@ -3,8 +3,8 @@ package com.pathly.data.settings
 import android.content.Context
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
-import com.pathly.domain.model.GroupOpenState
-import com.pathly.domain.model.TrackGrouping
+import com.pathly.domain.settings.GroupOpenState
+import com.pathly.domain.settings.TrackGrouping
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Before

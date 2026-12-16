@@ -10,23 +10,23 @@ import com.pathly.data.local.entity.PlaceResolutionEntity
 import com.pathly.data.local.entity.VisitedPlaceEntity
 import com.pathly.data.local.entity.WishlistEntity
 import com.pathly.data.local.entity.WishlistFulfillmentEntity
-import com.pathly.domain.model.Geo
-import com.pathly.domain.model.PlaceCategory
-import com.pathly.domain.model.PlaceRegion
-import com.pathly.domain.model.PlaceSource
-import com.pathly.domain.model.Priority
-import com.pathly.domain.model.WishFulfillmentSource
 import com.pathly.domain.place.FacilityLink
 import com.pathly.domain.place.FacilityResolution
 import com.pathly.domain.place.Place
+import com.pathly.domain.place.PlaceCategory
+import com.pathly.domain.place.PlaceRegion
 import com.pathly.domain.place.PlaceRepository
+import com.pathly.domain.place.PlaceSource
 import com.pathly.domain.place.PlaceStops
+import com.pathly.domain.place.Priority
 import com.pathly.domain.place.StopFact
 import com.pathly.domain.place.Wish
 import com.pathly.domain.place.WishFulfillment
+import com.pathly.domain.place.WishFulfillmentSource
 import com.pathly.domain.query.PlaceAllocationQueries
 import com.pathly.domain.query.PlaceStopsQueries
 import com.pathly.domain.shared.Coordinate
+import com.pathly.domain.shared.Geo
 import com.pathly.domain.shared.Note
 import com.pathly.domain.shared.PlaceId
 import com.pathly.domain.shared.PlaceName
@@ -269,7 +269,7 @@ class RoomPlaceRepository @Inject constructor(
 @Singleton
 class RoomPlaceStopsQueries @Inject constructor(private val dao: PlaceAggregateDao) : PlaceStopsQueries {
 
-  override suspend fun stopsOf(placeIds: Collection<PlaceId>): Map<PlaceId, PlaceStops> {
+  override suspend fun loadStopsOf(placeIds: Collection<PlaceId>): Map<PlaceId, PlaceStops> {
     val ids = placeIds.map { it.value }.distinct()
     val byPlace = ids.chunkedQuery { dao.stopArrivals(it) }.groupBy { it.placeId }
     return ids.associate { id ->
@@ -277,21 +277,21 @@ class RoomPlaceStopsQueries @Inject constructor(private val dao: PlaceAggregateD
     }
   }
 
-  override suspend fun tracksWithStopsAt(placeId: PlaceId): List<TrackId> = dao.trackIdsWithStopsAt(placeId.value).map(::TrackId)
+  override suspend fun loadTracksWithStopsAt(placeId: PlaceId): List<TrackId> = dao.trackIdsWithStopsAt(placeId.value).map(::TrackId)
 }
 
 /** 場所の確保が寄せ先を探す読み出し（→ [PlaceAllocationQueries]）。 */
 @Singleton
 class RoomPlaceAllocationQueries @Inject constructor(private val dao: PlaceAggregateDao) : PlaceAllocationQueries {
 
-  override suspend fun firstPlaceWithin(center: Coordinate, radiusMeters: Double): PlaceId? {
+  override suspend fun loadFirstPlaceWithin(center: Coordinate, radiusMeters: Double): PlaceId? {
     val bounds = Geo.boundsAround(center.latitude, center.longitude, radiusMeters)
     return dao.anchorsInBounds(bounds.minLatitude, bounds.maxLatitude, bounds.minLongitude, bounds.maxLongitude)
       .firstOrNull { Geo.distanceMeters(it.latitude, it.longitude, center.latitude, center.longitude) <= radiusMeters }
       ?.let { PlaceId(it.id) }
   }
 
-  override suspend fun placeHolding(googlePlaceId: String): PlaceId? = dao.placeIdHolding(googlePlaceId)?.let(::PlaceId)
+  override suspend fun loadPlaceHolding(googlePlaceId: String): PlaceId? = dao.placeIdHolding(googlePlaceId)?.let(::PlaceId)
 }
 
 /** `IN (...)` に渡す値の数を、SQLite の変数の上限より十分小さく分けて問い合わせる。 */

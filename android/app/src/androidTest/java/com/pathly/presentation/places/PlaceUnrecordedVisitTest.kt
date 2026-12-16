@@ -14,10 +14,10 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.test.ext.junit.runners.AndroidJUnit4
-import com.pathly.domain.model.Place
-import com.pathly.domain.model.PlaceListItem
-import com.pathly.domain.model.Priority
-import com.pathly.domain.model.UnrecordedVisit
+import com.pathly.domain.place.Priority
+import com.pathly.domain.query.PlaceListItem
+import com.pathly.domain.query.PlaceView
+import com.pathly.domain.usecase.UnrecordedVisit
 import com.pathly.ui.theme.PathlyAndroidTheme
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -214,7 +214,7 @@ class PlaceUnrecordedVisitTest {
 
   /** いま行きたい（優先度は高）で、立ち寄りも訪問済みの印も無い場所。 */
   private fun wishedItem() = PlaceListItem(
-    place = Place(
+    place = PlaceView(
       id = 1,
       name = null,
       latitude = 35.32,

@@ -1,12 +1,12 @@
 package com.pathly.presentation.plans
 
+import com.pathly.domain.gateway.MapRegion
+import com.pathly.domain.gateway.PlacePrediction
 import com.pathly.domain.gateway.PlaceSearch
-import com.pathly.domain.model.GeoBounds
-import com.pathly.domain.model.MapRegion
-import com.pathly.domain.model.PlacePrediction
-import com.pathly.domain.model.Plan
-import com.pathly.domain.model.PlanPlace
 import com.pathly.domain.query.PlaceQueries
+import com.pathly.domain.query.PlanPlace
+import com.pathly.domain.query.PlanView
+import com.pathly.domain.shared.GeoBounds
 import com.pathly.domain.usecase.PlaceEditUseCase
 import com.pathly.presentation.places.PlaceEditActions
 import com.pathly.presentation.tracking.MapSearchMode
@@ -33,7 +33,7 @@ internal class PlanPlaceAdding(
   /** 場所の名前とアンカーの座標（DB の購読）。 */
   private val places: StateFlow<Map<Long, PlanPlace>>,
   /** 編集中の計画（読み込み中は null）。 */
-  private val currentPlan: () -> Plan?,
+  private val currentPlan: () -> PlanView?,
   /** [day] 日目の末尾に場所を足す（一つ戻すの 1 つ）。 */
   private val addToDay: (day: Int, place: PlanPlace) -> Unit,
   private val emit: (PlanDetailEvent) -> Unit,

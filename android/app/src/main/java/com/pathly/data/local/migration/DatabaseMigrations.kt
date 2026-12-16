@@ -2,7 +2,7 @@ package com.pathly.data.local.migration
 
 import androidx.room.migration.Migration
 import androidx.sqlite.db.SupportSQLiteDatabase
-import com.pathly.domain.model.JAPANESE_PREFECTURES
+import com.pathly.domain.place.JAPANESE_PREFECTURES
 import com.pathly.util.Logger
 
 /**

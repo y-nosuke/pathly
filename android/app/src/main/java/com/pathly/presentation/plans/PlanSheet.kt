@@ -62,10 +62,10 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.pathly.R
-import com.pathly.domain.model.GpsTrack
-import com.pathly.domain.model.PlanDetail
-import com.pathly.domain.model.PlanItem
-import com.pathly.domain.model.PlanStatus
+import com.pathly.domain.plan.PlanStatus
+import com.pathly.domain.query.PlanDetail
+import com.pathly.domain.query.PlanItemView
+import com.pathly.domain.query.TrackView
 import com.pathly.presentation.common.LIST_SEPARATOR
 import com.pathly.presentation.common.SheetContentHorizontalPadding
 import com.pathly.ui.theme.PathlyElevation
@@ -95,23 +95,23 @@ internal class PlanSheetActions(
   /** 日の見出しの ×（その日を消し、行は前の日の末尾へ）。 */
   val onRemoveDay: (Int) -> Unit,
   /** 行のタップ（場所の行は地図をその場所へ寄せ、予定の行は編集を開く）。 */
-  val onItemClick: (PlanItem) -> Unit,
-  val onEdit: (PlanItem) -> Unit,
-  val onMoveToDay: (PlanItem) -> Unit,
-  val onOpenPlace: (PlanItem) -> Unit,
-  val onRemove: (PlanItem) -> Unit,
+  val onItemClick: (PlanItemView) -> Unit,
+  val onEdit: (PlanItemView) -> Unit,
+  val onMoveToDay: (PlanItemView) -> Unit,
+  val onOpenPlace: (PlanItemView) -> Unit,
+  val onRemove: (PlanItemView) -> Unit,
   /** 並べ替えた結果（上から順の行の id・入った日）。 */
   val onReorder: (List<Pair<Long, Int>>) -> Unit,
   /** 「実際のお出掛け」の行の ⋮「経路の詳細を開く」。 */
-  val onOpenTrack: (GpsTrack) -> Unit = {},
+  val onOpenTrack: (TrackView) -> Unit = {},
   /** 「実際のお出掛け」の行を押した（地図でその経路に寄せる）。 */
-  val onFocusTrack: (GpsTrack) -> Unit = {},
+  val onFocusTrack: (TrackView) -> Unit = {},
   /** 実際の立ち寄りの行を押した（地図でその立ち寄りに寄せる）。 */
   val onStopClick: (ActualStop) -> Unit = {},
   /** 「実際も見る」の切り替え（地図とシートの両方）。 */
   val onToggleActuals: () -> Unit = {},
   /** 手の結び付きを外す。 */
-  val onUnlinkTrack: (GpsTrack) -> Unit = {},
+  val onUnlinkTrack: (TrackView) -> Unit = {},
   /** 「経路を結び付ける」（null なら見出しに「結び付ける」を出さない）。 */
   val onLinkTracks: (() -> Unit)? = null,
 )
@@ -132,7 +132,7 @@ internal fun ColumnScope.PlanSheetContent(
   /** 記録中の経路の今の距離（記録中の行に出す）。 */
   liveDistanceMeters: Double? = null,
   /** 経路の印の色（計画の日の色）。 */
-  trackColorOf: (GpsTrack) -> Color = { PathlyMapColors.PlanActualTrack },
+  trackColorOf: (TrackView) -> Color = { PathlyMapColors.PlanActualTrack },
   /** 「実際も見る」（計画の行に実際の立ち寄りを添え、予定外の立ち寄りを挟む）。 */
   showActuals: Boolean = false,
   /** 地図に出している実際の立ち寄り（日ごとの番号つき）。 */
@@ -435,7 +435,7 @@ private fun renderedEntries(slots: List<PlanSlotKey>, merged: MergedActuals = Me
 private fun dayOfSlot(slots: List<PlanSlotKey>, index: Int): Int = slots.take(index + 1).filterIsInstance<PlanSlotKey.Day>().lastOrNull()?.day ?: 1
 
 /** 並びどおりの、場所の行の日ごとの番号。 */
-private fun placeNumbersOf(slots: List<PlanSlotKey>, items: Map<Long, PlanItem>): Map<Long, Int> {
+private fun placeNumbersOf(slots: List<PlanSlotKey>, items: Map<Long, PlanItemView>): Map<Long, Int> {
   val numbers = mutableMapOf<Long, Int>()
   var count = 0
   for (slot in slots) {
@@ -608,7 +608,7 @@ private fun EmptyDayLine(text: String) {
  */
 @Composable
 private fun PlanItemRow(
-  item: PlanItem,
+  item: PlanItemView,
   number: Int?,
   visited: Boolean,
   /** この場所への実際の立ち寄り（「実際も見る」の間だけ。着いた順）。 */
@@ -815,7 +815,7 @@ private fun SwipeRemoveBackground() {
 }
 
 @Composable
-private fun PlanItemMenu(item: PlanItem, canMoveDay: Boolean, actions: PlanSheetActions) {
+private fun PlanItemMenu(item: PlanItemView, canMoveDay: Boolean, actions: PlanSheetActions) {
   var open by remember { mutableStateOf(false) }
   Box {
     IconButton(onClick = { open = true }, modifier = Modifier.testTag("planItemMenu:${item.id}")) {

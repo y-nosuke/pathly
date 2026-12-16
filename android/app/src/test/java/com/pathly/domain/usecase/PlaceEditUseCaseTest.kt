@@ -1,26 +1,25 @@
 package com.pathly.domain.usecase
 
 import com.pathly.domain.gateway.PlaceSearch
-import com.pathly.domain.model.Place
-import com.pathly.domain.model.PlaceCategory
-import com.pathly.domain.model.PlaceListItem
-import com.pathly.domain.model.PlaceSearchResult
-import com.pathly.domain.model.PlaceWithDistance
-import com.pathly.domain.model.Priority
-import com.pathly.domain.model.RegisteredPlace
-import com.pathly.domain.model.SameFacilityPlace
-import com.pathly.domain.model.UnrecordedVisit
-import com.pathly.domain.model.WishFulfillmentSource
 import com.pathly.domain.place.FacilityLink
 import com.pathly.domain.place.FacilityResolution
 import com.pathly.domain.place.FakePlaceRepository
 import com.pathly.domain.place.FakePlaceStopsQueries
+import com.pathly.domain.place.PlaceCategory
+import com.pathly.domain.place.PlaceSearchResult
 import com.pathly.domain.place.PlaceStops
+import com.pathly.domain.place.Priority
 import com.pathly.domain.place.StopFact
 import com.pathly.domain.place.Wish
+import com.pathly.domain.place.WishFulfillmentSource
 import com.pathly.domain.place.testPlace
 import com.pathly.domain.place.testPlaceAllocation
+import com.pathly.domain.query.PlaceListItem
 import com.pathly.domain.query.PlaceQueries
+import com.pathly.domain.query.PlaceView
+import com.pathly.domain.query.PlaceWithDistance
+import com.pathly.domain.query.RegisteredPlace
+import com.pathly.domain.query.SameFacilityPlace
 import com.pathly.domain.shared.Coordinate
 import com.pathly.domain.shared.FakeOutbox
 import com.pathly.domain.shared.PlaceId
@@ -102,7 +101,7 @@ class PlaceEditUseCaseTest {
   fun setup() {
     coEvery { placeQueries.isFacilityNamed(any()) } returns false
     coEvery { placeSearch.fetch(any()) } returns null
-    coEvery { placeQueries.placeHoldingFacility(any(), any()) } returns null
+    coEvery { placeQueries.loadPlaceHoldingFacility(any(), any()) } returns null
   }
 
   // ---- 近接確認つきの登録（もとは Composable に書かれていた分岐） ----
@@ -127,7 +126,7 @@ class PlaceEditUseCaseTest {
     assertEquals("gp-1", places[100L]?.facility?.googlePlaceId)
     assertEquals("カフェ", places[100L]?.name?.value)
     // POI は確認不要なので近くの既存は探さない。
-    coVerify(exactly = 0) { placeQueries.findNearbyPlaces(any(), any()) }
+    coVerify(exactly = 0) { placeQueries.loadNearbyPlaces(any(), any()) }
   }
 
   @Test
@@ -205,7 +204,7 @@ class PlaceEditUseCaseTest {
   fun `近くの既存が地図に見えていれば近接確認せず新規で登録する`() = runTest {
     places.put(testPlace(5L, name = "隣の店"))
     val nearby = RegisteredPlace(placeId = 5L, name = "隣の店", latitude = 35.0, longitude = 139.0)
-    coEvery { placeQueries.findNearbyPlaces(any(), any()) } returns listOf(nearby)
+    coEvery { placeQueries.loadNearbyPlaces(any(), any()) } returns listOf(nearby)
 
     val result = useCase.registerWithNearbyCheck(
       latitude = 35.0,
@@ -229,7 +228,7 @@ class PlaceEditUseCaseTest {
     // 最寄りは見えている。2 番目に近いものが絞り込みで隠れている。
     val visible = RegisteredPlace(placeId = 5L, name = "見えている店", latitude = 35.0, longitude = 139.0, isWishlisted = true)
     val hidden = RegisteredPlace(placeId = 6L, name = "隠れた店", latitude = 35.0001, longitude = 139.0)
-    coEvery { placeQueries.findNearbyPlaces(any(), any()) } returns listOf(visible, hidden)
+    coEvery { placeQueries.loadNearbyPlaces(any(), any()) } returns listOf(visible, hidden)
 
     val result = useCase.registerWithNearbyCheck(
       latitude = 35.0,
@@ -250,7 +249,7 @@ class PlaceEditUseCaseTest {
   @Test
   fun `近くに既存があれば登録せず確認を返す`() = runTest {
     val nearby = RegisteredPlace(placeId = 5L, name = "隣の店", latitude = 35.0, longitude = 139.0)
-    coEvery { placeQueries.findNearbyPlaces(any(), any()) } returns listOf(nearby)
+    coEvery { placeQueries.loadNearbyPlaces(any(), any()) } returns listOf(nearby)
 
     val result = useCase.registerWithNearbyCheck(
       latitude = 35.0,
@@ -271,7 +270,7 @@ class PlaceEditUseCaseTest {
 
   @Test
   fun `近くに既存が無ければそのまま新規で登録する`() = runTest {
-    coEvery { placeQueries.findNearbyPlaces(any(), any()) } returns emptyList()
+    coEvery { placeQueries.loadNearbyPlaces(any(), any()) } returns emptyList()
 
     val result = useCase.registerWithNearbyCheck(
       latitude = 35.0,
@@ -364,7 +363,7 @@ class PlaceEditUseCaseTest {
     markedVisitedAt: Date? = null,
     visitCount: Int = 0,
   ) = PlaceListItem(
-    place = Place(
+    place = PlaceView(
       id = 1L,
       name = name,
       latitude = 35.0,
@@ -389,7 +388,7 @@ class PlaceEditUseCaseTest {
   fun `まとめる候補は200m以内のほかの場所で自分は含めない`() = runTest {
     val self = PlaceWithDistance(RegisteredPlace(1L, "自分", 35.0, 139.0), 0.0)
     val other = PlaceWithDistance(RegisteredPlace(2L, "隣", 35.0005, 139.0), 55.0)
-    coEvery { placeQueries.findPlacesAround(35.0, 139.0, 200.0) } returns listOf(self, other)
+    coEvery { placeQueries.loadPlacesAround(35.0, 139.0, 200.0) } returns listOf(self, other)
 
     val candidates = useCase.findMergeCandidates(item())
 
@@ -587,7 +586,7 @@ class PlaceEditUseCaseTest {
   fun `編集_同じ施設をほかの場所が持っていたら紐付けず確認待ちにして_ほかの編集は保存する`() = runTest {
     // 同じ施設を他の場所が既に持っていたら紐付けない（→ adr/0025）。どの施設とぶつかったかだけを記録する（→ adr/0037）。
     val item = given()
-    coEvery { placeQueries.placeHoldingFacility("gp-42", 1L) } returns SameFacilityPlace(99L, "清瀧神社")
+    coEvery { placeQueries.loadPlaceHoldingFacility("gp-42", 1L) } returns SameFacilityPlace(99L, "清瀧神社")
     val link = PlaceSearchResult("gp-42", "清瀧神社", "千葉県浦安市…", null, 35.65, 139.9)
 
     val result = useCase.saveEdits(item, name = "新しい名前", note = "", wishlist = false, priority = Priority.MEDIUM, visited = false, link = link)

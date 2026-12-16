@@ -20,8 +20,8 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
-import com.pathly.domain.model.Stop
-import com.pathly.domain.model.WishlistFlag
+import com.pathly.domain.query.StopView
+import com.pathly.domain.query.WishlistFlag
 import com.pathly.presentation.common.SheetContentHorizontalPadding
 import com.pathly.presentation.history.LiveStopRow
 import com.pathly.presentation.history.StopRow
@@ -40,8 +40,8 @@ import com.pathly.util.DateFormatters
  */
 @Composable
 internal fun RecordingStopList(
-  stops: List<Stop>,
-  currentStop: Stop?,
+  stops: List<StopView>,
+  currentStop: StopView?,
   rowActions: RecordingStopRowActions,
   modifier: Modifier = Modifier,
   wishlistFlags: Map<Long, WishlistFlag> = emptyMap(),
@@ -113,14 +113,14 @@ internal fun RecordingStopList(
  * 記録のシートの立ち寄りの行の操作（経路詳細の行と同じ → [StopRow]）。[canEditDuration] は軌跡の点が 2 つ以上あるときだけ。
  */
 internal data class RecordingStopRowActions(
-  val onFocus: (Stop) -> Unit = {},
-  val onToggleWishlist: (Stop) -> Unit = {},
-  val onEditName: (Stop) -> Unit = {},
-  val onEditNote: (Stop) -> Unit = {},
-  val onEditDuration: (Stop) -> Unit = {},
+  val onFocus: (StopView) -> Unit = {},
+  val onToggleWishlist: (StopView) -> Unit = {},
+  val onEditName: (StopView) -> Unit = {},
+  val onEditNote: (StopView) -> Unit = {},
+  val onEditDuration: (StopView) -> Unit = {},
   val canEditDuration: Boolean = false,
-  val onReassign: (Stop) -> Unit = {},
-  val onDelete: (Stop) -> Unit = {},
+  val onReassign: (StopView) -> Unit = {},
+  val onDelete: (StopView) -> Unit = {},
   /** 立ち寄り中の行の ⋮（保存前でもできることだけ）。 */
   val live: LiveStopActions = LiveStopActions(),
 )

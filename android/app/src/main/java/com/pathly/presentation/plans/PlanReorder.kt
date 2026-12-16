@@ -3,7 +3,7 @@ package com.pathly.presentation.plans
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
-import com.pathly.domain.model.PlanDetail
+import com.pathly.domain.query.PlanDetail
 import com.pathly.util.Logger
 
 /** 並べ替えの記録（開発版だけ。行の id と並びの番号だけを出す）。 */

@@ -3,7 +3,7 @@ package com.pathly.presentation.history
 import androidx.activity.compose.BackHandler
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import com.pathly.domain.model.GpsTrack
+import com.pathly.domain.query.TrackView
 import com.pathly.presentation.common.UnsavedChangesDialog
 
 // 経路詳細のバック: 画面を抜ける戻る（保存していない名前の確認）と、各モード・選択のバック。
@@ -19,7 +19,7 @@ import com.pathly.presentation.common.UnsavedChangesDialog
  */
 @Composable
 internal fun TrackDetailBackHandlers(
-  track: GpsTrack,
+  track: TrackView,
   state: TrackDetailScreenState,
   candidateMode: Boolean,
   reanalysis: StopReanalysis,
@@ -49,7 +49,7 @@ internal fun TrackDetailBackHandlers(
 /** 保存していない名前があるまま戻ろうとしたときに、保存するかを聞く。 */
 @Composable
 internal fun TrackDetailLeaveDialog(
-  track: GpsTrack,
+  track: TrackView,
   state: TrackDetailScreenState,
   onRenameTrack: (name: String, onDone: (saved: Boolean) -> Unit) -> Unit,
   onBackClick: () -> Unit,

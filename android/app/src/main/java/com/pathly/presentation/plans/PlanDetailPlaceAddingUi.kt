@@ -20,7 +20,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import com.google.android.gms.maps.CameraUpdateFactory
-import com.pathly.domain.model.Plan
+import com.pathly.domain.query.PlanView
 import com.pathly.presentation.common.toLatLngBounds
 import com.pathly.presentation.places.PlaceRegisterOptions
 import com.pathly.presentation.places.PlaceSheetTarget
@@ -66,7 +66,7 @@ internal fun PlanRegionChips(regionMarkers: RegionMarkersState, viewModel: PlanD
 /**
  * 登録のシートに足すもの: 足す日のチップと「登録して N日目に足す」。登録の結果は ViewModel が足す日に足す（[onRegister] で日を渡す）。
  */
-internal fun planRegisterOptions(plan: Plan, screen: PlanDetailScreenState, onRegister: (day: Int) -> Unit): PlaceRegisterOptions {
+internal fun planRegisterOptions(plan: PlanView, screen: PlanDetailScreenState, onRegister: (day: Int) -> Unit): PlaceRegisterOptions {
   val registerDay = screen.registerDay
   return PlaceRegisterOptions(
     initialWishlist = true,

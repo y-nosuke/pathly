@@ -13,10 +13,10 @@ import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipeLeft
 import androidx.compose.ui.unit.dp
 import androidx.test.ext.junit.runners.AndroidJUnit4
-import com.pathly.domain.model.PlanDetail
-import com.pathly.domain.model.newPlanDetail
-import com.pathly.domain.model.withDates
-import com.pathly.domain.model.withMemoAdded
+import com.pathly.domain.query.PlanDetail
+import com.pathly.domain.query.newPlanDetail
+import com.pathly.domain.query.withDates
+import com.pathly.domain.query.withMemoAdded
 import com.pathly.ui.theme.PathlyAndroidTheme
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue

@@ -1,11 +1,11 @@
 package com.pathly.presentation.places
 
-import com.pathly.domain.model.PlaceCategoryFacet
-import com.pathly.domain.model.PlaceGrouping
-import com.pathly.domain.model.PlaceListItem
-import com.pathly.domain.model.RegionKey
-import com.pathly.domain.model.japaneseCollator
-import com.pathly.domain.model.regionTopKeyOrder
+import com.pathly.domain.place.PlaceCategoryFacet
+import com.pathly.domain.place.RegionKey
+import com.pathly.domain.place.japaneseCollator
+import com.pathly.domain.place.regionTopKeyOrder
+import com.pathly.domain.query.PlaceListItem
+import com.pathly.domain.settings.PlaceGrouping
 import com.pathly.presentation.common.ListGroup
 import com.pathly.presentation.common.ListGroupRow
 import com.pathly.presentation.common.flattenGroups
@@ -49,7 +49,7 @@ private fun groupByRegion(items: List<PlaceListItem>): List<PlaceGroup> {
 }
 
 /** 業種の 1 段。並びは絞り込みの欄と同じ（その他・未分類が最後）。 */
-private fun groupByCategory(items: List<PlaceListItem>): List<PlaceGroup> = items.groupBy { PlaceCategoryFacet.of(it.place) }.entries
+private fun groupByCategory(items: List<PlaceListItem>): List<PlaceGroup> = items.groupBy { it.place.categoryFacet }.entries
   .sortedBy { it.key.ordinal }
   .map { (facet, members) -> PlaceGroup(key = "category:${facet.name}", label = facet.label, count = members.size, items = members) }
 

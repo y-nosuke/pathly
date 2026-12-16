@@ -20,9 +20,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import com.pathly.domain.model.GpsTrack
-import com.pathly.domain.model.SmoothingParams
-import com.pathly.domain.model.TrackSmoother
+import com.pathly.domain.query.TrackView
+import com.pathly.domain.shared.SmoothingParams
+import com.pathly.domain.shared.TrackSmoother
 import com.pathly.presentation.common.SheetContentHorizontalPadding
 import com.pathly.ui.theme.PathlyElevation
 import com.pathly.ui.theme.PathlyShapes
@@ -33,7 +33,7 @@ import kotlin.math.roundToInt
 
 @Composable
 internal fun TuningSheet(
-  track: GpsTrack,
+  track: TrackView,
   params: SmoothingParams,
   onParamsChange: (SmoothingParams) -> Unit,
   modifier: Modifier = Modifier,
@@ -116,7 +116,7 @@ internal val TUNING_PANEL_HEIGHT = 360.dp
 
 /** 補正の調整（デバッグ）のパネル。地図の上に固定高さで出す。 */
 @Composable
-internal fun BoxScope.TuningPanel(track: GpsTrack, state: TrackDetailScreenState) {
+internal fun BoxScope.TuningPanel(track: TrackView, state: TrackDetailScreenState) {
   Surface(
     modifier = Modifier
       .align(Alignment.BottomCenter)

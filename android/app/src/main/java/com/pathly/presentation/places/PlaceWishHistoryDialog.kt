@@ -23,8 +23,8 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.pathly.R
-import com.pathly.domain.model.WishFulfillment
-import com.pathly.domain.model.WishFulfillmentSource
+import com.pathly.domain.place.WishFulfillmentSource
+import com.pathly.domain.query.WishHistoryEntry
 import com.pathly.ui.theme.PathlySpacing
 import com.pathly.util.DateFormatters
 import java.time.LocalDate
@@ -36,7 +36,7 @@ import java.time.LocalDate
  */
 @Composable
 internal fun WishHistoryDialog(
-  history: List<WishFulfillment>,
+  history: List<WishHistoryEntry>,
   onOpenTrack: (trackId: Long) -> Unit,
   onDismiss: () -> Unit,
   today: LocalDate = LocalDate.now(),
@@ -62,7 +62,7 @@ internal fun WishHistoryDialog(
 }
 
 @Composable
-private fun WishHistoryRow(fulfillment: WishFulfillment, today: LocalDate, onClick: (() -> Unit)?) {
+private fun WishHistoryRow(fulfillment: WishHistoryEntry, today: LocalDate, onClick: (() -> Unit)?) {
   Row(
     modifier = Modifier
       .fillMaxWidth()
@@ -94,10 +94,10 @@ private fun WishHistoryRow(fulfillment: WishFulfillment, today: LocalDate, onCli
 }
 
 /** 行った日（分からなければ「日付は分からない」）。 */
-internal fun wishHistoryDate(fulfillment: WishFulfillment, today: LocalDate = LocalDate.now()): String = fulfillment.fulfilledAt?.let { DateFormatters.shortDate(it, today) } ?: "日付は分からない"
+internal fun wishHistoryDate(fulfillment: WishHistoryEntry, today: LocalDate = LocalDate.now()): String = fulfillment.fulfilledAt?.let { DateFormatters.shortDate(it, today) } ?: "日付は分からない"
 
 /** どの経路で行ったか（名前の無い経路は開始の時刻）。記録なしで行った回は「記録なしで行った」。 */
-internal fun wishHistoryLabel(fulfillment: WishFulfillment): String {
+internal fun wishHistoryLabel(fulfillment: WishHistoryEntry): String {
   if (fulfillment.source == WishFulfillmentSource.UNRECORDED) return "記録なしで行った"
   // 立ち寄りで終わった回の経路が見つからないのは、立ち寄りを消した直後（見直しで行きたいに戻る前）だけ。
   if (fulfillment.trackId == null) return "経路は消えた"

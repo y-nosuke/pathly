@@ -1,10 +1,10 @@
 package com.pathly.domain.usecase
 
-import com.pathly.domain.model.TrackSegments
-import com.pathly.domain.model.TrackSmoother
 import com.pathly.domain.query.TrackQueries
 import com.pathly.domain.recording.RecordedPoints
 import com.pathly.domain.shared.TrackId
+import com.pathly.domain.shared.TrackSegments
+import com.pathly.domain.shared.TrackSmoother
 import com.pathly.domain.shared.UnitOfWork
 import com.pathly.domain.track.TrackRepository
 import com.pathly.util.Logger
@@ -30,7 +30,7 @@ class TrackMaintenanceUseCase @Inject constructor(
   /** 総移動距離がまだ無い、終えた経路（v11 より前に記録したもの）を埋める。対象が無ければ何もしない。 */
   suspend fun backfillMissingDistances() {
     try {
-      val ids = trackQueries.finishedTrackIdsWithoutDistance()
+      val ids = trackQueries.loadFinishedTrackIdsWithoutDistance()
       if (ids.isEmpty()) return
       logger.i("Backfilling total distance for ${ids.size} tracks")
       for (id in ids.map(::TrackId)) {
@@ -61,7 +61,7 @@ class TrackMaintenanceUseCase @Inject constructor(
    */
   suspend fun resmoothGappedTracks(): Boolean = try {
     var repaired = 0
-    for (id in trackQueries.finishedTrackIds().map(::TrackId)) {
+    for (id in trackQueries.loadFinishedTrackIds().map(::TrackId)) {
       val stored = points.smoothedAfter(id, after = null)
       // 平滑化は時刻を動かさないので、汚染された点の列からでも欠落は見える。
       if (stored.size < 2 || !TrackSegments.hasGap(stored)) continue

@@ -1,11 +1,11 @@
 package com.pathly.presentation.stops
 
-import com.pathly.domain.model.NearbyStopPrompt
-import com.pathly.domain.model.PlaceSearchResult
-import com.pathly.domain.model.RegisteredPlace
+import com.pathly.domain.place.PlaceSearchResult
+import com.pathly.domain.query.RegisteredPlace
 import com.pathly.domain.usecase.AddManualStopUseCase
 import com.pathly.domain.usecase.LiveStopUseCase
 import com.pathly.domain.usecase.StopEditUseCase
+import com.pathly.presentation.common.NearbyStopPrompt
 import com.pathly.presentation.common.failureMessage
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow

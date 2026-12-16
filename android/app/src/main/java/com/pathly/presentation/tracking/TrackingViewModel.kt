@@ -4,9 +4,9 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.pathly.data.tracking.TrackingController
 import com.pathly.domain.gateway.PlaceSearch
-import com.pathly.domain.model.RegisteredPlace
 import com.pathly.domain.query.PlaceQueries
 import com.pathly.domain.query.RecordingQueries
+import com.pathly.domain.query.RegisteredPlace
 import com.pathly.domain.query.StopQueries
 import com.pathly.domain.query.TrackQueries
 import com.pathly.domain.settings.AppSettings
@@ -164,7 +164,7 @@ class TrackingViewModel @Inject constructor(
       recording.state.map { it.currentTrackId }
         .distinctUntilChanged()
         .flatMapLatest { id ->
-          if (id == null) flowOf(emptyList()) else stopQueries.getStopsForTrack(id)
+          if (id == null) flowOf(emptyList()) else stopQueries.observeStopsOfTrack(id)
         }
         .collect { stops ->
           _uiState.update { it.copy(stops = stops) }

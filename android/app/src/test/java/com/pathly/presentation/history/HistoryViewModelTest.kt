@@ -2,14 +2,14 @@ package com.pathly.presentation.history
 
 import androidx.arch.core.executor.testing.InstantTaskExecutorRule
 import androidx.lifecycle.SavedStateHandle
-import com.pathly.domain.model.GpsTrack
-import com.pathly.domain.model.GroupOpenState
-import com.pathly.domain.model.PlaceCategoryFacet
-import com.pathly.domain.model.TrackGrouping
+import com.pathly.domain.place.PlaceCategoryFacet
 import com.pathly.domain.query.PlaceQueries
 import com.pathly.domain.query.StopQueries
 import com.pathly.domain.query.TrackQueries
+import com.pathly.domain.query.TrackView
 import com.pathly.domain.settings.AppSettings
+import com.pathly.domain.settings.GroupOpenState
+import com.pathly.domain.settings.TrackGrouping
 import com.pathly.domain.usecase.TrackEditUseCase
 import com.pathly.presentation.common.ListGroupRow
 import com.pathly.presentation.common.ListMapMode
@@ -68,13 +68,13 @@ class HistoryViewModelTest {
   @Test
   fun `年月で分けると見出しの開閉を設定に覚える`() = runTest {
     val nov = createTrack(id = 1, startTime = Date(1_763_600_000_000L), endTime = Date(1_763_603_600_000L))
-    coEvery { mockTrackQueries.getAllTracks() } returns flowOf(listOf(nov))
-    coEvery { mockTrackQueries.getActiveTrackRealtime() } returns flowOf(null)
+    coEvery { mockTrackQueries.observeTracks() } returns flowOf(listOf(nov))
+    coEvery { mockTrackQueries.observeActiveTrack() } returns flowOf(null)
     viewModel = HistoryViewModel(mockTrackQueries, mockPlaceQueries, mockStopQueries, mockSettings, deletionQueue, mockTrackEdit, SavedStateHandle())
     viewModel.setGrouping(TrackGrouping.MONTH)
     testDispatcher.scheduler.advanceUntilIdle()
 
-    val header = viewModel.uiState.value.listRows.filterIsInstance<ListGroupRow.Header<GpsTrack>>().last()
+    val header = viewModel.uiState.value.listRows.filterIsInstance<ListGroupRow.Header<TrackView>>().last()
     assertTrue(header.expanded)
     viewModel.toggleGroup(header.group.key)
     testDispatcher.scheduler.advanceUntilIdle()
@@ -100,8 +100,8 @@ class HistoryViewModelTest {
       createTrack(id = 1, isActive = true, endTime = null),
       createTrack(id = 2, isActive = false, endTime = Date()),
     )
-    coEvery { mockTrackQueries.getAllTracks() } returns flowOf(tracks)
-    coEvery { mockTrackQueries.getActiveTrackRealtime() } returns flowOf(null)
+    coEvery { mockTrackQueries.observeTracks() } returns flowOf(tracks)
+    coEvery { mockTrackQueries.observeActiveTrack() } returns flowOf(null)
 
     // When
     viewModel = HistoryViewModel(mockTrackQueries, mockPlaceQueries, mockStopQueries, mockSettings, deletionQueue, mockTrackEdit, SavedStateHandle())
@@ -117,8 +117,8 @@ class HistoryViewModelTest {
   @Test
   fun `記録なしの場合_空リスト`() = runTest {
     // Given
-    coEvery { mockTrackQueries.getAllTracks() } returns flowOf(emptyList())
-    coEvery { mockTrackQueries.getActiveTrackRealtime() } returns flowOf(null)
+    coEvery { mockTrackQueries.observeTracks() } returns flowOf(emptyList())
+    coEvery { mockTrackQueries.observeActiveTrack() } returns flowOf(null)
 
     // When
     viewModel = HistoryViewModel(mockTrackQueries, mockPlaceQueries, mockStopQueries, mockSettings, deletionQueue, mockTrackEdit, SavedStateHandle())
@@ -136,8 +136,8 @@ class HistoryViewModelTest {
     // Given
     val track = createTrack(id = 1, isActive = false, endTime = Date())
     val other = createTrack(id = 2, isActive = false, endTime = Date())
-    coEvery { mockTrackQueries.getAllTracks() } returns flowOf(listOf(track, other))
-    coEvery { mockTrackQueries.getActiveTrackRealtime() } returns flowOf(null)
+    coEvery { mockTrackQueries.observeTracks() } returns flowOf(listOf(track, other))
+    coEvery { mockTrackQueries.observeActiveTrack() } returns flowOf(null)
     coEvery { mockTrackEdit.delete(track.id) } returns Unit
 
     viewModel = HistoryViewModel(mockTrackQueries, mockPlaceQueries, mockStopQueries, mockSettings, deletionQueue, mockTrackEdit, SavedStateHandle())
@@ -234,8 +234,8 @@ class HistoryViewModelTest {
     // Given
     val fav = createTrack(id = 1, isActive = false, endTime = Date(), isFavorite = true)
     val notFav = createTrack(id = 2, isActive = false, endTime = Date(), isFavorite = false)
-    coEvery { mockTrackQueries.getAllTracks() } returns flowOf(listOf(fav, notFav))
-    coEvery { mockTrackQueries.getActiveTrackRealtime() } returns flowOf(null)
+    coEvery { mockTrackQueries.observeTracks() } returns flowOf(listOf(fav, notFav))
+    coEvery { mockTrackQueries.observeActiveTrack() } returns flowOf(null)
     viewModel = HistoryViewModel(mockTrackQueries, mockPlaceQueries, mockStopQueries, mockSettings, deletionQueue, mockTrackEdit, SavedStateHandle())
     testDispatcher.scheduler.advanceUntilIdle()
 
@@ -253,8 +253,8 @@ class HistoryViewModelTest {
     // Given
     val few = createTrack(id = 1, isActive = false, endTime = Date(), stopCount = 1)
     val many = createTrack(id = 2, isActive = false, endTime = Date(), stopCount = 5)
-    coEvery { mockTrackQueries.getAllTracks() } returns flowOf(listOf(few, many))
-    coEvery { mockTrackQueries.getActiveTrackRealtime() } returns flowOf(null)
+    coEvery { mockTrackQueries.observeTracks() } returns flowOf(listOf(few, many))
+    coEvery { mockTrackQueries.observeActiveTrack() } returns flowOf(null)
     viewModel = HistoryViewModel(mockTrackQueries, mockPlaceQueries, mockStopQueries, mockSettings, deletionQueue, mockTrackEdit, SavedStateHandle())
     testDispatcher.scheduler.advanceUntilIdle()
 
@@ -273,8 +273,8 @@ class HistoryViewModelTest {
     val parkAndFood = createTrack(id = 2, endTime = Date(), stopCategories = setOf(PlaceCategoryFacet.PARK, PlaceCategoryFacet.FOOD))
     val shopping = createTrack(id = 3, endTime = Date(), stopCategories = setOf(PlaceCategoryFacet.SHOPPING))
     val noStops = createTrack(id = 4, endTime = Date())
-    coEvery { mockTrackQueries.getAllTracks() } returns flowOf(listOf(cafe, parkAndFood, shopping, noStops))
-    coEvery { mockTrackQueries.getActiveTrackRealtime() } returns flowOf(null)
+    coEvery { mockTrackQueries.observeTracks() } returns flowOf(listOf(cafe, parkAndFood, shopping, noStops))
+    coEvery { mockTrackQueries.observeActiveTrack() } returns flowOf(null)
     viewModel = HistoryViewModel(mockTrackQueries, mockPlaceQueries, mockStopQueries, mockSettings, deletionQueue, mockTrackEdit, SavedStateHandle())
     testDispatcher.scheduler.advanceUntilIdle()
 
@@ -291,8 +291,8 @@ class HistoryViewModelTest {
   @Test
   fun `業種絞り込み_同じ業種をもう一度選ぶと外れる`() = runTest {
     // Given
-    coEvery { mockTrackQueries.getAllTracks() } returns flowOf(listOf(createTrack(id = 1, endTime = Date())))
-    coEvery { mockTrackQueries.getActiveTrackRealtime() } returns flowOf(null)
+    coEvery { mockTrackQueries.observeTracks() } returns flowOf(listOf(createTrack(id = 1, endTime = Date())))
+    coEvery { mockTrackQueries.observeActiveTrack() } returns flowOf(null)
     viewModel = HistoryViewModel(mockTrackQueries, mockPlaceQueries, mockStopQueries, mockSettings, deletionQueue, mockTrackEdit, SavedStateHandle())
     testDispatcher.scheduler.advanceUntilIdle()
 
@@ -313,8 +313,8 @@ class HistoryViewModelTest {
       createTrack(id = 2, endTime = Date(), stopCategories = setOf(PlaceCategoryFacet.CAFE)),
       createTrack(id = 3, endTime = Date()),
     )
-    coEvery { mockTrackQueries.getAllTracks() } returns flowOf(tracks)
-    coEvery { mockTrackQueries.getActiveTrackRealtime() } returns flowOf(null)
+    coEvery { mockTrackQueries.observeTracks() } returns flowOf(tracks)
+    coEvery { mockTrackQueries.observeActiveTrack() } returns flowOf(null)
 
     // When
     viewModel = HistoryViewModel(mockTrackQueries, mockPlaceQueries, mockStopQueries, mockSettings, deletionQueue, mockTrackEdit, SavedStateHandle())
@@ -330,8 +330,8 @@ class HistoryViewModelTest {
   @Test
   fun `clearCategoryFilter_業種だけ外してほかの軸は残す`() = runTest {
     // Given
-    coEvery { mockTrackQueries.getAllTracks() } returns flowOf(listOf(createTrack(id = 1, endTime = Date())))
-    coEvery { mockTrackQueries.getActiveTrackRealtime() } returns flowOf(null)
+    coEvery { mockTrackQueries.observeTracks() } returns flowOf(listOf(createTrack(id = 1, endTime = Date())))
+    coEvery { mockTrackQueries.observeActiveTrack() } returns flowOf(null)
     viewModel = HistoryViewModel(mockTrackQueries, mockPlaceQueries, mockStopQueries, mockSettings, deletionQueue, mockTrackEdit, SavedStateHandle())
     testDispatcher.scheduler.advanceUntilIdle()
     viewModel.setFavoriteFilter(TrackFavoriteFilter.FAVORITE)
@@ -350,8 +350,8 @@ class HistoryViewModelTest {
   @Test
   fun `clearFilters_業種の絞り込みも解除する`() = runTest {
     // Given
-    coEvery { mockTrackQueries.getAllTracks() } returns flowOf(listOf(createTrack(id = 1, endTime = Date())))
-    coEvery { mockTrackQueries.getActiveTrackRealtime() } returns flowOf(null)
+    coEvery { mockTrackQueries.observeTracks() } returns flowOf(listOf(createTrack(id = 1, endTime = Date())))
+    coEvery { mockTrackQueries.observeActiveTrack() } returns flowOf(null)
     viewModel = HistoryViewModel(mockTrackQueries, mockPlaceQueries, mockStopQueries, mockSettings, deletionQueue, mockTrackEdit, SavedStateHandle())
     testDispatcher.scheduler.advanceUntilIdle()
     viewModel.toggleCategoryFilter(PlaceCategoryFacet.FOOD)
@@ -366,8 +366,8 @@ class HistoryViewModelTest {
 
   @Test
   fun `clearFilters_欄の軸は外し_名前の検索語は残す`() = runTest {
-    coEvery { mockTrackQueries.getAllTracks() } returns flowOf(listOf(createTrack(id = 1, endTime = Date())))
-    coEvery { mockTrackQueries.getActiveTrackRealtime() } returns flowOf(null)
+    coEvery { mockTrackQueries.observeTracks() } returns flowOf(listOf(createTrack(id = 1, endTime = Date())))
+    coEvery { mockTrackQueries.observeActiveTrack() } returns flowOf(null)
     viewModel = HistoryViewModel(mockTrackQueries, mockPlaceQueries, mockStopQueries, mockSettings, deletionQueue, mockTrackEdit, SavedStateHandle())
     testDispatcher.scheduler.advanceUntilIdle()
     viewModel.setFavoriteFilter(TrackFavoriteFilter.FAVORITE)
@@ -381,8 +381,8 @@ class HistoryViewModelTest {
 
   @Test
   fun `resetListOptions_絞り込み_検索_並べ替えをまとめて初期状態に戻す`() = runTest {
-    coEvery { mockTrackQueries.getAllTracks() } returns flowOf(listOf(createTrack(id = 1, endTime = Date())))
-    coEvery { mockTrackQueries.getActiveTrackRealtime() } returns flowOf(null)
+    coEvery { mockTrackQueries.observeTracks() } returns flowOf(listOf(createTrack(id = 1, endTime = Date())))
+    coEvery { mockTrackQueries.observeActiveTrack() } returns flowOf(null)
     viewModel = HistoryViewModel(mockTrackQueries, mockPlaceQueries, mockStopQueries, mockSettings, deletionQueue, mockTrackEdit, SavedStateHandle())
     testDispatcher.scheduler.advanceUntilIdle()
     viewModel.setFavoriteFilter(TrackFavoriteFilter.FAVORITE)
@@ -401,8 +401,8 @@ class HistoryViewModelTest {
   @Test
   fun `絞り込みと並べ替え_savedStateHandleに残り新しいViewModelで戻る`() = runTest {
     // Given: アプリが裏で落とされる前の ViewModel で条件を変える
-    coEvery { mockTrackQueries.getAllTracks() } returns flowOf(emptyList())
-    coEvery { mockTrackQueries.getActiveTrackRealtime() } returns flowOf(null)
+    coEvery { mockTrackQueries.observeTracks() } returns flowOf(emptyList())
+    coEvery { mockTrackQueries.observeActiveTrack() } returns flowOf(null)
     val handle = SavedStateHandle()
     val before = HistoryViewModel(mockTrackQueries, mockPlaceQueries, mockStopQueries, mockSettings, deletionQueue, mockTrackEdit, handle)
     before.setFavoriteFilter(TrackFavoriteFilter.FAVORITE)
@@ -423,8 +423,8 @@ class HistoryViewModelTest {
 
   @Test
   fun `savedStateHandleが空_既定の絞り込みと並べ替え`() = runTest {
-    coEvery { mockTrackQueries.getAllTracks() } returns flowOf(emptyList())
-    coEvery { mockTrackQueries.getActiveTrackRealtime() } returns flowOf(null)
+    coEvery { mockTrackQueries.observeTracks() } returns flowOf(emptyList())
+    coEvery { mockTrackQueries.observeActiveTrack() } returns flowOf(null)
 
     val state = HistoryViewModel(mockTrackQueries, mockPlaceQueries, mockStopQueries, mockSettings, deletionQueue, mockTrackEdit, SavedStateHandle()).uiState.value
 
@@ -437,8 +437,8 @@ class HistoryViewModelTest {
   fun `toggleFavorite_反転した値でrepositoryを呼ぶ`() = runTest {
     // Given
     val track = createTrack(id = 1, isActive = false, endTime = Date(), isFavorite = false)
-    coEvery { mockTrackQueries.getAllTracks() } returns flowOf(listOf(track))
-    coEvery { mockTrackQueries.getActiveTrackRealtime() } returns flowOf(null)
+    coEvery { mockTrackQueries.observeTracks() } returns flowOf(listOf(track))
+    coEvery { mockTrackQueries.observeActiveTrack() } returns flowOf(null)
     coEvery { mockTrackEdit.setFavorite(1L, true) } returns Unit
     viewModel = HistoryViewModel(mockTrackQueries, mockPlaceQueries, mockStopQueries, mockSettings, deletionQueue, mockTrackEdit, SavedStateHandle())
     testDispatcher.scheduler.advanceUntilIdle()
@@ -454,8 +454,8 @@ class HistoryViewModelTest {
   @Test
   fun `renameTrack_repositoryのrenameが呼ばれる`() = runTest {
     // Given
-    coEvery { mockTrackQueries.getAllTracks() } returns flowOf(emptyList())
-    coEvery { mockTrackQueries.getActiveTrackRealtime() } returns flowOf(null)
+    coEvery { mockTrackQueries.observeTracks() } returns flowOf(emptyList())
+    coEvery { mockTrackQueries.observeActiveTrack() } returns flowOf(null)
     coEvery { mockTrackEdit.rename(1L, "鎌倉さんぽ") } returns Unit
     viewModel = HistoryViewModel(mockTrackQueries, mockPlaceQueries, mockStopQueries, mockSettings, deletionQueue, mockTrackEdit, SavedStateHandle())
     testDispatcher.scheduler.advanceUntilIdle()
@@ -471,8 +471,8 @@ class HistoryViewModelTest {
   @Test
   fun `updateLocationPermission_権限状態が更新される`() = runTest {
     // Given
-    coEvery { mockTrackQueries.getAllTracks() } returns flowOf(emptyList())
-    coEvery { mockTrackQueries.getActiveTrackRealtime() } returns flowOf(null)
+    coEvery { mockTrackQueries.observeTracks() } returns flowOf(emptyList())
+    coEvery { mockTrackQueries.observeActiveTrack() } returns flowOf(null)
     viewModel = HistoryViewModel(mockTrackQueries, mockPlaceQueries, mockStopQueries, mockSettings, deletionQueue, mockTrackEdit, SavedStateHandle())
     testDispatcher.scheduler.advanceUntilIdle()
 
@@ -491,10 +491,10 @@ class HistoryViewModelTest {
       createTrack(id = 1, endTime = Date(), isFavorite = true),
       createTrack(id = 2, endTime = Date()),
     )
-    coEvery { mockTrackQueries.getAllTracks() } returns flowOf(tracks)
-    coEvery { mockTrackQueries.getActiveTrackRealtime() } returns flowOf(null)
-    coEvery { mockTrackQueries.getDisplaySegments(2L) } returns listOf(listOf(point(0), point(1)))
-    coEvery { mockStopQueries.getStopsForTrack(2L) } returns flowOf(emptyList())
+    coEvery { mockTrackQueries.observeTracks() } returns flowOf(tracks)
+    coEvery { mockTrackQueries.observeActiveTrack() } returns flowOf(null)
+    coEvery { mockTrackQueries.loadDisplaySegments(2L) } returns listOf(listOf(point(0), point(1)))
+    coEvery { mockStopQueries.observeStopsOfTrack(2L) } returns flowOf(emptyList())
     viewModel = HistoryViewModel(mockTrackQueries, mockPlaceQueries, mockStopQueries, mockSettings, deletionQueue, mockTrackEdit, SavedStateHandle())
       .also { it.computeDispatcher = testDispatcher }
     testDispatcher.scheduler.advanceUntilIdle()
@@ -519,10 +519,10 @@ class HistoryViewModelTest {
     // Given
     val track = createTrack(id = 1, endTime = Date())
     val allTracks = kotlinx.coroutines.flow.MutableStateFlow(listOf(track))
-    coEvery { mockTrackQueries.getAllTracks() } returns allTracks
-    coEvery { mockTrackQueries.getActiveTrackRealtime() } returns flowOf(null)
-    coEvery { mockTrackQueries.getDisplaySegments(1L) } returns listOf(listOf(point(0), point(1)))
-    coEvery { mockStopQueries.getStopsForTrack(1L) } returns flowOf(emptyList())
+    coEvery { mockTrackQueries.observeTracks() } returns allTracks
+    coEvery { mockTrackQueries.observeActiveTrack() } returns flowOf(null)
+    coEvery { mockTrackQueries.loadDisplaySegments(1L) } returns listOf(listOf(point(0), point(1)))
+    coEvery { mockStopQueries.observeStopsOfTrack(1L) } returns flowOf(emptyList())
     viewModel = HistoryViewModel(mockTrackQueries, mockPlaceQueries, mockStopQueries, mockSettings, deletionQueue, mockTrackEdit, SavedStateHandle())
       .also { it.computeDispatcher = testDispatcher }
     testDispatcher.scheduler.advanceUntilIdle()
@@ -539,8 +539,8 @@ class HistoryViewModelTest {
 
   @Test
   fun `見せ方_savedStateHandleに残り新しいViewModelで戻る`() = runTest {
-    coEvery { mockTrackQueries.getAllTracks() } returns flowOf(emptyList())
-    coEvery { mockTrackQueries.getActiveTrackRealtime() } returns flowOf(null)
+    coEvery { mockTrackQueries.observeTracks() } returns flowOf(emptyList())
+    coEvery { mockTrackQueries.observeActiveTrack() } returns flowOf(null)
     val handle = SavedStateHandle()
     HistoryViewModel(mockTrackQueries, mockPlaceQueries, mockStopQueries, mockSettings, deletionQueue, mockTrackEdit, handle).apply {
       setViewMode(ListMapMode.MAP)
@@ -553,7 +553,7 @@ class HistoryViewModelTest {
     assertTrue(state.controlsCollapsed)
   }
 
-  private fun point(i: Int) = com.pathly.domain.model.GpsPoint(
+  private fun point(i: Int) = com.pathly.domain.shared.GpsPoint(
     id = i.toLong(),
     trackId = 1L,
     latitude = 35.68 + i * 0.001,
@@ -579,7 +579,7 @@ class HistoryViewModelTest {
     isFavorite: Boolean = false,
     stopCount: Int = 0,
     stopCategories: Set<PlaceCategoryFacet> = emptySet(),
-  ): GpsTrack = GpsTrack(
+  ): TrackView = TrackView(
     id = id,
     startTime = startTime,
     endTime = endTime,

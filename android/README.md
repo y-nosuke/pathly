@@ -66,16 +66,15 @@ app/src/main/java/com/pathly/
 │   ├── crash/         # 異常終了の記録（端末内に残す・設定で見る）
 │   └── backup/        # データの書き出し・読み込み
 ├── domain/            # ドメイン層
-│   ├── model/         # 読み出しのモデル・ドメインサービス（検出・補正・距離）・値
-│   ├── usecase/       # 書き込みの入口（場所の編集・立ち寄りを直す・経路を直す・計画を書く・記録を始める・点を受ける・終える など）
-│   ├── shared/        # 集約をまたぐ値オブジェクト・id の型・イベントと集約の土台・Unit of Work
-│   ├── place/         # 場所の集約（行きたい・訪問済み・履歴の決まり）・イベント・集約の Repository の interface・場所の確保（PlaceAllocation）
+│   ├── usecase/       # 書き込みの入口（場所の編集・立ち寄りを直す・経路を直す・計画を書く・記録を始める・点を受ける・終える など）とその入出力
+│   ├── shared/        # 集約をまたぐ値オブジェクト（座標・GPS の点・距離の計算・補正）・id の型・イベントと集約の土台・Unit of Work
+│   ├── place/         # 場所の集約（行きたい・訪問済み・履歴の決まり）・イベント・集約の Repository の interface・場所の確保（PlaceAllocation）・優先度・業種・地域
 │   ├── track/         # 経路の集約（立ち寄りの決まり）・イベント・集約の Repository の interface
-│   ├── plan/          # 計画の集約（行の並び・状態の決まり）と計画の下書きの集約・イベント・集約の Repository の interface
-│   ├── recording/     # 記録中の集約（記録中の立ち寄りの決まり）・イベント・集約の Repository と点の列の interface
-│   ├── query/         # 読み出しの interface（経路・立ち寄り・場所と行きたい・計画・記録中の立ち寄り中・集約の判断の材料）
-│   ├── gateway/       # 外への通信の interface（場所の検索・最寄りの施設・地域）
-│   ├── settings/      # 設定の interface（記録間隔・位置の取り方・地図の表示など）
+│   ├── plan/          # 計画の集約（行の並び・状態の決まり）と計画の下書きの集約・イベント・集約の Repository の interface・計画の状態
+│   ├── recording/     # 記録中の集約（記録中の立ち寄りの決まり）・イベント・集約の Repository と点の列の interface・立ち寄りの検出（StopDetector）
+│   ├── query/         # 読み出しの interface（経路・立ち寄り・場所と行きたい・計画・記録中の立ち寄り中・集約の判断の材料）と読み出しの形（〜View など）
+│   ├── gateway/       # 外への通信の interface（場所の検索・最寄りの施設・地域）とその戻り値
+│   ├── settings/      # 設定の interface（記録間隔・位置の取り方・地図の表示など）と値の型
 │   └── policy/        # ポリシー（イベントを受けて別の集約を直す）・投影（版と状態の変化を書き足す）
 ├── presentation/      # プレゼン層（画面ごとの ViewModel・State・Screen）
 │   ├── tracking/      # 記録

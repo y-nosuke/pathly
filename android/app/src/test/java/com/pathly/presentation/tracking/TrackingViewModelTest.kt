@@ -2,17 +2,17 @@ package com.pathly.presentation.tracking
 
 import com.pathly.data.tracking.TrackingController
 import com.pathly.domain.gateway.PlaceSearch
-import com.pathly.domain.model.GpsTrack
-import com.pathly.domain.model.MapPlaceFilter
-import com.pathly.domain.model.PlanCompletePrompt
-import com.pathly.domain.model.Priority
-import com.pathly.domain.model.RegisteredPlace
-import com.pathly.domain.model.Stop
+import com.pathly.domain.place.Priority
 import com.pathly.domain.query.PlaceQueries
+import com.pathly.domain.query.PlanCompletePrompt
 import com.pathly.domain.query.RecordingQueries
+import com.pathly.domain.query.RegisteredPlace
 import com.pathly.domain.query.StopQueries
+import com.pathly.domain.query.StopView
 import com.pathly.domain.query.TrackQueries
+import com.pathly.domain.query.TrackView
 import com.pathly.domain.settings.AppSettings
+import com.pathly.domain.settings.MapPlaceFilter
 import com.pathly.domain.shared.TrackId
 import com.pathly.domain.usecase.AddManualStopUseCase
 import com.pathly.domain.usecase.FinishedRecording
@@ -91,8 +91,8 @@ class TrackingViewModelTest {
   @Before
   fun setup() {
     Dispatchers.setMain(testDispatcher)
-    coEvery { mockTrackQueries.getActiveTrack() } returns null
-    every { mockTrackQueries.getActiveTrackRealtime() } returns flowOf(null)
+    coEvery { mockTrackQueries.loadActiveTrack() } returns null
+    every { mockTrackQueries.observeActiveTrack() } returns flowOf(null)
   }
 
   @After
@@ -202,7 +202,7 @@ class TrackingViewModelTest {
     every { mockController.resume(any()) } returns TrackingController.StartFailure.LOCATION_DISABLED
     val viewModel = createViewModel()
     // 予期せぬ切断のあと復帰しなかった → 中断された記録として再開を選べる状態にする
-    coEvery { mockTrackQueries.getActiveTrack() } returns activeTrack(id = 9L)
+    coEvery { mockTrackQueries.loadActiveTrack() } returns activeTrack(id = 9L)
     every { mockController.reattach() } returns false
     disconnects.tryEmit(Unit)
     testDispatcher.scheduler.advanceUntilIdle()
@@ -288,7 +288,7 @@ class TrackingViewModelTest {
     assertNull("現在地は消える", state.currentLocation)
   }
 
-  private fun activeTrack(id: Long = 1L) = GpsTrack(
+  private fun activeTrack(id: Long = 1L) = TrackView(
     id = id,
     startTime = Date(),
     endTime = null,
@@ -300,7 +300,7 @@ class TrackingViewModelTest {
   @Test
   fun `予期せぬ切断_記録中のトラックを閉じない`() = runTest {
     val viewModel = createViewModel()
-    coEvery { mockTrackQueries.getActiveTrack() } returns activeTrack()
+    coEvery { mockTrackQueries.loadActiveTrack() } returns activeTrack()
 
     disconnects.tryEmit(Unit)
     testDispatcher.scheduler.advanceUntilIdle()
@@ -314,7 +314,7 @@ class TrackingViewModelTest {
   @Test
   fun `予期せぬ切断_サービスが復帰していれば記録中に戻る`() = runTest {
     val viewModel = createViewModel()
-    coEvery { mockTrackQueries.getActiveTrack() } returns activeTrack(id = 7L)
+    coEvery { mockTrackQueries.loadActiveTrack() } returns activeTrack(id = 7L)
     every { mockController.reattach() } returns true
 
     disconnects.tryEmit(Unit)
@@ -330,7 +330,7 @@ class TrackingViewModelTest {
   fun `予期せぬ切断_復帰しなければ中断として扱う`() = runTest {
     val viewModel = createViewModel()
     val track = activeTrack(id = 9L)
-    coEvery { mockTrackQueries.getActiveTrack() } returns track
+    coEvery { mockTrackQueries.loadActiveTrack() } returns track
     every { mockController.reattach() } returns false
 
     disconnects.tryEmit(Unit)
@@ -343,26 +343,26 @@ class TrackingViewModelTest {
 
   @Test
   fun `立ち寄り中_記録している経路のものだけ出す`() = runTest {
-    val stays = MutableStateFlow<Stop?>(null)
+    val stays = MutableStateFlow<StopView?>(null)
     every { mockRecordingQueries.observeCurrentStop() } returns stays
-    coEvery { mockTrackQueries.getActiveTrack() } returns activeTrack(id = 7L)
-    every { mockTrackQueries.getActiveTrackRealtime() } returns flowOf(activeTrack(id = 7L))
+    coEvery { mockTrackQueries.loadActiveTrack() } returns activeTrack(id = 7L)
+    every { mockTrackQueries.observeActiveTrack() } returns flowOf(activeTrack(id = 7L))
     every { mockController.reattach() } returns true
     val viewModel = createViewModel()
 
-    stays.value = mockk<Stop> { every { trackId } returns 7L }
+    stays.value = mockk<StopView> { every { trackId } returns 7L }
     testDispatcher.scheduler.advanceUntilIdle()
     assertNotNull("記録中の経路の立ち寄り中は出す", viewModel.uiState.value.currentStop)
 
-    stays.value = mockk<Stop> { every { trackId } returns 3L }
+    stays.value = mockk<StopView> { every { trackId } returns 3L }
     testDispatcher.scheduler.advanceUntilIdle()
     assertNull("ほかの経路（中断したまま残った経路）のものは出さない", viewModel.uiState.value.currentStop)
   }
 
   @Test
   fun `立ち寄り中_中断した経路のものは再開するまで出さない`() = runTest {
-    every { mockRecordingQueries.observeCurrentStop() } returns MutableStateFlow(mockk<Stop> { every { trackId } returns 9L })
-    coEvery { mockTrackQueries.getActiveTrack() } returns activeTrack(id = 9L)
+    every { mockRecordingQueries.observeCurrentStop() } returns MutableStateFlow(mockk<StopView> { every { trackId } returns 9L })
+    coEvery { mockTrackQueries.loadActiveTrack() } returns activeTrack(id = 9L)
     every { mockController.reattach() } returns false
 
     val viewModel = createViewModel()
@@ -392,7 +392,7 @@ class TrackingViewModelTest {
   fun `中断記録を完了にするときも確定を通してから閉じ、完了の問いを渡す`() = runTest {
     val viewModel = createViewModel()
     val track = activeTrack(id = 9L)
-    coEvery { mockTrackQueries.getActiveTrack() } returns track
+    coEvery { mockTrackQueries.loadActiveTrack() } returns track
     every { mockController.reattach() } returns false
     disconnects.tryEmit(Unit)
     testDispatcher.scheduler.advanceUntilIdle()

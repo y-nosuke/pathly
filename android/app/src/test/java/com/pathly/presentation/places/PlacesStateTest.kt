@@ -1,10 +1,10 @@
 package com.pathly.presentation.places
 
 import androidx.lifecycle.SavedStateHandle
-import com.pathly.domain.model.Place
-import com.pathly.domain.model.PlaceCategory
-import com.pathly.domain.model.PlaceCategoryFacet
-import com.pathly.domain.model.PlaceListItem
+import com.pathly.domain.place.PlaceCategory
+import com.pathly.domain.place.PlaceCategoryFacet
+import com.pathly.domain.query.PlaceListItem
+import com.pathly.domain.query.PlaceView
 import com.pathly.presentation.common.ListMapMode
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -187,7 +187,7 @@ class PlacesStateTest {
   }
 
   private fun item(id: Long, googlePlaceId: String?, code: String?, wishlisted: Boolean = false) = PlaceListItem(
-    place = Place(
+    place = PlaceView(
       id = id,
       name = "場所$id",
       latitude = 35.0,

@@ -1,9 +1,9 @@
 package com.pathly.presentation.plans
 
 import androidx.compose.ui.graphics.Color
-import com.pathly.domain.model.Plan
-import com.pathly.domain.model.PlanItem
-import com.pathly.domain.model.PlanStatus
+import com.pathly.domain.plan.PlanStatus
+import com.pathly.domain.query.PlanItemView
+import com.pathly.domain.query.PlanView
 import com.pathly.presentation.common.LIST_SEPARATOR
 import com.pathly.presentation.common.formatDuration
 import com.pathly.ui.theme.PathlyMapColors
@@ -21,7 +21,7 @@ internal fun dayCountLabel(dayCount: Int): String = if (dayCount <= 1) "日帰�
 /**
  * 計画の日付と日数の要約。「11/30(日) 日帰り」「11/30(日)〜12/1(月) 2日」「日付なし・2日」。
  */
-internal fun planDateSummary(plan: Plan, today: LocalDate = LocalDate.now()): String {
+internal fun planDateSummary(plan: PlanView, today: LocalDate = LocalDate.now()): String {
   val start = plan.startDate ?: return "日付なし$LIST_SEPARATOR${dayCountLabel(plan.dayCount)}"
   if (plan.isDayTrip) return "${formatPlanDate(start, today)} 日帰り"
   return "${formatPlanDate(start, today)}〜${formatPlanDate(plan.endDate!!, today)} ${dayCountLabel(plan.dayCount)}"
@@ -30,13 +30,13 @@ internal fun planDateSummary(plan: Plan, today: LocalDate = LocalDate.now()): St
 /**
  * 詳細の要約（日付と日数に状態を添える。「11/29(土)〜12/1(月) 3日・旅行中」。準備中は添えない → docs/specs/plans.md の「手で完了・中止にする」）。
  */
-internal fun planSummaryText(plan: Plan, status: PlanStatus?, today: LocalDate = LocalDate.now()): String {
+internal fun planSummaryText(plan: PlanView, status: PlanStatus?, today: LocalDate = LocalDate.now()): String {
   val label = status?.takeIf { it != PlanStatus.PLANNING }?.label
   return planDateSummary(plan, today) + (label?.let { "$LIST_SEPARATOR$it" } ?: "")
 }
 
 /** 日の見出し・日のチップの文言（「1日目 11/30(日)」。日付なしなら「1日目」）。 */
-internal fun dayLabel(plan: Plan, day: Int, today: LocalDate = LocalDate.now()): String = plan.dateOf(day)?.let { "${day}日目 ${formatPlanDate(it, today)}" } ?: "${day}日目"
+internal fun dayLabel(plan: PlanView, day: Int, today: LocalDate = LocalDate.now()): String = plan.dateOf(day)?.let { "${day}日目 ${formatPlanDate(it, today)}" } ?: "${day}日目"
 
 /** [day] 日目の色（8 色を順に使う）。 */
 internal fun planDayColor(day: Int): Color = PathlyMapColors.PlanDays[(day - 1).mod(PathlyMapColors.PlanDays.size)]
@@ -65,7 +65,7 @@ internal fun formatClock(minutes: Int): String {
  * 行の 2 行目。「10:00 着 – 11:30 発・1時間30分」（出発は着く時刻 ＋ 滞在の目安）。
  * 着く時刻が無ければ「1時間30分」だけ。どちらも無ければ null。
  */
-internal fun itemTimeLine(item: PlanItem): String? {
+internal fun itemTimeLine(item: PlanItemView): String? {
   val arrival = item.plannedTime?.let { "${formatClock(it)} 着" }
   val departure = item.plannedDeparture?.let { "–${formatClock(it)} 発" }.orEmpty()
   val parts = listOfNotNull(arrival?.plus(departure), item.stayMinutes?.let { stayLabel(it) })

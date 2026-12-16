@@ -58,9 +58,9 @@ import com.google.android.gms.maps.model.LatLng
 import com.google.maps.android.compose.MarkerState
 import com.google.maps.android.compose.Polyline
 import com.pathly.R
-import com.pathly.domain.model.GpsPoint
-import com.pathly.domain.model.GpsTrack
-import com.pathly.domain.model.PlanTrackSource
+import com.pathly.domain.plan.PlanTrackSource
+import com.pathly.domain.query.TrackView
+import com.pathly.domain.shared.GpsPoint
 import com.pathly.presentation.common.ConfirmDialog
 import com.pathly.presentation.common.LIST_SEPARATOR
 import com.pathly.presentation.common.ListGroupHeader
@@ -135,7 +135,7 @@ internal fun PlanLayersButton(
  * 計画の直線・マーカーより奥に描く。
  */
 @Composable
-internal fun PlanActualTracks(lines: List<Pair<Color, List<List<GpsPoint>>>>, liveTrack: Pair<Color, GpsTrack>?) {
+internal fun PlanActualTracks(lines: List<Pair<Color, List<List<GpsPoint>>>>, liveTrack: Pair<Color, TrackView>?) {
   val density = LocalDensity.current
   val width = with(density) { 4.dp.toPx() }
   val casing = with(density) { 7.dp.toPx() }
@@ -264,20 +264,20 @@ private const val ACTUAL_TRACK_Z_INDEX = -1f
  */
 @Composable
 internal fun PlanTrackPicker(
-  tracks: StateFlow<List<GpsTrack>>,
+  tracks: StateFlow<List<TrackView>>,
   linkedTrackIds: Set<Long>,
   /** 経路が結び付いている計画（経路の id → 計画の id と名前）。 */
   trackPlans: StateFlow<Map<Long, Pair<Long, String>>>,
   /** この計画の id。 */
   planId: Long,
-  onToggle: (GpsTrack, Boolean) -> Unit,
+  onToggle: (TrackView, Boolean) -> Unit,
   onClose: () -> Unit,
   modifier: Modifier = Modifier,
 ) {
   val all by tracks.collectAsStateWithLifecycle()
   val plansOfTracks by trackPlans.collectAsStateWithLifecycle()
   // ほかの計画に結び付いている経路を押したときの確認（付け替える経路と、今結び付いている計画の名前）。
-  var reassign by remember { mutableStateOf<Pair<GpsTrack, String>?>(null) }
+  var reassign by remember { mutableStateOf<Pair<TrackView, String>?>(null) }
   var query by rememberSaveable { mutableStateOf("") }
   var searchOpen by rememberSaveable { mutableStateOf(false) }
   // 名前の検索を開いている間の戻るは、検索を閉じる（語も消す）。
@@ -383,7 +383,7 @@ internal fun PlanTrackPicker(
 
 @Composable
 private fun TrackPickRow(
-  track: GpsTrack,
+  track: TrackView,
   checked: Boolean,
   enabled: Boolean,
   supporting: String?,
@@ -524,14 +524,14 @@ private fun Date.toLocalDate(zone: ZoneId): LocalDate = toInstant().atZone(zone)
 private val CLOCK: DateTimeFormatter = DateTimeFormatter.ofPattern("H:mm", Locale.JAPAN)
 
 /** 経路の 1 行目: 名前（無ければ日付と開始の時刻）。 */
-internal fun trackTitle(track: GpsTrack, zone: ZoneId, today: LocalDate): String {
+internal fun trackTitle(track: TrackView, zone: ZoneId, today: LocalDate): String {
   val date = track.startTime.toLocalDate(zone)
   val name = track.name?.trim()?.takeIf { it.isNotEmpty() }
   return if (name != null) "${formatPlanDate(date, today)} $name" else "${formatPlanDate(date, today)} ${CLOCK.format(track.startTime.toInstant().atZone(zone))}〜"
 }
 
 /** 経路の 2 行目: 開始の時刻（名前の無い経路は 1 行目に出しているので省く）と距離。 */
-internal fun trackSubtitle(track: GpsTrack, zone: ZoneId, distanceMeters: Double? = track.storedDistanceMeters): String? = listOfNotNull(
+internal fun trackSubtitle(track: TrackView, zone: ZoneId, distanceMeters: Double? = track.storedDistanceMeters): String? = listOfNotNull(
   (CLOCK.format(track.startTime.toInstant().atZone(zone)) + "〜").takeIf { track.hasName },
   distanceMeters?.let(::formatKm),
 ).joinToString(LIST_SEPARATOR).ifEmpty { null }

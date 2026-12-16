@@ -15,8 +15,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.unit.dp
-import com.pathly.domain.model.GpsTrack
-import com.pathly.domain.model.Stop
+import com.pathly.domain.query.StopView
+import com.pathly.domain.query.TrackView
 import com.pathly.presentation.common.MapRegisteredPlaces
 import com.pathly.presentation.common.SheetDetent
 import com.pathly.presentation.common.SheetRestoreButtonInset
@@ -49,11 +49,11 @@ import com.pathly.presentation.stops.ManualStopUi
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun TrackDetailScreen(
-  track: GpsTrack,
+  track: TrackView,
   onBackClick: () -> Unit,
   modifier: Modifier = Modifier,
-  stops: List<Stop> = emptyList(),
-  currentStop: Stop? = null,
+  stops: List<StopView> = emptyList(),
+  currentStop: StopView? = null,
   addStopHereTarget: ManualStopTarget? = null,
   unresolvedCount: Int = 0,
   message: String? = null,

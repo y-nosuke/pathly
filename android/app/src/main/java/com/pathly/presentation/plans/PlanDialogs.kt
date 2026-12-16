@@ -51,10 +51,10 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import com.pathly.R
-import com.pathly.domain.model.Plan
-import com.pathly.domain.model.PlanArrangement
-import com.pathly.domain.model.PlanItem
-import com.pathly.domain.model.PlanSlot
+import com.pathly.domain.plan.PlanArrangement
+import com.pathly.domain.plan.PlanSlot
+import com.pathly.domain.query.PlanItemView
+import com.pathly.domain.query.PlanView
 import com.pathly.ui.theme.PathlySpacing
 import java.time.Instant
 import java.time.LocalDate
@@ -66,7 +66,7 @@ import java.time.temporal.ChronoUnit
  * （打ち始めれば消える。空のまま決めれば「新しい計画」のまま → docs/specs/plans.md の「計画の詳細」）。
  */
 @Composable
-internal fun PlanTitleDialog(plan: Plan, onSave: (title: String, note: String?) -> Unit, onDismiss: () -> Unit) {
+internal fun PlanTitleDialog(plan: PlanView, onSave: (title: String, note: String?) -> Unit, onDismiss: () -> Unit) {
   val untitled = plan.title == NEW_PLAN_TITLE
   var title by rememberSaveable { mutableStateOf(if (untitled) "" else plan.title) }
   var note by rememberSaveable { mutableStateOf(plan.note.orEmpty()) }
@@ -115,13 +115,13 @@ internal fun PlanTitleDialog(plan: Plan, onSave: (title: String, note: String?) 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun PlanDatesDialog(
-  plan: Plan,
+  plan: PlanView,
   slots: List<PlanSlot>,
   /** 決めた日付と日数。[unlinkOutside] は、日付の外になる結び付いた経路を外すか（保存のときに外す）。 */
   onSave: (startDate: LocalDate?, dayCount: Int, unlinkOutside: Boolean) -> Unit,
   onDismiss: () -> Unit,
   /** その日付と日数で日が重なるほかの計画（無ければ null → docs/specs/plans.md の「計画の日付の重なり」）。 */
-  overlapOf: (startDate: LocalDate?, dayCount: Int) -> Plan? = { _, _ -> null },
+  overlapOf: (startDate: LocalDate?, dayCount: Int) -> PlanView? = { _, _ -> null },
   /** その日付と日数にしたとき、日付の外になる結び付いた経路の名前（→ docs/specs/plans.md の「結び付いた経路」）。 */
   outsideTracksOf: (startDate: LocalDate?, dayCount: Int) -> List<String> = { _, _ -> emptyList() },
 ) {
@@ -342,7 +342,7 @@ private fun PlanDateRangeDialog(start: LocalDate, end: LocalDate, onPick: (Local
  */
 @Composable
 internal fun PlanItemDialog(
-  item: PlanItem?,
+  item: PlanItemView?,
   onSave: (title: String?, plannedTime: Int?, stayMinutes: Int?, note: String?) -> Unit,
   onDismiss: () -> Unit,
 ) {
@@ -507,7 +507,7 @@ private fun PlanTimeDialog(title: String, initial: Int, onPick: (Int) -> Unit, o
 
 /** 別の日へ移す（選んだ日の末尾へ）。日が多くてもスクロールで選べる。 */
 @Composable
-internal fun PlanMoveDayDialog(plan: Plan, current: Int, onPick: (Int) -> Unit, onDismiss: () -> Unit) {
+internal fun PlanMoveDayDialog(plan: PlanView, current: Int, onPick: (Int) -> Unit, onDismiss: () -> Unit) {
   AlertDialog(
     onDismissRequest = onDismiss,
     title = { Text("別の日へ移す") },

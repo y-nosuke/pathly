@@ -64,13 +64,13 @@ class ResolvePlaceNameUseCase @Inject constructor(
   }
 
   /**
-   * [trackId] の立ち寄りの、施設が付いていない場所を引き直す（手動。[PlaceNameQueries.placesWithoutFacility]）。
+   * [trackId] の立ち寄りの、施設が付いていない場所を引き直す（手動。[PlaceNameQueries.loadPlacesWithoutFacility]）。
    *
    * @return 同じ施設をほかの場所が持っていたので施設を付けなかった件数（画面がまとめるかを聞くのに使う → adr/0037）。
    */
   suspend fun resolveAgain(trackId: Long): Int {
     val anchors = unitOfWork.run {
-      loadAll(places, targets.placesWithoutFacility(TrackId(trackId))).map { it.id to it.anchor }
+      loadAll(places, targets.loadPlacesWithoutFacility(TrackId(trackId))).map { it.id to it.anchor }
     }
     var refused = 0
     for ((placeId, anchor) in anchors) {
@@ -108,7 +108,7 @@ class ResolvePlaceNameUseCase @Inject constructor(
   private suspend fun link(scope: UnitOfWorkScope, place: Place, found: PlaceNameLookup.Result.Found, now: Instant): Outcome {
     val placeId = place.id
     val googlePlaceId = found.facility.googlePlaceId
-    val holder = holders.placeHolding(googlePlaceId)
+    val holder = holders.loadPlaceHolding(googlePlaceId)
     if (holder == null || holder == placeId) {
       place.linkFacility(found.facility, now)
       scope.save(places, place)

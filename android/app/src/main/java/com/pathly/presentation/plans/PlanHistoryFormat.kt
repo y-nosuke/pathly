@@ -1,16 +1,16 @@
 package com.pathly.presentation.plans
 
-import com.pathly.domain.model.PlanDetail
-import com.pathly.domain.model.PlanHistoryLog
-import com.pathly.domain.model.PlanItem
-import com.pathly.domain.model.PlanRowChange
-import com.pathly.domain.model.PlanRowDiff
-import com.pathly.domain.model.PlanStatus
-import com.pathly.domain.model.PlanStatusChange
-import com.pathly.domain.model.PlanStatusReason
-import com.pathly.domain.model.PlanVersion
-import com.pathly.domain.model.PlanVersionDiff
-import com.pathly.domain.model.PlanVersionReason
+import com.pathly.domain.plan.PlanStatus
+import com.pathly.domain.plan.PlanStatusReason
+import com.pathly.domain.plan.PlanVersionReason
+import com.pathly.domain.query.PlanDetail
+import com.pathly.domain.query.PlanHistoryLog
+import com.pathly.domain.query.PlanItemView
+import com.pathly.domain.query.PlanRowChange
+import com.pathly.domain.query.PlanRowDiff
+import com.pathly.domain.query.PlanStatusChange
+import com.pathly.domain.query.PlanVersion
+import com.pathly.domain.query.PlanVersionDiff
 import com.pathly.presentation.common.LIST_SEPARATOR
 import java.time.LocalDate
 import java.time.ZoneId
@@ -247,12 +247,12 @@ internal sealed interface VersionSheetEntry {
   }
 
   /** この版の行と、1 つ前の版との違い（最初の版は null）。 */
-  data class Row(val item: PlanItem, val diff: PlanRowDiff?) : VersionSheetEntry {
+  data class Row(val item: PlanItemView, val diff: PlanRowDiff?) : VersionSheetEntry {
     override val key: String get() = "row:${item.id}"
   }
 
   /** 1 つ前の版にあって、この版で外した行（灰色で出す）。 */
-  data class Removed(val item: PlanItem, val index: Int) : VersionSheetEntry {
+  data class Removed(val item: PlanItemView, val index: Int) : VersionSheetEntry {
     override val key: String get() = "removed:$index"
   }
 }
@@ -297,10 +297,10 @@ internal fun versionSheetEntries(detail: PlanDetail, previous: PlanDetail?, diff
 }
 
 /** 前の版の行 → この版で同じ日に残った対応する行の id（[PlanVersionDiff.of] と同じ対応の取り方）。 */
-private fun matchKept(prevItems: List<PlanItem>, items: List<PlanItem>, diff: PlanVersionDiff): Map<PlanItem, Long> {
+private fun matchKept(prevItems: List<PlanItemView>, items: List<PlanItemView>, diff: PlanVersionDiff): Map<PlanItemView, Long> {
   val removed = diff.removed.toSet()
   val waiting = prevItems.filter { it !in removed }.groupBy { it.historyKey() }.mapValues { ArrayDeque(it.value) }
-  val result = HashMap<PlanItem, Long>()
+  val result = HashMap<PlanItemView, Long>()
   items.forEach { item ->
     if (diff.rows[item.id]?.change == PlanRowChange.ADDED) return@forEach
     val prev = waiting[item.historyKey()]?.removeFirstOrNull() ?: return@forEach
@@ -309,4 +309,4 @@ private fun matchKept(prevItems: List<PlanItem>, items: List<PlanItem>, diff: Pl
   return result
 }
 
-private fun PlanItem.historyKey(): String = place?.let { "place:${it.placeId}" } ?: "memo:${title.orEmpty()}"
+private fun PlanItemView.historyKey(): String = place?.let { "place:${it.placeId}" } ?: "memo:${title.orEmpty()}"

@@ -1,10 +1,10 @@
 package com.pathly.domain.usecase
 
-import com.pathly.domain.model.RegisteredPlace
 import com.pathly.domain.place.AllocatedPlace
 import com.pathly.domain.place.FacilityLink
 import com.pathly.domain.place.PlaceAllocation
 import com.pathly.domain.query.PlaceQueries
+import com.pathly.domain.query.RegisteredPlace
 import com.pathly.domain.shared.Coordinate
 import com.pathly.domain.shared.PlaceId
 import com.pathly.domain.shared.PlaceName
@@ -70,14 +70,14 @@ class AddManualStopUseCaseTest {
     )
 
     assertEquals(AddManualStopUseCase.AddResult.Added(100L), result)
-    coVerify(exactly = 0) { placeQueries.findNearbyPlaces(any(), any()) }
+    coVerify(exactly = 0) { placeQueries.loadNearbyPlaces(any(), any()) }
     coVerify { allocation.forUser(any(), Coordinate(35.0, 139.0), FacilityLink("gp-1", null), PlaceName.of("カフェ"), false, markResolved = true) }
   }
 
   @Test
   fun `近くの既存が地図に見えていれば近接確認しない`() = runTest {
     val nearby = RegisteredPlace(placeId = 5L, name = "隣の店", latitude = 35.0, longitude = 139.0)
-    coEvery { placeQueries.findNearbyPlaces(any(), any()) } returns listOf(nearby)
+    coEvery { placeQueries.loadNearbyPlaces(any(), any()) } returns listOf(nearby)
 
     val result = useCase.addWithNearbyCheck(
       trackId = 1L,
@@ -97,7 +97,7 @@ class AddManualStopUseCaseTest {
   fun `地図の空き地点を指したら見えている既存が近くにあっても別の場所として足す`() = runTest {
     // #171: 施設の別の入口・隣の駐車場などを、近くの登録済みの場所とは別に足せるように。
     val nearby = RegisteredPlace(placeId = 5L, name = "隣の店", latitude = 35.0, longitude = 139.0)
-    coEvery { placeQueries.findNearbyPlaces(any(), any()) } returns listOf(nearby)
+    coEvery { placeQueries.loadNearbyPlaces(any(), any()) } returns listOf(nearby)
 
     val result = useCase.addWithNearbyCheck(
       trackId = 1L,
@@ -118,7 +118,7 @@ class AddManualStopUseCaseTest {
   @Test
   fun `今ここでの追加はこれまでどおり近くの既存の場所に寄せる`() = runTest {
     // 現在地は GPS の誤差があるので、自動検出の立ち寄りと同じく 30m の座標同定に任せる。
-    coEvery { placeQueries.findNearbyPlaces(any(), any()) } returns emptyList()
+    coEvery { placeQueries.loadNearbyPlaces(any(), any()) } returns emptyList()
 
     useCase.addWithNearbyCheck(
       trackId = 1L,
@@ -157,7 +157,7 @@ class AddManualStopUseCaseTest {
     // 最寄りは見えている。2 番目に近いものが絞り込みで隠れている。
     val visible = RegisteredPlace(placeId = 5L, name = "見えている店", latitude = 35.0, longitude = 139.0, isWishlisted = true)
     val hidden = RegisteredPlace(placeId = 6L, name = "隠れた店", latitude = 35.0001, longitude = 139.0)
-    coEvery { placeQueries.findNearbyPlaces(any(), any()) } returns listOf(visible, hidden)
+    coEvery { placeQueries.loadNearbyPlaces(any(), any()) } returns listOf(visible, hidden)
 
     val result = useCase.addWithNearbyCheck(
       trackId = 1L,
@@ -176,7 +176,7 @@ class AddManualStopUseCaseTest {
   @Test
   fun `近くに既存があれば追加せず確認を返す`() = runTest {
     val nearby = RegisteredPlace(placeId = 5L, name = "隣の店", latitude = 35.0, longitude = 139.0)
-    coEvery { placeQueries.findNearbyPlaces(any(), any()) } returns listOf(nearby)
+    coEvery { placeQueries.loadNearbyPlaces(any(), any()) } returns listOf(nearby)
 
     val result = useCase.addWithNearbyCheck(
       trackId = 1L,
@@ -191,13 +191,13 @@ class AddManualStopUseCaseTest {
 
     assertEquals(AddManualStopUseCase.AddResult.NearbyFound(nearby), result)
     // ユーザーが選ぶまで追加しない。
-    assertTrue(tracks.stopsOf(1L).isEmpty())
+    assertTrue(tracks.loadStopsOf(1L).isEmpty())
     coVerify(exactly = 0) { allocation.forUser(any(), any(), any(), any(), any(), any()) }
   }
 
   @Test
   fun `近くに既存が無ければそのまま追加する`() = runTest {
-    coEvery { placeQueries.findNearbyPlaces(any(), any()) } returns emptyList()
+    coEvery { placeQueries.loadNearbyPlaces(any(), any()) } returns emptyList()
 
     val result = useCase.addWithNearbyCheck(
       trackId = 1L,
@@ -227,7 +227,7 @@ class AddManualStopUseCaseTest {
     val result = useCase.addForExistingPlace(1L, placeId = 9L, arrivalTime = arrival, departureTime = departure)
 
     assertEquals(AddManualStopUseCase.AddResult.Added(100L), result)
-    val stop = tracks.stopsOf(1L).single()
+    val stop = tracks.loadStopsOf(1L).single()
     assertEquals(PlaceId(9L), stop.placeId)
     assertEquals(StayPeriod.of(arrival, departure), stop.period)
     // 新しい場所は作らない。

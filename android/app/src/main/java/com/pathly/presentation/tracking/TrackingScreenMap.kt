@@ -6,9 +6,9 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import com.google.android.gms.maps.model.LatLng
-import com.pathly.domain.model.MapPlaceFilter
-import com.pathly.domain.model.PlaceSearchResult
-import com.pathly.domain.model.RegisteredPlace
+import com.pathly.domain.place.PlaceSearchResult
+import com.pathly.domain.query.RegisteredPlace
+import com.pathly.domain.settings.MapPlaceFilter
 import com.pathly.presentation.common.FloatingSheetState
 import com.pathly.presentation.common.MapTopBarInset
 import com.pathly.presentation.common.SheetDetent

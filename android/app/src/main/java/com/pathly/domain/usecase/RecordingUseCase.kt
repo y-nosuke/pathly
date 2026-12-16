@@ -1,13 +1,13 @@
 package com.pathly.domain.usecase
 
-import com.pathly.domain.model.GpsPoint
-import com.pathly.domain.model.PlanCompletePrompt
-import com.pathly.domain.model.TrackSmoother
+import com.pathly.domain.query.PlanCompletePrompt
 import com.pathly.domain.query.PlanLinkQueries
 import com.pathly.domain.recording.RecordedPoints
 import com.pathly.domain.recording.Recording
 import com.pathly.domain.recording.RecordingRepository
+import com.pathly.domain.shared.GpsPoint
 import com.pathly.domain.shared.TrackId
+import com.pathly.domain.shared.TrackSmoother
 import com.pathly.domain.shared.UnitOfWork
 import com.pathly.domain.shared.UnitOfWorkScope
 import com.pathly.domain.track.Track
@@ -76,7 +76,7 @@ class RecordingUseCase @Inject constructor(
     if (!finished) return null
     // 完了は自動で付けず、止めたときに聞く（→ adr/0060）。何も書かない判断なので、ポリシーにせず戻り値で返す。
     val today = clock.instant().atZone(ZoneId.systemDefault()).toLocalDate()
-    val prompt = planLinks.planOfTrack(trackId)?.let { completion.checkOnStop(it.value, today) }
+    val prompt = planLinks.loadPlanOfTrack(trackId)?.let { completion.checkOnStop(it.value, today) }
     return FinishedRecording(trackId, prompt)
   }
 

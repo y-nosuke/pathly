@@ -46,14 +46,14 @@ import com.google.maps.android.compose.MarkerState
 import com.google.maps.android.compose.Polyline
 import com.google.maps.android.compose.currentCameraPositionState
 import com.pathly.R
-import com.pathly.domain.model.GpsPoint
-import com.pathly.domain.model.GpsTrack
-import com.pathly.domain.model.Place
-import com.pathly.domain.model.PlaceCategoryGroup
-import com.pathly.domain.model.RegisteredPlace
-import com.pathly.domain.model.Stop
-import com.pathly.domain.model.TrackSegments
-import com.pathly.domain.model.WishlistFlag
+import com.pathly.domain.place.PlaceCategoryGroup
+import com.pathly.domain.query.PlaceView
+import com.pathly.domain.query.RegisteredPlace
+import com.pathly.domain.query.StopView
+import com.pathly.domain.query.TrackView
+import com.pathly.domain.query.WishlistFlag
+import com.pathly.domain.shared.GpsPoint
+import com.pathly.domain.shared.TrackSegments
 import com.pathly.ui.theme.PathlyMapColors
 import com.pathly.util.DateFormatters
 import kotlinx.coroutines.flow.filterNotNull
@@ -102,7 +102,7 @@ internal fun categoryGlyph(group: PlaceCategoryGroup): Int = when (group) {
  * 場所ピンを出しても何の場所かは分からず、番号のバッジと紛らわしいだけなので付けない。
  */
 @DrawableRes
-internal fun stopLabelGlyph(place: Place): Int? = PlaceCategoryGroup.of(place.category).takeIf { it != PlaceCategoryGroup.OTHER }?.let(::categoryGlyph)
+internal fun stopLabelGlyph(place: PlaceView): Int? = PlaceCategoryGroup.of(place.category).takeIf { it != PlaceCategoryGroup.OTHER }?.let(::categoryGlyph)
 
 /**
  * 立ち寄りの名札（業種のアイコン＋名前）を出すか。ズームが [STOP_LABEL_MIN_ZOOM] 以上のときだけ出す（→ specs/map.md）。
@@ -469,15 +469,15 @@ internal fun RouteBadgeMarker(bg: Color, size: Dp = 34.dp, content: @Composable 
 @Composable
 @GoogleMapComposable
 internal fun RouteMapContent(
-  track: GpsTrack,
+  track: TrackView,
   displayPoints: List<GpsPoint>,
   infoWindow: MapInfoWindowState,
-  stops: List<Stop> = emptyList(),
+  stops: List<StopView> = emptyList(),
   stopSegments: List<List<GpsPoint>> = emptyList(),
-  currentStop: Stop? = null,
+  currentStop: StopView? = null,
   currentStopSegment: List<GpsPoint> = emptyList(),
   showEndMarker: Boolean = true,
-  onStopClick: (Stop) -> Unit = {},
+  onStopClick: (StopView) -> Unit = {},
   // 「登録済みの場所」マーカー（トグルON時）。タップは②の紐付け用（既定は無反応）。
   registeredPlaces: List<RegisteredPlace> = emptyList(),
   onRegisteredPlaceClick: (RegisteredPlace) -> Unit = {},

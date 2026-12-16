@@ -7,15 +7,15 @@ import com.pathly.data.local.entity.GooglePlaceWithCategory
 import com.pathly.data.local.entity.PlaceEntity
 import com.pathly.data.local.entity.SmoothedPointEntity
 import com.pathly.data.local.entity.StopWithPlace
-import com.pathly.domain.model.GpsPoint
-import com.pathly.domain.model.Place
-import com.pathly.domain.model.PlaceCategory
-import com.pathly.domain.model.Stop
+import com.pathly.domain.place.PlaceCategory
+import com.pathly.domain.query.PlaceView
+import com.pathly.domain.query.StopView
+import com.pathly.domain.shared.GpsPoint
 import javax.inject.Inject
 import javax.inject.Singleton
 
 /**
- * 場所の行から表示用の [Place] を組み立てる（記録中の立ち寄り中を出す [RoomRecordingQueries] が使う）。ロックを取らない。
+ * 場所の行から表示用の [PlaceView] を組み立てる（記録中の立ち寄り中を出す [RoomRecordingQueries] が使う）。ロックを取らない。
  * ファイルの下の変換（立ち寄り・場所・補正の点の行 → domain の型）は、クエリの実装が共有する。
  */
 @Singleton
@@ -24,11 +24,11 @@ class PlaceOperations @Inject constructor(
   private val googlePlaceDao: GooglePlaceDao,
 ) {
 
-  /** 表示用の [Place]（Google 情報つき）。場所が無ければ null。 */
-  suspend fun placeOf(placeId: Long): Place? = placeDao.getById(placeId)?.toPlace(googlePlaceDao.getWithCategoryByPlace(placeId))
+  /** 表示用の [PlaceView]（Google 情報つき）。場所が無ければ null。 */
+  suspend fun placeOf(placeId: Long): PlaceView? = placeDao.getById(placeId)?.toPlace(googlePlaceDao.getWithCategoryByPlace(placeId))
 }
 
-internal fun StopWithPlace.toStop(): Stop = Stop(
+internal fun StopWithPlace.toStop(): StopView = StopView(
   id = stop.id,
   place = place.toPlace(google),
   trackId = stop.trackId,
@@ -37,10 +37,10 @@ internal fun StopWithPlace.toStop(): Stop = Stop(
   note = stop.note,
 )
 
-internal fun PlaceEntity.toPlace(google: GooglePlaceWithCategory?): Place = Place(
+internal fun PlaceEntity.toPlace(google: GooglePlaceWithCategory?): PlaceView = PlaceView(
   id = id,
   name = name,
-  // ドメインの Place が持つのは**表示座標**（Google の代表点 → 無ければアンカー）。
+  // ドメインの PlaceView が持つのは**表示座標**（Google の代表点 → 無ければアンカー）。
   // 同定に使うアンカーは PlaceEntity 側にだけ置く（→ adr/0023）。
   latitude = google?.google?.latitude ?: latitude,
   longitude = google?.google?.longitude ?: longitude,

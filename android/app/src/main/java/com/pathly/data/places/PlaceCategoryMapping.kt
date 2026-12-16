@@ -1,8 +1,7 @@
 package com.pathly.data.places
 
 import com.google.android.libraries.places.api.model.Place
-import com.pathly.domain.model.PlaceCategory
-
+import com.pathly.domain.place.PlaceCategory
 /**
  * Places SDK の応答から業種を取り出す。
  *

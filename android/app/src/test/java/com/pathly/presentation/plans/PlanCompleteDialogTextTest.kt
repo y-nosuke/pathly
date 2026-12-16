@@ -1,6 +1,6 @@
 package com.pathly.presentation.plans
 
-import com.pathly.domain.model.PlanCompletePrompt
+import com.pathly.domain.query.PlanCompletePrompt
 import org.junit.Assert.assertEquals
 import org.junit.Test
 

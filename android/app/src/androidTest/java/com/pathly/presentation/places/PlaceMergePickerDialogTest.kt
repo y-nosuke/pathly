@@ -5,11 +5,11 @@ import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.test.ext.junit.runners.AndroidJUnit4
-import com.pathly.domain.model.Place
-import com.pathly.domain.model.PlaceListItem
-import com.pathly.domain.model.PlaceWithDistance
-import com.pathly.domain.model.RegisteredPlace
-import com.pathly.domain.model.SameFacilityPlace
+import com.pathly.domain.query.PlaceListItem
+import com.pathly.domain.query.PlaceView
+import com.pathly.domain.query.PlaceWithDistance
+import com.pathly.domain.query.RegisteredPlace
+import com.pathly.domain.query.SameFacilityPlace
 import com.pathly.ui.theme.PathlyAndroidTheme
 import org.junit.Assert.assertEquals
 import org.junit.Rule
@@ -88,7 +88,7 @@ class PlaceMergePickerDialogTest {
   )
 
   private fun item(googlePlaceId: String?, name: String? = "駐車場") = PlaceListItem(
-    place = Place(
+    place = PlaceView(
       id = 1,
       name = name,
       latitude = 35.0,

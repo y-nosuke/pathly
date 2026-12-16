@@ -4,7 +4,7 @@ import androidx.room.Entity
 import androidx.room.ForeignKey
 import androidx.room.Index
 import androidx.room.PrimaryKey
-import com.pathly.domain.model.WishFulfillmentSource
+import com.pathly.domain.place.WishFulfillmentSource
 import java.util.Date
 
 /**

@@ -1,8 +1,5 @@
 package com.pathly.domain.place
 
-import com.pathly.domain.model.PlaceRegion
-import com.pathly.domain.model.Priority
-import com.pathly.domain.model.WishFulfillmentSource
 import com.pathly.domain.shared.Note
 import com.pathly.domain.shared.PlaceName
 import com.pathly.domain.shared.StopId

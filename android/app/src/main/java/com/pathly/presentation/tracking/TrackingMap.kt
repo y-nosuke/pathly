@@ -81,14 +81,14 @@ import com.google.maps.android.compose.MarkerState
 import com.google.maps.android.compose.Polyline
 import com.google.maps.android.compose.rememberCameraPositionState
 import com.pathly.R
-import com.pathly.domain.model.GeoBounds
-import com.pathly.domain.model.GpsPoint
-import com.pathly.domain.model.GpsTrack
-import com.pathly.domain.model.PlaceSearchResult
-import com.pathly.domain.model.Plan
-import com.pathly.domain.model.PlanItem
-import com.pathly.domain.model.RegisteredPlace
-import com.pathly.domain.model.Stop
+import com.pathly.domain.place.PlaceSearchResult
+import com.pathly.domain.query.PlanItemView
+import com.pathly.domain.query.PlanView
+import com.pathly.domain.query.RegisteredPlace
+import com.pathly.domain.query.StopView
+import com.pathly.domain.query.TrackView
+import com.pathly.domain.shared.GeoBounds
+import com.pathly.domain.shared.GpsPoint
 import com.pathly.presentation.common.CloseInfoWindowWithSheet
 import com.pathly.presentation.common.LIST_SEPARATOR
 import com.pathly.presentation.common.MapControls
@@ -139,15 +139,15 @@ private const val FIT_PADDING_PX = 160
 internal fun TrackingMapView(
   cameraPositionState: CameraPositionState,
   hasPermission: Boolean,
-  track: GpsTrack?,
+  track: TrackView?,
   currentLocation: LocationInfo?,
-  stops: List<Stop>,
-  currentStop: Stop?,
+  stops: List<StopView>,
+  currentStop: StopView?,
   // 吹き出しの開閉。シートと一緒に閉じられるよう、状態は画面側が持つ。
   infoWindow: MapInfoWindowState,
   onPoiClick: (PointOfInterest) -> Unit,
   onMapClick: (LatLng) -> Unit,
-  onStopClick: (Stop) -> Unit,
+  onStopClick: (StopView) -> Unit,
   modifier: Modifier = Modifier,
   registeredPlaces: List<RegisteredPlace> = emptyList(),
   onRegisteredPlaceClick: (RegisteredPlace) -> Unit = {},
@@ -455,7 +455,7 @@ internal fun RegionMarkerBadge(name: String) {
 }
 
 /** 重ねた計画の吹き出しの 2 行目（「京都旅行・2日目・10:00」。日帰りなら何日目は無し、予定時刻が無ければ時刻は無し）。 */
-private fun planOverlaySnippet(plan: Plan, item: PlanItem): String = listOfNotNull(
+private fun planOverlaySnippet(plan: PlanView, item: PlanItemView): String = listOfNotNull(
   plan.title,
   "${item.dayIndex}日目".takeIf { !plan.isDayTrip },
   item.plannedTime?.let(::formatClock),

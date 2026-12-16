@@ -1,8 +1,8 @@
 package com.pathly.domain.recording
 
-import com.pathly.domain.model.GpsPoint
 import com.pathly.domain.shared.Coordinate
 import com.pathly.domain.shared.DomainEvent
+import com.pathly.domain.shared.GpsPoint
 import com.pathly.domain.shared.Note
 import com.pathly.domain.shared.PlaceId
 import com.pathly.domain.shared.StayPeriod

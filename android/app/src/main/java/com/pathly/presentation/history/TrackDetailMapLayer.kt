@@ -13,11 +13,11 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.Dp
 import com.google.android.gms.maps.model.LatLng
 import com.pathly.R
-import com.pathly.domain.model.GpsPoint
-import com.pathly.domain.model.GpsTrack
-import com.pathly.domain.model.Stop
-import com.pathly.domain.model.StopCandidate
-import com.pathly.domain.model.TrackSmoother
+import com.pathly.domain.query.StopView
+import com.pathly.domain.query.TrackView
+import com.pathly.domain.shared.GpsPoint
+import com.pathly.domain.shared.TrackSmoother
+import com.pathly.domain.usecase.StopCandidate
 import com.pathly.presentation.common.MapControls
 import com.pathly.presentation.common.MapInfoWindowState
 import com.pathly.presentation.common.MapRegisteredPlaces
@@ -42,15 +42,15 @@ import com.pathly.presentation.stops.ManualStopTarget
  */
 @Composable
 internal fun TrackDetailMapLayer(
-  track: GpsTrack,
-  stops: List<Stop>,
-  currentStop: Stop?,
+  track: TrackView,
+  stops: List<StopView>,
+  currentStop: StopView?,
   candidates: List<StopCandidate>,
   mapPlaces: MapRegisteredPlaces,
   state: TrackDetailScreenState,
   infoWindow: MapInfoWindowState,
   bottomPadding: Dp,
-  onStopSelected: (Stop) -> Unit,
+  onStopSelected: (StopView) -> Unit,
   showMyLocation: Boolean = false,
   modifier: Modifier = Modifier,
   // 手動追加・期間の編集で区間を選んでいる軌跡の点（シートと同じもの。記録中は選び始めた時点で固定している）。

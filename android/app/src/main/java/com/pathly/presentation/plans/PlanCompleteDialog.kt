@@ -24,7 +24,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import com.pathly.domain.model.PlanCompletePrompt
+import com.pathly.domain.query.PlanCompletePrompt
 import com.pathly.ui.theme.PathlySpacing
 
 /** 行かなかった場所の名前を、この数まで並べる（残りは「ほか N 件」）。 */

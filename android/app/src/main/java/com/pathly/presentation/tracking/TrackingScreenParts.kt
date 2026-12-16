@@ -61,15 +61,15 @@ import com.google.android.gms.maps.model.LatLngBounds
 import com.google.maps.android.compose.CameraPositionState
 import com.google.maps.android.compose.rememberCameraPositionState
 import com.pathly.R
-import com.pathly.domain.model.GeoBounds
-import com.pathly.domain.model.GpsTrack
-import com.pathly.domain.model.MapPlaceFilter
-import com.pathly.domain.model.MapRegion
-import com.pathly.domain.model.PlacePrediction
-import com.pathly.domain.model.PlaceSearchResult
-import com.pathly.domain.model.RegisteredPlace
-import com.pathly.domain.model.Stop
-import com.pathly.domain.model.WishlistFlag
+import com.pathly.domain.gateway.MapRegion
+import com.pathly.domain.gateway.PlacePrediction
+import com.pathly.domain.place.PlaceSearchResult
+import com.pathly.domain.query.RegisteredPlace
+import com.pathly.domain.query.StopView
+import com.pathly.domain.query.TrackView
+import com.pathly.domain.query.WishlistFlag
+import com.pathly.domain.settings.MapPlaceFilter
+import com.pathly.domain.shared.GeoBounds
 import com.pathly.presentation.common.CloseInfoWindowWithSheet
 import com.pathly.presentation.common.ConfirmDialog
 import com.pathly.presentation.common.DefaultMapLocation
@@ -318,10 +318,10 @@ internal fun TrackingNotices(
 /** 記録のシートの立ち寄りの行・経路の名前から開くダイアログ（経路詳細と同じもの）。 */
 @Composable
 internal fun TrackingStopDialogs(
-  track: GpsTrack?,
-  stops: List<Stop>,
-  editingStop: Stop?,
-  editingNoteStop: Stop?,
+  track: TrackView?,
+  stops: List<StopView>,
+  editingStop: StopView?,
+  editingNoteStop: StopView?,
   renamingTrack: Boolean,
   stopEdit: StopEditActions,
   sameFacility: SameFacilityReview,

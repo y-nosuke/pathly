@@ -25,14 +25,14 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTextReplacement
 import androidx.test.ext.junit.runners.AndroidJUnit4
-import com.pathly.domain.model.MapPlaceFilter
-import com.pathly.domain.model.Place
-import com.pathly.domain.model.PlaceListItem
-import com.pathly.domain.model.PlaceSearchResult
-import com.pathly.domain.model.PlaceVisit
-import com.pathly.domain.model.Priority
-import com.pathly.domain.model.SameFacilityPlace
-import com.pathly.domain.model.UnrecordedVisit
+import com.pathly.domain.place.PlaceSearchResult
+import com.pathly.domain.place.Priority
+import com.pathly.domain.query.PlaceListItem
+import com.pathly.domain.query.PlaceView
+import com.pathly.domain.query.PlaceVisit
+import com.pathly.domain.query.SameFacilityPlace
+import com.pathly.domain.settings.MapPlaceFilter
+import com.pathly.domain.usecase.UnrecordedVisit
 import com.pathly.presentation.common.MapRegisteredPlaces
 import com.pathly.ui.theme.PathlyAndroidTheme
 import org.junit.Assert.assertEquals
@@ -319,7 +319,7 @@ class PlaceMapScreensTest {
     val placeEdit = object : PlaceEditUi by PlaceEditUi.None {
       override suspend fun nearbyPois(latitude: Double, longitude: Double): List<PlaceSearchResult> = listOf(PlaceSearchResult("g-minato", "珈琲みなと", null, null, 35.0, 139.0))
 
-      override suspend fun placeHoldingFacility(googlePlaceId: String, exceptPlaceId: Long): SameFacilityPlace? = sameFacilityHolder
+      override suspend fun loadPlaceHoldingFacility(googlePlaceId: String, exceptPlaceId: Long): SameFacilityPlace? = sameFacilityHolder
 
       override fun savePlaceEdits(item: PlaceListItem, edits: PlaceEdits, onDone: (PlaceSaveOutcome) -> Unit) {
         onSaveAll(edits.name, edits.note)
@@ -351,7 +351,7 @@ class PlaceMapScreensTest {
   )
 
   private fun item(visitCount: Int) = PlaceListItem(
-    place = Place(
+    place = PlaceView(
       id = 1,
       // 自分で付けた名前は空（名前欄が空で、見出しは Google 名）。名前欄と見出しで同じ文字が 2 つ出ないように。
       name = null,

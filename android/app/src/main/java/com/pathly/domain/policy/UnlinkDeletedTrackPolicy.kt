@@ -1,7 +1,7 @@
 package com.pathly.domain.policy
 
-import com.pathly.domain.model.PlanStatusReason
 import com.pathly.domain.plan.PlanRepository
+import com.pathly.domain.plan.PlanStatusReason
 import com.pathly.domain.query.PlanLinkQueries
 import com.pathly.domain.shared.DomainEvent
 import com.pathly.domain.shared.UnitOfWorkScope
@@ -30,7 +30,7 @@ class UnlinkDeletedTrackPolicy @Inject constructor(
 
   override suspend fun on(event: DomainEvent, scope: UnitOfWorkScope) {
     val trackId = (event as TrackDeleted).trackId
-    val planId = queries.planOfTrack(trackId) ?: return
+    val planId = queries.loadPlanOfTrack(trackId) ?: return
     val plan = scope.load(plans, planId) ?: return
     plan.unlinkTrack(trackId, PlanStatusReason.TRACK_DELETED, clock.instant())
     scope.save(plans, plan)

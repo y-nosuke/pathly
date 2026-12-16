@@ -1,6 +1,5 @@
 package com.pathly.domain.query
 
-import com.pathly.domain.model.Stop
 import com.pathly.domain.shared.PlaceId
 import com.pathly.domain.shared.TrackId
 import kotlinx.coroutines.flow.Flow
@@ -16,14 +15,14 @@ interface RecordingQueries {
    * 場所の名前を変えると、書き込み側から押し込まなくても流し直す。記録中の集約が複数ある（中断したまま残った経路がある）ときは、
    * いちばん新しい経路のもの。中断した経路のものを出さないのは受け手（記録画面はサービスが記録している経路に絞る）。
    */
-  fun observeCurrentStop(): Flow<Stop?>
+  fun observeCurrentStop(): Flow<StopView?>
 
   /** 記録中の経路（記録の集約がある経路）。無ければ null。 */
-  suspend fun recordingTrackId(): TrackId?
+  suspend fun loadRecordingTrackId(): TrackId?
 
   /** [placeIds] のうち、記録中の滞在（検出・手で始めたもの）が使っている場所（まだ立ち寄りの行が無いので、消すと外部キーの違反になる）。 */
-  suspend fun heldPlaces(placeIds: Collection<PlaceId>): Set<PlaceId>
+  suspend fun loadHeldPlaces(placeIds: Collection<PlaceId>): Set<PlaceId>
 
   /** [placeId] の場所を使っている記録中の経路。 */
-  suspend fun recordingsHolding(placeId: PlaceId): Set<TrackId>
+  suspend fun loadRecordingsHolding(placeId: PlaceId): Set<TrackId>
 }

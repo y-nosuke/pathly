@@ -1,9 +1,9 @@
 package com.pathly.presentation.stops
 
 import androidx.compose.runtime.Composable
-import com.pathly.domain.model.PlacePrediction
-import com.pathly.domain.model.PlaceSearchResult
-import com.pathly.domain.model.Stop
+import com.pathly.domain.gateway.PlacePrediction
+import com.pathly.domain.place.PlaceSearchResult
+import com.pathly.domain.query.StopView
 import com.pathly.presentation.common.NearbyCandidatePickerDialog
 
 /**
@@ -16,7 +16,7 @@ import com.pathly.presentation.common.NearbyCandidatePickerDialog
  */
 @Composable
 fun StopReassignDialog(
-  stop: Stop,
+  stop: StopView,
   onFetchCandidates: suspend (Double, Double) -> List<PlaceSearchResult>,
   onConfirm: (chosen: PlaceSearchResult?, customName: String?) -> Unit,
   onDismiss: () -> Unit,

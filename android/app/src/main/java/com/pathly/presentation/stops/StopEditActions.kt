@@ -1,8 +1,8 @@
 package com.pathly.presentation.stops
 
-import com.pathly.domain.model.SameFacilityPending
-import com.pathly.domain.model.Stop
 import com.pathly.domain.query.PlaceQueries
+import com.pathly.domain.query.SameFacilityPending
+import com.pathly.domain.query.StopView
 import com.pathly.domain.shared.UndoToken
 import com.pathly.domain.usecase.LiveStopUseCase
 import com.pathly.domain.usecase.PlaceEditUseCase
@@ -61,7 +61,7 @@ class StopEditActions internal constructor(
 
   /** 未取得（googlePlaceId 無し）の place 件数。「場所を取得」の帯を出すのに使う。 */
   val unresolvedCount: StateFlow<Int> = this.trackId
-    .flatMapLatest { id -> if (id == null) flowOf(0) else placeQueries.unresolvedCountForTrack(id) }
+    .flatMapLatest { id -> if (id == null) flowOf(0) else placeQueries.observeUnresolvedCountForTrack(id) }
     .stateIn(scope, SharingStarted.WhileSubscribed(5_000), 0)
 
   /** この経路の、同じ施設の確認待ち（→ adr/0037）。 */
@@ -216,7 +216,7 @@ class StopEditActions internal constructor(
   }
 
   /** 訪問のメモを直す。立ち寄り中（まだ保存していない・id が 0）なら、確定した立ち寄りに入るよう覚えておく。 */
-  fun updateNote(stop: Stop, note: String?) {
+  fun updateNote(stop: StopView, note: String?) {
     if (stop.isLive) {
       updateLiveStopNote(note)
     } else {
@@ -274,16 +274,16 @@ class StopEditActions internal constructor(
 }
 
 /** 立ち寄り中（まだ保存していない）の行か。保存していない立ち寄りは id が 0（→ RecordingQueries.observeCurrentStop）。 */
-internal val Stop.isLive: Boolean get() = id == 0L
+internal val StopView.isLive: Boolean get() = id == 0L
 
 /**
  * 立ち寄り中の行の ⋮ の操作（記録画面と経路詳細で共通）。保存前でもできることだけ: メモ・場所の名前・到着時刻・
  * 場所の選び直し・立ち寄り中をやめる。
  */
 internal data class LiveStopActions(
-  val onEditNote: (Stop) -> Unit = {},
-  val onEditName: (Stop) -> Unit = {},
-  val onEditArrival: (Stop) -> Unit = {},
-  val onReassign: (Stop) -> Unit = {},
-  val onDismiss: (Stop) -> Unit = {},
+  val onEditNote: (StopView) -> Unit = {},
+  val onEditName: (StopView) -> Unit = {},
+  val onEditArrival: (StopView) -> Unit = {},
+  val onReassign: (StopView) -> Unit = {},
+  val onDismiss: (StopView) -> Unit = {},
 )

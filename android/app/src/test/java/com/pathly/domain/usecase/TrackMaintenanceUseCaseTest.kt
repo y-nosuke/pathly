@@ -1,9 +1,9 @@
 package com.pathly.domain.usecase
 
-import com.pathly.domain.model.GpsPoint
 import com.pathly.domain.policy.SmoothedPointsProjection
 import com.pathly.domain.query.TrackQueries
 import com.pathly.domain.recording.FakeRecordedPoints
+import com.pathly.domain.shared.GpsPoint
 import com.pathly.domain.shared.TrackId
 import com.pathly.domain.shared.testUnitOfWork
 import com.pathly.domain.track.FakeTrackRepository
@@ -57,7 +57,7 @@ class TrackMaintenanceUseCaseTest {
     // v11 以前の経路。保存済みの補正の点があるので、生の点は読まずにそれで距離を出す。
     tracks.put(testTrack(id = 42L))
     points.smoothedPoints[TrackId(42L)] = straight(42L, every10s(6)).toMutableList()
-    coEvery { trackQueries.finishedTrackIdsWithoutDistance() } returns listOf(42L)
+    coEvery { trackQueries.loadFinishedTrackIdsWithoutDistance() } returns listOf(42L)
 
     useCase.backfillMissingDistances()
 
@@ -68,7 +68,7 @@ class TrackMaintenanceUseCaseTest {
   fun backfill_withoutStoredSmoothedPoints_smoothsRawPoints() = runTest {
     tracks.put(testTrack(id = 42L))
     points.rawPoints[TrackId(42L)] = straight(42L, every10s(6)).toMutableList()
-    coEvery { trackQueries.finishedTrackIdsWithoutDistance() } returns listOf(42L)
+    coEvery { trackQueries.loadFinishedTrackIdsWithoutDistance() } returns listOf(42L)
 
     useCase.backfillMissingDistances()
 
@@ -84,7 +84,7 @@ class TrackMaintenanceUseCaseTest {
     val trackEdit = TrackEditUseCase(unitOfWork, tracks, Clock.fixed(T0, ZoneOffset.UTC))
     tracks.put(testTrack(id = 1L))
     points.smoothedPoints[TrackId(1L)] = straight(1L, every10s(6)).toMutableList()
-    coEvery { trackQueries.finishedTrackIdsWithoutDistance() } returns listOf(1L)
+    coEvery { trackQueries.loadFinishedTrackIdsWithoutDistance() } returns listOf(1L)
 
     listOf(
       async { maintenance.backfillMissingDistances() },
@@ -98,7 +98,7 @@ class TrackMaintenanceUseCaseTest {
 
   @Test
   fun backfill_whenNothingMissing_doesNothing() = runTest {
-    coEvery { trackQueries.finishedTrackIdsWithoutDistance() } returns emptyList()
+    coEvery { trackQueries.loadFinishedTrackIdsWithoutDistance() } returns emptyList()
 
     useCase.backfillMissingDistances()
 
@@ -111,7 +111,7 @@ class TrackMaintenanceUseCaseTest {
     tracks.put(testTrack(id = 1L))
     points.smoothedPoints[TrackId(1L)] = straight(1L, listOf(0L, 10_000L, 610_000L)).toMutableList()
     points.rawPoints[TrackId(1L)] = straight(1L, every10s(6)).toMutableList()
-    coEvery { trackQueries.finishedTrackIds() } returns listOf(1L)
+    coEvery { trackQueries.loadFinishedTrackIds() } returns listOf(1L)
     coEvery { trackQueries.hasActiveTrack() } returns false
 
     assertTrue("やり切ったので二度目は要らない", useCase.resmoothGappedTracks())
@@ -126,7 +126,7 @@ class TrackMaintenanceUseCaseTest {
     tracks.put(testTrack(id = 1L))
     val stored = straight(1L, listOf(0L, 10_000L, 20_000L))
     points.smoothedPoints[TrackId(1L)] = stored.toMutableList()
-    coEvery { trackQueries.finishedTrackIds() } returns listOf(1L)
+    coEvery { trackQueries.loadFinishedTrackIds() } returns listOf(1L)
 
     assertTrue(useCase.resmoothGappedTracks())
 
@@ -140,7 +140,7 @@ class TrackMaintenanceUseCaseTest {
     tracks.put(testTrack(id = 1L))
     val stored = straight(1L, listOf(0L, 610_000L))
     points.smoothedPoints[TrackId(1L)] = stored.toMutableList()
-    coEvery { trackQueries.finishedTrackIds() } returns listOf(1L)
+    coEvery { trackQueries.loadFinishedTrackIds() } returns listOf(1L)
 
     assertTrue(useCase.resmoothGappedTracks())
 
@@ -151,7 +151,7 @@ class TrackMaintenanceUseCaseTest {
   @Test
   fun resmooth_whileRecording_isNotDoneYet() = runTest {
     // 記録中の経路には触らないので、やり切ったとは言えない（次の起動でやり直す）。
-    coEvery { trackQueries.finishedTrackIds() } returns emptyList()
+    coEvery { trackQueries.loadFinishedTrackIds() } returns emptyList()
     coEvery { trackQueries.hasActiveTrack() } returns true
 
     assertFalse(useCase.resmoothGappedTracks())

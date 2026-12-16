@@ -1,14 +1,5 @@
 package com.pathly.domain.query
 
-import com.pathly.domain.model.Plan
-import com.pathly.domain.model.PlanDetail
-import com.pathly.domain.model.PlanHistoryLog
-import com.pathly.domain.model.PlanPlace
-import com.pathly.domain.model.PlanSummary
-import com.pathly.domain.model.PlanTrackLink
-import com.pathly.domain.model.StoredPlanDraft
-import com.pathly.domain.model.TrackStart
-import com.pathly.domain.model.TrackVisit
 import com.pathly.domain.shared.PlanDraftId
 import com.pathly.domain.shared.PlanId
 import com.pathly.domain.shared.TrackId
@@ -51,11 +42,11 @@ interface PlanQueries {
   fun observeTrackPlans(): Flow<Map<Long, Pair<Long, String>>>
 
   /** 日付のある保存済みの計画（日付の重なりを見るため。中止の計画も入るので、見る側で外す）。 */
-  fun observeDatedPlans(): Flow<List<Plan>>
+  fun observeDatedPlans(): Flow<List<PlanView>>
 
   /** 保存済みの計画（状態が変わると流れ直す。無ければ null）。 */
-  fun observePlan(planId: Long): Flow<Plan?>
+  fun observePlan(planId: Long): Flow<PlanView?>
 
   /** [date] が日付に入る保存済みの計画（記録の開始で聞くため。完了・中止の計画は入れない）。 */
-  suspend fun plansOn(date: LocalDate): List<Plan>
+  suspend fun loadPlansOn(date: LocalDate): List<PlanView>
 }

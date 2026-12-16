@@ -10,9 +10,9 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
-import com.pathly.domain.model.PlanDetail
-import com.pathly.domain.model.PlanItem
-import com.pathly.domain.model.PlanSlot
+import com.pathly.domain.plan.PlanSlot
+import com.pathly.domain.query.PlanDetail
+import com.pathly.domain.query.PlanItemView
 import com.pathly.presentation.common.ConfirmDialog
 import com.pathly.presentation.places.PlacePickerRoute
 import com.pathly.presentation.places.PlacesViewModel
@@ -176,7 +176,7 @@ private fun LeaveDialog(isNew: Boolean, onSave: () -> Unit, onSaveDraft: () -> U
 
 /** [itemId] の行があれば [content] を出し、無ければ（外した・消えた）ダイアログを閉じる。 */
 @Composable
-private fun ItemOrClose(detail: PlanDetail, itemId: Long, onMissing: () -> Unit, content: @Composable (PlanItem) -> Unit) {
+private fun ItemOrClose(detail: PlanDetail, itemId: Long, onMissing: () -> Unit, content: @Composable (PlanItemView) -> Unit) {
   val item = detail.items.firstOrNull { it.id == itemId }
   if (item == null) LaunchedEffect(itemId) { onMissing() } else content(item)
 }

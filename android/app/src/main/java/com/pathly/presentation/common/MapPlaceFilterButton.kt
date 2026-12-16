@@ -21,10 +21,10 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.unit.dp
 import com.pathly.R
-import com.pathly.domain.model.MapPlaceFilter
-import com.pathly.domain.model.PlaceCategoryFacet
-import com.pathly.domain.model.RegisteredPlace
-import com.pathly.domain.model.nextTriState
+import com.pathly.domain.place.PlaceCategoryFacet
+import com.pathly.domain.query.RegisteredPlace
+import com.pathly.domain.settings.MapPlaceFilter
+import com.pathly.domain.settings.nextTriState
 import com.pathly.ui.theme.PathlyElevation
 import com.pathly.ui.theme.PathlySpacing
 

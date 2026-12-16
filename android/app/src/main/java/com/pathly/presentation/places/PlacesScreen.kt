@@ -56,12 +56,12 @@ import com.google.maps.android.compose.GoogleMap
 import com.google.maps.android.compose.MapUiSettings
 import com.google.maps.android.compose.rememberCameraPositionState
 import com.pathly.R
-import com.pathly.domain.model.Place
-import com.pathly.domain.model.PlaceCategory
-import com.pathly.domain.model.PlaceSearchResult
-import com.pathly.domain.model.PlaceVisit
-import com.pathly.domain.model.Priority
-import com.pathly.domain.model.RegisteredPlace
+import com.pathly.domain.place.PlaceCategory
+import com.pathly.domain.place.PlaceSearchResult
+import com.pathly.domain.place.Priority
+import com.pathly.domain.query.PlaceView
+import com.pathly.domain.query.PlaceVisit
+import com.pathly.domain.query.RegisteredPlace
 import com.pathly.presentation.common.LIST_SEPARATOR
 import com.pathly.presentation.common.SwipeDismissSnackbarHost
 import com.pathly.presentation.common.formatStay
@@ -642,8 +642,8 @@ internal fun PrioritySelector(
   }
 }
 
-/** [Place] を Google マップで開く（詳細画面用の薄いラッパ）。 */
-private fun openInGoogleMaps(context: Context, place: Place) {
+/** [PlaceView] を Google マップで開く（詳細画面用の薄いラッパ）。 */
+private fun openInGoogleMaps(context: Context, place: PlaceView) {
   openPlaceInGoogleMaps(context, place.googlePlaceId, place.latitude, place.longitude, place.displayName)
 }
 

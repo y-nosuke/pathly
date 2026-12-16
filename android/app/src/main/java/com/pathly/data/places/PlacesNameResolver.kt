@@ -9,8 +9,8 @@ import com.google.android.libraries.places.api.Places
 import com.google.android.libraries.places.api.model.CircularBounds
 import com.google.android.libraries.places.api.net.PlacesClient
 import com.google.android.libraries.places.api.net.SearchNearbyRequest
-import com.pathly.domain.model.PlaceCategory
-import com.pathly.domain.model.PlaceSearchResult
+import com.pathly.domain.place.PlaceCategory
+import com.pathly.domain.place.PlaceSearchResult
 import com.pathly.util.Logger
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.Dispatchers

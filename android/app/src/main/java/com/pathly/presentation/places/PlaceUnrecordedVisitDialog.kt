@@ -24,7 +24,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
-import com.pathly.domain.model.UnrecordedVisit
+import com.pathly.domain.usecase.UnrecordedVisit
 import com.pathly.ui.theme.PathlySpacing
 import com.pathly.util.DateFormatters
 import java.time.Instant

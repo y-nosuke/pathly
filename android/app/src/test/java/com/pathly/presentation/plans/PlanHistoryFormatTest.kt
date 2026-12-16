@@ -1,18 +1,18 @@
 package com.pathly.presentation.plans
 
-import com.pathly.domain.model.Plan
-import com.pathly.domain.model.PlanDetail
-import com.pathly.domain.model.PlanHistoryLog
-import com.pathly.domain.model.PlanItem
-import com.pathly.domain.model.PlanPlace
-import com.pathly.domain.model.PlanRowChange
-import com.pathly.domain.model.PlanRowDiff
-import com.pathly.domain.model.PlanStatus
-import com.pathly.domain.model.PlanStatusChange
-import com.pathly.domain.model.PlanStatusReason
-import com.pathly.domain.model.PlanVersion
-import com.pathly.domain.model.PlanVersionDiff
-import com.pathly.domain.model.PlanVersionReason
+import com.pathly.domain.plan.PlanStatus
+import com.pathly.domain.plan.PlanStatusReason
+import com.pathly.domain.plan.PlanVersionReason
+import com.pathly.domain.query.PlanDetail
+import com.pathly.domain.query.PlanHistoryLog
+import com.pathly.domain.query.PlanItemView
+import com.pathly.domain.query.PlanPlace
+import com.pathly.domain.query.PlanRowChange
+import com.pathly.domain.query.PlanRowDiff
+import com.pathly.domain.query.PlanStatusChange
+import com.pathly.domain.query.PlanVersion
+import com.pathly.domain.query.PlanVersionDiff
+import com.pathly.domain.query.PlanView
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Test
@@ -24,9 +24,9 @@ class PlanHistoryFormatTest {
 
   private val today = LocalDate.of(2026, 11, 30)
 
-  private fun place(id: Long, day: Int, placeId: Long, name: String = "場所$placeId", time: Int? = null) = PlanItem(id, 1L, day, 0, PlanPlace(placeId, name, 35.0, 139.0), null, null, time, null)
+  private fun place(id: Long, day: Int, placeId: Long, name: String = "場所$placeId", time: Int? = null) = PlanItemView(id, 1L, day, 0, PlanPlace(placeId, name, 35.0, 139.0), null, null, time, null)
 
-  private fun detail(vararg items: PlanItem, days: Int = 1) = PlanDetail(Plan(1L, "鎌倉", null, null, days, Date(0), Date(0)), items.mapIndexed { i, it -> it.copy(position = i) })
+  private fun detail(vararg items: PlanItemView, days: Int = 1) = PlanDetail(PlanView(1L, "鎌倉", null, null, days, Date(0), Date(0)), items.mapIndexed { i, it -> it.copy(position = i) })
 
   private fun at(minutes: Long) = Date(1_764_000_000_000L + minutes * 60_000)
 
@@ -88,11 +88,11 @@ class PlanHistoryFormatTest {
   @Test
   fun `変わったものを 1 つずつ前と後で並べ、種類で色を分ける`() {
     val before = PlanDetail(
-      Plan(1L, "鎌倉", null, null, 2, Date(0), Date(0)),
+      PlanView(1L, "鎌倉", null, null, 2, Date(0), Date(0)),
       listOf(place(1, 1, 10, "鶴岡八幡宮", time = 600), place(2, 1, 20, "長谷寺"), place(3, 2, 30, "江ノ島"), place(4, 2, 50, "大仏"), place(5, 2, 60, "銭洗弁天")),
     ).let { d -> d.copy(items = d.items.mapIndexed { i, it -> it.copy(position = i) }) }
     val after = PlanDetail(
-      Plan(1L, "鎌倉と江ノ島をめぐる長い名前の旅行", null, LocalDate.of(2026, 12, 1), 3, Date(0), Date(0)),
+      PlanView(1L, "鎌倉と江ノ島をめぐる長い名前の旅行", null, LocalDate.of(2026, 12, 1), 3, Date(0), Date(0)),
       listOf(place(11, 1, 10, "鶴岡八幡宮", time = 570), place(12, 1, 30, "江ノ島"), place(13, 2, 40, "小町通り"), place(14, 2, 60, "銭洗弁天"), place(15, 2, 50, "大仏")),
     ).let { d -> d.copy(items = d.items.mapIndexed { i, it -> it.copy(position = i) }) }
 

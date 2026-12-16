@@ -33,14 +33,14 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.google.android.gms.maps.model.LatLng
 import com.google.android.gms.maps.model.PointOfInterest
-import com.pathly.domain.model.PlaceListItem
-import com.pathly.domain.model.PlacePrediction
-import com.pathly.domain.model.PlaceSearchResult
-import com.pathly.domain.model.PlaceVisit
-import com.pathly.domain.model.Priority
-import com.pathly.domain.model.SameFacilityPlace
-import com.pathly.domain.model.UnrecordedVisit
-import com.pathly.domain.model.WishFulfillment
+import com.pathly.domain.gateway.PlacePrediction
+import com.pathly.domain.place.PlaceSearchResult
+import com.pathly.domain.place.Priority
+import com.pathly.domain.query.PlaceListItem
+import com.pathly.domain.query.PlaceVisit
+import com.pathly.domain.query.SameFacilityPlace
+import com.pathly.domain.query.WishHistoryEntry
+import com.pathly.domain.usecase.UnrecordedVisit
 import com.pathly.presentation.common.FloatingSheet
 import com.pathly.presentation.common.FloatingSheetState
 import com.pathly.presentation.common.SheetDetent
@@ -122,7 +122,7 @@ internal fun PlaceActionSheet(
   // 編集中に保存しても最新値を保てるよう、単一 place はリアクティブに購読する。
   onObservePlace: (placeId: Long) -> Flow<PlaceListItem?> = { emptyFlow() },
   onObserveVisits: (placeId: Long) -> Flow<List<PlaceVisit>> = { emptyFlow() },
-  onObserveWishHistory: (placeId: Long) -> Flow<List<WishFulfillment>> = { emptyFlow() },
+  onObserveWishHistory: (placeId: Long) -> Flow<List<WishHistoryEntry>> = { emptyFlow() },
   onSaveExisting: (item: PlaceListItem, edits: PlaceEdits, onDone: (PlaceSaveOutcome) -> Unit) -> Unit = { _, _, onDone -> onDone(PlaceSaveOutcome.Saved) },
   onDeletePlace: (placeId: Long) -> Unit = {},
   onOpenTrack: (trackId: Long) -> Unit = {},
@@ -465,7 +465,7 @@ private fun ColumnScope.ExistingPlaceEditor(
   placeId: Long,
   onObservePlace: (placeId: Long) -> Flow<PlaceListItem?>,
   onObserveVisits: (placeId: Long) -> Flow<List<PlaceVisit>>,
-  onObserveWishHistory: (placeId: Long) -> Flow<List<WishFulfillment>>,
+  onObserveWishHistory: (placeId: Long) -> Flow<List<WishHistoryEntry>>,
   onSaveExisting: (item: PlaceListItem, edits: PlaceEdits, onDone: (PlaceSaveOutcome) -> Unit) -> Unit,
   onDeletePlace: (placeId: Long) -> Unit,
   onOpenTrack: (trackId: Long) -> Unit,

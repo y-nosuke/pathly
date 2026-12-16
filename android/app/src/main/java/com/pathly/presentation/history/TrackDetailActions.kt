@@ -1,7 +1,7 @@
 package com.pathly.presentation.history
 
-import com.pathly.domain.model.SameFacilityPending
-import com.pathly.domain.model.StopCandidate
+import com.pathly.domain.query.SameFacilityPending
+import com.pathly.domain.usecase.StopCandidate
 import java.util.Date
 
 // 経路詳細（[TrackDetailScreen]）に渡す引数のまとまり。場所の編集（PlaceEditUi）・立ち寄りの手での追加

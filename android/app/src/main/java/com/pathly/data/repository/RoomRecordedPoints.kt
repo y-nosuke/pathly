@@ -4,8 +4,8 @@ import com.pathly.data.local.dao.GpsPointDao
 import com.pathly.data.local.dao.SmoothedPointDao
 import com.pathly.data.local.entity.GpsPointEntity
 import com.pathly.data.local.entity.SmoothedPointEntity
-import com.pathly.domain.model.GpsPoint
 import com.pathly.domain.recording.RecordedPoints
+import com.pathly.domain.shared.GpsPoint
 import com.pathly.domain.shared.TrackId
 import java.time.Instant
 import javax.inject.Inject

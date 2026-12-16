@@ -1,6 +1,6 @@
 package com.pathly.presentation.history
 
-import com.pathly.domain.model.GpsTrack
+import com.pathly.domain.query.TrackView
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -14,7 +14,7 @@ import java.util.Date
 class TrackDetailNameSaveTest {
 
   private val state = TrackDetailScreenState()
-  private val track = GpsTrack(id = 1, startTime = Date(0), endTime = Date(1), isActive = false, name = "前の名前", createdAt = Date(0), updatedAt = Date(0))
+  private val track = TrackView(id = 1, startTime = Date(0), endTime = Date(1), isActive = false, name = "前の名前", createdAt = Date(0), updatedAt = Date(0))
 
   private val written = mutableListOf<String>()
   private var pendingDone: ((Boolean) -> Unit)? = null

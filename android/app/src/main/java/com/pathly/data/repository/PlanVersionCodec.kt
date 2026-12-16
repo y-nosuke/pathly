@@ -1,10 +1,10 @@
 package com.pathly.data.repository
 
-import com.pathly.domain.model.Plan
-import com.pathly.domain.model.PlanDetail
-import com.pathly.domain.model.PlanItem
-import com.pathly.domain.model.PlanPlace
-import com.pathly.domain.model.normalized
+import com.pathly.domain.query.PlanDetail
+import com.pathly.domain.query.PlanItemView
+import com.pathly.domain.query.PlanPlace
+import com.pathly.domain.query.PlanView
+import com.pathly.domain.query.normalized
 import org.json.JSONArray
 import org.json.JSONObject
 import java.time.LocalDate
@@ -102,7 +102,7 @@ internal object PlanVersionCodec {
    * 版の中身を、画面で読む計画の中身にする（名前・メモ・日付・日数は版のもの、id・作った日時・状態は [plan] のもの）。
    * 行の id は版の中だけの通し番号（1 から）。場所の行は、その時の名前と座標を持つ（座標の無い行は名前だけの予定の行にする）。
    */
-  fun toDetail(content: Content, plan: Plan): PlanDetail = PlanDetail(
+  fun toDetail(content: Content, plan: PlanView): PlanDetail = PlanDetail(
     plan = plan.copy(title = content.title, note = content.note, startDate = content.startDate?.let { LocalDate.ofEpochDay(it) }, dayCount = content.dayCount),
     items = content.items.mapIndexed { index, item ->
       val place = if (item.placeId != null && item.latitude != null && item.longitude != null) {
@@ -110,7 +110,7 @@ internal object PlanVersionCodec {
       } else {
         null
       }
-      PlanItem(
+      PlanItemView(
         id = index + 1L,
         planId = plan.id,
         dayIndex = item.dayIndex,

@@ -20,13 +20,13 @@ import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performTextInput
 import androidx.test.espresso.Espresso
 import androidx.test.ext.junit.runners.AndroidJUnit4
-import com.pathly.domain.model.GeoBounds
-import com.pathly.domain.model.MapRegion
-import com.pathly.domain.model.Place
-import com.pathly.domain.model.PlaceGrouping
-import com.pathly.domain.model.PlaceListItem
-import com.pathly.domain.model.PlaceRegion
-import com.pathly.domain.model.RegionKey
+import com.pathly.domain.gateway.MapRegion
+import com.pathly.domain.place.PlaceRegion
+import com.pathly.domain.place.RegionKey
+import com.pathly.domain.query.PlaceListItem
+import com.pathly.domain.query.PlaceView
+import com.pathly.domain.settings.PlaceGrouping
+import com.pathly.domain.shared.GeoBounds
 import com.pathly.presentation.common.ListMapMode
 import com.pathly.ui.theme.PathlyAndroidTheme
 import org.junit.Assert.assertEquals
@@ -608,7 +608,7 @@ class PlacesListContentTest {
   }
 
   private fun item(id: Long, wishlisted: Boolean, region: PlaceRegion = PlaceRegion.UNKNOWN) = PlaceListItem(
-    place = Place(
+    place = PlaceView(
       id = id,
       name = "場所$id",
       latitude = 35.0 + id * 0.01,

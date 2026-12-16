@@ -19,12 +19,12 @@ import androidx.compose.ui.test.performTextInput
 import androidx.test.espresso.Espresso
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.google.android.gms.maps.model.LatLng
-import com.pathly.domain.model.MapPlaceFilter
-import com.pathly.domain.model.Place
-import com.pathly.domain.model.PlaceListItem
-import com.pathly.domain.model.PlaceSearchResult
-import com.pathly.domain.model.Priority
-import com.pathly.domain.model.UnrecordedVisit
+import com.pathly.domain.place.PlaceSearchResult
+import com.pathly.domain.place.Priority
+import com.pathly.domain.query.PlaceListItem
+import com.pathly.domain.query.PlaceView
+import com.pathly.domain.settings.MapPlaceFilter
+import com.pathly.domain.usecase.UnrecordedVisit
 import com.pathly.presentation.common.MapRegisteredPlaces
 import com.pathly.ui.theme.PathlyAndroidTheme
 import kotlinx.coroutines.flow.Flow
@@ -363,7 +363,7 @@ class PlaceUnsavedChangesTest {
   }
 
   private fun item() = PlaceListItem(
-    place = Place(
+    place = PlaceView(
       id = 1,
       name = null,
       latitude = 35.32,

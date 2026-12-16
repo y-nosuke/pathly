@@ -51,8 +51,8 @@ import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.pathly.R
-import com.pathly.domain.model.GpsTrack
-import com.pathly.domain.model.TrackGrouping
+import com.pathly.domain.query.TrackView
+import com.pathly.domain.settings.TrackGrouping
 import com.pathly.presentation.common.ActiveFilter
 import com.pathly.presentation.common.ActiveFilterChips
 import com.pathly.presentation.common.CategoryFilterSection
@@ -99,7 +99,7 @@ import kotlin.math.roundToLong
 fun HistoryScreen(
   modifier: Modifier = Modifier,
   viewModel: HistoryViewModel = hiltViewModel(),
-  onTrackClick: (GpsTrack) -> Unit = {},
+  onTrackClick: (TrackView) -> Unit = {},
   // 地図表示の地図スロット。null（既定）は実マップ（GoogleMap）を描く。テストは空スロット（{}）を渡す。
   mapContent: (@Composable () -> Unit)? = null,
 ) {
@@ -115,7 +115,7 @@ fun HistoryScreen(
   val mapCamera = rememberListMapCamera()
 
   // 名前を編集中の経路（null=ダイアログ非表示）。
-  var renameTarget by remember { mutableStateOf<GpsTrack?>(null) }
+  var renameTarget by remember { mutableStateOf<TrackView?>(null) }
   // 絞り込みの欄を開いているか（欄は一覧の先頭に入れる）。
   var filterPanelOpen by rememberSaveable { mutableStateOf(false) }
   // 欄が実際に出ているか。読み込み中や、完了した経路が無い（記録中だけの）ときは一覧に欄を入れないので、
@@ -213,8 +213,8 @@ private fun HistoryListContent(
   viewModel: HistoryViewModel,
   panelVisible: Boolean,
   onPanelOpenChange: (Boolean) -> Unit,
-  onTrackClick: (GpsTrack) -> Unit,
-  onRenameClick: (GpsTrack) -> Unit,
+  onTrackClick: (TrackView) -> Unit,
+  onRenameClick: (TrackView) -> Unit,
   header: @Composable () -> Unit,
 ) {
   val statsExpanded by viewModel.statsExpanded.collectAsStateWithLifecycle()

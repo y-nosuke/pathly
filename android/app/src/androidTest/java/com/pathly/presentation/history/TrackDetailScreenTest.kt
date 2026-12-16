@@ -24,16 +24,16 @@ import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.test.performTouchInput
 import androidx.test.ext.junit.runners.AndroidJUnit4
-import com.pathly.domain.model.GpsPoint
-import com.pathly.domain.model.GpsTrack
-import com.pathly.domain.model.MapPlaceFilter
-import com.pathly.domain.model.Place
-import com.pathly.domain.model.PlacePrediction
-import com.pathly.domain.model.PlaceSearchResult
-import com.pathly.domain.model.RegisteredPlace
-import com.pathly.domain.model.SameFacilityPending
-import com.pathly.domain.model.SameFacilityPlace
-import com.pathly.domain.model.Stop
+import com.pathly.domain.gateway.PlacePrediction
+import com.pathly.domain.place.PlaceSearchResult
+import com.pathly.domain.query.PlaceView
+import com.pathly.domain.query.RegisteredPlace
+import com.pathly.domain.query.SameFacilityPending
+import com.pathly.domain.query.SameFacilityPlace
+import com.pathly.domain.query.StopView
+import com.pathly.domain.query.TrackView
+import com.pathly.domain.settings.MapPlaceFilter
+import com.pathly.domain.shared.GpsPoint
 import com.pathly.presentation.common.MapRegisteredPlaces
 import com.pathly.presentation.places.PlaceEditUi
 import com.pathly.presentation.stops.ManualStopOrigin
@@ -164,7 +164,7 @@ class TrackDetailScreenTest {
 
   @Test
   fun trackDetailScreen_fitWholeTrackButton_hiddenWithoutPoints() {
-    val track = GpsTrack(
+    val track = TrackView(
       id = 1L,
       startTime = Date(),
       endTime = Date(),
@@ -235,7 +235,7 @@ class TrackDetailScreenTest {
 
   @Test
   fun trackDetailScreen_bottomSheet_showsPointCountAndDistance() {
-    val track = GpsTrack(
+    val track = TrackView(
       id = 1L,
       startTime = Date(),
       endTime = Date(),
@@ -268,7 +268,7 @@ class TrackDetailScreenTest {
 
   @Test
   fun trackDetailScreen_activeTrack_showsRecordingBadge() {
-    val track = GpsTrack(
+    val track = TrackView(
       id = 456L,
       startTime = Date(),
       endTime = null,
@@ -300,7 +300,7 @@ class TrackDetailScreenTest {
 
   @Test
   fun trackDetailScreen_activeTrack_showsAddStopHereLikeRecordingScreen() {
-    val track = GpsTrack(
+    val track = TrackView(
       id = 456L,
       startTime = Date(),
       endTime = null,
@@ -369,7 +369,7 @@ class TrackDetailScreenTest {
 
   @Test
   fun trackDetailScreen_emptyTrack_showsNoDataMessage() {
-    val track = GpsTrack(
+    val track = TrackView(
       id = 1L,
       startTime = Date(),
       endTime = Date(),
@@ -404,7 +404,7 @@ class TrackDetailScreenTest {
     val startTime = Date(1640995200000L) // 2022-01-01 00:00:00 UTC
     val endTime = Date(1640995200000L + 3661000L) // 1時間1分後
 
-    val track = GpsTrack(
+    val track = TrackView(
       id = 1L,
       startTime = startTime,
       endTime = endTime,
@@ -435,7 +435,7 @@ class TrackDetailScreenTest {
     val startTime = Date(1640995200000L) // 2022-01-01 00:00:00 UTC
     val endTime = Date(1640995200000L + 1800000L) // 30分後
 
-    val track = GpsTrack(
+    val track = TrackView(
       id = 1L,
       startTime = startTime,
       endTime = endTime,
@@ -1042,8 +1042,8 @@ class TrackDetailScreenTest {
     placeId: Long = 1L,
     name: String? = null,
     id: Long = 1L,
-  ): Stop {
-    val place = Place(
+  ): StopView {
+    val place = PlaceView(
       id = placeId,
       name = name,
       latitude = 35.0,
@@ -1056,7 +1056,7 @@ class TrackDetailScreenTest {
       createdAt = Date(0L),
       updatedAt = Date(0L),
     )
-    return Stop(
+    return StopView(
       id = id,
       place = place,
       trackId = 123L,
@@ -1068,9 +1068,9 @@ class TrackDetailScreenTest {
   private fun createSampleTrack(
     id: Long = 123L,
     isActive: Boolean = false,
-  ): GpsTrack {
+  ): TrackView {
     val startTime = Date(1640995200000L)
-    return GpsTrack(
+    return TrackView(
       id = id,
       startTime = startTime,
       endTime = if (isActive) null else Date(1640998800000L),

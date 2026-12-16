@@ -4,15 +4,15 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import com.pathly.domain.model.GpsPoint
-import com.pathly.domain.model.NearbyStopPrompt
-import com.pathly.domain.model.PlaceSearchResult
-import com.pathly.domain.model.Stop
+import com.pathly.domain.place.PlaceSearchResult
+import com.pathly.domain.query.StopView
+import com.pathly.domain.shared.GpsPoint
 import com.pathly.presentation.common.CloseInfoWindowWithSheet
 import com.pathly.presentation.common.FloatingSheetState
 import com.pathly.presentation.common.MapInfoWindowState
 import com.pathly.presentation.common.NearbyConfirmPurpose
 import com.pathly.presentation.common.NearbyPlaceConfirmDialog
+import com.pathly.presentation.common.NearbyStopPrompt
 import com.pathly.presentation.common.rememberFloatingSheetState
 import com.pathly.presentation.places.PlaceEditUi
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -106,7 +106,7 @@ internal fun ManualStopHost(
   modifier: Modifier = Modifier,
   infoWindow: MapInfoWindowState? = null,
   sheetState: FloatingSheetState? = null,
-  liveStop: Stop? = null,
+  liveStop: StopView? = null,
 ) {
   target?.let { t ->
     infoWindow?.let { CloseInfoWindowWithSheet(it) }
@@ -166,7 +166,7 @@ internal fun ManualStopHost(
  */
 @Composable
 internal fun StopReassignHost(
-  stop: Stop?,
+  stop: StopView?,
   manualStop: ManualStopUi,
   placeEdit: PlaceEditUi,
   onDismiss: () -> Unit,

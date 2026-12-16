@@ -47,7 +47,7 @@ class ReconcileWishesPolicy @Inject constructor(
   suspend fun reconcile(placeIds: Collection<PlaceId>, scope: UnitOfWorkScope, excludingStops: Set<StopId> = emptySet()): Int {
     if (placeIds.isEmpty()) return 0
     val loaded = scope.loadAll(places, placeIds)
-    val facts = stops.stopsOf(loaded.map { it.id }).let { byPlace ->
+    val facts = stops.loadStopsOf(loaded.map { it.id }).let { byPlace ->
       if (excludingStops.isEmpty()) byPlace else byPlace.mapValues { (_, f) -> PlaceStops(f.stops.filter { it.stopId !in excludingStops }) }
     }
     val now = clock.instant()

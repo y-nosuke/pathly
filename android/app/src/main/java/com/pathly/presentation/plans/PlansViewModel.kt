@@ -3,9 +3,9 @@ package com.pathly.presentation.plans
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
-import com.pathly.domain.model.PlanGroup
-import com.pathly.domain.model.PlanSummary
+import com.pathly.domain.query.PlanGroup
 import com.pathly.domain.query.PlanQueries
+import com.pathly.domain.query.PlanSummary
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow

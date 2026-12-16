@@ -37,8 +37,8 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.unit.dp
 import com.pathly.R
-import com.pathly.domain.model.MapPlaceFilter
-import com.pathly.domain.model.RegisteredPlace
+import com.pathly.domain.query.RegisteredPlace
+import com.pathly.domain.settings.MapPlaceFilter
 import com.pathly.ui.theme.PathlySpacing
 
 // 地図の画面の上のバーの右端の「レイヤー［≋］」。地図に重ねるもの（登録済みの場所の表示・絞り込み、

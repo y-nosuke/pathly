@@ -11,9 +11,9 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
-import com.pathly.domain.model.GpsTrack
-import com.pathly.domain.model.Stop
-import com.pathly.domain.model.WishlistFlag
+import com.pathly.domain.query.StopView
+import com.pathly.domain.query.TrackView
+import com.pathly.domain.query.WishlistFlag
 import com.pathly.presentation.common.FloatingSheet
 import com.pathly.presentation.common.MapRegisteredPlaces
 import com.pathly.presentation.common.SheetActionsBar
@@ -34,8 +34,8 @@ import kotlinx.coroutines.launch
  */
 @Composable
 internal fun BoxScope.StopListSheet(
-  track: GpsTrack,
-  stops: List<Stop>,
+  track: TrackView,
+  stops: List<StopView>,
   unresolvedCount: Int,
   state: TrackDetailScreenState,
   sheets: TrackDetailSheets,
@@ -43,7 +43,7 @@ internal fun BoxScope.StopListSheet(
   sameFacility: SameFacilityReview,
   mapPlaces: MapRegisteredPlaces,
   addStopHereTarget: ManualStopTarget?,
-  liveStop: Stop?,
+  liveStop: StopView?,
   onRenameTrack: (name: String, onDone: (saved: Boolean) -> Unit) -> Unit,
   scope: CoroutineScope,
 ) {

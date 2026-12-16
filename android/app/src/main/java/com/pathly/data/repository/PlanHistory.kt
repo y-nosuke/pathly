@@ -3,10 +3,10 @@ package com.pathly.data.repository
 import com.pathly.data.local.dao.PlanDao
 import com.pathly.data.local.entity.PlanStatusChangeEntity
 import com.pathly.data.local.entity.PlanVersionEntity
-import com.pathly.domain.model.PlanDetail
-import com.pathly.domain.model.PlanVersionReason
 import com.pathly.domain.plan.PlanHistoryWriter
 import com.pathly.domain.plan.PlanStatusTransition
+import com.pathly.domain.plan.PlanVersionReason
+import com.pathly.domain.query.PlanDetail
 import com.pathly.domain.shared.PlanId
 import com.pathly.util.Logger
 import java.time.Instant

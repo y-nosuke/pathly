@@ -1,7 +1,5 @@
 package com.pathly.domain.usecase
 
-import com.pathly.domain.model.GpsPoint
-import com.pathly.domain.model.PlanCompletePrompt
 import com.pathly.domain.place.FakePlaceRepository
 import com.pathly.domain.place.ResolvePlaceName
 import com.pathly.domain.place.ResolvePlaceRegion
@@ -12,10 +10,12 @@ import com.pathly.domain.policy.CloseFinishedTrackPolicy
 import com.pathly.domain.policy.RequestPlaceNamePolicy
 import com.pathly.domain.policy.RequestPlaceRegionPolicy
 import com.pathly.domain.policy.SmoothedPointsProjection
+import com.pathly.domain.query.PlanCompletePrompt
 import com.pathly.domain.query.PlanLinkQueries
 import com.pathly.domain.recording.FakeRecordedPoints
 import com.pathly.domain.recording.FakeRecordingRepository
 import com.pathly.domain.shared.FakeOutbox
+import com.pathly.domain.shared.GpsPoint
 import com.pathly.domain.shared.PlaceId
 import com.pathly.domain.shared.PlanId
 import com.pathly.domain.shared.TrackId
@@ -54,7 +54,7 @@ class RecordingUseCaseTest {
   private val places = FakePlaceRepository(firstId = 100L)
   private val allocation = testPlaceAllocation(places, clock)
   private val outbox = FakeOutbox()
-  private val planLinks = mockk<PlanLinkQueries>().also { coEvery { it.planOfTrack(any()) } returns null }
+  private val planLinks = mockk<PlanLinkQueries>().also { coEvery { it.loadPlanOfTrack(any()) } returns null }
   private val completion = mockk<PlanCompletionUseCase>()
 
   private val unitOfWork = testUnitOfWork(
@@ -117,7 +117,7 @@ class RecordingUseCaseTest {
 
     useCase.record(trackId, visitThenLeave())
 
-    val stop = tracks.stopsOf(trackId.value).single()
+    val stop = tracks.loadStopsOf(trackId.value).single()
     assertEquals(PlaceId(100), stop.placeId)
     // 名前・地域は通信しないで、アウトボックスに積む（→ adr/0074）。
     assertEquals(setOf(ResolvePlaceRegion(PlaceId(100)), ResolvePlaceName(PlaceId(100))), outbox.pending)
@@ -131,7 +131,7 @@ class RecordingUseCaseTest {
     useCase.record(trackId, dwell.take(10))
     useCase.record(trackId, dwell.drop(10))
 
-    assertTrue("滞在中は立ち寄りを保存しない", tracks.stopsOf(trackId.value).isEmpty())
+    assertTrue("滞在中は立ち寄りを保存しない", tracks.loadStopsOf(trackId.value).isEmpty())
     assertEquals(PlaceId(100), recordings[trackId.value]?.currentStay?.placeId)
     assertEquals("1 つの滞在に 1 回だけ確保する", listOf(PlaceId(100)), places.all.map { it.id })
     assertTrue("立ち寄り中の場所の名前も、確保したときに積む", ResolvePlaceName(PlaceId(100)) in outbox.pending)
@@ -169,7 +169,7 @@ class RecordingUseCaseTest {
   fun finish_whenLinkedPlanAsks_returnsPrompt() = runTest {
     val trackId = useCase.start()
     val prompt = mockk<PlanCompletePrompt>()
-    coEvery { planLinks.planOfTrack(trackId) } returns PlanId(7)
+    coEvery { planLinks.loadPlanOfTrack(trackId) } returns PlanId(7)
     coEvery { completion.checkOnStop(7L, any()) } returns prompt
 
     val finished = useCase.finish(trackId, T0.plusSeconds(60))

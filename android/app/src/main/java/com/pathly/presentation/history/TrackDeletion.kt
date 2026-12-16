@@ -8,8 +8,8 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import com.pathly.domain.model.GpsTrack
 import com.pathly.domain.query.TrackQueries
+import com.pathly.domain.query.TrackView
 import com.pathly.domain.usecase.TrackEditUseCase
 import com.pathly.util.DateFormatters
 import com.pathly.util.Logger
@@ -43,7 +43,7 @@ class TrackDeletionQueue @Inject constructor(
   private val trackEditUseCase: TrackEditUseCase,
 ) {
   /** 取り消しを待っている削除。[label] はスナックバーに出す経路の呼び名。 */
-  data class Pending(val track: GpsTrack, val label: String)
+  data class Pending(val track: TrackView, val label: String)
 
   private val _pending = MutableStateFlow<Pending?>(null)
   val pending: StateFlow<Pending?> = _pending.asStateFlow()
@@ -62,7 +62,7 @@ class TrackDeletionQueue @Inject constructor(
    * 同じ経路がもう待っている・消している途中なら何もしない（別の画面から開き直して消したときに、
    * 前の待ちを確定させて取り消せなくしないため）。
    */
-  fun request(track: GpsTrack) {
+  fun request(track: TrackView) {
     if (track.id in _hiddenIds.value) return
     _pending.value?.let { commit(it.track.id) }
     _hiddenIds.update { it + track.id }
@@ -95,7 +95,7 @@ class TrackDeletionQueue @Inject constructor(
         trackEditUseCase.delete(pending.track.id)
         // 消えたことが一覧の元（DB の Flow）に届くまで隠したままにする。先に外すと、古い一覧で一瞬だけ行が戻って見える。
         withTimeoutOrNull(DB_UPDATE_WAIT_MS) {
-          trackQueries.getAllTracks().first { tracks -> tracks.none { it.id == trackId } }
+          trackQueries.observeTracks().first { tracks -> tracks.none { it.id == trackId } }
         }
       } catch (e: CancellationException) {
         throw e
@@ -108,7 +108,7 @@ class TrackDeletionQueue @Inject constructor(
     }
   }
 
-  private fun trackLabel(track: GpsTrack): String = track.name?.takeIf { it.isNotBlank() } ?: DateFormatters.shortDate(track.startTime)
+  private fun trackLabel(track: TrackView): String = track.name?.takeIf { it.isNotBlank() } ?: DateFormatters.shortDate(track.startTime)
 
   private companion object {
     const val DB_UPDATE_WAIT_MS = 5_000L

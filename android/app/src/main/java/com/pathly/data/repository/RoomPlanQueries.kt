@@ -6,26 +6,26 @@ import com.pathly.data.local.entity.PlanItemWithPlace
 import com.pathly.data.local.entity.PlanPlaceRow
 import com.pathly.data.local.entity.PlanTrackEntity
 import com.pathly.data.local.entity.TrackStartRow
-import com.pathly.domain.model.Plan
-import com.pathly.domain.model.PlanActuals
-import com.pathly.domain.model.PlanDetail
-import com.pathly.domain.model.PlanHistoryLog
-import com.pathly.domain.model.PlanItem
-import com.pathly.domain.model.PlanPlace
-import com.pathly.domain.model.PlanStatus
-import com.pathly.domain.model.PlanStatusChange
-import com.pathly.domain.model.PlanStatusReason
-import com.pathly.domain.model.PlanStatusRules
-import com.pathly.domain.model.PlanSummary
-import com.pathly.domain.model.PlanTrackLink
-import com.pathly.domain.model.PlanVersion
-import com.pathly.domain.model.PlanVersionReason
-import com.pathly.domain.model.StoredPlanDraft
-import com.pathly.domain.model.TrackStart
-import com.pathly.domain.model.TrackVisit
-import com.pathly.domain.model.normalized
+import com.pathly.domain.plan.PlanStatus
+import com.pathly.domain.plan.PlanStatusReason
+import com.pathly.domain.plan.PlanVersionReason
+import com.pathly.domain.query.PlanActuals
+import com.pathly.domain.query.PlanDetail
+import com.pathly.domain.query.PlanHistoryLog
+import com.pathly.domain.query.PlanItemView
+import com.pathly.domain.query.PlanPlace
 import com.pathly.domain.query.PlanQueries
+import com.pathly.domain.query.PlanStatusChange
+import com.pathly.domain.query.PlanStatusRules
+import com.pathly.domain.query.PlanSummary
+import com.pathly.domain.query.PlanTrackLink
+import com.pathly.domain.query.PlanVersion
+import com.pathly.domain.query.PlanView
 import com.pathly.domain.query.RecordingQueries
+import com.pathly.domain.query.StoredPlanDraft
+import com.pathly.domain.query.TrackStart
+import com.pathly.domain.query.TrackVisit
+import com.pathly.domain.query.normalized
 import com.pathly.domain.shared.PlanDraftId
 import com.pathly.domain.shared.PlanId
 import com.pathly.domain.shared.TrackId
@@ -112,12 +112,12 @@ class RoomPlanQueries @Inject constructor(
 
   override fun observeTrackPlans(): Flow<Map<Long, Pair<Long, String>>> = planDao.observeTrackPlans().map { rows -> rows.associate { it.trackId to (it.planId to it.title) } }
 
-  override fun observeDatedPlans(): Flow<List<Plan>> = planDao.observeDatedPlans().map { rows -> rows.map { it.toPlan() } }
+  override fun observeDatedPlans(): Flow<List<PlanView>> = planDao.observeDatedPlans().map { rows -> rows.map { it.toPlan() } }
 
-  override fun observePlan(planId: Long): Flow<Plan?> = planDao.observePlan(planId).map { it?.toPlan() }
+  override fun observePlan(planId: Long): Flow<PlanView?> = planDao.observePlan(planId).map { it?.toPlan() }
 
   // 完了・中止の計画は記録の開始で聞く候補にしない（→ docs/specs/plans.md の「記録の開始で聞く」）。
-  override suspend fun plansOn(date: LocalDate): List<Plan> = planDao.getDatedPlans().map { it.toPlan() }
+  override suspend fun loadPlansOn(date: LocalDate): List<PlanView> = planDao.getDatedPlans().map { it.toPlan() }
     .filter { it.status != PlanStatus.DONE && it.status != PlanStatus.CANCELLED && PlanActuals.covers(it, date) }
 
   override suspend fun loadPlan(planId: Long): PlanDetail? {
@@ -153,7 +153,7 @@ class RoomPlanQueries @Inject constructor(
     val items = content.items.mapIndexedNotNull { index, item ->
       // 下書きの後で消された場所の行は落とす（場所が無いと名前も座標も出せない）。
       val place = item.placeId?.let { places[it] ?: return@mapIndexedNotNull null }
-      PlanItem(nextId--, ownerId, item.dayIndex.coerceIn(1, content.dayCount), index, place, item.title, item.note, item.plannedTime, item.stayMinutes)
+      PlanItemView(nextId--, ownerId, item.dayIndex.coerceIn(1, content.dayCount), index, place, item.title, item.note, item.plannedTime, item.stayMinutes)
     }
     return StoredPlanDraft(
       draft.id,
@@ -167,7 +167,7 @@ class RoomPlanQueries @Inject constructor(
   override fun observePlanPlaces(): Flow<Map<Long, PlanPlace>> = planDao.observePlaces().map { rows -> rows.associate { it.id to it.toPlanPlace() } }
 }
 
-private fun PlanDraftCodec.Content.toPlan(id: Long, createdAt: Date, updatedAt: Date): Plan = Plan(
+private fun PlanDraftCodec.Content.toPlan(id: Long, createdAt: Date, updatedAt: Date): PlanView = PlanView(
   id = id,
   title = title,
   note = note,
@@ -177,7 +177,7 @@ private fun PlanDraftCodec.Content.toPlan(id: Long, createdAt: Date, updatedAt: 
   updatedAt = updatedAt,
 )
 
-internal fun PlanEntity.toPlan(): Plan = Plan(
+internal fun PlanEntity.toPlan(): PlanView = PlanView(
   id = id,
   title = title,
   note = note,
@@ -191,7 +191,7 @@ internal fun PlanEntity.toPlan(): Plan = Plan(
 )
 
 /** 下書きから作った計画に、保存済みの計画の状態を添える（状態は下書きに入れない → adr/0054）。 */
-private fun Plan.withStatusOf(entity: PlanEntity): Plan = copy(
+private fun PlanView.withStatusOf(entity: PlanEntity): PlanView = copy(
   status = PlanStatus.of(entity.status),
   statusChangedAt = entity.statusChangedAt,
   completionPromptOff = entity.completionPromptOff,
@@ -202,14 +202,14 @@ private fun placeName(name: String?, googleName: String?, googleAddress: String?
 
 private fun PlanPlaceRow.toPlanPlace(): PlanPlace = PlanPlace(id, placeName(placeName, googleName, googleAddress, latitude, longitude), latitude, longitude)
 
-internal fun PlanItemWithPlace.toPlanItem(): PlanItem {
+internal fun PlanItemWithPlace.toPlanItem(): PlanItemView {
   val placeId = item.placeId
   val place = if (placeId != null && placeLatitude != null && placeLongitude != null) {
     PlanPlace(placeId, placeName(placeName, googleName, googleAddress, placeLatitude, placeLongitude), placeLatitude, placeLongitude)
   } else {
     null
   }
-  return PlanItem(
+  return PlanItemView(
     id = item.id,
     planId = item.planId,
     dayIndex = item.dayIndex,

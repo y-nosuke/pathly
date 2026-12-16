@@ -6,8 +6,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
-import com.pathly.domain.model.RegisteredPlace
-
+import com.pathly.domain.query.RegisteredPlace
 /** 近接確認で、何をしようとしていたか（文言を分ける）。 */
 enum class NearbyConfirmPurpose(
   val message: String,

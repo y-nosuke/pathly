@@ -1,6 +1,6 @@
 package com.pathly.presentation.common
 
-import com.pathly.domain.model.RegisteredPlace
+import com.pathly.domain.query.RegisteredPlace
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue

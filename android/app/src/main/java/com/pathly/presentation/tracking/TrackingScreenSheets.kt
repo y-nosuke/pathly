@@ -7,9 +7,9 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
-import com.pathly.domain.model.RegisteredPlace
-import com.pathly.domain.model.Stop
-import com.pathly.domain.model.WishlistFlag
+import com.pathly.domain.query.RegisteredPlace
+import com.pathly.domain.query.StopView
+import com.pathly.domain.query.WishlistFlag
 import com.pathly.presentation.common.CloseInfoWindowWithSheet
 import com.pathly.presentation.common.SheetLowerTo
 import com.pathly.presentation.places.PlaceEditActions
@@ -37,10 +37,10 @@ internal fun recordTabActions(
   todos: RecordSheetTodos,
   registeredPlaces: List<RegisteredPlace>,
   onStartTracking: () -> Unit,
-  onDeleteStop: (Stop) -> Unit,
+  onDeleteStop: (StopView) -> Unit,
 ): RecordTabActions {
   // 滞在時間の編集・場所の選び直しは、対象を地図に出してから始める（地図を見ながら直せるように）。
-  fun editDuration(stop: Stop) {
+  fun editDuration(stop: StopView) {
     screen.focusOn(stop)
     screen.durationEditStop = stop
   }
@@ -175,7 +175,7 @@ internal fun BoxScope.TrackingScreenManualStopSheet(
   screen: TrackingScreenState,
   manualStop: ManualStopActions,
   placeEdit: PlaceEditActions,
-  liveStop: Stop?,
+  liveStop: StopView?,
 ) {
   ManualStopHost(
     manualStop = manualStop,

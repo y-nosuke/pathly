@@ -1,7 +1,7 @@
 package com.pathly.presentation.tracking
 
 import com.pathly.data.tracking.TrackingController
-import com.pathly.domain.model.PlanCompletePrompt
+import com.pathly.domain.query.PlanCompletePrompt
 import com.pathly.domain.shared.TrackId
 import com.pathly.domain.usecase.FinishedRecording
 import com.pathly.domain.usecase.PlanCompletionUseCase

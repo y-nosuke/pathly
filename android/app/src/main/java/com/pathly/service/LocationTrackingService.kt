@@ -21,10 +21,10 @@ import com.google.android.gms.location.LocationServices
 import com.google.android.gms.location.Priority
 import com.pathly.MainActivity
 import com.pathly.R
-import com.pathly.domain.model.GpsPoint
-import com.pathly.domain.model.LocationAccuracy
 import com.pathly.domain.query.RecordingQueries
 import com.pathly.domain.settings.AppSettings
+import com.pathly.domain.settings.LocationAccuracy
+import com.pathly.domain.shared.GpsPoint
 import com.pathly.domain.shared.TrackId
 import com.pathly.domain.usecase.FinishedRecording
 import com.pathly.domain.usecase.RecordingUseCase
@@ -263,7 +263,7 @@ class LocationTrackingService : Service() {
    */
   private fun restoreTrackingIfNeeded() {
     serviceScope.launch {
-      val activeTrackId = recordingQueries.recordingTrackId()
+      val activeTrackId = recordingQueries.loadRecordingTrackId()
       if (activeTrackId != null) {
         logger.d("Restoring tracking for active track ${activeTrackId.value}")
         withContext(Dispatchers.Main) {

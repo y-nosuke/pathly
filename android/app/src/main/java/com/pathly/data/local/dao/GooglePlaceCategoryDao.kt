@@ -6,8 +6,7 @@ import androidx.room.OnConflictStrategy
 import androidx.room.Query
 import androidx.room.Transaction
 import com.pathly.data.local.entity.GooglePlaceCategoryEntity
-import com.pathly.domain.model.PlaceCategory
-
+import com.pathly.domain.place.PlaceCategory
 @Dao
 interface GooglePlaceCategoryDao {
 

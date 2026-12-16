@@ -1,8 +1,5 @@
 package com.pathly.domain.place
 
-import com.pathly.domain.model.PlaceSource
-import com.pathly.domain.model.Priority
-import com.pathly.domain.model.WishFulfillmentSource
 import com.pathly.domain.shared.PlaceId
 import com.pathly.domain.shared.StopId
 import org.junit.Assert.assertEquals

@@ -1,9 +1,9 @@
 package com.pathly.domain.usecase
 
-import com.pathly.domain.model.PlanVersionReason
-import com.pathly.domain.model.Priority
+import com.pathly.domain.place.Priority
 import com.pathly.domain.place.Wish
 import com.pathly.domain.place.testPlace
+import com.pathly.domain.plan.PlanVersionReason
 import com.pathly.domain.plan.testContent
 import com.pathly.domain.plan.testItem
 import com.pathly.domain.plan.testPlan

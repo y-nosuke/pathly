@@ -7,15 +7,15 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.pathly.data.local.PathlyDatabase
 import com.pathly.data.local.entity.GpsTrackEntity
 import com.pathly.data.local.entity.PlaceEntity
-import com.pathly.domain.model.PlaceSource
-import com.pathly.domain.model.PlanGroup
-import com.pathly.domain.model.PlanStatus
-import com.pathly.domain.model.PlanStatusReason
-import com.pathly.domain.model.PlanTrackSource
-import com.pathly.domain.model.newPlanDetail
-import com.pathly.domain.model.withDates
-import com.pathly.domain.model.withPlacesAdded
-import com.pathly.domain.model.withTitleAndNote
+import com.pathly.domain.place.PlaceSource
+import com.pathly.domain.plan.PlanStatus
+import com.pathly.domain.plan.PlanStatusReason
+import com.pathly.domain.plan.PlanTrackSource
+import com.pathly.domain.query.PlanGroup
+import com.pathly.domain.query.newPlanDetail
+import com.pathly.domain.query.withDates
+import com.pathly.domain.query.withPlacesAdded
+import com.pathly.domain.query.withTitleAndNote
 import com.pathly.domain.shared.TrackId
 import com.pathly.domain.usecase.RecordingUseCase
 import com.pathly.domain.usecase.TrackEditUseCase
@@ -139,7 +139,7 @@ class PlanStatusHistoryIntegrationTest {
     val planId = plans.savePlan(newPlanDetail("鎌倉").withDates(today, 1), null)
     plans.setPlanStatus(planId, PlanStatus.DONE)
     assertEquals(PlanStatus.DONE, statusOf(planId))
-    assertTrue("完了の計画は記録の開始の候補にしない", plans.plansOn(today).isEmpty())
+    assertTrue("完了の計画は記録の開始の候補にしない", plans.loadPlansOn(today).isEmpty())
 
     // 完了・中止は自動では変えない。
     plans.linkTrack(planId, insertTrack(today), PlanTrackSource.MANUAL)
@@ -149,7 +149,7 @@ class PlanStatusHistoryIntegrationTest {
     assertEquals("取り消すと自動の状態を求め直す", PlanStatus.TRAVELING, statusOf(planId))
 
     plans.setPlanStatus(planId, PlanStatus.CANCELLED)
-    assertTrue(plans.plansOn(today).isEmpty())
+    assertTrue(plans.loadPlansOn(today).isEmpty())
     assertEquals(PlanGroup.FINISHED, summaryOf(planId).groupOn(today))
     assertEquals(
       listOf("DONE" to "MANUAL", "TRAVELING" to "UNDO", "CANCELLED" to "MANUAL"),

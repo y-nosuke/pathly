@@ -1,6 +1,5 @@
 package com.pathly.domain.query
 
-import com.pathly.domain.model.Stop
 import kotlinx.coroutines.flow.Flow
 
 /**
@@ -11,5 +10,5 @@ import kotlinx.coroutines.flow.Flow
 interface StopQueries {
 
   /** 経路の立ち寄り一覧（場所つき）をリアクティブに取得する。 */
-  fun getStopsForTrack(trackId: Long): Flow<List<Stop>>
+  fun observeStopsOfTrack(trackId: Long): Flow<List<StopView>>
 }
