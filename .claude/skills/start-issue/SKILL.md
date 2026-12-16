@@ -238,8 +238,9 @@ PR を出す前に、ユーザーにコードと実機の動きを見てもら�
 - **PR が受け持つ項目にチェックが全部付いたら、自動マージ（マージコミット）を有効にする**。`Refs` の PR でも同じ。
   必須チェック（`build` と `instrumented-test`）が通ると GitHub がマージする。Claude Desktop では `ccd_pr` の
   `set_auto_merge`（`merge_method: "merge"`）、それ以外では `gh pr merge <PR> --auto --merge`。
-  - `set_auto_merge` は `.claude/settings.json` の `allow` で、上のチャットの OK だけで入れる（もう一度は聞かれない）。
-    `gh pr merge` は `ask` なので、Desktop 以外ではもう一度許可を聞かれる。許可待ちで止まってもよいよう、push・PR・Auto-fix・
+  - `set_auto_merge` は `.claude/settings.json` では `allow` だが、**Claude Desktop のアプリが自分で確認のダイアログを出す**
+    （設定では消せない。auto モードではアプリが会話から判断して出さないこともある）。`gh pr merge` は `ask` なので、
+    Desktop 以外ではもう一度許可を聞かれる。どちらも許可待ちで止まってもよいよう、push・PR・Auto-fix・
     完了の条件のチェックを先に済ませ、自動マージと下のアーカイブの設定を最後にする。許可を断られたら自動マージにせず、10 の手でのマージに回す。
   - **受け持つ項目に 1 つでも `- [ ]` が残るなら自動マージにしない**。残った項目と理由をユーザーに伝え、10 の手でのマージに回す。
     マージ前に確かめられるのに確かめていない項目（スマホでの確認など）は `（マージ後）` にしない。
