@@ -27,14 +27,21 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.pathly.domain.model.GpsPoint
+import com.pathly.domain.model.GpsTrack
 import com.pathly.domain.model.Stop
+import com.pathly.presentation.common.MapInfoWindowState
 import com.pathly.presentation.common.SameFacilityDialog
 import com.pathly.presentation.places.PlaceEditUi
+import com.pathly.presentation.places.PlaceNameDialog
+import com.pathly.presentation.places.PlaceSheetTarget
+import com.pathly.presentation.stops.ManualStopUi
+import com.pathly.presentation.stops.StopReassignHost
+import com.pathly.presentation.stops.isLive
 import com.pathly.ui.theme.PathlySpacing
 import com.pathly.util.DateFormatters
 import java.util.Locale
 
-// 経路詳細から開くダイアログ群（場所名の編集・立ち寄りメモ・GPS詳細のデバッグ表示）。
+// 経路詳細から開くダイアログ群（場所名の編集・立ち寄りメモ・GPS詳細のデバッグ表示）と、そのつなぎ込み。
 
 /**
  * デバッグ用: 生 GPS 点（gps_points）の付随情報を確認するダイアログ。
@@ -194,4 +201,84 @@ internal fun SameFacilityReviewDialog(
     onKeepSeparate = { placeEdit.keepAsSeparatePlace(firstPending.placeId) },
     onDismiss = sameFacility.onDismiss,
   )
+}
+
+/** 経路詳細のダイアログ（同じ施設の確認待ち・名前・メモ・場所の選び直し・再解析の結果・GPS 詳細）。 */
+@Composable
+internal fun TrackDetailDialogs(
+  track: GpsTrack,
+  stops: List<Stop>,
+  state: TrackDetailScreenState,
+  stopActions: TrackStopActions,
+  reanalysis: StopReanalysis,
+  sameFacility: SameFacilityReview,
+  placeEdit: PlaceEditUi,
+  manualStop: ManualStopUi,
+  infoWindow: MapInfoWindowState,
+) {
+  SameFacilityReviewDialog(
+    sameFacility = sameFacility,
+    stops = stops,
+    placeEdit = placeEdit,
+    onPickAnother = { placeId -> state.placeSheetTarget = PlaceSheetTarget.Existing(placeId, openLinkPicker = true) },
+  )
+
+  if (state.renamingTrack) {
+    RenameTrackDialog(
+      initialName = state.trackName(track),
+      defaultName = DateFormatters.date(track.startTime),
+      // 名前は経路詳細の［保存］で確定する。ダイアログは決めるだけ。
+      confirmLabel = "決める",
+      onDismiss = { state.renamingTrack = false },
+      onConfirm = { name ->
+        // 書いている間に決めた名前は受け付けない（書き終えると、保存した名前が入って消えてしまう）。
+        if (!state.isSavingName) state.nameEdit = name
+        state.renamingTrack = false
+      },
+    )
+  }
+
+  state.editingStop?.let { stop ->
+    PlaceNameDialog(
+      place = stop.place,
+      onDismiss = { state.editingStop = null },
+      onConfirm = { name ->
+        stopActions.onEditPlaceName(stop.place.id, name)
+        state.editingStop = null
+      },
+    )
+  }
+
+  state.editingNoteStop?.let { stop ->
+    StopNoteDialog(
+      stop = stop,
+      onDismiss = { state.editingNoteStop = null },
+      onConfirm = { note ->
+        if (stop.isLive) stopActions.onEditLiveNote(note) else stopActions.onEditNote(stop.id, note)
+        state.editingNoteStop = null
+      },
+    )
+  }
+
+  StopReassignHost(
+    stop = state.reassignTarget,
+    manualStop = manualStop,
+    placeEdit = placeEdit,
+    onDismiss = { state.reassignTarget = null },
+    infoWindow = infoWindow,
+  )
+
+  // 候補ゼロのときだけダイアログで知らせる（候補があればシート＋地図で選ばせる）。
+  if (reanalysis.candidates?.isEmpty() == true) {
+    AlertDialog(
+      onDismissRequest = reanalysis.onDismiss,
+      title = { Text("再解析") },
+      text = { Text("一覧に無い立ち寄りは見つかりませんでした。") },
+      confirmButton = { TextButton(onClick = reanalysis.onDismiss) { Text("閉じる") } },
+    )
+  }
+
+  if (state.debugInfoOpen) {
+    GpsDebugDialog(points = track.points, onDismiss = { state.debugInfoOpen = false })
+  }
 }

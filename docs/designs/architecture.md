@@ -125,7 +125,9 @@ UseCase を呼ぶだけの ViewModel の関数でも、確認待ち・結果の�
 - 引数の多い画面は、まとまりごとに 1 つの引数にする（経路詳細の `TrackStopActions`・`StopReanalysis`・`SameFacilityReview`・
   `MapRegisteredPlaces`。`presentation/history/TrackDetailActions.kt`）。画面の中だけの状態が多い画面は、状態を 1 つのクラスに持つ
   （経路詳細の `TrackDetailScreenState`・計画の詳細の `PlanDetailScreenState`）。地図・ボタン列・シート・ダイアログは、まとまりごとの関数やファイルに分け
-  （計画の詳細は `PlanDetailMap`・`PlanDetailTopBar`・`PlanDetailSheet`・`PlanDetailDialogs`）、画面の関数はそれらをつなぐだけにする。
+  （計画の詳細は `PlanDetailMap`・`PlanDetailTopBar`・`PlanDetailSheet`・`PlanDetailDialogs`、経路詳細は `TrackDetailMapLayer`・`TrackDetailTopBar`・
+  `StopListSheet`・`TrackDetailModePanels`・`TrackDetailDialogs`・`TrackDetailBackHandlers`）、画面の関数はそれらをつなぐだけにする。
+  シートの開き具合（`FloatingSheetState`）は画面の高さが変わると作り直されるので、状態のクラスに閉じ込めず、画面を組み立てるたびに取る（`TrackDetailSheets`）。
 - **行数の上限**: ViewModel のクラスは 400 行・`@Composable` の関数は 300 行まで（KDoc は数えない）。ユニットテストの
   `architecture/ArchitectureTest` が止める。いま超えているものは、そこの例外の表に名前を挙げてあり、分けたら表から外す
   （表は減らす方向にだけ動かし、足して通すことはしない）。

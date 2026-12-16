@@ -1,5 +1,6 @@
 package com.pathly.presentation.history
 
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.Stable
@@ -10,10 +11,17 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
 import com.google.android.gms.maps.model.LatLng
 import com.pathly.domain.model.GpsTrack
 import com.pathly.domain.model.SmoothingParams
 import com.pathly.domain.model.Stop
+import com.pathly.presentation.common.FloatingSheetState
+import com.pathly.presentation.common.SheetDetent
+import com.pathly.presentation.common.heightOf
+import com.pathly.presentation.common.rememberFloatingSheetState
+import com.pathly.presentation.places.PLACE_SHEET_PEEK_FRACTION
 import com.pathly.presentation.places.PlaceSheetTarget
 import com.pathly.presentation.stops.ManualStopOrigin
 import com.pathly.presentation.stops.ManualStopTarget
@@ -185,6 +193,90 @@ internal class TrackDetailScreenState(nameEditState: MutableState<String?> = mut
     selectionMode = false
     selectedStopIds.clear()
   }
+
+  /** 下部のスナックバー（立ち寄りの削除・統合の取り消し・保存しました・一時メッセージ・場所の削除の取り消し）。 */
+  val snackbarHostState = SnackbarHostState()
+
+  /** 保存していない名前があるまま戻ろうとして、保存するかを聞いているか。 */
+  var askingLeave by mutableStateOf(false)
+
+  /** 「保存して戻る」で書いている間。書き終えたら戻るので、その間のバックは受け流す（聞き直さない・先に抜けて書けなくしない）。 */
+  var savingToLeave by mutableStateOf(false)
+
+  /**
+   * 画面を抜ける戻る（上のバーの ←・システムバック）。名前を書いている間は受け流し、保存していない名前があれば聞く。
+   * 名前を書いている間（［保存］でも）に抜けると ViewModel ごと止まり、名前が入らない。
+   */
+  fun requestBack(track: GpsTrack, onBack: () -> Unit) {
+    when {
+      savingToLeave || isSavingName -> Unit
+      hasNameChange(track) -> askingLeave = true
+      else -> onBack()
+    }
+  }
+
+  /** 戻るときに聞いて「保存」を選んだとき。書き終えてから戻る。書けなかったら画面に残る（決めた名前は残るので、もう一度保存できる）。 */
+  fun saveAndLeave(track: GpsTrack, rename: (name: String, onDone: (saved: Boolean) -> Unit) -> Unit, onBack: () -> Unit) {
+    askingLeave = false
+    savingToLeave = true
+    saveName(track, rename) { saved ->
+      savingToLeave = false
+      if (saved) onBack()
+    }
+  }
+
+  /** 戻るときに聞いて「保存しない」を選んだとき。決めた名前を捨てて戻る。 */
+  fun discardAndLeave(onBack: () -> Unit) {
+    askingLeave = false
+    nameEdit = null
+    onBack()
+  }
+}
+
+/**
+ * 経路詳細の 3 つのシートの開き具合。画面の高さが変わると作り直されるので、[TrackDetailScreenState] には持たせず、
+ * 画面を組み立てるたびに [rememberTrackDetailSheets] で取る。
+ */
+internal class TrackDetailSheets(
+  /**
+   * 立ち寄りの一覧（通常モード。地図の上に重ねる自前のシート）。3 段階: 隠す（全画面地図）/ ハーフ（地図＋一覧を同時に）/
+   * フル（一覧を大きく、地図は上に少し覗く）。つまみ／上部のドラッグでシートだけを開閉し、一覧は独立してスクロールする。
+   */
+  val list: FloatingSheetState,
+  /** 場所シート。地図の下パディングを合わせて、選んだ地点が裏に来ないようにする。 */
+  val place: FloatingSheetState,
+  /** 期間の編集のシート。本体シートを畳んでいても開いた状態で出したいので別に持つ。 */
+  val duration: FloatingSheetState,
+)
+
+@Composable
+internal fun rememberTrackDetailSheets(): TrackDetailSheets {
+  val place = rememberFloatingSheetState(peekFraction = PLACE_SHEET_PEEK_FRACTION)
+  val duration = rememberFloatingSheetState(peekFraction = 0.5f)
+  val list = rememberFloatingSheetState(peekFraction = 0.45f, fullFraction = 0.92f)
+  return TrackDetailSheets(list = list, place = place, duration = duration)
+}
+
+/**
+ * フォーカスがピンをシート/オーバーレイの裏に隠さないよう空ける、地図の下端の高さ。
+ * 通常モードは現在の段（ハーフ/フル）の高さ分。ドラッグ中の逐次値ではなく確定値を使う。
+ */
+@Composable
+internal fun TrackDetailScreenState.mapBottomPadding(candidateMode: Boolean, candidateOverlayHeight: Dp, sheets: TrackDetailSheets): Dp = when {
+  candidateMode -> candidateOverlayHeight
+
+  manualMode && manualPick != null -> sheets.list.heightOf(SheetDetent.PEEK)
+
+  manualMode -> 96.dp
+
+  durationEditMode -> sheets.duration.heightOf(sheets.duration.detent)
+
+  tuningMode -> TUNING_PANEL_HEIGHT
+
+  // 場所シートを開いている間は立ち寄り一覧を引っ込めるので、そちらの高さで空ける。
+  placeSheetTarget != null -> sheets.place.heightOf(sheets.place.detent)
+
+  else -> sheets.list.heightOf(sheets.list.detent)
 }
 
 @Composable
