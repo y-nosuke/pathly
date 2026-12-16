@@ -1,6 +1,5 @@
 package com.pathly.domain.place
 
-import com.pathly.domain.model.PlaceSource
 import com.pathly.domain.query.PlaceAllocationQueries
 import com.pathly.domain.shared.Coordinate
 import com.pathly.domain.shared.PlaceId
@@ -41,7 +40,7 @@ class PlaceAllocation @Inject constructor(
     when {
       facility == null || place.resolution != null -> false
 
-      place.facility == null && queries.placeHolding(facility.googlePlaceId).let { it == null || it == place.id } -> {
+      place.facility == null && queries.loadPlaceHolding(facility.googlePlaceId).let { it == null || it == place.id } -> {
         place.linkFacility(facility, now)
         true
       }
@@ -89,9 +88,9 @@ class PlaceAllocation @Inject constructor(
   ): AllocatedPlace {
     val now = clock.instant()
     val existing = when {
-      googlePlaceId != null -> queries.placeHolding(googlePlaceId)
+      googlePlaceId != null -> queries.loadPlaceHolding(googlePlaceId)
       newPlace -> null
-      else -> queries.firstPlaceWithin(anchor, SAME_PLACE_RADIUS_METERS)
+      else -> queries.loadFirstPlaceWithin(anchor, SAME_PLACE_RADIUS_METERS)
     }?.let { load(places, it) }
     val place = existing ?: Place.create(newId(places), anchor, source, now)
     val changed = apply(place, now)

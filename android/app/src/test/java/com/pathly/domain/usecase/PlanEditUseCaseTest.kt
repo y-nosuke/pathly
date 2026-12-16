@@ -1,23 +1,23 @@
 package com.pathly.domain.usecase
 
-import com.pathly.domain.model.PlanDetail
-import com.pathly.domain.model.PlanItem
-import com.pathly.domain.model.PlanPlace
-import com.pathly.domain.model.PlanStatus
-import com.pathly.domain.model.PlanStatusReason
-import com.pathly.domain.model.PlanTrackSource
 import com.pathly.domain.plan.FakePlanDraftRepository
 import com.pathly.domain.plan.FakePlanHistoryWriter
 import com.pathly.domain.plan.FakePlanLinkQueries
 import com.pathly.domain.plan.FakePlanRepository
 import com.pathly.domain.plan.PlanDraft
+import com.pathly.domain.plan.PlanStatus
+import com.pathly.domain.plan.PlanStatusReason
 import com.pathly.domain.plan.PlanStatusTransition
 import com.pathly.domain.plan.PlanTrack
+import com.pathly.domain.plan.PlanTrackSource
 import com.pathly.domain.plan.pat
 import com.pathly.domain.plan.testContent
 import com.pathly.domain.plan.testItem
 import com.pathly.domain.plan.testPlan
 import com.pathly.domain.policy.PlanHistoryProjection
+import com.pathly.domain.query.PlanDetail
+import com.pathly.domain.query.PlanItemView
+import com.pathly.domain.query.PlanPlace
 import com.pathly.domain.shared.PlanId
 import com.pathly.domain.shared.TrackId
 import com.pathly.domain.shared.UnitOfWork
@@ -33,8 +33,7 @@ import java.time.Clock
 import java.time.Instant
 import java.time.ZoneOffset
 import java.util.Date
-import com.pathly.domain.model.Plan as PlanInfo
-
+import com.pathly.domain.query.PlanView as PlanInfo
 /** 計画を書く手順（保存・下書き・消す・取り消す・状態・結び付け → docs/specs/plans.md）。版と状態の変化は投影が書く。 */
 class PlanEditUseCaseTest {
 
@@ -54,7 +53,7 @@ class PlanEditUseCaseTest {
   /** 画面の写し（場所の行は [placeIds] の順に 1 日目へ。行の id は画面の仮の id）。 */
   private fun detail(planId: Long, title: String = "鎌倉", vararg placeIds: Long): PlanDetail = PlanDetail(
     PlanInfo(planId, title, null, null, 1, Date(0), Date(0)),
-    placeIds.mapIndexed { i, p -> PlanItem(-1L - i, planId, 1, i, PlanPlace(p, "場所$p", 35.0, 139.0), null, null, null, null) },
+    placeIds.mapIndexed { i, p -> PlanItemView(-1L - i, planId, 1, i, PlanPlace(p, "場所$p", 35.0, 139.0), null, null, null, null) },
   )
 
   @Test

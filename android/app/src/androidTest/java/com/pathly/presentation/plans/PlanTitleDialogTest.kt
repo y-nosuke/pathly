@@ -11,7 +11,7 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.text.AnnotatedString
 import androidx.test.ext.junit.runners.AndroidJUnit4
-import com.pathly.domain.model.newPlanDetail
+import com.pathly.domain.query.newPlanDetail
 import com.pathly.ui.theme.PathlyAndroidTheme
 import org.junit.Assert.assertEquals
 import org.junit.Rule

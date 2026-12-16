@@ -1,7 +1,7 @@
 package com.pathly.presentation.places
 
-import com.pathly.domain.model.Place
-import com.pathly.domain.model.PlaceListItem
+import com.pathly.domain.query.PlaceListItem
+import com.pathly.domain.query.PlaceView
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Test
@@ -80,7 +80,7 @@ class PlacesStatisticsTest {
     wishlisted: Boolean = false,
     fulfilledWishCount: Int = 0,
   ) = PlaceListItem(
-    place = Place(
+    place = PlaceView(
       id = id,
       name = "場所$id",
       latitude = 35.0,

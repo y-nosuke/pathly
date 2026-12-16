@@ -22,8 +22,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import com.pathly.domain.model.Geo
-import com.pathly.domain.model.GpsPoint
+import com.pathly.domain.shared.Geo
+import com.pathly.domain.shared.GpsPoint
 import com.pathly.presentation.common.formatStay
 import com.pathly.ui.theme.PathlySpacing
 import com.pathly.util.DateFormatters

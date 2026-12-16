@@ -15,10 +15,10 @@ import androidx.compose.ui.test.performTextInput
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.google.android.gms.maps.model.LatLng
 import com.google.android.gms.maps.model.PointOfInterest
-import com.pathly.domain.model.Place
-import com.pathly.domain.model.PlaceListItem
-import com.pathly.domain.model.PlaceSearchResult
-import com.pathly.domain.model.SameFacilityPlace
+import com.pathly.domain.place.PlaceSearchResult
+import com.pathly.domain.query.PlaceListItem
+import com.pathly.domain.query.PlaceView
+import com.pathly.domain.query.SameFacilityPlace
 import com.pathly.presentation.common.rememberFloatingSheetState
 import com.pathly.ui.theme.PathlyAndroidTheme
 import kotlinx.coroutines.flow.flowOf
@@ -156,7 +156,7 @@ class PlaceRegisterAlreadyRegisteredTest {
   }
 
   private fun item(id: Long) = PlaceListItem(
-    place = Place(
+    place = PlaceView(
       id = id,
       name = "いつもの喫茶店",
       latitude = 35.68,

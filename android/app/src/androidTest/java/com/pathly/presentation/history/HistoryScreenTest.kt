@@ -16,10 +16,10 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextInput
 import androidx.test.ext.junit.runners.AndroidJUnit4
-import com.pathly.domain.model.GpsPoint
-import com.pathly.domain.model.GpsTrack
-import com.pathly.domain.model.MapPlaceFilter
-import com.pathly.domain.model.TrackGrouping
+import com.pathly.domain.query.TrackView
+import com.pathly.domain.settings.MapPlaceFilter
+import com.pathly.domain.settings.TrackGrouping
+import com.pathly.domain.shared.GpsPoint
 import com.pathly.presentation.common.ListMapMode
 import com.pathly.presentation.common.formatTotalKm
 import com.pathly.presentation.tracking.OverlayTrack
@@ -41,7 +41,7 @@ class HistoryScreenTest {
   @get:Rule
   val composeTestRule = createComposeRule()
 
-  private lateinit var mockOnTrackClick: (GpsTrack) -> Unit
+  private lateinit var mockOnTrackClick: (TrackView) -> Unit
   private lateinit var mockViewModel: HistoryViewModel
   private lateinit var uiStateFlow: MutableStateFlow<HistoryState>
   private val statsExpandedFlow = MutableStateFlow(false)
@@ -147,7 +147,7 @@ class HistoryScreenTest {
     val endTime = Date()
 
     val tracks = listOf(
-      GpsTrack(
+      TrackView(
         id = 1L,
         startTime = startTime,
         endTime = endTime,
@@ -329,7 +329,7 @@ class HistoryScreenTest {
   @Test
   fun historyScreen_activeTrack_showsWithoutEndTime() {
     // Given - アクティブなトラック（endTimeがnull）
-    val track = GpsTrack(
+    val track = TrackView(
       id = 1L,
       startTime = Date(),
       endTime = null, // アクティブなトラック
@@ -363,7 +363,7 @@ class HistoryScreenTest {
   @Test
   fun historyScreen_zeroDistanceTrack_showsZeroDistance() {
     // Given - 距離0のトラック（1点のみまたは同じ場所）
-    val track = GpsTrack(
+    val track = TrackView(
       id = 1L,
       startTime = Date(),
       endTime = Date(),
@@ -824,7 +824,7 @@ class HistoryScreenTest {
   }
 
   // 行の 2 行目はまとまりごとの文字（最後以外は区切りの「・」を後ろに付ける）。統計の帯と同じ数字もあるので完全一致で探す。
-  private fun assertRowSummaryDisplayed(track: GpsTrack) {
+  private fun assertRowSummaryDisplayed(track: TrackView) {
     val parts = trackRowSummaryParts(track)
     parts.forEachIndexed { index, part ->
       composeTestRule.onNodeWithText(if (index == parts.lastIndex) part else "$part ・").assertIsDisplayed()
@@ -837,7 +837,7 @@ class HistoryScreenTest {
     stopCount: Int = 0,
     start: LocalDateTime? = null,
     name: String? = null,
-  ): GpsTrack = GpsTrack(
+  ): TrackView = TrackView(
     id = id,
     startTime = start?.let { Date.from(it.atZone(ZoneId.systemDefault()).toInstant()) } ?: Date(System.currentTimeMillis() - 3600000),
     endTime = start?.let { Date.from(it.plusHours(1).atZone(ZoneId.systemDefault()).toInstant()) } ?: Date(),

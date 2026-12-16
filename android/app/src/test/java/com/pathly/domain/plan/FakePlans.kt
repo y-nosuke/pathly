@@ -1,7 +1,5 @@
 package com.pathly.domain.plan
 
-import com.pathly.domain.model.PlanStatus
-import com.pathly.domain.model.PlanVersionReason
 import com.pathly.domain.query.PlanLinkQueries
 import com.pathly.domain.shared.PlaceId
 import com.pathly.domain.shared.PlanDraftId
@@ -147,15 +145,15 @@ class FakePlanLinkQueries(
   /** 今もある経路（null ならどの経路もある）。 */
   var existingTrackIds: Set<TrackId>? = null,
 ) : PlanLinkQueries {
-  override suspend fun planOfTrack(trackId: TrackId): PlanId? = plans.all.firstOrNull { trackId in it.linkedTrackIds }?.id
+  override suspend fun loadPlanOfTrack(trackId: TrackId): PlanId? = plans.all.firstOrNull { trackId in it.linkedTrackIds }?.id
 
-  override suspend fun draftOfPlan(planId: PlanId): PlanDraftId? = drafts.all.firstOrNull { it.planId == planId }?.id
+  override suspend fun loadDraftOfPlan(planId: PlanId): PlanDraftId? = drafts.all.firstOrNull { it.planId == planId }?.id
 
-  override suspend fun existingTracks(trackIds: Collection<TrackId>): Set<TrackId> = existingTrackIds?.let { known -> trackIds.filterTo(LinkedHashSet()) { it in known } } ?: trackIds.toSet()
+  override suspend fun loadExistingTracks(trackIds: Collection<TrackId>): Set<TrackId> = existingTrackIds?.let { known -> trackIds.filterTo(LinkedHashSet()) { it in known } } ?: trackIds.toSet()
 
-  override suspend fun plansUsingPlace(placeId: PlaceId): List<PlanId> = plans.all.filter { p -> p.content.items.any { it.placeId == placeId } }.mapNotNull { it.id }
+  override suspend fun loadPlansUsingPlace(placeId: PlaceId): List<PlanId> = plans.all.filter { p -> p.content.items.any { it.placeId == placeId } }.mapNotNull { it.id }
 
-  override suspend fun placesInPlans(placeIds: Collection<PlaceId>): Set<PlaceId> {
+  override suspend fun loadPlacesInPlans(placeIds: Collection<PlaceId>): Set<PlaceId> {
     val used = plans.all.flatMap { p -> p.content.items.mapNotNull { it.placeId } }.toSet()
     return placeIds.filterTo(LinkedHashSet()) { it in used }
   }

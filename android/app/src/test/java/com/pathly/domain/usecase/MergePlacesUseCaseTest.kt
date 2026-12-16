@@ -1,10 +1,10 @@
 package com.pathly.domain.usecase
 
-import com.pathly.domain.model.PlanVersionReason
-import com.pathly.domain.model.Priority
 import com.pathly.domain.place.FacilityLink
+import com.pathly.domain.place.Priority
 import com.pathly.domain.place.Wish
 import com.pathly.domain.place.testPlace
+import com.pathly.domain.plan.PlanVersionReason
 import com.pathly.domain.plan.testContent
 import com.pathly.domain.plan.testItem
 import com.pathly.domain.plan.testPlan
@@ -46,8 +46,8 @@ class MergePlacesUseCaseTest {
     assertNotNull(f.merge.merge(2L, 1L))
 
     assertNull(f.places[2])
-    assertEquals(listOf(PlaceId(1), PlaceId(1)), f.tracks.stopsOf(1).map { it.placeId })
-    assertEquals(listOf(PlaceId(1)), f.tracks.stopsOf(2).map { it.placeId })
+    assertEquals(listOf(PlaceId(1), PlaceId(1)), f.tracks.loadStopsOf(1).map { it.placeId })
+    assertEquals(listOf(PlaceId(1)), f.tracks.loadStopsOf(2).map { it.placeId })
     val into = f.places[1]!!
     assertEquals("本店", into.name?.value)
     assertEquals("gp-1", into.facility?.googlePlaceId)
@@ -122,7 +122,7 @@ class MergePlacesUseCaseTest {
     assertFalse("計画に入れた場所は聞く", f.unitOfWork.run { f.merge.mergeWithoutAsking(this, 4L, 1L) })
 
     assertNull(f.places[2])
-    assertEquals(PlaceId(1), f.tracks.stopsOf(1).single().placeId)
+    assertEquals(PlaceId(1), f.tracks.loadStopsOf(1).single().placeId)
     assertNotNull(f.places[3])
     assertNotNull(f.places[4])
   }

@@ -1,8 +1,8 @@
 package com.pathly.presentation.history
 
 import androidx.lifecycle.SavedStateHandle
-import com.pathly.domain.model.GpsTrack
-import com.pathly.domain.model.PlaceCategoryFacet
+import com.pathly.domain.place.PlaceCategoryFacet
+import com.pathly.domain.query.TrackView
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -99,7 +99,7 @@ class HistoryStateTest {
     )
   }
 
-  private fun track(id: Long, name: String?, start: Long, favorite: Boolean = false, categories: Set<PlaceCategoryFacet> = emptySet()) = GpsTrack(
+  private fun track(id: Long, name: String?, start: Long, favorite: Boolean = false, categories: Set<PlaceCategoryFacet> = emptySet()) = TrackView(
     id = id,
     startTime = Date(start),
     endTime = Date(start + 60_000),

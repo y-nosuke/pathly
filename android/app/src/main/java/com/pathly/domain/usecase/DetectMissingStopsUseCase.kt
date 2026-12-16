@@ -1,15 +1,14 @@
 package com.pathly.domain.usecase
 
 import com.pathly.domain.gateway.PlaceNameLookup
-import com.pathly.domain.model.DetectedStop
-import com.pathly.domain.model.Geo
-import com.pathly.domain.model.StopCandidate
-import com.pathly.domain.model.StopDetector
 import com.pathly.domain.place.PlaceAllocation
 import com.pathly.domain.query.PlaceQueries
+import com.pathly.domain.recording.DetectedStop
 import com.pathly.domain.recording.RecordedPoints
 import com.pathly.domain.recording.RecordingRepository
+import com.pathly.domain.recording.StopDetector
 import com.pathly.domain.shared.Coordinate
+import com.pathly.domain.shared.Geo
 import com.pathly.domain.shared.StayPeriod
 import com.pathly.domain.shared.TrackId
 import com.pathly.domain.shared.UnitOfWork
@@ -58,7 +57,7 @@ class DetectMissingStopsUseCase @Inject constructor(
 
   /** 近く（同じ場所とみなす距離）に「名前のある」場所（自分の名前か Google の名前）があれば、その名前を借りた候補（無ければ null）。 */
   private suspend fun reusedName(d: DetectedStop): StopCandidate? {
-    for (place in placeQueries.namedPlacesNear(d.latitude, d.longitude)) {
+    for (place in placeQueries.loadNamedPlacesNear(d.latitude, d.longitude)) {
       if (Geo.distanceMeters(place.latitude, place.longitude, d.latitude, d.longitude) > PlaceAllocation.SAME_PLACE_RADIUS_METERS) continue
       val name = place.name ?: place.googleName ?: continue
       return StopCandidate(d, name, place.googleAddress, place.category, place.googlePlaceId, place.googleLatitude, place.googleLongitude)

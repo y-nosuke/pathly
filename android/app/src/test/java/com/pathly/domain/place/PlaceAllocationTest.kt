@@ -1,6 +1,5 @@
 package com.pathly.domain.place
 
-import com.pathly.domain.model.PlaceSource
 import com.pathly.domain.policy.Policy
 import com.pathly.domain.shared.Coordinate
 import com.pathly.domain.shared.DomainEvent

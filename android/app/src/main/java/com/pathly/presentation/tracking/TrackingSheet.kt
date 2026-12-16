@@ -4,7 +4,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.Dp
-import com.pathly.domain.model.GpsTrack
+import com.pathly.domain.query.TrackView
 import com.pathly.presentation.common.FloatingSheet
 import com.pathly.presentation.common.FloatingSheetState
 import com.pathly.presentation.common.LIST_SEPARATOR
@@ -91,8 +91,8 @@ internal fun TrackingSheet(
 
 /** 「履歴」のタブの操作。 */
 internal data class TrackTabActions(
-  val onToggle: (GpsTrack) -> Unit = {},
-  val onFocus: (GpsTrack) -> Unit = {},
+  val onToggle: (TrackView) -> Unit = {},
+  val onFocus: (TrackView) -> Unit = {},
   val onClearAll: () -> Unit = {},
   /** そのときの地図の範囲で探し直す。 */
   val onResearch: () -> Unit = {},

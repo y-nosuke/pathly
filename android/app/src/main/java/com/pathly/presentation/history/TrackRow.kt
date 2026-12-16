@@ -51,8 +51,8 @@ import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.pathly.R
-import com.pathly.domain.model.GpsTrack
-import com.pathly.domain.model.TrackGrouping
+import com.pathly.domain.query.TrackView
+import com.pathly.domain.settings.TrackGrouping
 import com.pathly.presentation.common.ActiveFilter
 import com.pathly.presentation.common.ActiveFilterChips
 import com.pathly.presentation.common.CategoryFilterSection
@@ -97,7 +97,7 @@ import kotlin.math.roundToLong
 
 /** 記録中のお出掛け（一覧の先頭の 1 行の帯）。押すと経路詳細へ。 */
 @Composable
-internal fun ActiveTrackBanner(track: GpsTrack, onClick: () -> Unit, modifier: Modifier = Modifier) {
+internal fun ActiveTrackBanner(track: TrackView, onClick: () -> Unit, modifier: Modifier = Modifier) {
   Surface(
     onClick = onClick,
     modifier = modifier.fillMaxWidth(),
@@ -133,7 +133,7 @@ internal fun ActiveTrackBanner(track: GpsTrack, onClick: () -> Unit, modifier: M
  */
 @Composable
 internal fun TrackRow(
-  track: GpsTrack,
+  track: TrackView,
   onClick: () -> Unit,
   onToggleFavorite: () -> Unit,
   onRenameClick: () -> Unit,
@@ -206,7 +206,7 @@ internal fun TrackRow(
 }
 
 /** 行の 2 行目のまとまり。「2026/11/08(日) 10:00–15:20」「1.8 km」「立ち寄り 3」。日付が見出しのとき（名前なし）は日付を省く。 */
-internal fun trackRowSummaryParts(track: GpsTrack): List<String> {
+internal fun trackRowSummaryParts(track: TrackView): List<String> {
   val time = DateFormatters.shortTime(track.startTime) + (track.endTime?.let { "–" + DateFormatters.shortTime(it) } ?: "")
   val head = if (track.hasName) "${DateFormatters.shortDate(track.startTime)} $time" else time
   return listOf(head, formatKm(track.totalDistanceMeters), "立ち寄り${track.stopCount}件")
@@ -216,7 +216,7 @@ internal fun trackRowSummaryParts(track: GpsTrack): List<String> {
  * 統計の帯のタイル。回数「12 回」・距離「148.3 km」・時間「41 時間 20 分」（カードのタイルと同じ色）。絞り込み中は、
  * 絞った数字を全体と取り違えないよう「12 / 38 回」と全体の数を添える（一致していても絞り込み中であることは出す）。
  */
-internal fun historyStatsBarItems(tracks: List<GpsTrack>, totalCount: Int, isFiltered: Boolean): List<StatsBarItem> {
+internal fun historyStatsBarItems(tracks: List<TrackView>, totalCount: Int, isFiltered: Boolean): List<StatsBarItem> {
   val count = if (isFiltered) "${tracks.size} / ${totalCount}回" else "${tracks.size}回"
   val distanceMeters = tracks.sumOf { it.totalDistanceMeters }
   val minutes = tracks.sumOf { durationMinutesOf(it) }
@@ -228,4 +228,4 @@ internal fun historyStatsBarItems(tracks: List<GpsTrack>, totalCount: Int, isFil
 }
 
 /** 年月のまとまりの見出しの右に出す件数と距離（「5 回 ・ 32.1 km」）。距離の書き方は統計の総距離と同じ。 */
-internal fun trackGroupSummary(group: ListGroup<GpsTrack>): String = "${group.count}回$LIST_SEPARATOR${formatTotalKm(group.allItems().sumOf { it.totalDistanceMeters })}"
+internal fun trackGroupSummary(group: ListGroup<TrackView>): String = "${group.count}回$LIST_SEPARATOR${formatTotalKm(group.allItems().sumOf { it.totalDistanceMeters })}"

@@ -8,7 +8,7 @@
 ## ドメインモデル
 
 - `DetectedStop` … `StopDetector` の**検出結果（幾何のみ）**。緯度経度・到着/出発・点数。永続化しない。
-- `Stop` … 永続化された立ち寄り（id・`place: Place`・trackId・到着/出発・訪問メモ）。滞在時間は計算で出す。
+- `StopView`（読み出し・`domain/query`）… 永続化された立ち寄り（id・`place: PlaceView`・trackId・到着/出発・訪問メモ）。滞在時間は計算で出す。
 
 ---
 
@@ -138,19 +138,19 @@
 
 ## 実装マップ
 
-| 要素                     | ファイル                                                                                                            |
-| ------------------------ | ------------------------------------------------------------------------------------------------------------------- |
-| 検出                     | `domain/model/StopDetector.kt`（返り値は `DetectedStop`・しきい値の定数もここ）                                     |
-| ドメイン                 | `domain/track/Track.kt`（経路の集約と立ち寄りの決まり）, `domain/model/Stop.kt`（読み出し）, `DetectedStop.kt`      |
-| Entity / DAO             | `data/local/entity/StopEntity.kt`, `StopWithPlace.kt` / `data/local/dao/StopDao.kt`                                 |
-| 記録中の検出・保存       | `service/LocationTrackingService.kt` → `domain/usecase/RecordingUseCase.kt` → `domain/recording/Recording.kt`       |
-| ライブ立ち寄り中         | `recordings` の行 → `domain/query/RecordingQueries`（`observeCurrentStop`）→ `presentation/tracking/`               |
-| 再解析                   | `domain/usecase/DetectMissingStopsUseCase.kt`（候補）/ `StopEditUseCase.addCandidates`                              |
-| 手動追加                 | `domain/usecase/AddManualStopUseCase.kt` ＋ `presentation/stops/ManualStopSheet.kt`                                 |
-| 手動追加・付け替えの部品 | `presentation/stops/ManualStopActions.kt`（確認待ち・結果の一言まで含めて記録画面と経路詳細で共有）                 |
-| 手動追加・付け替えの UI  | `presentation/stops/ManualStopHost.kt`（`ManualStopUi`・追加のシートと近接確認・選び直しのつなぎ込み）              |
-| 施設の名前検索           | `presentation/common/PlaceNameSearchField.kt`（追加シート・選び直し・場所詳細の紐付けで共用）                       |
-| 付け替え                 | `StopEditUseCase.reassign` ＋ `presentation/stops/StopReassignDialog.kt`                                            |
-| 期間の編集               | `StopEditUseCase.changePeriod` ＋ `presentation/stops/StopDurationSheet.kt`（区間UIは `ManualStopRange.kt` と共用） |
-| 統合                     | `StopEditUseCase.merge` ＋ `presentation/history/TrackDetailSheet.kt` の選択バー（「まとめる」）                    |
-| 画面                     | `presentation/history/`（`TrackDetailScreen` / `TrackDetailMapLayer` / `TrackDetailSheet` / `TrackDetailDialogs`）  |
+| 要素                     | ファイル                                                                                                                            |
+| ------------------------ | ----------------------------------------------------------------------------------------------------------------------------------- |
+| 検出                     | `domain/recording/StopDetector.kt`（返り値は `DetectedStop`・しきい値の定数もここ）                                                 |
+| ドメイン                 | `domain/track/Track.kt`（経路の集約と立ち寄りの決まり）, `domain/query/StopView.kt`（読み出し）, `domain/recording/DetectedStop.kt` |
+| Entity / DAO             | `data/local/entity/StopEntity.kt`, `StopWithPlace.kt` / `data/local/dao/StopDao.kt`                                                 |
+| 記録中の検出・保存       | `service/LocationTrackingService.kt` → `domain/usecase/RecordingUseCase.kt` → `domain/recording/Recording.kt`                       |
+| ライブ立ち寄り中         | `recordings` の行 → `domain/query/RecordingQueries`（`observeCurrentStop`）→ `presentation/tracking/`                               |
+| 再解析                   | `domain/usecase/DetectMissingStopsUseCase.kt`（候補）/ `StopEditUseCase.addCandidates`                                              |
+| 手動追加                 | `domain/usecase/AddManualStopUseCase.kt` ＋ `presentation/stops/ManualStopSheet.kt`                                                 |
+| 手動追加・付け替えの部品 | `presentation/stops/ManualStopActions.kt`（確認待ち・結果の一言まで含めて記録画面と経路詳細で共有）                                 |
+| 手動追加・付け替えの UI  | `presentation/stops/ManualStopHost.kt`（`ManualStopUi`・追加のシートと近接確認・選び直しのつなぎ込み）                              |
+| 施設の名前検索           | `presentation/common/PlaceNameSearchField.kt`（追加シート・選び直し・場所詳細の紐付けで共用）                                       |
+| 付け替え                 | `StopEditUseCase.reassign` ＋ `presentation/stops/StopReassignDialog.kt`                                                            |
+| 期間の編集               | `StopEditUseCase.changePeriod` ＋ `presentation/stops/StopDurationSheet.kt`（区間UIは `ManualStopRange.kt` と共用）                 |
+| 統合                     | `StopEditUseCase.merge` ＋ `presentation/history/TrackDetailSheet.kt` の選択バー（「まとめる」）                                    |
+| 画面                     | `presentation/history/`（`TrackDetailScreen` / `TrackDetailMapLayer` / `TrackDetailSheet` / `TrackDetailDialogs`）                  |

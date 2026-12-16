@@ -48,10 +48,10 @@ Google 由来データを別テーブルにした判断は [ADR-0001](../adr/000
 
 ## ドメインモデル
 
-- `Place` … 座標＋自分で付けた名前・メモに加え、`google_places` から JOIN した施設名・住所・カテゴリ。
+- `PlaceView`（読み出し・`domain/query`）… 座標＋自分で付けた名前・メモに加え、`google_places` から JOIN した施設名・住所・カテゴリ。
 - `PlaceCategory` … 業種。`code`（判定に使う）と `displayName`（表示に使う）の対。業種が取れなければ
   `Place.category` ごと null で、**表示名だけ持つ状態は作らない**。
-- `PlaceListItem` … 一覧の 1 行。`Place` ＋ 行きたい登録（あれば）＋ 訪問済みの印（あれば）＋ 立ち寄り件数。
+- `PlaceListItem` … 一覧の 1 行。`PlaceView` ＋ 行きたい登録（あれば）＋ 訪問済みの印（あれば）＋ 立ち寄り件数。
   **行きたい登録が無い場所も同じ型で並ぶ**（`wishlistId` が null）。訪問済みは
   `visitCount > 0 || markedVisitedAt != null` で、行きたいの有無を見ない。
 
@@ -205,16 +205,16 @@ Intent で Google アプリ／Web に切り替える（API 呼び出しではな
 
 ## 実装マップ
 
-| 要素            | ファイル                                                                                                             |
-| --------------- | -------------------------------------------------------------------------------------------------------------------- |
-| ドメイン        | `domain/model/Place.kt`, `PlaceListItem.kt`, `Priority.kt`, `PlaceRegistration.kt`, `PlaceSearchResult.kt`           |
-| Entity          | `data/local/entity/PlaceEntity.kt`, `GooglePlaceEntity.kt`, `PlaceResolutionEntity.kt`, `WishlistEntity.kt`          |
-| 射影            | `PlaceWithWishlist.kt`, `NamedPlaceRow.kt`, `PlaceVisitRow.kt`                                                       |
-| DAO             | `data/local/dao/PlaceDao.kt`, `GooglePlaceDao.kt`, `PlaceResolutionDao.kt`, `WishlistDao.kt`                         |
-| Places 呼び出し | `data/places/PlacesNameResolver.kt`（Nearby）, `PlacesTextSearcher.kt`（Autocomplete＋fetchPlace）                   |
-| 後で引く        | `domain/usecase/ResolvePlaceNameUseCase.kt`, `data/outbox/`, `data/work/OutboxWorker.kt`                             |
-| UseCase         | `domain/usecase/PlaceEditUseCase.kt`（登録・近接確認・紐付け・編集の差分適用を 3 画面で共有）                        |
-| 編集の部品      | `presentation/places/PlaceEditActions.kt`（確認待ち・結果の一言・削除の取り消しまで含めて 3 画面で共有）             |
-| 編集の UI       | `presentation/places/PlaceEditHost.kt`（`PlaceEditUi`・場所シートと近接確認・削除の取り消しのつなぎ込み）            |
-| 読み出し        | `domain/query/PlaceQueries`（場所・行きたい・近くの場所・確認待ち）と `data/repository/RoomPlaceQueries`（ADR-0075） |
-| 画面            | `presentation/places/`（`PlacesScreen` / `PlaceActionSheet` / `PlacesViewModel` / `PlacesState`）                    |
+| 要素            | ファイル                                                                                                              |
+| --------------- | --------------------------------------------------------------------------------------------------------------------- |
+| ドメイン        | `domain/place/`（集約・`Priority.kt`・`PlaceSearchResult.kt`）, `domain/query/`（`PlaceView.kt`・`PlaceListItem.kt`） |
+| Entity          | `data/local/entity/PlaceEntity.kt`, `GooglePlaceEntity.kt`, `PlaceResolutionEntity.kt`, `WishlistEntity.kt`           |
+| 射影            | `PlaceWithWishlist.kt`, `NamedPlaceRow.kt`, `PlaceVisitRow.kt`                                                        |
+| DAO             | `data/local/dao/PlaceDao.kt`, `GooglePlaceDao.kt`, `PlaceResolutionDao.kt`, `WishlistDao.kt`                          |
+| Places 呼び出し | `data/places/PlacesNameResolver.kt`（Nearby）, `PlacesTextSearcher.kt`（Autocomplete＋fetchPlace）                    |
+| 後で引く        | `domain/usecase/ResolvePlaceNameUseCase.kt`, `data/outbox/`, `data/work/OutboxWorker.kt`                              |
+| UseCase         | `domain/usecase/PlaceEditUseCase.kt`（登録・近接確認・紐付け・編集の差分適用を 3 画面で共有）                         |
+| 編集の部品      | `presentation/places/PlaceEditActions.kt`（確認待ち・結果の一言・削除の取り消しまで含めて 3 画面で共有）              |
+| 編集の UI       | `presentation/places/PlaceEditHost.kt`（`PlaceEditUi`・場所シートと近接確認・削除の取り消しのつなぎ込み）             |
+| 読み出し        | `domain/query/PlaceQueries`（場所・行きたい・近くの場所・確認待ち）と `data/repository/RoomPlaceQueries`（ADR-0075）  |
+| 画面            | `presentation/places/`（`PlacesScreen` / `PlaceActionSheet` / `PlacesViewModel` / `PlacesState`）                     |

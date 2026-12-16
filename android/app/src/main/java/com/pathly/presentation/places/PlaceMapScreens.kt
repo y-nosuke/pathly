@@ -27,12 +27,12 @@ import com.google.maps.android.compose.MapUiSettings
 import com.google.maps.android.compose.MarkerState
 import com.google.maps.android.compose.rememberCameraPositionState
 import com.pathly.R
-import com.pathly.domain.model.MapSurface
-import com.pathly.domain.model.PlaceCategoryGroup
-import com.pathly.domain.model.PlaceListItem
-import com.pathly.domain.model.PlaceVisit
-import com.pathly.domain.model.UnrecordedVisit
-import com.pathly.domain.model.WishFulfillment
+import com.pathly.domain.place.PlaceCategoryGroup
+import com.pathly.domain.query.PlaceListItem
+import com.pathly.domain.query.PlaceVisit
+import com.pathly.domain.query.WishHistoryEntry
+import com.pathly.domain.settings.MapSurface
+import com.pathly.domain.usecase.UnrecordedVisit
 import com.pathly.presentation.common.DefaultMapLocation
 import com.pathly.presentation.common.FloatingSheet
 import com.pathly.presentation.common.MapBackTitle
@@ -294,7 +294,7 @@ internal fun AddPlaceContent(
 internal fun PlaceDetailContent(
   item: PlaceListItem,
   visits: List<PlaceVisit>,
-  wishHistory: List<WishFulfillment> = emptyList(),
+  wishHistory: List<WishHistoryEntry> = emptyList(),
   onBack: () -> Unit,
   onOpenTrack: (trackId: Long) -> Unit,
   onDeleteRequest: () -> Unit,

@@ -10,22 +10,22 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import com.pathly.domain.model.NearbyRegisterPrompt
-import com.pathly.domain.model.PlaceListItem
-import com.pathly.domain.model.PlacePrediction
-import com.pathly.domain.model.PlaceSearchResult
-import com.pathly.domain.model.PlaceVisit
-import com.pathly.domain.model.PlaceWithDistance
-import com.pathly.domain.model.Priority
-import com.pathly.domain.model.SameFacilityPlace
-import com.pathly.domain.model.UnrecordedVisit
-import com.pathly.domain.model.WishFulfillment
+import com.pathly.domain.gateway.PlacePrediction
+import com.pathly.domain.place.PlaceSearchResult
+import com.pathly.domain.place.Priority
+import com.pathly.domain.query.PlaceListItem
+import com.pathly.domain.query.PlaceVisit
+import com.pathly.domain.query.PlaceWithDistance
+import com.pathly.domain.query.SameFacilityPlace
+import com.pathly.domain.query.WishHistoryEntry
 import com.pathly.domain.shared.UndoToken
+import com.pathly.domain.usecase.UnrecordedVisit
 import com.pathly.presentation.common.CloseInfoWindowWithSheet
 import com.pathly.presentation.common.FloatingSheetState
 import com.pathly.presentation.common.MapInfoWindowState
 import com.pathly.presentation.common.NearbyConfirmPurpose
 import com.pathly.presentation.common.NearbyPlaceConfirmDialog
+import com.pathly.presentation.common.NearbyRegisterPrompt
 import com.pathly.presentation.common.rememberFloatingSheetState
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -70,7 +70,7 @@ interface PlaceEditUi {
 
   fun observePlace(placeId: Long): Flow<PlaceListItem?>
   fun visitsFor(placeId: Long): Flow<List<PlaceVisit>>
-  fun wishHistoryFor(placeId: Long): Flow<List<WishFulfillment>>
+  fun wishHistoryFor(placeId: Long): Flow<List<WishHistoryEntry>>
 
   fun savePlaceEdits(item: PlaceListItem, edits: PlaceEdits, onDone: (PlaceSaveOutcome) -> Unit = {})
 
@@ -86,10 +86,10 @@ interface PlaceEditUi {
   fun mergeIntoSameFacility(placeId: Long, placeName: String?, other: SameFacilityPlace)
 
   /** [googlePlaceId] の施設を [exceptPlaceId] 以外の場所が持っていればその場所（施設を選んだ直後に確かめる）。 */
-  suspend fun placeHoldingFacility(googlePlaceId: String, exceptPlaceId: Long): SameFacilityPlace? = null
+  suspend fun loadPlaceHoldingFacility(googlePlaceId: String, exceptPlaceId: Long): SameFacilityPlace? = null
 
   /** [googlePlaceId] の施設を持つ場所（登録のシートで、登録済みなら登録を押せなくする）。place の id は 1 から振るので 0 はどれとも重ならない。 */
-  suspend fun registeredPlaceFor(googlePlaceId: String): SameFacilityPlace? = placeHoldingFacility(googlePlaceId, exceptPlaceId = 0L)
+  suspend fun registeredPlaceFor(googlePlaceId: String): SameFacilityPlace? = loadPlaceHoldingFacility(googlePlaceId, exceptPlaceId = 0L)
   suspend fun mergeCandidates(item: PlaceListItem): List<PlaceWithDistance>
   fun keepAsSeparatePlace(placeId: Long)
 
@@ -117,7 +117,7 @@ interface PlaceEditUi {
     override fun dismissNearbyPrompt() = Unit
     override fun observePlace(placeId: Long): Flow<PlaceListItem?> = emptyFlow()
     override fun visitsFor(placeId: Long): Flow<List<PlaceVisit>> = emptyFlow()
-    override fun wishHistoryFor(placeId: Long): Flow<List<WishFulfillment>> = emptyFlow()
+    override fun wishHistoryFor(placeId: Long): Flow<List<WishHistoryEntry>> = emptyFlow()
     override fun savePlaceEdits(item: PlaceListItem, edits: PlaceEdits, onDone: (PlaceSaveOutcome) -> Unit) = onDone(PlaceSaveOutcome.Saved)
 
     override suspend fun fetchPoiDetails(googlePlaceId: String): PlaceSearchResult? = null
@@ -138,7 +138,7 @@ internal fun PlaceEditUi.mergeActions(): PlaceMergeActions = PlaceMergeActions(
   onMerge = { item, other -> mergeIntoSameFacility(item.place.id, item.displayName, other) },
   onKeepSeparate = { keepAsSeparatePlace(it.place.id) },
   onFindMergeCandidates = this::mergeCandidates,
-  onFindSameFacility = { googlePlaceId, item -> placeHoldingFacility(googlePlaceId, item.place.id) },
+  onFindSameFacility = { googlePlaceId, item -> loadPlaceHoldingFacility(googlePlaceId, item.place.id) },
 )
 
 /** [placeEdit] の削除の取り消しを [snackbarHostState] に出す（[PlaceDeleteUndoEffect] のつなぎ込み）。 */

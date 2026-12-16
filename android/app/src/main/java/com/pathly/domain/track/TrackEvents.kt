@@ -1,7 +1,7 @@
 package com.pathly.domain.track
 
-import com.pathly.domain.model.GpsPoint
 import com.pathly.domain.shared.DomainEvent
+import com.pathly.domain.shared.GpsPoint
 import com.pathly.domain.shared.PlaceId
 import com.pathly.domain.shared.StopId
 import com.pathly.domain.shared.TrackId

@@ -1,10 +1,10 @@
 package com.pathly.presentation.places
 
-import com.pathly.domain.model.Place
-import com.pathly.domain.model.PlaceListItem
-import com.pathly.domain.model.PlaceSearchResult
-import com.pathly.domain.model.Priority
-import com.pathly.domain.model.UnrecordedVisit
+import com.pathly.domain.place.PlaceSearchResult
+import com.pathly.domain.place.Priority
+import com.pathly.domain.query.PlaceListItem
+import com.pathly.domain.query.PlaceView
+import com.pathly.domain.usecase.UnrecordedVisit
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -212,7 +212,7 @@ class PlaceEditorStateTest {
     wishlistId: Long? = null,
     priority: Priority? = null,
   ) = PlaceListItem(
-    place = Place(
+    place = PlaceView(
       id = 1,
       name = null,
       latitude = 35.0,

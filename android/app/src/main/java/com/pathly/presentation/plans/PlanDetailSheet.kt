@@ -23,9 +23,9 @@ import androidx.compose.ui.unit.dp
 import com.google.android.gms.maps.CameraUpdateFactory
 import com.google.android.gms.maps.model.LatLng
 import com.pathly.R
-import com.pathly.domain.model.GpsTrack
-import com.pathly.domain.model.PlanDetail
-import com.pathly.domain.model.PlanStatus
+import com.pathly.domain.plan.PlanStatus
+import com.pathly.domain.query.PlanDetail
+import com.pathly.domain.query.TrackView
 import com.pathly.presentation.common.FloatingSheet
 import com.pathly.presentation.common.SheetActionsBar
 import com.pathly.presentation.common.SheetDetent
@@ -49,7 +49,7 @@ internal fun BoxScope.PlanDetailSheet(
   day: Int?,
   status: PlanStatus?,
   actuals: PlanActualsState,
-  liveTrack: GpsTrack?,
+  liveTrack: TrackView?,
   actualStops: List<ActualStop>,
   showActualTracks: Boolean,
   days: PlanDays,

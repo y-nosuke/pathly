@@ -157,6 +157,7 @@
 | 立ち寄りの事実       | stop facts          | 場所の立ち寄りの id と到着時刻の一覧。場所の集約が行きたい・訪問済みの判断に使う                                                                         | `PlaceStops`・`StopFact`                                  |
 | 計画（集約）         | plan                | 中身・状態・「完了にしますか？」を聞くか・結び付いた経路を一緒に持つ集約。下書きは別の集約                                                               | `Plan`・`PlanDraft`                                       |
 | 計画の中身           | plan content        | 題名・メモ・日付・日数・行。計画と下書きが持つ                                                                                                           | `PlanContent`                                             |
+| 読み出しの形         | view                | クエリが返す画面向けの形。集約と同じ概念のものは `〜View`（`PlaceView`・`PlanView`・`StopView`・`TrackView`）で、集約とは別の型                          |
 
 ---
 

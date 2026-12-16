@@ -39,20 +39,20 @@ import androidx.compose.ui.unit.dp
 import androidx.test.espresso.Espresso
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
-import com.pathly.domain.model.GeoBounds
-import com.pathly.domain.model.GpsTrack
-import com.pathly.domain.model.MapPlaceFilter
-import com.pathly.domain.model.MapRegion
-import com.pathly.domain.model.Place
-import com.pathly.domain.model.PlacePrediction
-import com.pathly.domain.model.PlaceSearchResult
-import com.pathly.domain.model.Plan
-import com.pathly.domain.model.PlanDetail
-import com.pathly.domain.model.PlanItem
-import com.pathly.domain.model.PlanPlace
-import com.pathly.domain.model.PlanSummary
-import com.pathly.domain.model.Stop
+import com.pathly.domain.gateway.MapRegion
+import com.pathly.domain.gateway.PlacePrediction
+import com.pathly.domain.place.PlaceSearchResult
+import com.pathly.domain.query.PlaceView
+import com.pathly.domain.query.PlanDetail
+import com.pathly.domain.query.PlanItemView
+import com.pathly.domain.query.PlanPlace
 import com.pathly.domain.query.PlanQueries
+import com.pathly.domain.query.PlanSummary
+import com.pathly.domain.query.PlanView
+import com.pathly.domain.query.StopView
+import com.pathly.domain.query.TrackView
+import com.pathly.domain.settings.MapPlaceFilter
+import com.pathly.domain.shared.GeoBounds
 import com.pathly.presentation.history.SameFacilityReview
 import com.pathly.presentation.places.PlaceDeleteUndo
 import com.pathly.presentation.places.PlaceEditActions
@@ -950,7 +950,7 @@ class TrackingScreenTest {
       hasLocationPermission = true,
       isTracking = true,
       currentLocation = LocationInfo(latitude = 35.0, longitude = 139.0, accuracy = 5f, timestamp = "10:00"),
-      currentTrack = GpsTrack(
+      currentTrack = TrackView(
         id = 1L,
         startTime = Date(1_700_000_000_000L),
         endTime = null,
@@ -1034,11 +1034,11 @@ class TrackingScreenTest {
   }
 
   /** 記録中の経路の立ち寄り（[minutesFromStart] 分後に着いて 30 分いた）。 */
-  private fun stop(id: Long, name: String, minutesFromStart: Int): Stop {
+  private fun stop(id: Long, name: String, minutesFromStart: Int): StopView {
     val arrival = Date(1_700_000_000_000L + minutesFromStart * 60_000L)
-    return Stop(
+    return StopView(
       id = id,
-      place = Place(
+      place = PlaceView(
         id = id + 100L,
         name = name,
         latitude = 35.0,
@@ -1176,8 +1176,8 @@ class TrackingScreenTest {
 
   /** 計画を一覧に足す（中身は場所の行 1 つ）。 */
   private fun addPlan(id: Long, title: String, start: LocalDate?, days: Int = 1) {
-    val plan = Plan(id = id, title = title, note = null, startDate = start, dayCount = days, createdAt = Date(0), updatedAt = Date(0))
-    val item = PlanItem(
+    val plan = PlanView(id = id, title = title, note = null, startDate = start, dayCount = days, createdAt = Date(0), updatedAt = Date(0))
+    val item = PlanItemView(
       id = id * 10,
       planId = id,
       dayIndex = 1,

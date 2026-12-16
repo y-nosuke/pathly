@@ -28,7 +28,7 @@ GPSの生データはノイズで「経路がぐちゃぐちゃ」になり、�
 
 ## アルゴリズム
 
-`TrackSmoother.smooth(points, params)`（`domain/model/TrackSmoother.kt`）。2段階。
+`TrackSmoother.smooth(points, params)`（`domain/shared/TrackSmoother.kt`）。2段階。
 
 ### Step 1: ジャンプ除外
 
@@ -102,7 +102,7 @@ weight_j = 1 / (accuracy_j² + 1)
 - 列の定義は `SmoothedPointEntity` を正とする（テーブルの関係は [database.md](database.md)）。
 - `timestamp` は**由来の生点の時刻**を持つ（順序づけと立ち寄り検出で使う）。
 - `source_point_id` は由来の生点への参照（トレース用・任意）。DB 上の外部キー制約は張らない。
-- Room v2→v3 で追加。`GpsTrack.smoothedPoints` は「読むたびに計算」ではなく
+- Room v2→v3 で追加。`TrackView.smoothedPoints` は「読むたびに計算」ではなく
   「保存済みの `smoothed_points` を読む（無ければ生）」。
 
 ### 補正を作り直す導線は持たない
@@ -160,8 +160,8 @@ weight_j = 1 / (accuracy_j² + 1)
 
 | 役割                             | 場所                                                                                                                              |
 | -------------------------------- | --------------------------------------------------------------------------------------------------------------------------------- |
-| 補正ロジック・指標               | `domain/model/TrackSmoother.kt`（`SmoothingParams` 含む）                                                                         |
-| トラックの補正後点・距離         | `domain/model/GpsTrack.kt`（`smoothedPoints` / `totalDistanceMeters`）                                                            |
+| 補正ロジック・指標               | `domain/shared/TrackSmoother.kt`（`SmoothingParams` 含む）                                                                        |
+| トラックの補正後点・距離         | `domain/query/TrackView.kt`（`smoothedPoints` / `totalDistanceMeters`）                                                           |
 | 詳細画面の描画・調整UI           | `presentation/history/TrackDetailMapLayer.kt`・`TrackDetailMap.kt`                                                                |
 | 記録画面のライブ描画             | `presentation/tracking/TrackingMap.kt`                                                                                            |
 | 記録間隔の設定                   | `domain/settings/AppSettings.kt`（実装は `data/settings/PrefsAppSettings.kt`）/ 設定画面                                          |
@@ -171,4 +171,4 @@ weight_j = 1 / (accuracy_j² + 1)
 
 ## 決めた値の反映
 
-調整ツールで良い値が固まったら、`TrackSmoother` の定数（`MAX_SPEED_MPS` / `SMOOTHING_WINDOW`）に反映する。通常モードの補正（`GpsTrack.smoothedPoints`）は既定パラメータ＝これらの定数を使うため、定数を更新すれば全体に効く。
+調整ツールで良い値が固まったら、`TrackSmoother` の定数（`MAX_SPEED_MPS` / `SMOOTHING_WINDOW`）に反映する。通常モードの補正（`TrackView.smoothedPoints`）は既定パラメータ＝これらの定数を使うため、定数を更新すれば全体に効く。

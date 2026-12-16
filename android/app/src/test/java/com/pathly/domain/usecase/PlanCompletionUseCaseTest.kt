@@ -1,15 +1,15 @@
 package com.pathly.domain.usecase
 
-import com.pathly.domain.model.Plan
-import com.pathly.domain.model.PlanDetail
-import com.pathly.domain.model.PlanItem
-import com.pathly.domain.model.PlanPlace
-import com.pathly.domain.model.PlanStatus
-import com.pathly.domain.model.PlanTrackLink
-import com.pathly.domain.model.PlanTrackSource
-import com.pathly.domain.model.TrackStart
-import com.pathly.domain.model.TrackVisit
+import com.pathly.domain.plan.PlanStatus
+import com.pathly.domain.plan.PlanTrackSource
+import com.pathly.domain.query.PlanDetail
+import com.pathly.domain.query.PlanItemView
+import com.pathly.domain.query.PlanPlace
 import com.pathly.domain.query.PlanQueries
+import com.pathly.domain.query.PlanTrackLink
+import com.pathly.domain.query.PlanView
+import com.pathly.domain.query.TrackStart
+import com.pathly.domain.query.TrackVisit
 import io.mockk.coEvery
 import io.mockk.coVerify
 import io.mockk.every
@@ -34,10 +34,10 @@ class PlanCompletionUseCaseTest {
   private val planEdit = mockk<PlanEditUseCase>(relaxed = true)
   private val useCase = PlanCompletionUseCase(repository, planEdit)
 
-  private fun item(id: Long, placeId: Long, name: String) = PlanItem(id, 1L, 1, id.toInt(), PlanPlace(placeId, name, 35.0, 139.0), null, null, null, null)
+  private fun item(id: Long, placeId: Long, name: String) = PlanItemView(id, 1L, 1, id.toInt(), PlanPlace(placeId, name, 35.0, 139.0), null, null, null, null)
 
   // 3 日の旅行の 1 日目（最後の日ではない）。場所は 2 つ。
-  private var plan = Plan(1L, "鎌倉", null, today, 3, Date(0), Date(0), status = PlanStatus.TRAVELING)
+  private var plan = PlanView(1L, "鎌倉", null, today, 3, Date(0), Date(0), status = PlanStatus.TRAVELING)
   private var items = listOf(item(1L, 5L, "鶴岡八幡宮"), item(2L, 6L, "長谷寺"))
 
   @Before

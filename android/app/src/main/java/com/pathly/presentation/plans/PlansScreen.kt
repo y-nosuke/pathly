@@ -32,9 +32,9 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.pathly.R
-import com.pathly.domain.model.PlanGroup
-import com.pathly.domain.model.PlanStatus
-import com.pathly.domain.model.PlanSummary
+import com.pathly.domain.plan.PlanStatus
+import com.pathly.domain.query.PlanGroup
+import com.pathly.domain.query.PlanSummary
 import com.pathly.presentation.common.LIST_SEPARATOR
 import com.pathly.presentation.common.ListGroupHeader
 import com.pathly.presentation.common.ListGroupIndent

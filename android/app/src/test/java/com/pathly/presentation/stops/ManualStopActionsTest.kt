@@ -1,6 +1,6 @@
 package com.pathly.presentation.stops
 
-import com.pathly.domain.model.RegisteredPlace
+import com.pathly.domain.query.RegisteredPlace
 import com.pathly.domain.usecase.AddManualStopUseCase
 import com.pathly.domain.usecase.LiveStopUseCase
 import com.pathly.domain.usecase.StopEditUseCase

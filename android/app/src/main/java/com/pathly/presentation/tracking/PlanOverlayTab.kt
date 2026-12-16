@@ -24,8 +24,8 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import com.pathly.domain.model.Plan
-import com.pathly.domain.model.PlanStatus
+import com.pathly.domain.plan.PlanStatus
+import com.pathly.domain.query.PlanView
 import com.pathly.presentation.common.LIST_SEPARATOR
 import com.pathly.presentation.common.SheetContentHorizontalPadding
 import com.pathly.presentation.common.SheetHeader
@@ -119,7 +119,7 @@ private fun SectionLabel(text: String) {
 
 @Composable
 private fun PlanChoiceRow(
-  plan: Plan,
+  plan: PlanView,
   supporting: String,
   shown: Boolean,
   dotColor: Color,

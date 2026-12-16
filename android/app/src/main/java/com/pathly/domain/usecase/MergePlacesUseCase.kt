@@ -56,7 +56,7 @@ class MergePlacesUseCase @Inject constructor(
   suspend fun mergeWithoutAsking(scope: UnitOfWorkScope, fromPlaceId: Long, intoPlaceId: Long): Boolean {
     val from = PlaceId(fromPlaceId)
     val place = scope.load(places, from) ?: return false
-    if (!place.isMergeableWithoutAsking(inPlan = from in planLinks.placesInPlans(listOf(from)))) return false
+    if (!place.isMergeableWithoutAsking(inPlan = from in planLinks.loadPlacesInPlans(listOf(from)))) return false
     val merged = mergeIn(scope, from, PlaceId(intoPlaceId), loadedFrom = place)
     if (merged) logger.i("Merged place $fromPlaceId into $intoPlaceId (same facility)")
     return merged

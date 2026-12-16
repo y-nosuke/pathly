@@ -8,7 +8,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
-import com.pathly.domain.model.PlaceListItem
+import com.pathly.domain.query.PlaceListItem
 import com.pathly.presentation.common.UnsavedChangesDialog
 
 /**

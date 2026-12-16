@@ -1,7 +1,7 @@
 package com.pathly.presentation.places
 
-import com.pathly.domain.model.PlaceCategoryFacet
-import com.pathly.domain.model.RegionKey
+import com.pathly.domain.place.PlaceCategoryFacet
+import com.pathly.domain.place.RegionKey
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow

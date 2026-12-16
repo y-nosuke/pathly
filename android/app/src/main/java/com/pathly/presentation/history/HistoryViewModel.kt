@@ -3,18 +3,18 @@ package com.pathly.presentation.history
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
-import com.pathly.domain.model.GpsTrack
-import com.pathly.domain.model.MapPlaceFilter
-import com.pathly.domain.model.MapSurface
-import com.pathly.domain.model.PlaceCategoryFacet
-import com.pathly.domain.model.RegionKey
-import com.pathly.domain.model.RegisteredPlace
-import com.pathly.domain.model.StatsList
-import com.pathly.domain.model.TrackGrouping
+import com.pathly.domain.place.PlaceCategoryFacet
+import com.pathly.domain.place.RegionKey
 import com.pathly.domain.query.PlaceQueries
+import com.pathly.domain.query.RegisteredPlace
 import com.pathly.domain.query.StopQueries
 import com.pathly.domain.query.TrackQueries
+import com.pathly.domain.query.TrackView
 import com.pathly.domain.settings.AppSettings
+import com.pathly.domain.settings.MapPlaceFilter
+import com.pathly.domain.settings.MapSurface
+import com.pathly.domain.settings.StatsList
+import com.pathly.domain.settings.TrackGrouping
 import com.pathly.domain.usecase.TrackEditUseCase
 import com.pathly.presentation.common.ListMapMode
 import com.pathly.presentation.common.failureMessage
@@ -101,7 +101,7 @@ class HistoryViewModel @Inject constructor(
       _uiState.update { it.copy(isLoading = true) }
       try {
         // 消す予定の経路（スナックバーで取り消しを待っている間）は、もう消したものとして隠す。
-        combine(trackQueries.getAllTracks(), trackDeletionQueue.hiddenIds) { tracks, hidden ->
+        combine(trackQueries.observeTracks(), trackDeletionQueue.hiddenIds) { tracks, hidden ->
           tracks.filter { it.id !in hidden }
         }.collect { tracks ->
           // 完了済み（記録中でなく終了時刻あり）だけを一覧に載せる。並べ替えは state 側で行う。
@@ -220,10 +220,10 @@ class HistoryViewModel @Inject constructor(
   }
 
   /** 地図表示で、経路を地図に重ねる／外す（同時に 8 本まで）。 */
-  fun toggleOverlay(track: GpsTrack) = selection.toggle(track)
+  fun toggleOverlay(track: TrackView) = selection.toggle(track)
 
   /** 地図表示で、その経路の全体が見えるまで地図を寄せる（まだ重ねていなければ重ねてから）。 */
-  fun focusOverlay(track: GpsTrack) = selection.focus(track)
+  fun focusOverlay(track: TrackView) = selection.focus(track)
 
   /** 地図を寄せ終えた（または寄せられなかった）。 */
   fun consumeFocus() = selection.consumeFocus()
@@ -262,7 +262,7 @@ class HistoryViewModel @Inject constructor(
   }
 
   /** お気に入り登録を切り替える。 */
-  fun toggleFavorite(track: GpsTrack) {
+  fun toggleFavorite(track: TrackView) {
     viewModelScope.launch {
       try {
         trackEditUseCase.setFavorite(track.id, !track.isFavorite)
@@ -297,7 +297,7 @@ class HistoryViewModel @Inject constructor(
 
   private fun observeActiveTrack() {
     viewModelScope.launch {
-      trackQueries.getActiveTrackRealtime().collect { activeTrack ->
+      trackQueries.observeActiveTrack().collect { activeTrack ->
         _uiState.update { it.copy(activeTrack = activeTrack) }
       }
     }

@@ -1,11 +1,11 @@
 package com.pathly.presentation.plans
 
-import com.pathly.domain.model.GpsTrack
-import com.pathly.domain.model.PlanDetail
-import com.pathly.domain.model.PlanHistoryLog
-import com.pathly.domain.model.PlanPlace
-import com.pathly.domain.model.normalized
+import com.pathly.domain.query.PlanDetail
+import com.pathly.domain.query.PlanHistoryLog
+import com.pathly.domain.query.PlanPlace
 import com.pathly.domain.query.PlanQueries
+import com.pathly.domain.query.TrackView
+import com.pathly.domain.query.normalized
 import com.pathly.util.Logger
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -46,7 +46,7 @@ internal class PlanHistoryActions(
   private val places: StateFlow<Map<Long, PlanPlace>>,
   private val newItemId: () -> Long,
   /** 日付と日数をそうしたときに日付の外になる、結び付いた経路。 */
-  private val tracksOutside: (startDate: LocalDate?, dayCount: Int) -> List<GpsTrack>,
+  private val tracksOutside: (startDate: LocalDate?, dayCount: Int) -> List<TrackView>,
   /** 読み込んだ中身を、保存していない変更として入れる（一つ戻すの 1 つ）。 */
   private val applyVersion: (PlanDetail) -> Unit,
 ) {

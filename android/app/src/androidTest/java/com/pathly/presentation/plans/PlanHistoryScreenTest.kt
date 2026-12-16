@@ -10,16 +10,16 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.test.ext.junit.runners.AndroidJUnit4
-import com.pathly.domain.model.Plan
-import com.pathly.domain.model.PlanDetail
-import com.pathly.domain.model.PlanHistoryLog
-import com.pathly.domain.model.PlanItem
-import com.pathly.domain.model.PlanPlace
-import com.pathly.domain.model.PlanStatus
-import com.pathly.domain.model.PlanStatusChange
-import com.pathly.domain.model.PlanStatusReason
-import com.pathly.domain.model.PlanVersion
-import com.pathly.domain.model.PlanVersionDiff
+import com.pathly.domain.plan.PlanStatus
+import com.pathly.domain.plan.PlanStatusReason
+import com.pathly.domain.query.PlanDetail
+import com.pathly.domain.query.PlanHistoryLog
+import com.pathly.domain.query.PlanItemView
+import com.pathly.domain.query.PlanPlace
+import com.pathly.domain.query.PlanStatusChange
+import com.pathly.domain.query.PlanVersion
+import com.pathly.domain.query.PlanVersionDiff
+import com.pathly.domain.query.PlanView
 import com.pathly.ui.theme.PathlyAndroidTheme
 import org.junit.Assert.assertEquals
 import org.junit.Rule
@@ -34,9 +34,9 @@ class PlanHistoryScreenTest {
   @get:Rule
   val composeTestRule = createComposeRule()
 
-  private fun place(id: Long, day: Int, placeId: Long, name: String, time: Int? = null) = PlanItem(id, 1L, day, id.toInt(), PlanPlace(placeId, name, 35.0, 139.0), null, null, time, null)
+  private fun place(id: Long, day: Int, placeId: Long, name: String, time: Int? = null) = PlanItemView(id, 1L, day, id.toInt(), PlanPlace(placeId, name, 35.0, 139.0), null, null, time, null)
 
-  private fun detail(vararg items: PlanItem, days: Int = 2) = PlanDetail(Plan(1L, "鎌倉", null, null, days, Date(0), Date(0)), items.toList())
+  private fun detail(vararg items: PlanItemView, days: Int = 2) = PlanDetail(PlanView(1L, "鎌倉", null, null, days, Date(0), Date(0)), items.toList())
 
   private val first = detail(place(1, 1, 10, "鶴岡八幡宮", time = 600), place(2, 1, 20, "長谷寺"), place(3, 2, 30, "江ノ島"))
   private val second = detail(place(1, 1, 10, "鶴岡八幡宮", time = 570), place(2, 1, 30, "江ノ島"), place(3, 1, 40, "小町通り"))
@@ -62,7 +62,7 @@ class PlanHistoryScreenTest {
 
   @Test
   fun manyChangesStopAtTheLimit_andTheRestOpenInPlace() {
-    val many = PlanDetail(Plan(1L, "鎌倉", null, null, 1, Date(0), Date(0)), (1L..7L).map { place(it, 1, it * 10, "場所$it") })
+    val many = PlanDetail(PlanView(1L, "鎌倉", null, null, 1, Date(0), Date(0)), (1L..7L).map { place(it, 1, it * 10, "場所$it") })
     val log = PlanHistoryLog(versions = listOf(PlanVersion(1, Date(1_000_000), null, detail(days = 1)), PlanVersion(2, Date(2_000_000), null, many)))
     composeTestRule.setContent {
       PathlyAndroidTheme { PlanHistoryScreen(history = log, onBack = {}, onOpenVersion = {}) }

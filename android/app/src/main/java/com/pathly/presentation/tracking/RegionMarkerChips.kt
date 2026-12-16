@@ -103,11 +103,11 @@ import com.google.maps.android.compose.MarkerState
 import com.google.maps.android.compose.Polyline
 import com.google.maps.android.compose.rememberCameraPositionState
 import com.pathly.R
-import com.pathly.domain.model.GeoBounds
-import com.pathly.domain.model.GpsPoint
-import com.pathly.domain.model.GpsTrack
-import com.pathly.domain.model.RegisteredPlace
-import com.pathly.domain.model.Stop
+import com.pathly.domain.query.RegisteredPlace
+import com.pathly.domain.query.StopView
+import com.pathly.domain.query.TrackView
+import com.pathly.domain.shared.GeoBounds
+import com.pathly.domain.shared.GpsPoint
 import com.pathly.presentation.common.CloseInfoWindowWithSheet
 import com.pathly.presentation.common.MapInfoWindowState
 import com.pathly.presentation.common.MapMarker

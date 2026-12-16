@@ -1,9 +1,9 @@
 package com.pathly.domain.usecase
 
-import com.pathly.domain.model.RegisteredPlace
 import com.pathly.domain.place.FacilityLink
 import com.pathly.domain.place.PlaceAllocation
 import com.pathly.domain.query.PlaceQueries
+import com.pathly.domain.query.RegisteredPlace
 import com.pathly.domain.shared.Coordinate
 import com.pathly.domain.shared.PlaceId
 import com.pathly.domain.shared.PlaceName
@@ -78,7 +78,7 @@ class AddManualStopUseCase @Inject constructor(
     pointedOnMap: Boolean = false,
   ): AddResult {
     if (googlePlaceId == null) {
-      placeQueries.findNearbyPlaces(latitude, longitude)
+      placeQueries.loadNearbyPlaces(latitude, longitude)
         .firstOrNull { !isShownOnMap(it) }
         ?.let { return AddResult.NearbyFound(it) }
     }

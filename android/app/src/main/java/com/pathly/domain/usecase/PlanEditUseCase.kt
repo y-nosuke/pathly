@@ -1,10 +1,5 @@
 package com.pathly.domain.usecase
 
-import com.pathly.domain.model.PlanDetail
-import com.pathly.domain.model.PlanStatus
-import com.pathly.domain.model.PlanStatusReason
-import com.pathly.domain.model.PlanTrackSource
-import com.pathly.domain.model.normalized
 import com.pathly.domain.plan.Plan
 import com.pathly.domain.plan.PlanContent
 import com.pathly.domain.plan.PlanDraft
@@ -12,7 +7,12 @@ import com.pathly.domain.plan.PlanDraftRepository
 import com.pathly.domain.plan.PlanHistoryWriter
 import com.pathly.domain.plan.PlanItem
 import com.pathly.domain.plan.PlanRepository
+import com.pathly.domain.plan.PlanStatus
+import com.pathly.domain.plan.PlanStatusReason
+import com.pathly.domain.plan.PlanTrackSource
+import com.pathly.domain.query.PlanDetail
 import com.pathly.domain.query.PlanLinkQueries
+import com.pathly.domain.query.normalized
 import com.pathly.domain.shared.PlaceId
 import com.pathly.domain.shared.PlanDraftId
 import com.pathly.domain.shared.PlanId
@@ -67,7 +67,7 @@ class PlanEditUseCase @Inject constructor(
     }
     val planId = checkNotNull(plan.id)
     // もうこの計画に結び付いているものは、結び付き方を変えないよう触らない（下書きの後に記録の開始で同じ計画に結び付いたときなど）。
-    val toLink = queries.existingTracks(linkTrackIds.map(::TrackId)) - plan.linkedTrackIds
+    val toLink = queries.loadExistingTracks(linkTrackIds.map(::TrackId)) - plan.linkedTrackIds
     for (trackId in toLink) takeOver(trackId, planId, now)
     plan.revise(content, toLink, unlinkTrackIds.map(::TrackId), now)
     save(plans, plan)
@@ -84,7 +84,7 @@ class PlanEditUseCase @Inject constructor(
     val now = clock.instant()
     val planId = detail.plan.id.takeIf { it != 0L }?.let(::PlanId)
     // 計画ごとに下書きは 1 つ。
-    val id = draftId?.let(::PlanDraftId) ?: planId?.let { queries.draftOfPlan(it) }
+    val id = draftId?.let(::PlanDraftId) ?: planId?.let { queries.loadDraftOfPlan(it) }
     val unlink = unlinkTrackIds.mapTo(LinkedHashSet(), ::TrackId)
     val link = linkTrackIds.mapTo(LinkedHashSet(), ::TrackId)
     val draft = id?.let { load(drafts, it) }
@@ -111,7 +111,7 @@ class PlanEditUseCase @Inject constructor(
     val id = PlanId(planId)
     val undoable = unitOfWork.runUndoable {
       val plan = load(plans, id) ?: return@runUndoable false
-      queries.draftOfPlan(id)?.let { load(drafts, it) }?.let { delete(drafts, it) }
+      queries.loadDraftOfPlan(id)?.let { load(drafts, it) }?.let { delete(drafts, it) }
       val kept = history.snapshot(id)
       plan.delete()
       delete(plans, plan)
@@ -155,7 +155,7 @@ class PlanEditUseCase @Inject constructor(
 
   /** [trackId] の経路がほかの計画に結び付いていれば、その計画から外す（[planId] の計画へ移す前に）。 */
   private suspend fun UnitOfWorkScope.takeOver(trackId: TrackId, planId: PlanId, now: Instant) {
-    val owner = queries.planOfTrack(trackId)?.takeIf { it != planId } ?: return
+    val owner = queries.loadPlanOfTrack(trackId)?.takeIf { it != planId } ?: return
     val previous = load(plans, owner) ?: return
     previous.unlinkTrack(trackId, PlanStatusReason.UNLINKED, now)
     save(plans, previous)

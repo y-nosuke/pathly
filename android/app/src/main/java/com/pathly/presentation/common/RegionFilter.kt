@@ -20,9 +20,9 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import com.pathly.R
-import com.pathly.domain.model.RegionCount
-import com.pathly.domain.model.RegionKey
-import com.pathly.domain.model.sortedForDisplay
+import com.pathly.domain.place.RegionCount
+import com.pathly.domain.place.RegionKey
+import com.pathly.domain.place.sortedForDisplay
 import com.pathly.ui.theme.PathlySpacing
 
 /**

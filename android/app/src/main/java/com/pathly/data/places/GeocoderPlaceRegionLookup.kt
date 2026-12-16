@@ -4,7 +4,7 @@ import android.content.Context
 import android.location.Address
 import android.location.Geocoder
 import com.pathly.domain.gateway.PlaceRegionLookup
-import com.pathly.domain.model.PlaceRegion
+import com.pathly.domain.place.PlaceRegion
 import com.pathly.domain.shared.Coordinate
 import com.pathly.util.Logger
 import dagger.hilt.android.qualifiers.ApplicationContext

@@ -21,8 +21,8 @@ import com.google.maps.android.compose.GoogleMap
 import com.google.maps.android.compose.MapProperties
 import com.google.maps.android.compose.MapUiSettings
 import com.pathly.R
-import com.pathly.domain.model.GeoBounds
-import com.pathly.domain.model.GpsTrack
+import com.pathly.domain.query.TrackView
+import com.pathly.domain.shared.GeoBounds
 import com.pathly.presentation.common.ListMapCamera
 import com.pathly.presentation.common.ListMapMode
 import com.pathly.presentation.common.ListMapOverlay
@@ -63,11 +63,11 @@ internal fun HistoryMapLayout(
   mapPlaces: MapRegisteredPlaces,
   onViewModeChange: (ListMapMode) -> Unit,
   onControlsCollapsedChange: (Boolean) -> Unit,
-  onToggle: (GpsTrack) -> Unit,
-  onFocus: (GpsTrack) -> Unit,
+  onToggle: (TrackView) -> Unit,
+  onFocus: (TrackView) -> Unit,
   onClearAll: () -> Unit,
   onConsumeFocus: () -> Unit,
-  onOpenTrack: (GpsTrack) -> Unit,
+  onOpenTrack: (TrackView) -> Unit,
   header: @Composable () -> Unit,
   listControls: @Composable (trailing: @Composable RowScope.() -> Unit) -> Unit,
   modifier: Modifier = Modifier,

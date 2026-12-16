@@ -6,22 +6,22 @@ import com.pathly.data.local.dao.StopDao
 import com.pathly.data.local.dao.WishlistFulfillmentDao
 import com.pathly.data.local.entity.PlaceWithWishlist
 import com.pathly.data.local.entity.RegisteredPlaceRow
-import com.pathly.domain.model.Geo
-import com.pathly.domain.model.NamedPlace
-import com.pathly.domain.model.Place
-import com.pathly.domain.model.PlaceListItem
-import com.pathly.domain.model.PlaceRegion
-import com.pathly.domain.model.PlaceVisit
-import com.pathly.domain.model.PlaceWithDistance
-import com.pathly.domain.model.Priority
-import com.pathly.domain.model.RegisteredPlace
-import com.pathly.domain.model.SameFacilityPending
-import com.pathly.domain.model.SameFacilityPlace
-import com.pathly.domain.model.StopDetector
-import com.pathly.domain.model.WishFulfillment
-import com.pathly.domain.model.WishFulfillmentSource
 import com.pathly.domain.place.PlaceAllocation
+import com.pathly.domain.place.PlaceRegion
+import com.pathly.domain.place.Priority
+import com.pathly.domain.place.WishFulfillmentSource
+import com.pathly.domain.query.NamedPlace
+import com.pathly.domain.query.PlaceListItem
 import com.pathly.domain.query.PlaceQueries
+import com.pathly.domain.query.PlaceView
+import com.pathly.domain.query.PlaceVisit
+import com.pathly.domain.query.PlaceWithDistance
+import com.pathly.domain.query.RegisteredPlace
+import com.pathly.domain.query.SameFacilityPending
+import com.pathly.domain.query.SameFacilityPlace
+import com.pathly.domain.query.WishHistoryEntry
+import com.pathly.domain.recording.StopDetector
+import com.pathly.domain.shared.Geo
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
 import javax.inject.Inject
@@ -36,13 +36,13 @@ class RoomPlaceQueries @Inject constructor(
   private val stopDao: StopDao,
 ) : PlaceQueries {
 
-  override fun getPlaces(): Flow<List<PlaceListItem>> = placeDao.getPlacesWithWishlist().map { list -> list.map { it.toPlaceListItem() } }
+  override fun observePlaces(): Flow<List<PlaceListItem>> = placeDao.getPlacesWithWishlist().map { list -> list.map { it.toPlaceListItem() } }
 
   // 一覧の Flow から絞る。場所は数百件の規模なので専用クエリを増やさず、
   // 一覧と同じ1本の購読に相乗りさせる（更新の取りこぼしも起きない）。
-  override fun observePlace(placeId: Long): Flow<PlaceListItem?> = getPlaces().map { list -> list.firstOrNull { it.place.id == placeId } }
+  override fun observePlace(placeId: Long): Flow<PlaceListItem?> = observePlaces().map { list -> list.firstOrNull { it.place.id == placeId } }
 
-  override fun getVisits(placeId: Long): Flow<List<PlaceVisit>> = stopDao.getVisitsForPlace(placeId).map { list ->
+  override fun observeVisits(placeId: Long): Flow<List<PlaceVisit>> = stopDao.getVisitsForPlace(placeId).map { list ->
     list.map {
       PlaceVisit(
         trackId = it.trackId,
@@ -54,9 +54,9 @@ class RoomPlaceQueries @Inject constructor(
     }
   }
 
-  override fun getWishHistory(placeId: Long): Flow<List<WishFulfillment>> = wishlistFulfillmentDao.observeHistory(placeId).map { list ->
+  override fun observeWishHistory(placeId: Long): Flow<List<WishHistoryEntry>> = wishlistFulfillmentDao.observeHistory(placeId).map { list ->
     list.map {
-      WishFulfillment(
+      WishHistoryEntry(
         id = it.id,
         source = WishFulfillmentSource.valueOf(it.source),
         fulfilledAt = it.fulfilledAt,
@@ -71,15 +71,15 @@ class RoomPlaceQueries @Inject constructor(
     rows.map { it.toRegisteredPlace() }
   }
 
-  override fun unresolvedCountForTrack(trackId: Long): Flow<Int> = placeDao.countPlacesWithoutGoogleIdForTrack(trackId)
+  override fun observeUnresolvedCountForTrack(trackId: Long): Flow<Int> = placeDao.countPlacesWithoutGoogleIdForTrack(trackId)
 
   override fun observeSameFacilityPending(trackId: Long): Flow<List<SameFacilityPending>> = placeDao.observeSameFacilityPendingForTrack(trackId).map { rows ->
     rows.map { SameFacilityPending(it.placeId, it.placeName, SameFacilityPlace(it.otherPlaceId, it.otherName)) }
   }
 
-  override suspend fun findNearbyPlaces(latitude: Double, longitude: Double): List<RegisteredPlace> = findPlacesAround(latitude, longitude, StopDetector.RADIUS_METERS).map { it.place }
+  override suspend fun loadNearbyPlaces(latitude: Double, longitude: Double): List<RegisteredPlace> = loadPlacesAround(latitude, longitude, StopDetector.RADIUS_METERS).map { it.place }
 
-  override suspend fun findPlacesAround(latitude: Double, longitude: Double, radiusMeters: Double): List<PlaceWithDistance> {
+  override suspend fun loadPlacesAround(latitude: Double, longitude: Double, radiusMeters: Double): List<PlaceWithDistance> {
     // まず矩形（座標索引が効く）で絞り、そのうえで正確な距離で判定する。
     val bounds = Geo.boundsAround(latitude, longitude, radiusMeters)
     return placeDao.getRegisteredPlacesInBounds(
@@ -98,13 +98,13 @@ class RoomPlaceQueries @Inject constructor(
     return googlePlaceDao.getByPlace(holder)?.name != null
   }
 
-  override suspend fun placeHoldingFacility(googlePlaceId: String, exceptPlaceId: Long): SameFacilityPlace? {
+  override suspend fun loadPlaceHoldingFacility(googlePlaceId: String, exceptPlaceId: Long): SameFacilityPlace? {
     val holder = googlePlaceDao.getPlaceIdByGoogleId(googlePlaceId)?.takeIf { it != exceptPlaceId } ?: return null
     return SameFacilityPlace(holder, placeDao.getPlaceWithWishlist(holder)?.toPlaceListItem()?.displayName)
   }
 
   // 近傍だけを Google 情報つきの 1 クエリで取る（場所ごとに google_places を引き直さない）。
-  override suspend fun namedPlacesNear(latitude: Double, longitude: Double): List<NamedPlace> {
+  override suspend fun loadNamedPlacesNear(latitude: Double, longitude: Double): List<NamedPlace> {
     val bounds = Geo.boundsAround(latitude, longitude, PlaceAllocation.SAME_PLACE_RADIUS_METERS)
     return placeDao.getNamedPlacesInBounds(bounds.minLatitude, bounds.maxLatitude, bounds.minLongitude, bounds.maxLongitude).map {
       NamedPlace(
@@ -135,7 +135,7 @@ class RoomPlaceQueries @Inject constructor(
   )
 
   private fun PlaceWithWishlist.toPlaceListItem(): PlaceListItem = PlaceListItem(
-    place = Place(
+    place = PlaceView(
       id = id,
       name = name,
       latitude = latitude,

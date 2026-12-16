@@ -30,41 +30,54 @@ flowchart LR
 
 ```text
 com/pathly/domain/
-├── usecase/      アプリケーションサービス（書き込みの入口。読む・通信する・Unit of Work を通す順番を持つ）
-├── place/        集約ごとに 1 つ: 集約・エンティティ・値オブジェクト・イベント・集約の Repository の interface
+├── usecase/      アプリケーションサービス（書き込みの入口。読む・通信する・Unit of Work を通す順番を持つ）とその入出力
+├── place/        集約ごとに 1 つ: 集約・エンティティ・値オブジェクト・イベント・集約の Repository の interface・その集約だけの計算
 ├── track/
 ├── plan/
 ├── recording/
 ├── policy/       ポリシー（イベントを受けて別の集約を直す）・投影
-├── query/        読み出しの interface（`〜Queries`。画面と、アプリケーションサービス・ポリシーの判断の材料）
-├── gateway/      外への通信の interface（Places・Geocoder。集約とポリシーは使わない）
-├── settings/     設定（端末に残す値。集約でも通信でもない）
-├── model/        読み出しのモデル・ドメインサービス（`StopDetector`・`TrackSmoother`・`Geo` など）・値
+├── query/        読み出しの interface（`〜Queries`。画面と、アプリケーションサービス・ポリシーの判断の材料）・読み出しの形・その上の計算
+├── gateway/      外への通信の interface（Places・Geocoder。集約とポリシーは使わない）とその戻り値
+├── settings/     設定（端末に残す値。集約でも通信でもない）とその値の型
 └── shared/       集約をまたぐ値オブジェクト・id の型・イベントと集約の土台・Unit of Work とトランザクションの部品
 ```
 
 - **`〜Repository` は集約の Repository だけ**で、集約のパッケージに置く（土台の `AggregateRepository`・`IdIssuingRepository` は `shared`）。
   `domain/repository` というパッケージは置かない。読み出し・通信・設定を「Repository」と呼ぶと、集約の Repository と取り違えるため
   （→ [ADR-0075](../adr/0075-read-side-queries-and-gateways.md)）。
-- 読み出しのモデル（`PlaceListItem` など）は集約のパッケージに置かない（集約と取り違えないため）。今は `model/` にドメインサービス・値と
-  混ざっていて、`query/` へ仕分けるのは別の Issue。
+- **型の置き場は「誰が使うか」で 1 つに決める**（寄せ集めの `model/` は置かない → [ADR-0076](../adr/0076-sort-domain-types-by-concept.md)）。
+
+  | 型                                                                                 | 置き場                               | 例                                               |
+  | ---------------------------------------------------------------------------------- | ------------------------------------ | ------------------------------------------------ |
+  | 読み出しの形（クエリが返す型）と、それを材料にした計算・判定                       | `query/`                             | `PlaceView`・`PlaceListItem`・`PlanActuals`      |
+  | 1 つの集約だけが使う値・計算                                                       | その集約のパッケージ                 | `Priority`・`PlanStatus`・`StopDetector`         |
+  | 集約をまたぐ値・計算                                                               | `shared/`                            | `Coordinate`・`GpsPoint`・`Geo`・`TrackSmoother` |
+  | 外への通信の戻り値（集約が使う値は集約か `shared/`。集約は `gateway/` を使えない） | `gateway/`                           | `PlacePrediction`・`MapRegion`                   |
+  | 設定の値                                                                           | `settings/`                          | `ThemeMode`・`MapPlaceFilter`                    |
+  | アプリケーションサービスの入出力                                                   | `usecase/`                           | `StopCandidate`・`StopMergeResult`               |
+  | 画面でしか使わないもの                                                             | `presentation/`（domain に置かない） | `NearbyStopPrompt`                               |
+
+- 集約のパッケージはほかの集約のパッケージを使わない（2 つの集約が使う型は `shared/` へ）。読み出しの形（`query/` の `〜View` など）を使わない。集約が判断に使う値・決まりは集約か `shared/` に置く
+  （計画の自動の状態 `PlanStatus.auto` は `plan/`、読み出しの上の判定 `PlanStatusRules` は `query/`）。`〜Queries` の interface で引くのはよい（`PlaceAllocation`）。
 - 決まりは `ArchitectureTest`（Konsist）が止める: `Repository` という interface の置き場・presentation が集約の Repository を使わない・
-  集約とポリシーが `gateway` を使わない。
+  集約とポリシーが `gateway` を使わない・`model` を置かない・集約がほかの集約を使わない・集約と同じ名前の型をほかに置かない・集約が読み出しの形を使わない・クエリのメソッド名。
 
 ### 名付け
 
 集約・値オブジェクトの名前は [glossary.md](../specs/glossary.md) の言葉に合わせる。種類ごとの名付けは次のとおり。
 
-| 種類                     | 名付け                                         | 例                                    |
-| ------------------------ | ---------------------------------------------- | ------------------------------------- |
-| 集約（ルート）           | 概念の名前そのまま                             | `Place`・`Track`・`Plan`・`Recording` |
-| 集約の Repository        | `〜Repository`（`load`・`save` だけ）          | `PlaceRepository`                     |
-| ドメインイベント         | 過去形                                         | `StopsChanged`・`WishFulfilled`       |
-| ポリシー                 | `〜Policy`（何をするかで名付ける）             | `ReconcileWishesPolicy`               |
-| アプリケーションサービス | `〜UseCase`（Google の推奨の名前に合わせる）   | `EditPlaceUseCase`                    |
-| クエリ                   | `〜Queries`（読み出しの interface）            | `PlaceQueries`                        |
-| 外への通信の窓口         | 何をするかで名付ける（`〜Lookup`・`〜Search`） | `PlaceNameLookup`・`PlaceSearch`      |
-| id                       | `〜Id`                                         | `PlaceId`・`StopId`                   |
+| 種類                           | 名付け                                                                 | 例                                               |
+| ------------------------------ | ---------------------------------------------------------------------- | ------------------------------------------------ |
+| 集約（ルート）                 | 概念の名前そのまま                                                     | `Place`・`Track`・`Plan`・`Recording`            |
+| 集約の Repository              | `〜Repository`（`load`・`save` だけ）                                  | `PlaceRepository`                                |
+| ドメインイベント               | 過去形                                                                 | `StopsChanged`・`WishFulfilled`                  |
+| ポリシー                       | `〜Policy`（何をするかで名付ける）                                     | `ReconcileWishesPolicy`                          |
+| アプリケーションサービス       | `〜UseCase`（Google の推奨の名前に合わせる）                           | `EditPlaceUseCase`                               |
+| クエリ                         | `〜Queries`（読み出しの interface）                                    | `PlaceQueries`                                   |
+| クエリのメソッド               | `Flow` は `observe〜`、1 回引くのは `load〜`（真偽は `has〜`・`is〜`） | `observePlaces`・`loadTrack`                     |
+| 読み出しの形（集約と同じ概念） | `〜View`（集約と同じ名前にしない）                                     | `PlaceView`・`PlanView`・`StopView`・`TrackView` |
+| 外への通信の窓口               | 何をするかで名付ける（`〜Lookup`・`〜Search`）                         | `PlaceNameLookup`・`PlaceSearch`                 |
+| id                             | `〜Id`                                                                 | `PlaceId`・`StopId`                              |
 
 ## 書き込みと読み出しの流れ
 

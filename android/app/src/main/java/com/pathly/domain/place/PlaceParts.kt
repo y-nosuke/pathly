@@ -1,9 +1,5 @@
 package com.pathly.domain.place
 
-import com.pathly.domain.model.PlaceCategory
-import com.pathly.domain.model.PlaceSearchResult
-import com.pathly.domain.model.Priority
-import com.pathly.domain.model.WishFulfillmentSource
 import com.pathly.domain.shared.Coordinate
 import com.pathly.domain.shared.StopId
 import java.time.Instant

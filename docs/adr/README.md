@@ -91,3 +91,4 @@
 | [0073](0073-place-allocation-and-id-before-save.md)                    | 場所を作る道は場所の確保（ドメインサービス）1 つにし、新しい場所の id は保存の前に振って、作ったときに `PlaceCreated` を出す              | Accepted           |
 | [0074](0074-place-resolution-outbox.md)                                | 場所の名前・地域の解決は、Unit of Work の中でアウトボックスの表に積み、WorkManager がロックの外で引いて結果だけを書く                     | Accepted           |
 | [0075](0075-read-side-queries-and-gateways.md)                         | 画面の読み出しは `domain/query` のクエリ、外への通信は `domain/gateway` に置き、`〜Repository` は集約の Repository だけにする             | Accepted           |
+| [0076](0076-sort-domain-types-by-concept.md)                           | domain の型は誰が使うかで置き場を決め、寄せ集めの `domain/model` を置かない                                                               | Accepted           |

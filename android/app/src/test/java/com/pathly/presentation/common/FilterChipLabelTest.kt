@@ -1,7 +1,7 @@
 package com.pathly.presentation.common
 
-import com.pathly.domain.model.PlaceCategoryFacet
-import com.pathly.domain.model.RegionKey
+import com.pathly.domain.place.PlaceCategoryFacet
+import com.pathly.domain.place.RegionKey
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Test

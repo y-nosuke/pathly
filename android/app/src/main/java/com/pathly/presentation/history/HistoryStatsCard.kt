@@ -19,7 +19,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.pathly.R
-import com.pathly.domain.model.GpsTrack
+import com.pathly.domain.query.TrackView
 import com.pathly.presentation.common.StatsBarChart
 import com.pathly.presentation.common.StatsSectionTitle
 import com.pathly.presentation.common.StatsTile
@@ -39,7 +39,7 @@ internal fun HistoryStatsCardContent(
   stats: HistoryStatistics,
   totalCount: Int,
   isFiltered: Boolean,
-  onTrackClick: (GpsTrack) -> Unit,
+  onTrackClick: (TrackView) -> Unit,
 ) {
   StatsTileRow {
     StatsTile(
@@ -71,7 +71,7 @@ internal fun HistoryStatsCardContent(
 
 /** いちばん長いお出掛けの行（名前・日付・距離・›）。押すと経路詳細へ。 */
 @Composable
-private fun LongestTrackRow(track: GpsTrack, onClick: () -> Unit) {
+private fun LongestTrackRow(track: TrackView, onClick: () -> Unit) {
   Row(
     modifier = Modifier
       .fillMaxWidth()

@@ -10,8 +10,8 @@ import com.pathly.domain.shared.PlaceId
 interface PlaceAllocationQueries {
 
   /** [center] から [radiusMeters] 以内にある場所のうち、id の小さいもの（古いもの）。無ければ null。距離はアンカーで測る（→ adr/0023）。 */
-  suspend fun firstPlaceWithin(center: Coordinate, radiusMeters: Double): PlaceId?
+  suspend fun loadFirstPlaceWithin(center: Coordinate, radiusMeters: Double): PlaceId?
 
   /** [googlePlaceId] の施設を紐付けている場所（施設は 1 つの場所にしか付かない → adr/0025）。無ければ null。 */
-  suspend fun placeHolding(googlePlaceId: String): PlaceId?
+  suspend fun loadPlaceHolding(googlePlaceId: String): PlaceId?
 }

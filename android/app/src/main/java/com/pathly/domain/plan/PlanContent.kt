@@ -1,7 +1,5 @@
 package com.pathly.domain.plan
 
-import com.pathly.domain.model.PlanArrangement
-import com.pathly.domain.model.PlanSlot
 import com.pathly.domain.shared.PlaceId
 import java.time.LocalDate
 
@@ -49,7 +47,7 @@ data class PlanContent(
 /**
  * 計画の行（`plan_items` の 1 行）。計画の集約の中のエンティティ。[placeId] があれば場所の行、null なら予定の行（内容は [title]）。
  *
- * 画面の読み出しの `com.pathly.domain.model.PlanItem`（場所の名前・座標入り）とは別物。場所は id でしか持たない。
+ * 画面の読み出しの `com.pathly.domain.query.PlanItemView`（場所の名前・座標入り）とは別物。場所は id でしか持たない。
  *
  * @property id 行の id。まだ保存していない（いま足した）行は null。
  * @property plannedTime 着く時刻（0 時からの分）。

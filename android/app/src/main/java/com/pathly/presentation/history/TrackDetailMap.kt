@@ -25,12 +25,12 @@ import com.google.maps.android.compose.MarkerState
 import com.google.maps.android.compose.Polyline
 import com.google.maps.android.compose.rememberCameraPositionState
 import com.pathly.R
-import com.pathly.domain.model.GpsPoint
-import com.pathly.domain.model.GpsTrack
-import com.pathly.domain.model.RegisteredPlace
-import com.pathly.domain.model.Stop
-import com.pathly.domain.model.StopCandidate
-import com.pathly.domain.model.TrackSegments
+import com.pathly.domain.query.RegisteredPlace
+import com.pathly.domain.query.StopView
+import com.pathly.domain.query.TrackView
+import com.pathly.domain.shared.GpsPoint
+import com.pathly.domain.shared.TrackSegments
+import com.pathly.domain.usecase.StopCandidate
 import com.pathly.presentation.common.DefaultMapLocation
 import com.pathly.presentation.common.LIST_SEPARATOR
 import com.pathly.presentation.common.MapInfoWindowState
@@ -47,7 +47,7 @@ import com.pathly.util.DateFormatters
 private const val TRACK_FIT_PADDING_PX = 80
 
 /** 経路の線（補正後の点）と立ち寄りの場所が全部入る範囲。どちらも無ければ null。 */
-internal fun trackBounds(points: List<GpsPoint>, stops: List<Stop>): LatLngBounds? {
+internal fun trackBounds(points: List<GpsPoint>, stops: List<StopView>): LatLngBounds? {
   if (points.isEmpty() && stops.isEmpty()) return null
   val builder = LatLngBounds.Builder()
   points.forEach { builder.include(LatLng(it.latitude, it.longitude)) }
@@ -57,13 +57,13 @@ internal fun trackBounds(points: List<GpsPoint>, stops: List<Stop>): LatLngBound
 
 @Composable
 internal fun TrackMapView(
-  track: GpsTrack,
+  track: TrackView,
   displayPoints: List<GpsPoint>,
   // 吹き出しの開閉。シートと一緒に閉じられるよう、状態は画面側が持つ。
   infoWindow: MapInfoWindowState,
   modifier: Modifier = Modifier,
-  stops: List<Stop> = emptyList(),
-  currentStop: Stop? = null,
+  stops: List<StopView> = emptyList(),
+  currentStop: StopView? = null,
   currentStopSegment: List<GpsPoint> = emptyList(),
   candidates: List<StopCandidate> = emptyList(),
   showRawOverlay: Boolean = false,
@@ -80,7 +80,7 @@ internal fun TrackMapView(
   showMyLocation: Boolean = false,
   onPoiClick: (PointOfInterest) -> Unit = {},
   onMapClick: (LatLng) -> Unit = {},
-  onStopClick: (Stop) -> Unit = {},
+  onStopClick: (StopView) -> Unit = {},
   onRegisteredPlaceClick: (RegisteredPlace) -> Unit = {},
 ) {
   val cameraPositionState = rememberCameraPositionState()

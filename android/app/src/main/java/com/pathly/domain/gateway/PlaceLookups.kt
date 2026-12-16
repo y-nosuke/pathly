@@ -1,7 +1,7 @@
 package com.pathly.domain.gateway
 
-import com.pathly.domain.model.PlaceRegion
 import com.pathly.domain.place.FacilityLink
+import com.pathly.domain.place.PlaceRegion
 import com.pathly.domain.shared.Coordinate
 
 /**

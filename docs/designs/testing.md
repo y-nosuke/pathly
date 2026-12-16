@@ -48,7 +48,7 @@ androidTest、それ以外はモックで JVM に寄せる。
 
 ### ドメイン・UseCase（ここを厚く守る）
 
-`domain/model/`（`Geo` / `TrackSmoother` / `StopDetector` / `GpsTrack`）は依存が無いので素直に書ける。
+ドメインサービス・値（`Geo` / `TrackSmoother` / `StopDetector` / `TrackView`）は依存が無いので素直に書ける。
 
 **`domain/usecase/` は特に厚く守る。** `PlaceEditUseCase` / `AddManualStopUseCase` は記録画面・経路詳細・
 場所タブの 3 画面で共有していて、切り出す前は**近接確認の分岐が Composable 側にあってテストできなかった**。

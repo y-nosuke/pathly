@@ -1,12 +1,12 @@
 package com.pathly.presentation.places
 
 import androidx.lifecycle.SavedStateHandle
-import com.pathly.domain.model.Place
-import com.pathly.domain.model.PlaceCategory
-import com.pathly.domain.model.PlaceCategoryFacet
-import com.pathly.domain.model.PlaceListItem
-import com.pathly.domain.model.PlaceRegion
-import com.pathly.domain.model.RegionKey
+import com.pathly.domain.place.PlaceCategory
+import com.pathly.domain.place.PlaceCategoryFacet
+import com.pathly.domain.place.PlaceRegion
+import com.pathly.domain.place.RegionKey
+import com.pathly.domain.query.PlaceListItem
+import com.pathly.domain.query.PlaceView
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Test
@@ -16,7 +16,7 @@ import java.util.Date
 class PlacesStateRegionTest {
 
   private fun item(id: Long, region: PlaceRegion, code: String? = null) = PlaceListItem(
-    place = Place(
+    place = PlaceView(
       id = id,
       name = "場所$id",
       latitude = 35.0,

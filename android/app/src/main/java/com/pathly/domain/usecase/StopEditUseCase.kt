@@ -1,12 +1,9 @@
 package com.pathly.domain.usecase
 
-import com.pathly.domain.model.PlaceSearchResult
-import com.pathly.domain.model.StopCandidate
-import com.pathly.domain.model.StopDeletionResult
-import com.pathly.domain.model.StopMergeResult
 import com.pathly.domain.place.FacilityLink
 import com.pathly.domain.place.PlaceAllocation
 import com.pathly.domain.place.PlaceRepository
+import com.pathly.domain.place.PlaceSearchResult
 import com.pathly.domain.place.toFacilityLink
 import com.pathly.domain.shared.Coordinate
 import com.pathly.domain.shared.Note

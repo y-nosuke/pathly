@@ -10,7 +10,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.Dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.google.android.gms.maps.model.LatLng
-import com.pathly.domain.model.PlaceSearchResult
+import com.pathly.domain.place.PlaceSearchResult
 import com.pathly.presentation.common.toLatLngBounds
 import com.pathly.presentation.places.PlaceSheetTarget
 import com.pathly.ui.theme.PathlySpacing

@@ -40,8 +40,8 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.pathly.BuildConfig
 import com.pathly.data.backup.BackupCounts
 import com.pathly.data.backup.BackupException
-import com.pathly.domain.model.LocationAccuracy
-import com.pathly.domain.model.ThemeMode
+import com.pathly.domain.settings.LocationAccuracy
+import com.pathly.domain.settings.ThemeMode
 import com.pathly.presentation.common.ConfirmDialog
 import com.pathly.ui.theme.PathlySpacing
 import com.pathly.util.DateFormatters

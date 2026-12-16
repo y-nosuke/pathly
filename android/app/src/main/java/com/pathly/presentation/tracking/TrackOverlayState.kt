@@ -1,21 +1,20 @@
 package com.pathly.presentation.tracking
 
-import com.pathly.domain.model.GeoBounds
-import com.pathly.domain.model.GpsPoint
-import com.pathly.domain.model.GpsTrack
-import com.pathly.domain.model.Stop
-
+import com.pathly.domain.query.StopView
+import com.pathly.domain.query.TrackView
+import com.pathly.domain.shared.GeoBounds
+import com.pathly.domain.shared.GpsPoint
 /** 記録画面の地図に同時に重ねられる過去の経路の本数。色の数と同じ。 */
 const val TRACK_OVERLAY_MAX = 8
 
 /** 地図に重ねている過去の経路。色は [colorIndex]（0 から [TRACK_OVERLAY_MAX] 未満）で持つ。 */
 data class OverlayTrack(
-  val track: GpsTrack,
+  val track: TrackView,
   val colorIndex: Int,
   // 線の点（補正後・欠落で分けた区間ごと）。読み込みが終わるまでは空。
   val segments: List<List<GpsPoint>> = emptyList(),
   // この経路の立ち寄り（訪問順）。線と同じ色の番号つきバッジで出す。
-  val stops: List<Stop> = emptyList(),
+  val stops: List<StopView> = emptyList(),
   // 線と立ち寄りを読み終えたか（地図を寄せるのは読み終えてから）。
   val isLoaded: Boolean = false,
 ) {
@@ -41,7 +40,7 @@ data class TrackOverlayState(
   val hasSearched: Boolean = false,
   val isSearching: Boolean = false,
   // 最後に探した範囲に入る経路（新しい順）。
-  val inRange: List<GpsTrack> = emptyList(),
+  val inRange: List<TrackView> = emptyList(),
   // 地図に重ねている経路（選んだ順）。
   val selected: List<OverlayTrack> = emptyList(),
   val errorMessage: String? = null,
@@ -61,7 +60,7 @@ internal fun List<OverlayTrack>.colorIndexOf(trackId: Long): Int? = firstOrNull 
 internal fun List<OverlayTrack>.canSelectMore(): Boolean = size < TRACK_OVERLAY_MAX
 
 /** 選んでいるが、一覧（[listed]）には入っていない経路（一覧の下に出し、外せるようにする）。 */
-internal fun List<OverlayTrack>.outsideOf(listed: List<GpsTrack>): List<GpsTrack> {
+internal fun List<OverlayTrack>.outsideOf(listed: List<TrackView>): List<TrackView> {
   val listedIds = listed.mapTo(mutableSetOf()) { it.id }
   return map { it.track }.filter { it.id !in listedIds }
 }

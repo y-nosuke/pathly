@@ -23,7 +23,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import com.pathly.domain.model.PlacePrediction
+import com.pathly.domain.gateway.PlacePrediction
 import com.pathly.ui.theme.PathlySpacing
 
 /**

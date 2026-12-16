@@ -14,9 +14,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.google.android.gms.maps.model.LatLng
-import com.pathly.domain.model.GpsTrack
-import com.pathly.domain.model.SmoothingParams
-import com.pathly.domain.model.Stop
+import com.pathly.domain.query.StopView
+import com.pathly.domain.query.TrackView
+import com.pathly.domain.shared.SmoothingParams
 import com.pathly.presentation.common.FloatingSheetState
 import com.pathly.presentation.common.SheetDetent
 import com.pathly.presentation.common.heightOf
@@ -43,13 +43,13 @@ internal class TrackDetailScreenState(nameEditState: MutableState<String?> = mut
   var debugInfoOpen by mutableStateOf(false)
 
   /** 場所の名前を編集中の立ち寄り。 */
-  var editingStop by mutableStateOf<Stop?>(null)
+  var editingStop by mutableStateOf<StopView?>(null)
 
   /** メモ編集中の立ち寄り（stop 単位。名前編集 [editingStop] とは別ダイアログ）。 */
-  var editingNoteStop by mutableStateOf<Stop?>(null)
+  var editingNoteStop by mutableStateOf<StopView?>(null)
 
   /** 「場所を選び直す」対象の立ち寄り（誤検知の訂正・この訪問だけ付け替え）。 */
-  var reassignTarget by mutableStateOf<Stop?>(null)
+  var reassignTarget by mutableStateOf<StopView?>(null)
 
   /** 経路の名前を編集中か（見出しタップ／チップから開く）。 */
   var renamingTrack by mutableStateOf(false)
@@ -62,13 +62,13 @@ internal class TrackDetailScreenState(nameEditState: MutableState<String?> = mut
   var nameEdit by nameEditState
 
   /** 保存していない名前があればそれ、無ければ保存済みの名前。 */
-  fun trackName(track: GpsTrack): String = nameEdit ?: track.name.orEmpty()
+  fun trackName(track: TrackView): String = nameEdit ?: track.name.orEmpty()
 
   /** 保存していない名前があるか（［保存］の行を出すか・戻るときに聞くか）。 */
-  fun hasNameChange(track: GpsTrack): Boolean = nameEdit?.let { it.trim() != track.name.orEmpty().trim() } == true
+  fun hasNameChange(track: TrackView): Boolean = nameEdit?.let { it.trim() != track.name.orEmpty().trim() } == true
 
   /** 見出しに出す経路（保存していない名前もすぐ見出しに出す）。 */
-  fun displayTrack(track: GpsTrack): GpsTrack = if (nameEdit == null) track else track.copy(name = nameEdit?.trim()?.ifEmpty { null })
+  fun displayTrack(track: TrackView): TrackView = if (nameEdit == null) track else track.copy(name = nameEdit?.trim()?.ifEmpty { null })
 
   /** 名前を書いている最中か（［保存］を「保存中…」にして押せなくする → adr/0066）。 */
   var isSavingName by mutableStateOf(false)
@@ -79,7 +79,7 @@ internal class TrackDetailScreenState(nameEditState: MutableState<String?> = mut
    * 決めた名前は、保存した名前が見出しに入ったところで消す（画面側。書いている間も戻る前も、決めた名前を見せ続ける）。
    * 書けなかったら残る（もう一度保存できる）。
    */
-  fun saveName(track: GpsTrack, rename: (name: String, onDone: (saved: Boolean) -> Unit) -> Unit, onDone: (saved: Boolean) -> Unit = {}) {
+  fun saveName(track: TrackView, rename: (name: String, onDone: (saved: Boolean) -> Unit) -> Unit, onDone: (saved: Boolean) -> Unit = {}) {
     if (isSavingName) return
     isSavingName = true
     rename(trackName(track).trim()) { saved ->
@@ -88,10 +88,10 @@ internal class TrackDetailScreenState(nameEditState: MutableState<String?> = mut
     }
   }
 
-  private var durationEditStopState by mutableStateOf<Stop?>(null)
+  private var durationEditStopState by mutableStateOf<StopView?>(null)
 
   /** 滞在期間を編集中の立ち寄り。地図を見ながら調整するので、ダイアログではなくシートで出す。 */
-  var durationEditStop: Stop?
+  var durationEditStop: StopView?
     get() = durationEditStopState
     set(value) {
       // 対象が変わったら、前の対象で選んでいた区間は捨てる。
@@ -150,7 +150,7 @@ internal class TrackDetailScreenState(nameEditState: MutableState<String?> = mut
    * 立ち寄りへ地図を寄せ、一覧側の強調も合わせる。行タップだけでなく**編集を始めるとき**にも使う。
    * 直す対象が画面の外にあると、地図のハイライトを見ながら期間を調整できないため。
    */
-  fun focusOnStop(stop: Stop) {
+  fun focusOnStop(stop: StopView) {
     highlightedStopId = stop.id
     focusOn(LatLng(stop.place.latitude, stop.place.longitude))
   }
@@ -207,7 +207,7 @@ internal class TrackDetailScreenState(nameEditState: MutableState<String?> = mut
    * 画面を抜ける戻る（上のバーの ←・システムバック）。名前を書いている間は受け流し、保存していない名前があれば聞く。
    * 名前を書いている間（［保存］でも）に抜けると ViewModel ごと止まり、名前が入らない。
    */
-  fun requestBack(track: GpsTrack, onBack: () -> Unit) {
+  fun requestBack(track: TrackView, onBack: () -> Unit) {
     when {
       savingToLeave || isSavingName -> Unit
       hasNameChange(track) -> askingLeave = true
@@ -216,7 +216,7 @@ internal class TrackDetailScreenState(nameEditState: MutableState<String?> = mut
   }
 
   /** 戻るときに聞いて「保存」を選んだとき。書き終えてから戻る。書けなかったら画面に残る（決めた名前は残るので、もう一度保存できる）。 */
-  fun saveAndLeave(track: GpsTrack, rename: (name: String, onDone: (saved: Boolean) -> Unit) -> Unit, onBack: () -> Unit) {
+  fun saveAndLeave(track: TrackView, rename: (name: String, onDone: (saved: Boolean) -> Unit) -> Unit, onBack: () -> Unit) {
     askingLeave = false
     savingToLeave = true
     saveName(track, rename) { saved ->

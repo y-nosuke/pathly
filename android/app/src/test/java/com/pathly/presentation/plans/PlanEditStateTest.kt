@@ -1,10 +1,10 @@
 package com.pathly.presentation.plans
 
-import com.pathly.domain.model.PlanPlace
-import com.pathly.domain.model.StoredPlanDraft
-import com.pathly.domain.model.newPlanDetail
-import com.pathly.domain.model.withPlacesAdded
-import com.pathly.domain.model.withTitleAndNote
+import com.pathly.domain.query.PlanPlace
+import com.pathly.domain.query.StoredPlanDraft
+import com.pathly.domain.query.newPlanDetail
+import com.pathly.domain.query.withPlacesAdded
+import com.pathly.domain.query.withTitleAndNote
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull

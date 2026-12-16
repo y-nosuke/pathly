@@ -2,10 +2,10 @@ package com.pathly.presentation.tracking
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
-import com.pathly.domain.model.GeoBounds
-import com.pathly.domain.model.GpsTrack
 import com.pathly.domain.query.StopQueries
 import com.pathly.domain.query.TrackQueries
+import com.pathly.domain.query.TrackView
+import com.pathly.domain.shared.GeoBounds
 import com.pathly.util.Logger
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.CancellationException
@@ -61,9 +61,9 @@ class TrackOverlayViewModel @Inject constructor(
     _uiState.update { it.copy(hasSearched = true, isSearching = true, errorMessage = null) }
     searchJob = viewModelScope.launch {
       try {
-        val ids = trackQueries.getFinishedTrackIdsInBounds(bounds)
+        val ids = trackQueries.loadFinishedTrackIdsIn(bounds)
         // 一覧の行（名前・距離・お気に入り）は履歴一覧と同じものを使う。点は読まない。
-        val all = trackQueries.getAllTracks().first()
+        val all = trackQueries.observeTracks().first()
         _uiState.update { it.copy(isSearching = false, inRange = all.filter { track -> track.id in ids }) }
         selection.syncWith(all)
       } catch (e: Exception) {
@@ -75,10 +75,10 @@ class TrackOverlayViewModel @Inject constructor(
   }
 
   /** 経路を地図に重ねる／外す。上限まで選んでいれば足さない。 */
-  fun toggle(track: GpsTrack) = selection.toggle(track)
+  fun toggle(track: TrackView) = selection.toggle(track)
 
   /** その経路の全体が見えるまで地図を寄せる（まだ重ねていなければ重ねてから。上限なら何もしない）。 */
-  fun focus(track: GpsTrack) = selection.focus(track)
+  fun focus(track: TrackView) = selection.focus(track)
 
   /** 地図を寄せ終えた（または寄せられなかった）。 */
   fun consumeFocus() = selection.consumeFocus()

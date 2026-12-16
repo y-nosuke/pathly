@@ -1,12 +1,12 @@
 package com.pathly.presentation.places
 
 import com.pathly.domain.gateway.PlaceSearch
-import com.pathly.domain.model.Place
-import com.pathly.domain.model.PlaceListItem
-import com.pathly.domain.model.Priority
-import com.pathly.domain.model.RegisteredPlace
-import com.pathly.domain.model.SameFacilityPlace
+import com.pathly.domain.place.Priority
+import com.pathly.domain.query.PlaceListItem
 import com.pathly.domain.query.PlaceQueries
+import com.pathly.domain.query.PlaceView
+import com.pathly.domain.query.RegisteredPlace
+import com.pathly.domain.query.SameFacilityPlace
 import com.pathly.domain.shared.UndoToken
 import com.pathly.domain.usecase.DeletePlaceUseCase
 import com.pathly.domain.usecase.PlaceEditUseCase
@@ -355,7 +355,7 @@ class PlaceEditActionsTest {
   }
 
   private fun item(id: Long, name: String? = null) = PlaceListItem(
-    place = Place(
+    place = PlaceView(
       id = id,
       name = name,
       latitude = 35.0,

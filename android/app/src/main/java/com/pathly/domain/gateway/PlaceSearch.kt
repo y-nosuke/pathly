@@ -1,10 +1,7 @@
 package com.pathly.domain.gateway
 
-import com.pathly.domain.model.GeoBounds
-import com.pathly.domain.model.MapRegion
-import com.pathly.domain.model.PlacePrediction
-import com.pathly.domain.model.PlaceSearchResult
-
+import com.pathly.domain.place.PlaceSearchResult
+import com.pathly.domain.shared.GeoBounds
 /**
  * キーワードや座標から場所（施設・地域）を探す。外部の地図サービスに問い合わせるので、オフライン・失敗時は空や null を返す。
  * **Unit of Work の中では呼ばない**（ロックを持ったまま通信しない → adr/0067）。

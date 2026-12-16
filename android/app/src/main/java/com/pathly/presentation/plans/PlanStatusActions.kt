@@ -1,13 +1,13 @@
 package com.pathly.presentation.plans
 
-import com.pathly.domain.model.Plan
-import com.pathly.domain.model.PlanActuals
-import com.pathly.domain.model.PlanCompletePrompt
-import com.pathly.domain.model.PlanCompletion
-import com.pathly.domain.model.PlanCompletionCheck
-import com.pathly.domain.model.PlanDetail
-import com.pathly.domain.model.PlanStatus
+import com.pathly.domain.plan.PlanStatus
+import com.pathly.domain.query.PlanActuals
+import com.pathly.domain.query.PlanCompletePrompt
+import com.pathly.domain.query.PlanCompletion
+import com.pathly.domain.query.PlanCompletionCheck
+import com.pathly.domain.query.PlanDetail
 import com.pathly.domain.query.PlanQueries
+import com.pathly.domain.query.PlanView
 import com.pathly.domain.usecase.PlanCompletionUseCase
 import com.pathly.domain.usecase.PlanEditUseCase
 import com.pathly.util.Logger
@@ -47,7 +47,7 @@ internal class PlanStatusActions(
   private val savedDetail = state.map { (it as? PlanDetailState.Loaded)?.edit?.saved }
 
   /** 日付のある保存済みの計画（日付の重なりを見るため。中止の計画は関係しない → docs/specs/plans.md の「計画の日付の重なり」）。 */
-  private val datedPlans: StateFlow<List<Plan>> = planQueries.observeDatedPlans()
+  private val datedPlans: StateFlow<List<PlanView>> = planQueries.observeDatedPlans()
     .map { plans -> plans.filter { it.status != PlanStatus.CANCELLED } }
     .stateIn(scope, SharingStarted.Eagerly, emptyList())
 
@@ -55,7 +55,7 @@ internal class PlanStatusActions(
    * 保存済みの計画の今の状態。結び付け・完了・中止で変わるので、保存済みの中身とは別に DB から見続ける。
    * 一度も保存していない計画は null。
    */
-  val savedPlan: StateFlow<Plan?> = savedDetail.map { it?.plan?.id ?: 0L }
+  val savedPlan: StateFlow<PlanView?> = savedDetail.map { it?.plan?.id ?: 0L }
     .distinctUntilChanged()
     .flatMapLatest { id -> if (id == 0L) flowOf(null) else planQueries.observePlan(id) }
     .stateIn(scope, SharingStarted.Eagerly, null)
@@ -91,13 +91,13 @@ internal class PlanStatusActions(
   }
 
   /** 中止を取り消すと日付が重なるほかの計画（無ければ null。保存済みの日付で見る）。 */
-  fun cancelUndoOverlap(): Plan? {
+  fun cancelUndoOverlap(): PlanView? {
     val plan = savedPlan.value?.takeIf { it.status == PlanStatus.CANCELLED } ?: return null
     return PlanActuals.overlappingPlan(plan, datedPlans.value)
   }
 
   /** 編集中の計画を [startDate] と [dayCount] にしたとき、日が重なるほかの保存済みの計画（無ければ null）。 */
-  fun overlappingPlan(startDate: LocalDate?, dayCount: Int): Plan? {
+  fun overlappingPlan(startDate: LocalDate?, dayCount: Int): PlanView? {
     val plan = edit?.detail?.plan ?: return null
     return PlanActuals.overlappingPlan(plan.copy(startDate = startDate, dayCount = dayCount), datedPlans.value)
   }

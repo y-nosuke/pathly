@@ -7,13 +7,13 @@ import com.pathly.data.local.dao.StopDao
 import com.pathly.data.local.entity.GpsPointEntity
 import com.pathly.data.local.entity.GpsTrackEntity
 import com.pathly.data.local.entity.SmoothedPointEntity
-import com.pathly.domain.model.GeoBounds
-import com.pathly.domain.model.GpsPoint
-import com.pathly.domain.model.GpsTrack
-import com.pathly.domain.model.PlaceCategoryFacet
-import com.pathly.domain.model.PlaceRegion
-import com.pathly.domain.model.TrackSegments
+import com.pathly.domain.place.PlaceCategoryFacet
+import com.pathly.domain.place.PlaceRegion
 import com.pathly.domain.query.TrackQueries
+import com.pathly.domain.query.TrackView
+import com.pathly.domain.shared.GeoBounds
+import com.pathly.domain.shared.GpsPoint
+import com.pathly.domain.shared.TrackSegments
 import com.pathly.util.Logger
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.catch
@@ -38,7 +38,7 @@ class RoomTrackQueries @Inject constructor(
    * 履歴一覧。**GPS点はロードしない**（点数は集計、距離は gps_tracks の焼き込み値）。
    * 以前は全経路の全点を読み込み、表示のたびに平滑化して距離を計算し直していた。
    */
-  override fun getAllTracks(): Flow<List<GpsTrack>> = combine(
+  override fun observeTracks(): Flow<List<TrackView>> = combine(
     gpsTrackDao.getTrackListRows(),
     stopDao.observeStopCountsByTrack(),
     stopDao.observeStopCategoriesByTrack(),
@@ -66,7 +66,7 @@ class RoomTrackQueries @Inject constructor(
       emit(emptyList()) // オフライン時は空リストを返す
     }
 
-  override fun getActiveTrackRealtime(): Flow<GpsTrack?> = gpsTrackDao.getActiveTrackWithPoints()
+  override fun observeActiveTrack(): Flow<TrackView?> = gpsTrackDao.getActiveTrackWithPoints()
     .map { trackWithPoints ->
       trackWithPoints?.let {
         val points = it.points.map { point -> point.toGpsPoint() }
@@ -83,7 +83,7 @@ class RoomTrackQueries @Inject constructor(
       emit(null)
     }
 
-  override suspend fun getTrackById(trackId: Long): GpsTrack? {
+  override suspend fun loadTrack(trackId: Long): TrackView? {
     return try {
       val trackEntity = gpsTrackDao.getTrackById(trackId) ?: run {
         logger.w("Track with ID $trackId not found")
@@ -111,7 +111,7 @@ class RoomTrackQueries @Inject constructor(
     }
   }
 
-  override suspend fun getActiveTrack(): GpsTrack? {
+  override suspend fun loadActiveTrack(): TrackView? {
     return try {
       val activeTrackEntity = gpsTrackDao.getActiveTrack() ?: run {
         logger.d("No active track found")
@@ -128,22 +128,22 @@ class RoomTrackQueries @Inject constructor(
   }
 
   // 範囲（座標）はログに出さない（docs/designs/logging.md）。件数だけ残す。
-  override suspend fun getFinishedTrackIdsInBounds(bounds: GeoBounds): Set<Long> {
+  override suspend fun loadFinishedTrackIdsIn(bounds: GeoBounds): Set<Long> {
     val ids = gpsTrackDao.getFinishedTrackIdsInBounds(bounds.south, bounds.west, bounds.north, bounds.east).toSet()
     logger.d("Found ${ids.size} tracks in the map bounds")
     return ids
   }
 
-  override suspend fun getDisplaySegments(trackId: Long): List<List<GpsPoint>>? {
+  override suspend fun loadDisplaySegments(trackId: Long): List<List<GpsPoint>>? {
     val saved = smoothedPointDao.getByTrack(trackId)
     if (saved.isNotEmpty()) return TrackSegments.split(saved.map { it.toGpsPoint() })
     // 保存済みが無い（記録中・古い経路）ときだけ、生の点を読んで計算する。
-    return getTrackById(trackId)?.smoothedSegments
+    return loadTrack(trackId)?.smoothedSegments
   }
 
-  override suspend fun finishedTrackIds(): List<Long> = gpsTrackDao.getFinishedTrackIds()
+  override suspend fun loadFinishedTrackIds(): List<Long> = gpsTrackDao.getFinishedTrackIds()
 
-  override suspend fun finishedTrackIdsWithoutDistance(): List<Long> = gpsTrackDao.getFinishedTrackIdsWithoutDistance()
+  override suspend fun loadFinishedTrackIdsWithoutDistance(): List<Long> = gpsTrackDao.getFinishedTrackIdsWithoutDistance()
 
   override suspend fun hasActiveTrack(): Boolean = gpsTrackDao.getActiveTrack() != null
 
@@ -154,7 +154,7 @@ class RoomTrackQueries @Inject constructor(
     pointCount: Int = points.size,
     stopCategories: Set<PlaceCategoryFacet> = emptySet(),
     stopRegions: Set<PlaceRegion> = emptySet(),
-  ): GpsTrack = GpsTrack(
+  ): TrackView = TrackView(
     id = this.id,
     startTime = this.startTime,
     endTime = this.endTime,

@@ -34,7 +34,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.pathly.R
-import com.pathly.domain.model.PlanHistoryLog
+import com.pathly.domain.query.PlanHistoryLog
 import com.pathly.ui.theme.PathlySpacing
 import com.pathly.ui.theme.PathlyTheme
 import java.time.LocalDate

@@ -1,15 +1,15 @@
 package com.pathly.presentation.plans
 
-import com.pathly.domain.model.GpsPoint
-import com.pathly.domain.model.GpsTrack
-import com.pathly.domain.model.PlanActuals
-import com.pathly.domain.model.PlanTrackLink
-import com.pathly.domain.model.PlanTrackSource
-import com.pathly.domain.model.Stop
+import com.pathly.domain.plan.PlanTrackSource
+import com.pathly.domain.query.PlanActuals
 import com.pathly.domain.query.PlanQueries
+import com.pathly.domain.query.PlanTrackLink
 import com.pathly.domain.query.RecordingQueries
 import com.pathly.domain.query.StopQueries
+import com.pathly.domain.query.StopView
 import com.pathly.domain.query.TrackQueries
+import com.pathly.domain.query.TrackView
+import com.pathly.domain.shared.GpsPoint
 import com.pathly.util.Logger
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
@@ -34,7 +34,7 @@ import java.time.ZoneId
 
 /** 計画に結び付いた経路の 1 本（詳細のシートの「実際のお出掛け」の行）。 */
 data class LinkedTrack(
-  val track: GpsTrack,
+  val track: TrackView,
   /** 結び付き方（記録の開始で選んだ・手で）。 */
   val source: PlanTrackSource,
 )
@@ -43,7 +43,7 @@ data class LinkedTrack(
  * 地図に出す実際の立ち寄り。[onRecording] は記録中の経路のもの、[live] は立ち寄り中（まだ確定していない）。
  * [number] は日ごとに着いた順の番号（1 から）、[date] は着いた日（端末の時刻帯）。
  */
-data class ActualStop(val stop: Stop, val onRecording: Boolean, val live: Boolean, val number: Int = 0, val date: LocalDate? = null)
+data class ActualStop(val stop: StopView, val onRecording: Boolean, val live: Boolean, val number: Int = 0, val date: LocalDate? = null)
 
 /** 日ごとに、着いた時刻の順に番号を振る（→ docs/specs/plans.md の「実際も見る」）。 */
 internal fun List<ActualStop>.numberedByDay(zone: ZoneId = ZoneId.systemDefault()): List<ActualStop> = map { it.copy(date = it.stop.arrivalTime.toInstant().atZone(zone).toLocalDate()) }
@@ -99,14 +99,14 @@ internal class PlanDetailActuals(
     .stateIn(scope, SharingStarted.WhileSubscribed(5_000), emptyMap())
 
   /** すべての経路（結び付ける画面の一覧と、結び付いた経路の名前・距離）。 */
-  val allTracks: StateFlow<List<GpsTrack>> = trackQueries.getAllTracks()
+  val allTracks: StateFlow<List<TrackView>> = trackQueries.observeTracks()
     .stateIn(scope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
   val state: StateFlow<PlanActualsState> = combine(
     links,
     planQueries.observeTrackStarts(),
     planQueries.observeTrackVisits(),
-    trackQueries.getAllTracks(),
+    trackQueries.observeTracks(),
     pendingLinks,
   ) { links, starts, visits, tracks, pending ->
     val byId = tracks.associateBy { it.id }
@@ -126,8 +126,8 @@ internal class PlanDetailActuals(
   }.stateIn(scope, SharingStarted.Eagerly, PlanActualsState())
 
   /** 記録中の経路（結び付いているときだけ）。記録の更新に合わせて線が伸びる。 */
-  val liveTrack: StateFlow<GpsTrack?> = state.map { it.recordingTrackId }.distinctUntilChanged().flatMapLatest { id ->
-    if (id == null) flowOf(null) else trackQueries.getActiveTrackRealtime().map { it?.takeIf { t -> t.id == id } }
+  val liveTrack: StateFlow<TrackView?> = state.map { it.recordingTrackId }.distinctUntilChanged().flatMapLatest { id ->
+    if (id == null) flowOf(null) else trackQueries.observeActiveTrack().map { it?.takeIf { t -> t.id == id } }
   }.stateIn(scope, SharingStarted.Eagerly, null)
 
   /**
@@ -135,10 +135,10 @@ internal class PlanDetailActuals(
    * 記録中の経路のものはいつも、過去の経路のものはレイヤーで「結び付いた経路」を重ねている間だけ出す（画面で絞る）。
    */
   val stops: StateFlow<List<ActualStop>> = state.map { it.linkedTrackIds to it.recordingTrackId }.distinctUntilChanged().flatMapLatest { (ids, recording) ->
-    val confirmed: Flow<List<Stop>> = if (ids.isEmpty()) {
+    val confirmed: Flow<List<StopView>> = if (ids.isEmpty()) {
       flowOf(emptyList())
     } else {
-      combine(ids.map { stopQueries.getStopsForTrack(it) }) { lists -> lists.flatMap { it } }
+      combine(ids.map { stopQueries.observeStopsOfTrack(it) }) { lists -> lists.flatMap { it } }
     }
     combine(confirmed, recordingQueries.observeCurrentStop()) { stops, live ->
       (
@@ -178,7 +178,7 @@ internal class PlanDetailActuals(
 
   private suspend fun loadLine(trackId: Long) {
     try {
-      val segments = withContext(computeDispatcher()) { trackQueries.getDisplaySegments(trackId) } ?: return
+      val segments = withContext(computeDispatcher()) { trackQueries.loadDisplaySegments(trackId) } ?: return
       _lines.update { it + (trackId to segments) }
     } catch (e: CancellationException) {
       throw e

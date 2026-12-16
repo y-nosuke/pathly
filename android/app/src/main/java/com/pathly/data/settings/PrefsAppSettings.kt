@@ -2,16 +2,16 @@ package com.pathly.data.settings
 
 import android.content.Context
 import androidx.core.content.edit
-import com.pathly.domain.model.GroupOpenState
-import com.pathly.domain.model.LocationAccuracy
-import com.pathly.domain.model.MapPlaceFilter
-import com.pathly.domain.model.MapSurface
-import com.pathly.domain.model.PlaceCategoryFacet
-import com.pathly.domain.model.PlaceGrouping
-import com.pathly.domain.model.StatsList
-import com.pathly.domain.model.ThemeMode
-import com.pathly.domain.model.TrackGrouping
+import com.pathly.domain.place.PlaceCategoryFacet
 import com.pathly.domain.settings.AppSettings
+import com.pathly.domain.settings.GroupOpenState
+import com.pathly.domain.settings.LocationAccuracy
+import com.pathly.domain.settings.MapPlaceFilter
+import com.pathly.domain.settings.MapSurface
+import com.pathly.domain.settings.PlaceGrouping
+import com.pathly.domain.settings.StatsList
+import com.pathly.domain.settings.ThemeMode
+import com.pathly.domain.settings.TrackGrouping
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow

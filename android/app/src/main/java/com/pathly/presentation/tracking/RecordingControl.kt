@@ -1,9 +1,9 @@
 package com.pathly.presentation.tracking
 
 import com.pathly.data.tracking.TrackingController
-import com.pathly.domain.model.GpsTrack
-import com.pathly.domain.model.PlanCompletePrompt
+import com.pathly.domain.query.PlanCompletePrompt
 import com.pathly.domain.query.TrackQueries
+import com.pathly.domain.query.TrackView
 import com.pathly.domain.shared.TrackId
 import com.pathly.domain.usecase.RecordingUseCase
 import com.pathly.presentation.common.failureMessage
@@ -32,9 +32,9 @@ data class RecordingControlState(
   val isLocationDisabled: Boolean = false,
   val currentLocation: LocationInfo? = null,
   val locationCount: Int = 0,
-  val currentTrack: GpsTrack? = null,
+  val currentTrack: TrackView? = null,
   // アプリ更新やクラッシュで中断され、再開/完了の確認待ちになっているトラック
-  val interruptedTrack: GpsTrack? = null,
+  val interruptedTrack: TrackView? = null,
   // 電池の最適化を無効化済みか（バックグラウンド記録の安定性に影響）。既定はtrueで案内を出さない
   val isIgnoringBatteryOptimizations: Boolean = true,
 )
@@ -116,7 +116,7 @@ class RecordingControl(
    * 画面の初期化時と、予期せぬ切断からの復帰判定で共用する。
    */
   private suspend fun reconcileTrackingState() {
-    val activeTrack = trackQueries.getActiveTrack()
+    val activeTrack = trackQueries.loadActiveTrack()
     // サービスの実際の状態を読み直す（記録中なら接続も張り直す）。
     val serviceTracking = trackingController.reattach()
 
@@ -279,7 +279,7 @@ class RecordingControl(
 
   private fun observeActiveTrack() {
     scope.launch {
-      trackQueries.getActiveTrackRealtime().collect { activeTrack ->
+      trackQueries.observeActiveTrack().collect { activeTrack ->
         _state.update { it.copy(currentTrack = activeTrack, currentTrackId = activeTrack?.id) }
       }
     }

@@ -3,7 +3,7 @@ package com.pathly.presentation.tracking
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.pathly.data.tracking.TrackingController
-import com.pathly.domain.model.PlanCompletePrompt
+import com.pathly.domain.query.PlanCompletePrompt
 import com.pathly.domain.shared.TrackId
 import com.pathly.domain.usecase.PlanCompletionUseCase
 import com.pathly.util.Logger

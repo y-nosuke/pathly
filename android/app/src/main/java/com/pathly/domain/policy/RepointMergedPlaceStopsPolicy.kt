@@ -25,7 +25,7 @@ class RepointMergedPlaceStopsPolicy @Inject constructor(
 
   override suspend fun on(event: DomainEvent, scope: UnitOfWorkScope) {
     val merged = event as PlaceMerged
-    val trackIds = stops.tracksWithStopsAt(merged.placeId)
+    val trackIds = stops.loadTracksWithStopsAt(merged.placeId)
     if (trackIds.isEmpty()) return
     var moved = 0
     for (track in scope.loadAll(tracks, trackIds)) {

@@ -68,7 +68,7 @@ class ResolvePlaceNameUseCaseTest {
 
   private class FakeNameQueries : PlaceNameQueries {
     val byTrack = mutableMapOf<TrackId, List<PlaceId>>()
-    override suspend fun placesWithoutFacility(trackId: TrackId): List<PlaceId> = byTrack[trackId].orEmpty()
+    override suspend fun loadPlacesWithoutFacility(trackId: TrackId): List<PlaceId> = byTrack[trackId].orEmpty()
   }
 
   /** 名前をまだ引いていない場所 [id] と、そのアウトボックスのイベントを置く。 */

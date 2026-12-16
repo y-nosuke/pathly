@@ -8,8 +8,8 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextInput
 import androidx.test.ext.junit.runners.AndroidJUnit4
-import com.pathly.domain.model.PlanItem
-import com.pathly.domain.model.PlanPlace
+import com.pathly.domain.query.PlanItemView
+import com.pathly.domain.query.PlanPlace
 import com.pathly.ui.theme.PathlyAndroidTheme
 import org.junit.Assert.assertEquals
 import org.junit.Rule
@@ -25,7 +25,7 @@ class PlanItemDialogTest {
 
   private var saved: String? = null
 
-  private fun setDialog(item: PlanItem?) {
+  private fun setDialog(item: PlanItemView?) {
     composeTestRule.setContent {
       PathlyAndroidTheme {
         PlanItemDialog(item = item, onSave = { title, _, _, _ -> saved = title }, onDismiss = {})
@@ -33,7 +33,7 @@ class PlanItemDialogTest {
     }
   }
 
-  private fun item(place: PlanPlace?, title: String?) = PlanItem(
+  private fun item(place: PlanPlace?, title: String?) = PlanItemView(
     id = 1,
     planId = 1,
     dayIndex = 0,

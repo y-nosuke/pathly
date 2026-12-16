@@ -24,9 +24,9 @@ import com.google.maps.android.compose.MapProperties
 import com.google.maps.android.compose.MapUiSettings
 import com.google.maps.android.compose.MarkerState
 import com.pathly.R
-import com.pathly.domain.model.GpsTrack
-import com.pathly.domain.model.PlanDetail
-import com.pathly.domain.model.RegisteredPlace
+import com.pathly.domain.query.PlanDetail
+import com.pathly.domain.query.RegisteredPlace
+import com.pathly.domain.query.TrackView
 import com.pathly.presentation.common.LIST_SEPARATOR
 import com.pathly.presentation.common.MapControls
 import com.pathly.presentation.common.MapMarker
@@ -135,7 +135,7 @@ internal fun PlanDetailCameraEffects(
   screen: PlanDetailScreenState,
   shown: PlanMapShown,
   fitKey: String,
-  liveTrack: GpsTrack?,
+  liveTrack: TrackView?,
   /** 経路 [trackId] の線の点（読み終えていなければ空）。読むたびに今の値を返す（線を読み終えるのを待つため）。 */
   trackPointsOf: (trackId: Long) -> List<LatLng>,
 ) {

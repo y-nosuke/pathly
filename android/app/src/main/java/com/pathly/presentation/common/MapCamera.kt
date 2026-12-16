@@ -23,8 +23,7 @@ import com.google.android.gms.maps.model.LatLngBounds
 import com.google.android.gms.tasks.CancellationTokenSource
 import com.google.maps.android.compose.CameraPositionState
 import com.google.maps.android.compose.rememberCameraPositionState
-import com.pathly.domain.model.GeoBounds
-
+import com.pathly.domain.shared.GeoBounds
 /** 地図の既定の位置（東京駅）。現在地も、寄せる範囲もまだ無いときに出す。 */
 internal val DefaultMapLocation = LatLng(35.6762, 139.6503)
 

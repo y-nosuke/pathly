@@ -1,8 +1,8 @@
 package com.pathly.domain.usecase
 
 import com.pathly.domain.gateway.PlaceRegionLookup
-import com.pathly.domain.model.PlaceRegion
 import com.pathly.domain.place.FakePlaceRepository
+import com.pathly.domain.place.PlaceRegion
 import com.pathly.domain.place.ResolvePlaceRegion
 import com.pathly.domain.place.testPlace
 import com.pathly.domain.shared.Coordinate

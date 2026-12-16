@@ -49,10 +49,10 @@ class RecycleUnusedPlacesPolicy @Inject constructor(
     val loaded = scope.loadAll(places, placeIds)
     if (loaded.isEmpty()) return
     val ids = loaded.map { it.id }
-    val facts = stops.stopsOf(ids)
-    val inPlans = plans.placesInPlans(ids)
+    val facts = stops.loadStopsOf(ids)
+    val inPlans = plans.loadPlacesInPlans(ids)
     // 記録中の滞在が使っている場所は、まだ立ち寄りの行が無くても使われている（消すと外部キーの違反になる）。
-    val held = recordings.heldPlaces(ids)
+    val held = recordings.loadHeldPlaces(ids)
     var recycled = 0
     for (place in loaded) {
       val placeStops = (facts[place.id] ?: PlaceStops.NONE).let { f ->

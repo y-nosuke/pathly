@@ -1,7 +1,7 @@
 package com.pathly.presentation.plans
 
-import com.pathly.domain.model.Place
-import com.pathly.domain.model.Stop
+import com.pathly.domain.query.PlaceView
+import com.pathly.domain.query.StopView
 import org.junit.Assert.assertEquals
 import org.junit.Test
 import java.time.LocalDate
@@ -16,7 +16,7 @@ class ActualStopNumberingTest {
   private fun at(day: LocalDate, hour: Int) = Date.from(day.atTime(hour, 0).atZone(zone).toInstant())
 
   private fun stop(id: Long, arrival: Date, trackId: Long = 1L) = ActualStop(
-    Stop(id, Place(id, "場所$id", 35.0, 135.0, null, null, null, null, null, Date(0), Date(0)), trackId, arrival, arrival),
+    StopView(id, PlaceView(id, "場所$id", 35.0, 135.0, null, null, null, null, null, Date(0), Date(0)), trackId, arrival, arrival),
     onRecording = false,
     live = false,
   )

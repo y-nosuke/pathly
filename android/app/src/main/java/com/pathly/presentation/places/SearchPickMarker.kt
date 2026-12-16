@@ -8,9 +8,9 @@ import com.google.android.gms.maps.model.LatLng
 import com.google.maps.android.compose.GoogleMapComposable
 import com.google.maps.android.compose.MarkerState
 import com.pathly.R
-import com.pathly.domain.model.PlaceSearchResult
-import com.pathly.domain.model.RegisteredPlace
-import com.pathly.domain.model.SameFacilityPlace
+import com.pathly.domain.place.PlaceSearchResult
+import com.pathly.domain.query.RegisteredPlace
+import com.pathly.domain.query.SameFacilityPlace
 import com.pathly.presentation.common.MapInfoWindowState
 import com.pathly.presentation.common.MapMarker
 import com.pathly.presentation.common.MapPinMarker

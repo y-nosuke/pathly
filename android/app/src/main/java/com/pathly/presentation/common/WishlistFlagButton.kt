@@ -7,7 +7,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.painterResource
 import com.pathly.R
-import com.pathly.domain.model.WishlistFlag
+import com.pathly.domain.query.WishlistFlag
 import com.pathly.ui.theme.PathlyTheme
 
 /**

@@ -3,35 +3,35 @@ package com.pathly.presentation.history
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.pathly.data.tracking.TrackingController
+import com.pathly.domain.gateway.PlacePrediction
 import com.pathly.domain.gateway.PlaceSearch
-import com.pathly.domain.model.GpsTrack
-import com.pathly.domain.model.MapPlaceFilter
-import com.pathly.domain.model.MapSurface
-import com.pathly.domain.model.NearbyRegisterPrompt
-import com.pathly.domain.model.NearbyStopPrompt
-import com.pathly.domain.model.PlaceListItem
-import com.pathly.domain.model.PlacePrediction
-import com.pathly.domain.model.PlaceSearchResult
-import com.pathly.domain.model.PlaceVisit
-import com.pathly.domain.model.PlaceWithDistance
-import com.pathly.domain.model.Priority
-import com.pathly.domain.model.RegisteredPlace
-import com.pathly.domain.model.SameFacilityPending
-import com.pathly.domain.model.SameFacilityPlace
-import com.pathly.domain.model.Stop
-import com.pathly.domain.model.StopCandidate
+import com.pathly.domain.place.PlaceSearchResult
+import com.pathly.domain.place.Priority
+import com.pathly.domain.query.PlaceListItem
 import com.pathly.domain.query.PlaceQueries
+import com.pathly.domain.query.PlaceVisit
+import com.pathly.domain.query.PlaceWithDistance
 import com.pathly.domain.query.RecordingQueries
+import com.pathly.domain.query.RegisteredPlace
+import com.pathly.domain.query.SameFacilityPending
+import com.pathly.domain.query.SameFacilityPlace
 import com.pathly.domain.query.StopQueries
+import com.pathly.domain.query.StopView
 import com.pathly.domain.query.TrackQueries
+import com.pathly.domain.query.TrackView
 import com.pathly.domain.settings.AppSettings
+import com.pathly.domain.settings.MapPlaceFilter
+import com.pathly.domain.settings.MapSurface
 import com.pathly.domain.usecase.AddManualStopUseCase
 import com.pathly.domain.usecase.DetectMissingStopsUseCase
 import com.pathly.domain.usecase.LiveStopUseCase
 import com.pathly.domain.usecase.PlaceEditUseCase
 import com.pathly.domain.usecase.ResolvePlaceNameUseCase
+import com.pathly.domain.usecase.StopCandidate
 import com.pathly.domain.usecase.StopEditUseCase
 import com.pathly.domain.usecase.TrackEditUseCase
+import com.pathly.presentation.common.NearbyRegisterPrompt
+import com.pathly.presentation.common.NearbyStopPrompt
 import com.pathly.presentation.common.failureMessage
 import com.pathly.presentation.places.PlaceDeleteUndo
 import com.pathly.presentation.places.PlaceEditActions
@@ -84,8 +84,8 @@ class TrackDetailViewModel @Inject constructor(
   private val trackingController: TrackingController,
 ) : ViewModel() {
 
-  private val _stops = MutableStateFlow<List<Stop>>(emptyList())
-  val stops: StateFlow<List<Stop>> = _stops.asStateFlow()
+  private val _stops = MutableStateFlow<List<StopView>>(emptyList())
+  val stops: StateFlow<List<StopView>> = _stops.asStateFlow()
 
   /** 「登録済みの場所」を地図に出すか（履歴詳細の画面別トグル）。 */
   val showRegisteredPlaces: StateFlow<Boolean> =
@@ -117,8 +117,8 @@ class TrackDetailViewModel @Inject constructor(
   }
 
   // 保存済みの補正後点列を反映したトラック。読み込み時に一度だけ設定する。
-  private val _displayTrack = MutableStateFlow<GpsTrack?>(null)
-  val displayTrack: StateFlow<GpsTrack?> = _displayTrack.asStateFlow()
+  private val _displayTrack = MutableStateFlow<TrackView?>(null)
+  val displayTrack: StateFlow<TrackView?> = _displayTrack.asStateFlow()
 
   // 削除失敗などの一時メッセージ（表示したらクリアする）。
   private val _message = MutableStateFlow<String?>(null)
@@ -134,7 +134,7 @@ class TrackDetailViewModel @Inject constructor(
    * 記録中に開いたときの「立ち寄り中（ライブ）」。表示中のトラックが記録中の当該トラックのときだけ流す
    * （他トラックを開いていれば null）。地図にだけ出す（一覧・保存には出さない）。
    */
-  val currentStop: StateFlow<Stop?> = combine(recordingQueries.observeCurrentStop(), loadedTrackId) { stop, id ->
+  val currentStop: StateFlow<StopView?> = combine(recordingQueries.observeCurrentStop(), loadedTrackId) { stop, id ->
     stop?.takeIf { it.trackId == id }
   }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
 
@@ -197,21 +197,21 @@ class TrackDetailViewModel @Inject constructor(
     // 開いても検出はしない。保存済みの立ち寄りと補正後軌跡を表示するだけ。
     trackJob?.cancel()
     trackJob = viewModelScope.launch {
-      val track = trackQueries.getTrackById(trackId)
+      val track = trackQueries.loadTrack(trackId)
       _displayTrack.value = track
       if (track?.isActive != true) return@launch
       // 記録中の経路は、記録の更新（点が増える・名前が変わる）に合わせて読み直す。開いた時点のままだと、記録を始めて
       // すぐ開いたときに点が 2 つ未満のまま残り、「地図で指して追加」が押せない・線や距離が伸びない。
       // 記録が終わったら、保存済みの補正後の形で読み直す。
-      trackQueries.getActiveTrackRealtime()
+      trackQueries.observeActiveTrack()
         .takeWhile { it?.id == trackId }
         .collect { _displayTrack.value = it }
-      _displayTrack.value = trackQueries.getTrackById(trackId)
+      _displayTrack.value = trackQueries.loadTrack(trackId)
     }
 
     collectJob?.cancel()
     collectJob = viewModelScope.launch {
-      stopQueries.getStopsForTrack(trackId).collect { _stops.value = it }
+      stopQueries.observeStopsOfTrack(trackId).collect { _stops.value = it }
     }
   }
 

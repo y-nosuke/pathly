@@ -1,16 +1,16 @@
 package com.pathly.presentation.history
 
 import androidx.lifecycle.SavedStateHandle
-import com.pathly.domain.model.GpsTrack
-import com.pathly.domain.model.GroupOpenState
-import com.pathly.domain.model.PlaceCategoryFacet
-import com.pathly.domain.model.PlaceRegion
-import com.pathly.domain.model.RegionCount
-import com.pathly.domain.model.RegionKey
-import com.pathly.domain.model.TrackGrouping
-import com.pathly.domain.model.categoryFacetCounts
-import com.pathly.domain.model.matchesAnyOf
-import com.pathly.domain.model.regionCounts
+import com.pathly.domain.place.PlaceCategoryFacet
+import com.pathly.domain.place.PlaceRegion
+import com.pathly.domain.place.RegionCount
+import com.pathly.domain.place.RegionKey
+import com.pathly.domain.place.categoryFacetCounts
+import com.pathly.domain.place.matchesAnyOf
+import com.pathly.domain.place.regionCounts
+import com.pathly.domain.query.TrackView
+import com.pathly.domain.settings.GroupOpenState
+import com.pathly.domain.settings.TrackGrouping
 import com.pathly.presentation.common.ListGroupRow
 import com.pathly.presentation.common.ListMapMode
 import com.pathly.presentation.common.flattenGroups
@@ -70,8 +70,8 @@ enum class TrackSort(
 }
 
 data class HistoryState(
-  val tracks: List<GpsTrack> = emptyList(),
-  val activeTrack: GpsTrack? = null,
+  val tracks: List<TrackView> = emptyList(),
+  val activeTrack: TrackView? = null,
   // 絞り込みは5軸独立（お気に入り / 命名 / 立ち寄り / 業種 / 地域）。業種・地域以外はそれぞれ3状態。
   val favoriteFilter: TrackFavoriteFilter = TrackFavoriteFilter.ANY,
   val namedFilter: TrackNamedFilter = TrackNamedFilter.ANY,
@@ -135,13 +135,13 @@ data class HistoryState(
     get() = regionCounts(tracks, ::regionsOf) { matchesBase(it) && categoryOk(it) }
 
   /** 現在の絞り込み・並べ替えを適用した経路一覧。 */
-  val visibleTracks: List<GpsTrack>
+  val visibleTracks: List<TrackView>
     get() {
       val filtered = tracks.filter { matchesBase(it) && categoryOk(it) && regionOk(it) }
 
       // 各軸は昇順の比較器で定義し、降順ならまとめて反転する。
       // 元の tracks は開始が新しい順なので、同値のときはその並び（＝安定ソート）を保つ。
-      val ascending: Comparator<GpsTrack> = when (sort) {
+      val ascending: Comparator<TrackView> = when (sort) {
         TrackSort.DATE -> compareBy { it.startTime }
 
         TrackSort.STOP_COUNT -> compareBy { it.stopCount }
@@ -165,11 +165,11 @@ data class HistoryState(
    * 名前の検索中は、当たった経路が見えるよう（残ったまとまりはどれも当たった経路を含む）すべて開いて見せる。
    * 覚えている開閉（[groupOpenState]）は変えないので、検索語を消すと元に戻る。
    */
-  val listRows: List<ListGroupRow<GpsTrack>>
+  val listRows: List<ListGroupRow<TrackView>>
     get() = listRowsOf(visibleTracks)
 
   /** [listRows] を、もう求めてある [visibleTracks]（[tracks]）から作る（絞り込み・並べ替えを 2 度やらないため）。 */
-  fun listRowsOf(tracks: List<GpsTrack>): List<ListGroupRow<GpsTrack>> {
+  fun listRowsOf(tracks: List<TrackView>): List<ListGroupRow<TrackView>> {
     if (grouping == TrackGrouping.NONE) return tracks.map { ListGroupRow.Item(it, depth = 0, key = it.id) }
     val newestFirst = sort != TrackSort.DATE || sortDescending
     val defaultOpen = defaultOpenMonthKeys(tracks)
@@ -181,12 +181,12 @@ data class HistoryState(
   /** [key] のまとまりがいま開いているか（押して変えていなければ、いちばん新しい年と月だけ開いている）。 */
   fun isGroupOpen(key: String): Boolean = groupOpenState.isOpen(key, openByDefault = key in defaultOpenMonthKeys(visibleTracks))
 
-  private fun categoryOk(track: GpsTrack): Boolean = categoryFilter.isEmpty() || track.stopCategories.any { it in categoryFilter }
+  private fun categoryOk(track: TrackView): Boolean = categoryFilter.isEmpty() || track.stopCategories.any { it in categoryFilter }
 
-  private fun regionOk(track: GpsTrack): Boolean = regionFilter.matchesAnyOf(regionsOf(track))
+  private fun regionOk(track: TrackView): Boolean = regionFilter.matchesAnyOf(regionsOf(track))
 
   /** 業種・地域以外の絞り込み（お気に入り・命名・立ち寄り・名前の検索）に合うか。 */
-  private fun matchesBase(track: GpsTrack): Boolean {
+  private fun matchesBase(track: TrackView): Boolean {
     val favoriteOk = when (favoriteFilter) {
       TrackFavoriteFilter.ANY -> true
       TrackFavoriteFilter.FAVORITE -> track.isFavorite
@@ -208,13 +208,13 @@ data class HistoryState(
 }
 
 /** 経路の地域（立ち寄った場所の地域）。立ち寄りの無い経路は場所が分からないので地域不明に入れる。 */
-private fun regionsOf(track: GpsTrack): Set<PlaceRegion> = track.stopRegions.ifEmpty { setOf(PlaceRegion.UNKNOWN) }
+private fun regionsOf(track: TrackView): Set<PlaceRegion> = track.stopRegions.ifEmpty { setOf(PlaceRegion.UNKNOWN) }
 
 /** 一覧のカードの見出し（名前。未命名なら日付）。名前の検索はこれに当てる。 */
-internal fun listTitleOf(track: GpsTrack): String = track.name?.takeIf { track.hasName } ?: DateFormatters.shortDate(track.startTime)
+internal fun listTitleOf(track: TrackView): String = track.name?.takeIf { track.hasName } ?: DateFormatters.shortDate(track.startTime)
 
 /** 経路の所要時間（ミリ秒）。終了時刻が無ければ 0（並べ替えの安定用）。 */
-internal fun durationMillisOf(track: GpsTrack): Long = track.endTime?.let { it.time - track.startTime.time }?.coerceAtLeast(0L) ?: 0L
+internal fun durationMillisOf(track: TrackView): Long = track.endTime?.let { it.time - track.startTime.time }?.coerceAtLeast(0L) ?: 0L
 
 private const val KEY_FAVORITE = "history.favoriteFilter"
 private const val KEY_NAMED = "history.namedFilter"

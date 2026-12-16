@@ -31,13 +31,13 @@ class FakeTrackRepository : TrackRepository {
   operator fun get(id: Long): Track? = stored[TrackId(id)]?.copy()
 
   /** [trackId] の今の立ち寄り（到着順）。 */
-  fun stopsOf(trackId: Long): List<Stop> = stored[TrackId(trackId)]?.stops.orEmpty().sortedBy { it.period.arrival }
+  fun loadStopsOf(trackId: Long): List<Stop> = stored[TrackId(trackId)]?.stops.orEmpty().sortedBy { it.period.arrival }
 
   /** 全部の経路の立ち寄り。 */
   fun allStops(): List<Stop> = stored.values.flatMap { it.stops }
 
   /** [placeId] の場所の立ち寄りがある経路。 */
-  fun tracksWithStopsAt(placeId: PlaceId): List<TrackId> = stored.values.filter { t -> t.stops.any { it.placeId == placeId } }.mapNotNull { it.id }
+  fun loadTracksWithStopsAt(placeId: PlaceId): List<TrackId> = stored.values.filter { t -> t.stops.any { it.placeId == placeId } }.mapNotNull { it.id }
 
   /** テストの前提として置く（id の無い立ち寄りには id を振る）。 */
   fun put(track: Track) {
@@ -77,14 +77,14 @@ class FakeTrackRepository : TrackRepository {
 
 /** [FakeTrackRepository] の立ち寄りから、場所の集約が判断に使う事実を読む（本物と同じく、今保存されている立ち寄りを見る）。 */
 class TrackBackedPlaceStopsQueries(private val tracks: FakeTrackRepository) : PlaceStopsQueries {
-  override suspend fun stopsOf(placeIds: Collection<PlaceId>): Map<PlaceId, PlaceStops> {
+  override suspend fun loadStopsOf(placeIds: Collection<PlaceId>): Map<PlaceId, PlaceStops> {
     val all = tracks.allStops()
     return placeIds.associateWith { pid ->
       PlaceStops(all.filter { it.placeId == pid }.map { StopFact(checkNotNull(it.id), it.period.arrival) })
     }
   }
 
-  override suspend fun tracksWithStopsAt(placeId: PlaceId): List<TrackId> = tracks.tracksWithStopsAt(placeId)
+  override suspend fun loadTracksWithStopsAt(placeId: PlaceId): List<TrackId> = tracks.loadTracksWithStopsAt(placeId)
 }
 
 /** 受けたイベントを覚えるだけのポリシー（どの操作がどのイベントを出したかを確かめる）。 */

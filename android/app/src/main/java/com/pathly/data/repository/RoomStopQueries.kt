@@ -1,8 +1,8 @@
 package com.pathly.data.repository
 
 import com.pathly.data.local.dao.StopDao
-import com.pathly.domain.model.Stop
 import com.pathly.domain.query.StopQueries
+import com.pathly.domain.query.StopView
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
 import javax.inject.Inject
@@ -14,5 +14,5 @@ class RoomStopQueries @Inject constructor(
   private val stopDao: StopDao,
 ) : StopQueries {
 
-  override fun getStopsForTrack(trackId: Long): Flow<List<Stop>> = stopDao.getStopsWithPlaceByTrack(trackId).map { list -> list.map { it.toStop() } }
+  override fun observeStopsOfTrack(trackId: Long): Flow<List<StopView>> = stopDao.getStopsWithPlaceByTrack(trackId).map { list -> list.map { it.toStop() } }
 }

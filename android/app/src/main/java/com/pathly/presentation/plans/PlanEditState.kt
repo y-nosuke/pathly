@@ -1,11 +1,11 @@
 package com.pathly.presentation.plans
 
-import com.pathly.domain.model.PlanDetail
-import com.pathly.domain.model.PlanPlace
-import com.pathly.domain.model.StoredPlanDraft
-import com.pathly.domain.model.newPlanDetail
-import com.pathly.domain.model.sameContentAs
-import com.pathly.domain.model.withDates
+import com.pathly.domain.query.PlanDetail
+import com.pathly.domain.query.PlanPlace
+import com.pathly.domain.query.StoredPlanDraft
+import com.pathly.domain.query.newPlanDetail
+import com.pathly.domain.query.sameContentAs
+import com.pathly.domain.query.withDates
 import java.time.LocalDate
 import java.util.Date
 

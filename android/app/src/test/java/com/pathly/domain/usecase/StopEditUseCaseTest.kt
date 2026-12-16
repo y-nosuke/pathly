@@ -1,17 +1,15 @@
 package com.pathly.domain.usecase
 
-import com.pathly.domain.model.DetectedStop
-import com.pathly.domain.model.PlaceSearchResult
-import com.pathly.domain.model.PlaceSource
-import com.pathly.domain.model.Priority
-import com.pathly.domain.model.StopCandidate
-import com.pathly.domain.model.WishFulfillmentSource
 import com.pathly.domain.place.FacilityLink
 import com.pathly.domain.place.FakePlaceRepository
 import com.pathly.domain.place.Place
+import com.pathly.domain.place.PlaceSearchResult
+import com.pathly.domain.place.PlaceSource
+import com.pathly.domain.place.Priority
 import com.pathly.domain.place.ResolvePlaceName
 import com.pathly.domain.place.Wish
 import com.pathly.domain.place.WishFulfillment
+import com.pathly.domain.place.WishFulfillmentSource
 import com.pathly.domain.place.testPlace
 import com.pathly.domain.place.testPlaceAllocation
 import com.pathly.domain.plan.FakePlanDraftRepository
@@ -20,6 +18,7 @@ import com.pathly.domain.plan.FakePlanRepository
 import com.pathly.domain.policy.ReconcileWishesPolicy
 import com.pathly.domain.policy.RecycleUnusedPlacesPolicy
 import com.pathly.domain.policy.RequestPlaceNamePolicy
+import com.pathly.domain.recording.DetectedStop
 import com.pathly.domain.recording.FakeRecordingQueries
 import com.pathly.domain.recording.FakeRecordingRepository
 import com.pathly.domain.shared.Coordinate
@@ -101,7 +100,7 @@ class StopEditUseCaseTest {
     val added = useCase.addCandidates(1L, listOf(candidate(arrivalMin = 90)))
 
     assertEquals(1, added)
-    val stop = tracks.stopsOf(1L).single()
+    val stop = tracks.loadStopsOf(1L).single()
     assertEquals(PlaceId(10), stop.placeId)
     assertEquals(listOf(StopsChanged(setOf(PlaceId(10)))), stopsChanged())
     // 入れた後の立ち寄りで「行った」になる（→ adr/0036）。
@@ -129,7 +128,7 @@ class StopEditUseCaseTest {
 
     useCase.reassign(1L, 1L, chosen = facility(), customName = null)
 
-    assertEquals(PlaceId(20), tracks.stopsOf(1L).single().placeId)
+    assertEquals(PlaceId(20), tracks.loadStopsOf(1L).single().placeId)
     assertEquals(listOf(StopsChanged(setOf(PlaceId(10), PlaceId(20)))), stopsChanged())
     // 終わらせた立ち寄りがほかの場所へ移ったので、行きたいに戻る（→ adr/0065）。
     assertTrue(places[10]!!.fulfillments.isEmpty())
@@ -146,7 +145,7 @@ class StopEditUseCaseTest {
 
     // 名前だけなら、前の場所のアンカーで新しい場所を作る（座標で寄せない）。
     val created = checkNotNull(places[30])
-    assertEquals(PlaceId(30), tracks.stopsOf(1L).single().placeId)
+    assertEquals(PlaceId(30), tracks.loadStopsOf(1L).single().placeId)
     assertEquals("売店", created.name?.value)
     assertEquals(PlaceSource.USER, created.source)
     assertEquals(places.all.first { it.id == PlaceId(30) }.anchor, testPlace(10).anchor)
@@ -169,7 +168,7 @@ class StopEditUseCaseTest {
 
     useCase.changePeriod(1L, 1L, Date.from(at(30)), Date.from(at(40)))
 
-    assertEquals(StayPeriod(at(30), at(40)), tracks.stopsOf(1L).single().period)
+    assertEquals(StayPeriod(at(30), at(40)), tracks.loadStopsOf(1L).single().period)
     assertEquals(listOf(StopsChanged(setOf(PlaceId(10)))), stopsChanged())
     // 到着が入れた日時より前になったので、その立ち寄りではもう「行った」にならない（→ adr/0065）。
     assertEquals(at(60), places[10]?.wish?.wishedAt)
@@ -179,14 +178,14 @@ class StopEditUseCaseTest {
   fun changePeriod_sameArrivalAndDeparture_isSaved() = runTest {
     tracks.put(testTrack(stops = listOf(testStop(1, 10, arrivalMin = 90))))
     useCase.changePeriod(1L, 1L, Date.from(at(95)), Date.from(at(95)))
-    assertEquals(StayPeriod(at(95), at(95)), tracks.stopsOf(1L).single().period)
+    assertEquals(StayPeriod(at(95), at(95)), tracks.loadStopsOf(1L).single().period)
   }
 
   @Test
   fun changePeriod_arrivalAfterDeparture_isIgnored() = runTest {
     tracks.put(testTrack(stops = listOf(testStop(1, 10, arrivalMin = 90))))
     useCase.changePeriod(1L, 1L, Date.from(at(100)), Date.from(at(95)))
-    assertEquals(StayPeriod(at(90), at(100)), tracks.stopsOf(1L).single().period)
+    assertEquals(StayPeriod(at(90), at(100)), tracks.loadStopsOf(1L).single().period)
     assertEquals(0, tracks.saveCount)
   }
 
@@ -194,9 +193,9 @@ class StopEditUseCaseTest {
   fun editNote_savesWithoutStopsChanged() = runTest {
     tracks.put(testTrack(stops = listOf(testStop(1, 10, arrivalMin = 90))))
     useCase.editNote(1L, 1L, "  夕飯 ")
-    assertEquals("夕飯", tracks.stopsOf(1L).single().note?.value)
+    assertEquals("夕飯", tracks.loadStopsOf(1L).single().note?.value)
     useCase.editNote(1L, 1L, "   ")
-    assertNull(tracks.stopsOf(1L).single().note)
+    assertNull(tracks.loadStopsOf(1L).single().note)
     assertTrue(stopsChanged().isEmpty())
   }
 
@@ -217,7 +216,7 @@ class StopEditUseCaseTest {
 
     assertEquals(1L, result.result.survivingStopId)
     assertEquals(2, result.result.mergedCount)
-    assertEquals(listOf(StopId(1), StopId(3)), tracks.stopsOf(1L).map { it.id })
+    assertEquals(listOf(StopId(1), StopId(3)), tracks.loadStopsOf(1L).map { it.id })
     assertEquals(listOf(StopId(1), StopId(3)), places[10]!!.fulfillments.map { it.stopId })
     assertEquals(listOf(StopsChanged(setOf(PlaceId(10)))), stopsChanged())
   }
@@ -233,12 +232,12 @@ class StopEditUseCaseTest {
   fun merge_thenUndo_restoresAbsorbedStopAndSurvivor() = runTest {
     tracks.put(testTrack(stops = listOf(testStop(1, 10, arrivalMin = 70, note = "a"), testStop(2, 10, arrivalMin = 80, note = "b"))))
     places.put(fulfilledPlace(10, stopId = 2, arrivalMin = 80))
-    val before = tracks.stopsOf(1L)
+    val before = tracks.loadStopsOf(1L)
 
     val merged = useCase.merge(1L, listOf(1L, 2L))!!
     assertTrue(useCase.undo(merged.undoToken))
 
-    assertEquals(before, tracks.stopsOf(1L))
+    assertEquals(before, tracks.loadStopsOf(1L))
     assertEquals(StopId(2), places[10]!!.fulfillments.single().stopId)
   }
 
@@ -254,7 +253,7 @@ class StopEditUseCaseTest {
     val result = useCase.delete(1L, listOf(1L, 2L)).result
 
     assertEquals(2, result.stopsDeleted)
-    assertEquals(listOf(StopId(3)), tracks.stopsOf(1L).map { it.id })
+    assertEquals(listOf(StopId(3)), tracks.loadStopsOf(1L).map { it.id })
     assertEquals(listOf(StopsChanged(setOf(PlaceId(10), PlaceId(20)))), stopsChanged())
     // 消した立ち寄りで終わった行きたいは戻る（→ adr/0065）。
     assertEquals(at(60), places[10]?.wish?.wishedAt)
@@ -268,13 +267,13 @@ class StopEditUseCaseTest {
     tracks.put(testTrack(stops = listOf(testStop(1, 10, arrivalMin = 90), testStop(2, 20, arrivalMin = 120))))
     places.put(fulfilledPlace(10, stopId = 1, arrivalMin = 90))
     places.put(testPlace(20).withSource(PlaceSource.DETECTED))
-    val stopsBefore = tracks.stopsOf(1L)
+    val stopsBefore = tracks.loadStopsOf(1L)
     val place10Before = places[10]!!.fulfillments
 
     val deleted = useCase.delete(1L, listOf(1L, 2L))
     assertTrue(useCase.undo(deleted.undoToken))
 
-    assertEquals("立ち寄りは元の id のまま戻る", stopsBefore, tracks.stopsOf(1L))
+    assertEquals("立ち寄りは元の id のまま戻る", stopsBefore, tracks.loadStopsOf(1L))
     assertEquals("行きたいの履歴も消す前に戻る", place10Before, places[10]!!.fulfillments)
     assertNull(places[10]!!.wish)
     assertNotNull("片付けた場所も戻る", places[20])
@@ -288,7 +287,7 @@ class StopEditUseCaseTest {
     useCase.addCandidates(1L, listOf(candidate(arrivalMin = 300)))
 
     assertFalse(useCase.undo(deleted.undoToken))
-    assertEquals(listOf(PlaceId(30)), tracks.stopsOf(1L).map { it.placeId })
+    assertEquals(listOf(PlaceId(30)), tracks.loadStopsOf(1L).map { it.placeId })
   }
 
   @Test
@@ -298,7 +297,7 @@ class StopEditUseCaseTest {
     useCase.delete(1L, listOf(2L))
 
     assertFalse(useCase.undo(first.undoToken))
-    assertTrue(tracks.stopsOf(1L).isEmpty())
+    assertTrue(tracks.loadStopsOf(1L).isEmpty())
   }
 
   private fun candidate(arrivalMin: Long) = StopCandidate(

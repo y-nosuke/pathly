@@ -25,7 +25,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.google.android.gms.maps.model.LatLng
 import com.google.android.gms.maps.model.LatLngBounds
 import com.google.maps.android.compose.CameraMoveStartedReason
-import com.pathly.domain.model.Stop
+import com.pathly.domain.query.StopView
 import com.pathly.presentation.common.SwipeDismissSnackbarHost
 import com.pathly.presentation.common.toLatLngBounds
 import com.pathly.presentation.places.PlaceEditHost
@@ -121,7 +121,7 @@ fun TrackingScreen(
 
   // 立ち寄りの削除は確認を出さずにすぐ消し、スナックバーの「取り消す」で戻せる（経路詳細と同じ）。
   val scope = rememberCoroutineScope()
-  fun deleteStopWithUndo(stop: Stop) {
+  fun deleteStopWithUndo(stop: StopView) {
     viewModel.stopEdit.deleteStops(listOf(stop.id))
     scope.launch {
       val result = snackbarHostState.showSnackbar(message = "1件を削除しました", actionLabel = "取り消す", duration = SnackbarDuration.Short)

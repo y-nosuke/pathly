@@ -1,8 +1,8 @@
 package com.pathly.domain.usecase
 
-import com.pathly.domain.model.PlaceSource
 import com.pathly.domain.place.FacilityLink
 import com.pathly.domain.place.FakePlaceRepository
+import com.pathly.domain.place.PlaceSource
 import com.pathly.domain.place.testPlace
 import com.pathly.domain.place.testPlaceAllocation
 import com.pathly.domain.recording.FakeRecordingRepository

@@ -15,8 +15,8 @@ import androidx.compose.ui.Modifier
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.google.android.gms.maps.model.LatLng
-import com.pathly.domain.model.MapSurface
-import com.pathly.domain.model.PlanStatusRules
+import com.pathly.domain.query.PlanStatusRules
+import com.pathly.domain.settings.MapSurface
 import com.pathly.domain.shared.UndoToken
 import com.pathly.presentation.common.MapRegisteredPlaces
 import com.pathly.presentation.common.SheetDetent

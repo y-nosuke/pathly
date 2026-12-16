@@ -12,8 +12,8 @@ import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.test.ext.junit.runners.AndroidJUnit4
-import com.pathly.domain.model.newPlanDetail
-import com.pathly.domain.model.withTitleAndNote
+import com.pathly.domain.query.newPlanDetail
+import com.pathly.domain.query.withTitleAndNote
 import com.pathly.ui.theme.PathlyAndroidTheme
 import org.junit.Assert.assertEquals
 import org.junit.Rule

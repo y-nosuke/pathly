@@ -20,8 +20,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import com.pathly.domain.model.GpsPoint
-import com.pathly.domain.model.Stop
+import com.pathly.domain.query.StopView
+import com.pathly.domain.shared.GpsPoint
 import com.pathly.presentation.common.FloatingSheet
 import com.pathly.presentation.common.FloatingSheetState
 import com.pathly.presentation.common.SheetFormLayout
@@ -41,7 +41,7 @@ import com.pathly.ui.theme.PathlySpacing
  */
 @Composable
 fun StopDurationSheet(
-  stop: Stop,
+  stop: StopView,
   points: List<GpsPoint>,
   onConfirm: (arrivalIdx: Int, departureIdx: Int) -> Unit,
   onCancel: () -> Unit,

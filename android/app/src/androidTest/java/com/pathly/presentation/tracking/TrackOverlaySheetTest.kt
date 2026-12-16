@@ -13,7 +13,7 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollToNode
 import androidx.test.ext.junit.runners.AndroidJUnit4
-import com.pathly.domain.model.GpsTrack
+import com.pathly.domain.query.TrackView
 import com.pathly.ui.theme.PathlyAndroidTheme
 import org.junit.Assert.assertEquals
 import org.junit.Rule
@@ -28,7 +28,7 @@ class TrackOverlaySheetTest {
   @get:Rule
   val composeTestRule = createComposeRule()
 
-  private fun track(id: Long, name: String) = GpsTrack(
+  private fun track(id: Long, name: String) = TrackView(
     id = id,
     startTime = Date(1_700_000_000_000L + id * 86_400_000L),
     endTime = Date(1_700_000_000_000L + id * 86_400_000L + 3_600_000L),
@@ -39,7 +39,7 @@ class TrackOverlaySheetTest {
     updatedAt = Date(),
   )
 
-  private fun show(initial: TrackOverlayState, onToggle: (GpsTrack) -> Unit = {}, onResearch: () -> Unit = {}) {
+  private fun show(initial: TrackOverlayState, onToggle: (TrackView) -> Unit = {}, onResearch: () -> Unit = {}) {
     composeTestRule.setContent {
       PathlyAndroidTheme {
         Column(modifier = Modifier.fillMaxSize()) {
@@ -58,7 +58,7 @@ class TrackOverlaySheetTest {
   @Test
   fun listsTracksInRange_andTogglesOnTap() {
     val a = track(1, "海沿いの散歩")
-    var toggled: GpsTrack? = null
+    var toggled: TrackView? = null
     show(TrackOverlayState(hasSearched = true, inRange = listOf(a)), onToggle = { toggled = it })
 
     composeTestRule.onNodeWithText("この範囲の経路 1件").assertIsDisplayed()

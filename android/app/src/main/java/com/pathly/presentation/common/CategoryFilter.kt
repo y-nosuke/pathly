@@ -16,14 +16,14 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.unit.dp
-import com.pathly.domain.model.PlaceCategoryFacet
+import com.pathly.domain.place.PlaceCategoryFacet
 import com.pathly.ui.theme.PathlySpacing
 
 /**
  * 絞り込みの欄の「業種」（ふだんはたたみ、見出しに選んでいるものを出す）。件数つきのチップを並べ、複数選べる（選んだどれかに当たれば残す）。
  *
  * 選択肢は [counts] にある業種（全体に 1 件でもある業種。値は業種以外の絞り込みに合う件数で、0 のこともある。
- * → [com.pathly.domain.model.categoryFacetCounts]）。選択中の業種は、全体から消えても外せるように残す。
+ * → [com.pathly.domain.place.categoryFacetCounts]）。選択中の業種は、全体から消えても外せるように残す。
  * 選べる業種が 1 つも無ければ軸ごと出さない。
  */
 @OptIn(ExperimentalLayoutApi::class)

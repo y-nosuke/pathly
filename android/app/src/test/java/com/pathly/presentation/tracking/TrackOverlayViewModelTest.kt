@@ -1,12 +1,12 @@
 package com.pathly.presentation.tracking
 
-import com.pathly.domain.model.GeoBounds
-import com.pathly.domain.model.GpsPoint
-import com.pathly.domain.model.GpsTrack
-import com.pathly.domain.model.Place
-import com.pathly.domain.model.Stop
+import com.pathly.domain.query.PlaceView
 import com.pathly.domain.query.StopQueries
+import com.pathly.domain.query.StopView
 import com.pathly.domain.query.TrackQueries
+import com.pathly.domain.query.TrackView
+import com.pathly.domain.shared.GeoBounds
+import com.pathly.domain.shared.GpsPoint
 import io.mockk.coEvery
 import io.mockk.mockk
 import kotlinx.coroutines.Dispatchers
@@ -38,7 +38,7 @@ class TrackOverlayViewModelTest {
   @Before
   fun setup() {
     Dispatchers.setMain(testDispatcher)
-    coEvery { stopQueries.getStopsForTrack(any()) } returns flowOf(emptyList())
+    coEvery { stopQueries.observeStopsOfTrack(any()) } returns flowOf(emptyList())
     viewModel = TrackOverlayViewModel(repository, stopQueries).also { it.computeDispatcher = testDispatcher }
   }
 
@@ -47,7 +47,7 @@ class TrackOverlayViewModelTest {
     Dispatchers.resetMain()
   }
 
-  private fun track(id: Long, name: String? = null) = GpsTrack(
+  private fun track(id: Long, name: String? = null) = TrackView(
     id = id,
     startTime = Date(id * 1000),
     endTime = Date(id * 1000 + 500),
@@ -72,8 +72,8 @@ class TrackOverlayViewModelTest {
 
   @Test
   fun `探すと_範囲に入る経路だけを新しい順のまま一覧に出す`() = runTest {
-    coEvery { repository.getFinishedTrackIdsInBounds(bounds) } returns setOf(3L, 1L)
-    coEvery { repository.getAllTracks() } returns flowOf(listOf(track(3), track(2), track(1)))
+    coEvery { repository.loadFinishedTrackIdsIn(bounds) } returns setOf(3L, 1L)
+    coEvery { repository.observeTracks() } returns flowOf(listOf(track(3), track(2), track(1)))
 
     viewModel.search(bounds)
     assertTrue("探している間は読み込み中", viewModel.uiState.value.isSearching && viewModel.uiState.value.hasSearched)
@@ -87,8 +87,8 @@ class TrackOverlayViewModelTest {
   @Test
   fun `選ぶと_空いている色を割り当てて線を読み込む`() = runTest {
     val points = (0 until 5).map(::point)
-    coEvery { repository.getDisplaySegments(1L) } returns listOf(points)
-    coEvery { repository.getDisplaySegments(2L) } returns listOf(points)
+    coEvery { repository.loadDisplaySegments(1L) } returns listOf(points)
+    coEvery { repository.loadDisplaySegments(2L) } returns listOf(points)
 
     viewModel.toggle(track(1))
     viewModel.toggle(track(2))
@@ -101,7 +101,7 @@ class TrackOverlayViewModelTest {
 
   @Test
   fun `外すと_その色が空き_次に選んだ経路が使う`() = runTest {
-    coEvery { repository.getDisplaySegments(any()) } returns listOf(listOf(point(0), point(1)))
+    coEvery { repository.loadDisplaySegments(any()) } returns listOf(listOf(point(0), point(1)))
 
     viewModel.toggle(track(1))
     viewModel.toggle(track(2))
@@ -117,7 +117,7 @@ class TrackOverlayViewModelTest {
 
   @Test
   fun `上限まで選ぶと_それ以上は足さない`() = runTest {
-    coEvery { repository.getDisplaySegments(any()) } returns listOf(listOf(point(0), point(1)))
+    coEvery { repository.loadDisplaySegments(any()) } returns listOf(listOf(point(0), point(1)))
 
     (1L..(TRACK_OVERLAY_MAX + 1).toLong()).forEach { viewModel.toggle(track(it)) }
     testDispatcher.scheduler.advanceUntilIdle()
@@ -130,14 +130,14 @@ class TrackOverlayViewModelTest {
 
   @Test
   fun `探し直すと_消された経路は選びから外れ_範囲の外の経路は残る`() = runTest {
-    coEvery { repository.getDisplaySegments(any()) } returns listOf(listOf(point(0), point(1)))
+    coEvery { repository.loadDisplaySegments(any()) } returns listOf(listOf(point(0), point(1)))
     viewModel.toggle(track(1))
     viewModel.toggle(track(2))
     testDispatcher.scheduler.advanceUntilIdle()
 
     // 経路 2 は消された。経路 1 は残っているが、今回の範囲には入らない。
-    coEvery { repository.getFinishedTrackIdsInBounds(bounds) } returns setOf(5L)
-    coEvery { repository.getAllTracks() } returns flowOf(listOf(track(5), track(1, name = "名前を付けた")))
+    coEvery { repository.loadFinishedTrackIdsIn(bounds) } returns setOf(5L)
+    coEvery { repository.observeTracks() } returns flowOf(listOf(track(5), track(1, name = "名前を付けた")))
     viewModel.search(bounds)
     testDispatcher.scheduler.advanceUntilIdle()
 
@@ -149,7 +149,7 @@ class TrackOverlayViewModelTest {
 
   @Test
   fun `読めなかった経路は選びから外す`() = runTest {
-    coEvery { repository.getDisplaySegments(1L) } returns null
+    coEvery { repository.loadDisplaySegments(1L) } returns null
 
     viewModel.toggle(track(1))
     testDispatcher.scheduler.advanceUntilIdle()
@@ -159,10 +159,10 @@ class TrackOverlayViewModelTest {
 
   @Test
   fun `選んだ経路の立ち寄りも読み込む`() = runTest {
-    val place = mockk<Place>(relaxed = true)
-    val stop = Stop(id = 7, place = place, trackId = 1, arrivalTime = Date(1000), departureTime = Date(2000))
-    coEvery { repository.getDisplaySegments(1L) } returns listOf(listOf(point(0), point(1)))
-    coEvery { stopQueries.getStopsForTrack(1L) } returns flowOf(listOf(stop))
+    val place = mockk<PlaceView>(relaxed = true)
+    val stop = StopView(id = 7, place = place, trackId = 1, arrivalTime = Date(1000), departureTime = Date(2000))
+    coEvery { repository.loadDisplaySegments(1L) } returns listOf(listOf(point(0), point(1)))
+    coEvery { stopQueries.observeStopsOfTrack(1L) } returns flowOf(listOf(stop))
 
     viewModel.toggle(track(1))
     testDispatcher.scheduler.advanceUntilIdle()
@@ -172,7 +172,7 @@ class TrackOverlayViewModelTest {
 
   @Test
   fun `探すのに失敗したら_一覧に知らせる`() = runTest {
-    coEvery { repository.getFinishedTrackIdsInBounds(bounds) } throws IllegalStateException("db")
+    coEvery { repository.loadFinishedTrackIdsIn(bounds) } throws IllegalStateException("db")
 
     viewModel.search(bounds)
     testDispatcher.scheduler.advanceUntilIdle()
@@ -184,7 +184,7 @@ class TrackOverlayViewModelTest {
 
   @Test
   fun `全体を見る_まだ重ねていない経路は重ねてから寄せる合図を出す`() = runTest {
-    coEvery { repository.getDisplaySegments(1L) } returns listOf(listOf(point(0), point(3)))
+    coEvery { repository.loadDisplaySegments(1L) } returns listOf(listOf(point(0), point(3)))
 
     viewModel.focus(track(1))
     testDispatcher.scheduler.advanceUntilIdle()
@@ -203,7 +203,7 @@ class TrackOverlayViewModelTest {
 
   @Test
   fun `全体を見る_重ねている経路は外さずに合図だけ出す`() = runTest {
-    coEvery { repository.getDisplaySegments(any()) } returns listOf(listOf(point(0), point(1)))
+    coEvery { repository.loadDisplaySegments(any()) } returns listOf(listOf(point(0), point(1)))
     viewModel.toggle(track(1))
     testDispatcher.scheduler.advanceUntilIdle()
 
@@ -218,7 +218,7 @@ class TrackOverlayViewModelTest {
 
   @Test
   fun `全体を見る_上限で重ねられないときは何もしない`() = runTest {
-    coEvery { repository.getDisplaySegments(any()) } returns listOf(listOf(point(0), point(1)))
+    coEvery { repository.loadDisplaySegments(any()) } returns listOf(listOf(point(0), point(1)))
     (1L..TRACK_OVERLAY_MAX.toLong()).forEach { viewModel.toggle(track(it)) }
 
     viewModel.focus(track(99))

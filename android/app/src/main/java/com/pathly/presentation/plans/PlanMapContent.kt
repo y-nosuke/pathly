@@ -12,7 +12,7 @@ import com.google.android.gms.maps.model.LatLng
 import com.google.maps.android.compose.GoogleMapComposable
 import com.google.maps.android.compose.MarkerState
 import com.google.maps.android.compose.Polyline
-import com.pathly.domain.model.PlanItem
+import com.pathly.domain.query.PlanItemView
 import com.pathly.presentation.common.MapInfoWindowState
 import com.pathly.presentation.common.MapMarker
 
@@ -22,7 +22,7 @@ import com.pathly.presentation.common.MapMarker
  * 計画の場所の行を、日の色の丸に白い番号のマーカーで置き、同じ日の場所を日の色の点線の直線で結ぶ。
  *
  * @param items 地図に出す場所の行（日ごと・順番どおり。メモ・予定の行は入れない）。
- * @param numbers 行の id → 日ごとの番号（[com.pathly.domain.model.PlanDetail.placeNumbers]）。
+ * @param numbers 行の id → 日ごとの番号（[com.pathly.domain.query.PlanDetail.placeNumbers]）。
  * @param snippetOf 吹き出しの 2 行目。
  * @param keyPrefix 同じ地図に計画をいくつも描くときに、マーカーを見分ける鍵（計画の id など）。
  * @param bubbleAction 吹き出しの末尾の 1 行（「計画を開く ›」）。[onInfoWindowClick] と一緒に渡す。
@@ -31,14 +31,14 @@ import com.pathly.presentation.common.MapMarker
 @GoogleMapComposable
 @Suppress("ktlint:standard:annotation")
 internal fun PlanMapItems(
-  items: List<PlanItem>,
+  items: List<PlanItemView>,
   numbers: Map<Long, Int>,
   infoWindow: MapInfoWindowState,
-  snippetOf: (PlanItem) -> String?,
+  snippetOf: (PlanItemView) -> String?,
   markerZIndex: Float,
   keyPrefix: Any = Unit,
   bubbleAction: String? = null,
-  onInfoWindowClick: ((PlanItem) -> Unit)? = null,
+  onInfoWindowClick: ((PlanItemView) -> Unit)? = null,
 ) {
   val density = LocalDensity.current
   // 予定なので点線にし、実際の経路（実線）と見分ける。

@@ -139,8 +139,8 @@ class OfflineDataStorageTest {
     val trackId2 = gpsTrackDao.insertTrack(track2)
 
     // When: オフライン状態でデータを取得（インターネット接続なしシミュレーション）
-    val allTracks = repository.getAllTracks().first()
-    val activeTrack = repository.getActiveTrack()
+    val allTracks = repository.observeTracks().first()
+    val activeTrack = repository.loadActiveTrack()
 
     // Then: ローカルデータが正常に取得できる
     assertEquals("Should retrieve 2 tracks", 2, allTracks.size)

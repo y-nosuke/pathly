@@ -2,13 +2,13 @@ package com.pathly.presentation.tracking
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
-import com.pathly.domain.model.Plan
-import com.pathly.domain.model.PlanDetail
-import com.pathly.domain.model.PlanGroup
-import com.pathly.domain.model.PlanItem
-import com.pathly.domain.model.PlanPlace
-import com.pathly.domain.model.PlanSummary
+import com.pathly.domain.query.PlanDetail
+import com.pathly.domain.query.PlanGroup
+import com.pathly.domain.query.PlanItemView
+import com.pathly.domain.query.PlanPlace
 import com.pathly.domain.query.PlanQueries
+import com.pathly.domain.query.PlanSummary
+import com.pathly.domain.query.PlanView
 import com.pathly.presentation.plans.groupPlans
 import com.pathly.util.Logger
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -32,7 +32,7 @@ import javax.inject.Inject
 
 /** レイヤーの「計画を重ねる」の 1 行。 */
 data class PlanOverlayRow(
-  val plan: Plan,
+  val plan: PlanView,
   /** 自動で重なる計画（今日の計画・記録中の経路が結び付いた計画）。 */
   val isAuto: Boolean,
   val shown: Boolean,
@@ -42,8 +42,8 @@ data class PlanOverlayRow(
 
 /** 地図に描く計画（[items] は出す日の場所の行。番号は日ごとの番号のまま）。 */
 data class PlanOverlayDrawing(
-  val plan: Plan,
-  val items: List<PlanItem>,
+  val plan: PlanView,
+  val items: List<PlanItemView>,
   val numbers: Map<Long, Int>,
 )
 
@@ -96,7 +96,7 @@ class PlanOverlayViewModel @Inject constructor(
     Sources(day, saved, dated.associateBy { it.id }, auto)
   }
 
-  private data class Sources(val today: LocalDate, val saved: List<PlanSummary>, val dated: Map<Long, Plan>, val autoIds: List<Long>)
+  private data class Sources(val today: LocalDate, val saved: List<PlanSummary>, val dated: Map<Long, PlanView>, val autoIds: List<Long>)
 
   /** 重ねる計画の中身（計画の一覧が変わるたびに読み直す。保存・場所の名前の変更が地図に出るように）。 */
   private val details: Flow<Pair<Sources, Map<Long, PlanDetail>>> = combine(sources, selection) { src, sel ->
@@ -110,7 +110,7 @@ class PlanOverlayViewModel @Inject constructor(
     val shown = sel.shownIds(src.autoIds, existing, src.today)
 
     // 一覧の行の計画は下書きの名前・日付のことがあるので、地図と行には保存した計画を使う。
-    fun planOf(id: Long): Plan? = loaded[id]?.plan ?: src.dated[id] ?: src.saved.firstOrNull { it.plan.id == id }?.plan
+    fun planOf(id: Long): PlanView? = loaded[id]?.plan ?: src.dated[id] ?: src.saved.firstOrNull { it.plan.id == id }?.plan
     val rowIds = (src.autoIds + sel.manualIds).distinct().filter { it in existing }
     val rows = rowIds.mapNotNull { id ->
       val plan = planOf(id) ?: return@mapNotNull null

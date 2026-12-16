@@ -53,12 +53,12 @@ import com.google.maps.android.compose.MapProperties
 import com.google.maps.android.compose.MapUiSettings
 import com.google.maps.android.compose.rememberCameraPositionState
 import com.pathly.R
-import com.pathly.domain.model.GpsTrack
-import com.pathly.domain.model.PlanDetail
-import com.pathly.domain.model.PlanItem
-import com.pathly.domain.model.PlanRowChange
-import com.pathly.domain.model.PlanRowDiff
-import com.pathly.domain.model.PlanVersionDiff
+import com.pathly.domain.query.PlanDetail
+import com.pathly.domain.query.PlanItemView
+import com.pathly.domain.query.PlanRowChange
+import com.pathly.domain.query.PlanRowDiff
+import com.pathly.domain.query.PlanVersionDiff
+import com.pathly.domain.query.TrackView
 import com.pathly.presentation.common.ConfirmDialog
 import com.pathly.presentation.common.DefaultMapLocation
 import com.pathly.presentation.common.FloatingSheet
@@ -174,7 +174,7 @@ private fun PlanVersionContent(
     val start = plan.startDate
     if (start == null || date == null) null else (date.toEpochDay() - start.toEpochDay() + 1).toInt().takeIf { it in 1..plan.dayCount }
   }
-  val trackDayOf: (GpsTrack) -> Int? = { track -> dayOfDate(track.startTime.toInstant().atZone(zone).toLocalDate()) }
+  val trackDayOf: (TrackView) -> Int? = { track -> dayOfDate(track.startTime.toInstant().atZone(zone).toLocalDate()) }
   val actualColor: (Int?) -> Color = { d -> d?.let { planDayColor(it) } ?: PathlyMapColors.PlanActualTrack }
   val dayDate = day?.let { plan.dateOf(it) }
   val shownLines = if (showActualTracks) {
@@ -301,7 +301,7 @@ internal fun androidx.compose.foundation.layout.ColumnScope.PlanVersionSheet(
   showActuals: Boolean?,
   onToggleActuals: () -> Unit,
   onDayClick: (Int) -> Unit,
-  onItemClick: (PlanItem) -> Unit,
+  onItemClick: (PlanItemView) -> Unit,
   listState: androidx.compose.foundation.lazy.LazyListState = rememberLazyListState(),
 ) {
   val plan = detail.plan
@@ -357,7 +357,7 @@ internal fun androidx.compose.foundation.layout.ColumnScope.PlanVersionSheet(
 
 /** 版の 1 行。左から番号の丸（予定の行は小さな点）・名前と時刻とメモ・右に違いの印。変えた欄には前の値を添える。 */
 @Composable
-private fun VersionItemRow(item: PlanItem, number: Int?, diff: PlanRowDiff?, visited: Boolean, onClick: () -> Unit) {
+private fun VersionItemRow(item: PlanItemView, number: Int?, diff: PlanRowDiff?, visited: Boolean, onClick: () -> Unit) {
   val color = planDayColor(item.dayIndex)
   Row(
     modifier = Modifier
@@ -411,7 +411,7 @@ private fun VersionItemRow(item: PlanItem, number: Int?, diff: PlanRowDiff?, vis
 }
 
 /** 前の時刻・滞在の目安（変わったものだけ。「10:00 着・1時間」。前が無しなら「なし」）。変わっていなければ null。 */
-internal fun previousTimeNote(item: PlanItem, diff: PlanRowDiff): String? {
+internal fun previousTimeNote(item: PlanItemView, diff: PlanRowDiff): String? {
   if (!diff.timeChanged && !diff.stayChanged) return null
   val parts = listOfNotNull(
     (diff.previousTime?.let { "${formatClock(it)} 着" } ?: "着く時刻なし").takeIf { diff.timeChanged },
@@ -422,7 +422,7 @@ internal fun previousTimeNote(item: PlanItem, diff: PlanRowDiff): String? {
 
 /** 1 つ前の版にあって、この版で外した行（外したの赤・取り消し線・番号なし）。 */
 @Composable
-private fun RemovedItemRow(item: PlanItem) {
+private fun RemovedItemRow(item: PlanItemView) {
   Row(
     modifier = Modifier
       .fillMaxWidth()

@@ -14,17 +14,17 @@ import com.pathly.domain.shared.TrackId
 interface PlanLinkQueries {
 
   /** [trackId] の経路が結び付いた計画（無ければ null）。 */
-  suspend fun planOfTrack(trackId: TrackId): PlanId?
+  suspend fun loadPlanOfTrack(trackId: TrackId): PlanId?
 
   /** [planId] の計画の下書き（無ければ null）。 */
-  suspend fun draftOfPlan(planId: PlanId): PlanDraftId?
+  suspend fun loadDraftOfPlan(planId: PlanId): PlanDraftId?
 
   /** [trackIds] のうち、今もある経路。 */
-  suspend fun existingTracks(trackIds: Collection<TrackId>): Set<TrackId>
+  suspend fun loadExistingTracks(trackIds: Collection<TrackId>): Set<TrackId>
 
   /** [placeId] の場所の行がある計画（場所をまとめた・消したとき、行を直す計画を引く）。 */
-  suspend fun plansUsingPlace(placeId: PlaceId): List<PlanId>
+  suspend fun loadPlansUsingPlace(placeId: PlaceId): List<PlanId>
 
   /** [placeIds] のうち、どれかの計画の行にある場所（計画に入れた場所は自動では回収しない・まとめない → adr/0050）。 */
-  suspend fun placesInPlans(placeIds: Collection<PlaceId>): Set<PlaceId>
+  suspend fun loadPlacesInPlans(placeIds: Collection<PlaceId>): Set<PlaceId>
 }

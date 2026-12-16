@@ -7,7 +7,7 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.pathly.data.local.PathlyDatabase
 import com.pathly.data.local.entity.GpsPointEntity
 import com.pathly.data.local.entity.GpsTrackEntity
-import com.pathly.domain.model.GpsTrack
+import com.pathly.domain.query.TrackView
 import com.pathly.domain.usecase.TrackEditUseCase
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.runTest
@@ -52,16 +52,16 @@ class RoomTrackQueriesIntegrationTest {
   }
 
   @Test
-  fun getAllTracks_emptyDatabase_returnsEmptyFlow() = runTest {
+  fun observeTracks_emptyDatabase_returnsEmptyFlow() = runTest {
     // When
-    val tracks = repository.getAllTracks().first()
+    val tracks = repository.observeTracks().first()
 
     // Then
     assertTrue("空のデータベースで空のFlow", tracks.isEmpty())
   }
 
   @Test
-  fun getAllTracks_withTracksAndPoints_returnsTracksWithDistanceCalculation() = runTest {
+  fun observeTracks_withTracksAndPoints_returnsTracksWithDistanceCalculation() = runTest {
     // Given - データベースに直接データを挿入
     val startTime1 = Date(System.currentTimeMillis() - 2000)
     val startTime2 = Date(System.currentTimeMillis())
@@ -124,7 +124,7 @@ class RoomTrackQueriesIntegrationTest {
     // 一覧は点をロードせず、距離は確定時に焼き込んだ値を読む。エンティティを直接入れた
     // このテストでは距離が未計算なので、アプリ起動時と同じバックフィルを走らせる。
     kit.trackMaintenance.backfillMissingDistances()
-    val tracks = repository.getAllTracks().first()
+    val tracks = repository.observeTracks().first()
 
     // Then
     assertEquals("2つのトラックが取得される", 2, tracks.size)
@@ -153,7 +153,7 @@ class RoomTrackQueriesIntegrationTest {
   }
 
   @Test
-  fun getTrackById_existingTrack_returnsTrackWithPoints() = runTest {
+  fun loadTrack_existingTrack_returnsTrackWithPoints() = runTest {
     // Given
     val startTime = Date()
     val track = GpsTrackEntity(
@@ -191,7 +191,7 @@ class RoomTrackQueriesIntegrationTest {
     points.forEach { database.gpsPointDao().insertPoint(it) }
 
     // When
-    val retrievedTrack = repository.getTrackById(trackId)
+    val retrievedTrack = repository.loadTrack(trackId)
 
     // Then
     assertNotNull("トラックが取得される", retrievedTrack)
@@ -208,16 +208,16 @@ class RoomTrackQueriesIntegrationTest {
   }
 
   @Test
-  fun getTrackById_nonExistentTrack_returnsNull() = runTest {
+  fun loadTrack_nonExistentTrack_returnsNull() = runTest {
     // When
-    val track = repository.getTrackById(999L)
+    val track = repository.loadTrack(999L)
 
     // Then
     assertNull("存在しないトラックでnull", track)
   }
 
   @Test
-  fun getActiveTrack_noActiveTrack_returnsNull() = runTest {
+  fun loadActiveTrack_noActiveTrack_returnsNull() = runTest {
     // Given - 非アクティブなトラックのみ
     val track = GpsTrackEntity(
       startTime = Date(),
@@ -229,14 +229,14 @@ class RoomTrackQueriesIntegrationTest {
     database.gpsTrackDao().insertTrack(track)
 
     // When
-    val activeTrack = repository.getActiveTrack()
+    val activeTrack = repository.loadActiveTrack()
 
     // Then
     assertNull("アクティブなトラックなし", activeTrack)
   }
 
   @Test
-  fun getActiveTrack_withActiveTrack_returnsActiveTrackWithPoints() = runTest {
+  fun loadActiveTrack_withActiveTrack_returnsActiveTrackWithPoints() = runTest {
     // Given
     val activeTrack = GpsTrackEntity(
       startTime = Date(),
@@ -260,7 +260,7 @@ class RoomTrackQueriesIntegrationTest {
     database.gpsPointDao().insertPoint(point)
 
     // When
-    val retrievedActiveTrack = repository.getActiveTrack()
+    val retrievedActiveTrack = repository.loadActiveTrack()
 
     // Then
     assertNotNull("アクティブなトラックが取得される", retrievedActiveTrack)
@@ -295,8 +295,8 @@ class RoomTrackQueriesIntegrationTest {
 
     database.gpsPointDao().insertPoint(point)
 
-    // Create GpsTrack domain object
-    val domainTrack = GpsTrack(
+    // Create TrackView domain object
+    val domainTrack = TrackView(
       id = trackId,
       startTime = startTime,
       endTime = null,
@@ -325,7 +325,7 @@ class RoomTrackQueriesIntegrationTest {
     )
 
     // Repository経由でも確認
-    val tracks = repository.getAllTracks().first()
+    val tracks = repository.observeTracks().first()
     assertTrue("Repository経由でもトラックが見つからない", tracks.isEmpty())
   }
 
@@ -398,9 +398,9 @@ class RoomTrackQueriesIntegrationTest {
     // When - Repository経由でデータを取得
     // 一覧の距離は焼き込み値。未計算なのでアプリ起動時と同じバックフィルを走らせる。
     kit.trackMaintenance.backfillMissingDistances()
-    val allTracks = repository.getAllTracks().first()
-    val specificTrack = repository.getTrackById(trackId)
-    val activeTrack = repository.getActiveTrack()
+    val allTracks = repository.observeTracks().first()
+    val specificTrack = repository.loadTrack(trackId)
+    val activeTrack = repository.loadActiveTrack()
 
     // Then
     assertEquals("全トラック数", 1, allTracks.size)

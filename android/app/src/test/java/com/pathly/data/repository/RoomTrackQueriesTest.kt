@@ -11,10 +11,10 @@ import com.pathly.data.local.entity.TrackListRow
 import com.pathly.data.local.entity.TrackStopCategory
 import com.pathly.data.local.entity.TrackStopCount
 import com.pathly.data.local.entity.TrackStopRegion
-import com.pathly.domain.model.GpsPoint
-import com.pathly.domain.model.GpsTrack
-import com.pathly.domain.model.PlaceCategoryFacet
-import com.pathly.domain.model.PlaceRegion
+import com.pathly.domain.place.PlaceCategoryFacet
+import com.pathly.domain.place.PlaceRegion
+import com.pathly.domain.query.TrackView
+import com.pathly.domain.shared.GpsPoint
 import io.mockk.coEvery
 import io.mockk.coVerify
 import io.mockk.every
@@ -54,7 +54,7 @@ class RoomTrackQueriesTest {
   @Before
   fun setup() {
     Dispatchers.setMain(testDispatcher)
-    // getAllTracks は tracks と立ち寄り件数・業種を combine する。どれかが emit しないと combine が
+    // observeTracks は tracks と立ち寄り件数・業種を combine する。どれかが emit しないと combine が
     // 一度も流れないため、既定は空を返しておく（件数・業種のテストでは上書きする）。
     every { mockStopDao.observeStopCountsByTrack() } returns flowOf(emptyList())
     every { mockStopDao.observeStopCategoriesByTrack() } returns flowOf(emptyList())
@@ -73,19 +73,19 @@ class RoomTrackQueriesTest {
   }
 
   @Test
-  fun `getAllTracks_空のリスト_空のFlowを返す`() = runTest {
+  fun `observeTracks_空のリスト_空のFlowを返す`() = runTest {
     // Given
     coEvery { mockGpsTrackDao.getTrackListRows() } returns flowOf(emptyList())
 
     // When
-    val result = repository.getAllTracks().first()
+    val result = repository.observeTracks().first()
 
     // Then
     assertTrue("空のリストが返される", result.isEmpty())
   }
 
   @Test
-  fun `getAllTracks_複数のトラック_変換されたGpsTrackリストを返す`() = runTest {
+  fun `observeTracks_複数のトラック_変換されたTrackViewリストを返す`() = runTest {
     // Given
     val trackEntity1 = createGpsTrackEntity(id = 1L, isActive = false)
     val trackEntity2 = createGpsTrackEntity(id = 2L, isActive = true)
@@ -99,7 +99,7 @@ class RoomTrackQueriesTest {
     coEvery { mockGpsTrackDao.getTrackListRows() } returns flowOf(rows)
 
     // When
-    val result = repository.getAllTracks().first()
+    val result = repository.observeTracks().first()
 
     // Then
     assertEquals("トラック数が正しい", 2, result.size)
@@ -117,7 +117,7 @@ class RoomTrackQueriesTest {
   }
 
   @Test
-  fun `getTrackById_存在するトラック_変換されたGpsTrackを返す`() = runTest {
+  fun `loadTrack_存在するトラック_変換されたTrackViewを返す`() = runTest {
     // Given
     val trackId = 1L
     val trackEntity = createGpsTrackEntity(id = trackId, isActive = false)
@@ -134,7 +134,7 @@ class RoomTrackQueriesTest {
     coEvery { mockGpsPointDao.getPointsByTrackIdSync(trackId) } returns pointEntities
 
     // When
-    val result = repository.getTrackById(trackId)
+    val result = repository.loadTrack(trackId)
 
     // Then
     assertNotNull("トラックが見つかる", result)
@@ -144,13 +144,13 @@ class RoomTrackQueriesTest {
   }
 
   @Test
-  fun `getTrackById_存在しないトラック_nullを返す`() = runTest {
+  fun `loadTrack_存在しないトラック_nullを返す`() = runTest {
     // Given
     val trackId = 999L
     coEvery { mockGpsTrackDao.getTrackById(trackId) } returns null
 
     // When
-    val result = repository.getTrackById(trackId)
+    val result = repository.loadTrack(trackId)
 
     // Then
     assertNull("nullが返される", result)
@@ -158,7 +158,7 @@ class RoomTrackQueriesTest {
   }
 
   @Test
-  fun `getActiveTrack_アクティブなトラックが存在_変換されたGpsTrackを返す`() = runTest {
+  fun `loadActiveTrack_アクティブなトラックが存在_変換されたTrackViewを返す`() = runTest {
     // Given
     val trackEntity = createGpsTrackEntity(id = 1L, isActive = true)
     val pointEntities = listOf(
@@ -169,7 +169,7 @@ class RoomTrackQueriesTest {
     coEvery { mockGpsPointDao.getPointsByTrackIdSync(1L) } returns pointEntities
 
     // When
-    val result = repository.getActiveTrack()
+    val result = repository.loadActiveTrack()
 
     // Then
     assertNotNull("アクティブなトラックが見つかる", result)
@@ -179,12 +179,12 @@ class RoomTrackQueriesTest {
   }
 
   @Test
-  fun `getActiveTrack_アクティブなトラックが存在しない_nullを返す`() = runTest {
+  fun `loadActiveTrack_アクティブなトラックが存在しない_nullを返す`() = runTest {
     // Given
     coEvery { mockGpsTrackDao.getActiveTrack() } returns null
 
     // When
-    val result = repository.getActiveTrack()
+    val result = repository.loadActiveTrack()
 
     // Then
     assertNull("nullが返される", result)
@@ -192,7 +192,7 @@ class RoomTrackQueriesTest {
   }
 
   @Test
-  fun `getAllTracks_立ち寄り件数がstopCountに反映される`() = runTest {
+  fun `observeTracks_立ち寄り件数がstopCountに反映される`() = runTest {
     // Given
     val trackEntity1 = createGpsTrackEntity(id = 1L, isActive = false)
     val trackEntity2 = createGpsTrackEntity(id = 2L, isActive = false)
@@ -207,7 +207,7 @@ class RoomTrackQueriesTest {
     )
 
     // When
-    val result = repository.getAllTracks().first()
+    val result = repository.observeTracks().first()
 
     // Then
     assertEquals("track1の立ち寄り件数", 3, result.first { it.id == 1L }.stopCount)
@@ -215,7 +215,7 @@ class RoomTrackQueriesTest {
   }
 
   @Test
-  fun `getAllTracks_立ち寄った場所の業種がstopCategoriesに反映される`() = runTest {
+  fun `observeTracks_立ち寄った場所の業種がstopCategoriesに反映される`() = runTest {
     // Given
     val rows = listOf(
       TrackListRow(createGpsTrackEntity(id = 1L, isActive = false), pointCount = 0),
@@ -232,7 +232,7 @@ class RoomTrackQueriesTest {
     )
 
     // When
-    val result = repository.getAllTracks().first()
+    val result = repository.observeTracks().first()
 
     // Then
     assertEquals(
@@ -243,7 +243,7 @@ class RoomTrackQueriesTest {
   }
 
   @Test
-  fun `getAllTracks_立ち寄った場所の地域がstopRegionsに反映される`() = runTest {
+  fun `observeTracks_立ち寄った場所の地域がstopRegionsに反映される`() = runTest {
     // Given
     val rows = listOf(
       TrackListRow(createGpsTrackEntity(id = 1L, isActive = false), pointCount = 0),
@@ -259,7 +259,7 @@ class RoomTrackQueriesTest {
     )
 
     // When
-    val result = repository.getAllTracks().first()
+    val result = repository.observeTracks().first()
 
     // Then
     assertEquals(
@@ -270,7 +270,7 @@ class RoomTrackQueriesTest {
   }
 
   @Test
-  fun `Entity変換_GpsTrackEntity_正しくGpsTrackに変換される`() = runTest {
+  fun `Entity変換_GpsTrackEntity_正しくTrackViewに変換される`() = runTest {
     // Given
     val startTime = Date()
     val endTime = Date()
@@ -306,7 +306,7 @@ class RoomTrackQueriesTest {
     )
 
     // When
-    val result = repository.getTrackById(1L)
+    val result = repository.loadTrack(1L)
 
     // Then
     assertNotNull("変換結果が存在する", result)

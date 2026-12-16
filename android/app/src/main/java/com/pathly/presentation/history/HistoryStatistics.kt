@@ -1,6 +1,6 @@
 package com.pathly.presentation.history
 
-import com.pathly.domain.model.GpsTrack
+import com.pathly.domain.query.TrackView
 import java.time.YearMonth
 import java.time.ZoneId
 
@@ -18,7 +18,7 @@ data class HistoryStatistics(
   /** 直近 12 か月（古い月から今月まで）の距離。 */
   val monthly: List<MonthDistance>,
   /** 距離がいちばん長い経路（同じなら新しいほう）。経路が無ければ null。 */
-  val longest: GpsTrack?,
+  val longest: TrackView?,
 ) {
   /** 今月の距離（m）。 */
   val thisMonthMeters: Double get() = monthly.lastOrNull()?.meters ?: 0.0
@@ -30,7 +30,7 @@ data class HistoryStatistics(
     const val MONTHS = 12
 
     /** [tracks] を数える。月は [now] の月を今月として、経路の開始の月（[zone] の暦）で分ける。 */
-    fun of(tracks: List<GpsTrack>, now: YearMonth = YearMonth.now(), zone: ZoneId = ZoneId.systemDefault()): HistoryStatistics {
+    fun of(tracks: List<TrackView>, now: YearMonth = YearMonth.now(), zone: ZoneId = ZoneId.systemDefault()): HistoryStatistics {
       val first = now.minusMonths((MONTHS - 1).toLong())
       val byMonth = tracks.groupBy { YearMonth.from(it.startTime.toInstant().atZone(zone)) }
       val monthly = (0 until MONTHS).map { i ->
@@ -42,7 +42,7 @@ data class HistoryStatistics(
         distanceMeters = tracks.sumOf { it.totalDistanceMeters },
         minutes = tracks.sumOf { durationMinutesOf(it) },
         monthly = monthly,
-        longest = tracks.maxWithOrNull(compareBy<GpsTrack> { it.totalDistanceMeters }.thenBy { it.startTime }),
+        longest = tracks.maxWithOrNull(compareBy<TrackView> { it.totalDistanceMeters }.thenBy { it.startTime }),
       )
     }
   }
@@ -52,4 +52,4 @@ data class HistoryStatistics(
 data class MonthDistance(val month: YearMonth, val meters: Double)
 
 /** 経路の時間（分）。終わっていなければ 0（並べ替えの [durationMillisOf] と同じ数え方）。 */
-internal fun durationMinutesOf(track: GpsTrack): Long = durationMillisOf(track) / 60_000
+internal fun durationMinutesOf(track: TrackView): Long = durationMillisOf(track) / 60_000

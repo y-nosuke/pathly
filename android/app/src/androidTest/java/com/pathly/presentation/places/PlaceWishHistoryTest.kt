@@ -12,10 +12,10 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.test.ext.junit.runners.AndroidJUnit4
-import com.pathly.domain.model.Place
-import com.pathly.domain.model.PlaceListItem
-import com.pathly.domain.model.WishFulfillment
-import com.pathly.domain.model.WishFulfillmentSource
+import com.pathly.domain.place.WishFulfillmentSource
+import com.pathly.domain.query.PlaceListItem
+import com.pathly.domain.query.PlaceView
+import com.pathly.domain.query.WishHistoryEntry
 import com.pathly.ui.theme.PathlyAndroidTheme
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
@@ -70,19 +70,19 @@ class PlaceWishHistoryTest {
   @Test
   fun `名前の無い経路は開始の時刻で出す`() {
     val start = LocalDate.of(2026, 12, 6).atTime(9, 5).atZone(ZoneId.systemDefault()).toInstant()
-    val fulfillment = WishFulfillment(1, WishFulfillmentSource.STOP, Date.from(start), 7, null, Date.from(start))
+    val fulfillment = WishHistoryEntry(1, WishFulfillmentSource.STOP, Date.from(start), 7, null, Date.from(start))
 
     assertEquals("9:05〜の経路", wishHistoryLabel(fulfillment))
     assertEquals("記録なしで行った", wishHistoryLabel(fulfillment.copy(source = WishFulfillmentSource.UNRECORDED, trackId = null)))
   }
 
   private fun history() = listOf(
-    WishFulfillment(3, WishFulfillmentSource.STOP, Date(2_000_000), 42, "日本橋さんぽ", Date(1_000_000)),
-    WishFulfillment(2, WishFulfillmentSource.UNRECORDED, Date(1_000_000), null, null, null),
-    WishFulfillment(1, WishFulfillmentSource.UNRECORDED, null, null, null, null),
+    WishHistoryEntry(3, WishFulfillmentSource.STOP, Date(2_000_000), 42, "日本橋さんぽ", Date(1_000_000)),
+    WishHistoryEntry(2, WishFulfillmentSource.UNRECORDED, Date(1_000_000), null, null, null),
+    WishHistoryEntry(1, WishFulfillmentSource.UNRECORDED, null, null, null, null),
   )
 
-  private fun setEditor(history: List<WishFulfillment>) {
+  private fun setEditor(history: List<WishHistoryEntry>) {
     composeTestRule.setContent {
       PathlyAndroidTheme {
         Column(modifier = Modifier.fillMaxSize()) {
@@ -105,7 +105,7 @@ class PlaceWishHistoryTest {
 
   /** 行きたいで [count] 回行った、いま行きたいでない場所。 */
   private fun item(count: Int) = PlaceListItem(
-    place = Place(
+    place = PlaceView(
       id = 1,
       name = null,
       latitude = 35.32,

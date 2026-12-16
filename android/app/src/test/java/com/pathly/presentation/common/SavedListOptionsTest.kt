@@ -1,7 +1,7 @@
 package com.pathly.presentation.common
 
 import androidx.lifecycle.SavedStateHandle
-import com.pathly.domain.model.PlaceCategoryFacet
+import com.pathly.domain.place.PlaceCategoryFacet
 import org.junit.Assert.assertEquals
 import org.junit.Test
 

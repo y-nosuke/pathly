@@ -1,20 +1,20 @@
 package com.pathly.domain.track
 
-import com.pathly.domain.model.GpsPoint
-import com.pathly.domain.model.TrackSmoother
 import com.pathly.domain.shared.AggregateRoot
+import com.pathly.domain.shared.GpsPoint
 import com.pathly.domain.shared.Note
 import com.pathly.domain.shared.PlaceId
 import com.pathly.domain.shared.StayPeriod
 import com.pathly.domain.shared.StopId
 import com.pathly.domain.shared.TrackId
+import com.pathly.domain.shared.TrackSmoother
 import java.time.Instant
 
 /**
  * 経路の集約（→ adr/0068・docs/designs/domain-model.md の「経路」）。開始・終了・記録中か・名前・お気に入り・総移動距離と、
  * 立ち寄り（[Stop]）を持ち、立ち寄りの決まり（→ docs/specs/stops.md の「直す」「消す」）を守る。
  *
- * 画面の読み出しの `com.pathly.domain.model.GpsTrack`・`com.pathly.domain.model.Stop` とは別物。GPS の点・補正の点は持たない（→ adr/0069）。
+ * 画面の読み出しの `com.pathly.domain.query.TrackView`・`com.pathly.domain.query.StopView` とは別物。GPS の点・補正の点は持たない（→ adr/0069）。
  *
  * - 立ち寄りの場所は id（[PlaceId]）でしか持たない。場所を作る・名前を引くのはアプリケーションサービス。
  * - 立ち寄りを変える操作は [StopsChanged] を出し、行きたいの見直しはポリシーが行う（集約は場所を知らない）。

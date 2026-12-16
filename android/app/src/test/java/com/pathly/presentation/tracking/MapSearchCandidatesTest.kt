@@ -1,6 +1,6 @@
 package com.pathly.presentation.tracking
 
-import com.pathly.domain.model.PlacePrediction
+import com.pathly.domain.gateway.PlacePrediction
 import org.junit.Assert.assertEquals
 import org.junit.Test
 

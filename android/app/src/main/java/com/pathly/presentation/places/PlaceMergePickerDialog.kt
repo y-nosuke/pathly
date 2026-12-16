@@ -24,9 +24,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
-import com.pathly.domain.model.PlaceListItem
-import com.pathly.domain.model.PlaceWithDistance
-import com.pathly.domain.model.SameFacilityPlace
+import com.pathly.domain.query.PlaceListItem
+import com.pathly.domain.query.PlaceWithDistance
+import com.pathly.domain.query.SameFacilityPlace
 import com.pathly.domain.usecase.PlaceEditUseCase
 import com.pathly.presentation.common.LIST_SEPARATOR
 import com.pathly.presentation.common.formatApproxMeters

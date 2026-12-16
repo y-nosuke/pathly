@@ -13,7 +13,7 @@ import com.pathly.data.crash.CrashReportStore
 import com.pathly.data.outbox.RoomOutbox
 import com.pathly.data.settings.MaintenanceStore
 import com.pathly.data.work.OutboxWorker
-import com.pathly.domain.model.TrackSmoother
+import com.pathly.domain.shared.TrackSmoother
 import com.pathly.domain.usecase.TrackMaintenanceUseCase
 import com.pathly.util.Logger
 import dagger.hilt.android.HiltAndroidApp

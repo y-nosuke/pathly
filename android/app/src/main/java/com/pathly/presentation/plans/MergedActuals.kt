@@ -1,6 +1,6 @@
 package com.pathly.presentation.plans
 
-import com.pathly.domain.model.PlanItem
+import com.pathly.domain.query.PlanItemView
 import java.time.LocalDate
 
 /**
@@ -32,7 +32,7 @@ internal data class MergedActuals(
  */
 internal fun mergeActuals(
   slots: List<PlanSlotKey>,
-  items: Map<Long, PlanItem>,
+  items: Map<Long, PlanItemView>,
   stops: List<ActualStop>,
   dayOf: (LocalDate?) -> Int?,
 ): MergedActuals {
@@ -41,7 +41,7 @@ internal fun mergeActuals(
   val byArrival = stops.sortedWith(compareBy({ it.stop.arrivalTime }, { it.stop.id }))
   val visitsByPlace = byArrival.filter { it.stop.place.id in planPlaceIds }.groupBy { it.stop.place.id }
   // 日ごとの行（並びどおり）。見出しの無い日帰りは 1 日目。
-  val rowsByDay = buildMap<Int, MutableList<PlanItem>> {
+  val rowsByDay = buildMap<Int, MutableList<PlanItemView>> {
     var day = 1
     for (slot in slots) {
       when (slot) {

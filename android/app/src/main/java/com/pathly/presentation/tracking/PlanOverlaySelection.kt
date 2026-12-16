@@ -1,8 +1,8 @@
 package com.pathly.presentation.tracking
 
-import com.pathly.domain.model.Plan
-import com.pathly.domain.model.PlanActuals
-import com.pathly.domain.model.PlanStatus
+import com.pathly.domain.plan.PlanStatus
+import com.pathly.domain.query.PlanActuals
+import com.pathly.domain.query.PlanView
 import java.time.LocalDate
 
 // 記録画面に重ねる計画の選び方（→ docs/specs/plans.md の「記録画面に重ねる」・adr/0051）。
@@ -58,13 +58,13 @@ data class PlanOverlaySelection(
  * 自動で重ねる計画: [today] が日付に入る計画（開始日の早い順）と、記録中の経路が結び付いた計画。どちらも完了・中止の計画は除く
  * （記録の開始で聞く候補と同じ）。
  */
-fun autoOverlayPlanIds(datedPlans: List<Plan>, recordingPlans: List<Plan>, today: LocalDate): List<Long> {
+fun autoOverlayPlanIds(datedPlans: List<PlanView>, recordingPlans: List<PlanView>, today: LocalDate): List<Long> {
   val todays = datedPlans.filter { PlanActuals.covers(it, today) }.sortedWith(compareBy({ it.startDate }, { it.id }))
   return (todays + recordingPlans).filter { it.status != PlanStatus.DONE && it.status != PlanStatus.CANCELLED }.map { it.id }.distinct()
 }
 
 /** 地図に出す日（[today] が日付に入れば今日の日、そうでなければ null ＝ 全部の日）。 */
-fun overlayDayOf(plan: Plan, today: LocalDate): Int? {
+fun overlayDayOf(plan: PlanView, today: LocalDate): Int? {
   val start = plan.startDate ?: return null
   if (!PlanActuals.covers(plan, today)) return null
   return (today.toEpochDay() - start.toEpochDay()).toInt() + 1

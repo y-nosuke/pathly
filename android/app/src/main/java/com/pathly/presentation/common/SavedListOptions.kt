@@ -1,8 +1,7 @@
 package com.pathly.presentation.common
 
 import androidx.lifecycle.SavedStateHandle
-import com.pathly.domain.model.RegionKey
-
+import com.pathly.domain.place.RegionKey
 // 一覧の絞り込み・並べ替えを SavedStateHandle に置くための小道具。
 // アプリが裏で落とされても、戻ったときに同じ条件で一覧を出せるようにする（アプリを閉じて開き直したら初期状態）。
 // enum は名前（文字列）で持つ。版が変わって名前が無くなっていたら既定値に戻す。

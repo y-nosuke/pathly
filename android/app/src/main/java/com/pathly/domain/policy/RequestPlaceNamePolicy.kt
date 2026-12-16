@@ -30,7 +30,7 @@ class RequestPlaceNamePolicy @Inject constructor(
 
   override suspend fun on(event: DomainEvent, scope: UnitOfWorkScope) {
     val candidates: Collection<PlaceId> = when (event) {
-      is StopsChanged -> stops.stopsOf(event.placeIds).filterValues { it.any }.keys
+      is StopsChanged -> stops.loadStopsOf(event.placeIds).filterValues { it.any }.keys
       is StayPlaceAssigned -> listOf(event.placeId)
       else -> return
     }

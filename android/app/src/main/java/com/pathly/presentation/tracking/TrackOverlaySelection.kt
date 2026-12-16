@@ -1,8 +1,8 @@
 package com.pathly.presentation.tracking
 
-import com.pathly.domain.model.GpsTrack
 import com.pathly.domain.query.StopQueries
 import com.pathly.domain.query.TrackQueries
+import com.pathly.domain.query.TrackView
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -39,7 +39,7 @@ internal class TrackOverlaySelection<S>(
   }
 
   /** 経路を地図に重ねる／外す。上限まで選んでいれば足さない。 */
-  fun toggle(track: GpsTrack) {
+  fun toggle(track: TrackView) {
     if (selected.containsTrack(track.id)) {
       updateSelected { list -> list.filterNot { it.track.id == track.id } }
       return
@@ -51,14 +51,14 @@ internal class TrackOverlaySelection<S>(
 
   private fun load(trackId: Long) {
     scope.launch {
-      val loaded = withContext(computeDispatcher()) { trackQueries.getDisplaySegments(trackId) }
+      val loaded = withContext(computeDispatcher()) { trackQueries.loadDisplaySegments(trackId) }
       if (loaded == null) {
         // 読めなかった（消された）経路は選びから外す。
         updateSelected { list -> list.filterNot { it.track.id == trackId } }
         return@launch
       }
       val segments = loaded.filter { it.size >= 2 }
-      val stops = stopQueries.getStopsForTrack(trackId).first()
+      val stops = stopQueries.observeStopsOfTrack(trackId).first()
       updateSelected { list ->
         list.map { if (it.track.id == trackId) it.copy(segments = segments, stops = stops, isLoaded = true) else it }
       }
@@ -69,7 +69,7 @@ internal class TrackOverlaySelection<S>(
    * その経路の全体が見えるまで地図を寄せる。まだ重ねていなければ重ねてから寄せる（上限なら何もしない）。
    * 実際に寄せるのは画面（線を読み終えてから）。
    */
-  fun focus(track: GpsTrack) {
+  fun focus(track: TrackView) {
     if (!selected.containsTrack(track.id)) {
       toggle(track)
       if (!selected.containsTrack(track.id)) return
@@ -88,7 +88,7 @@ internal class TrackOverlaySelection<S>(
   }
 
   /** 今ある経路（[all]）に合わせる。消された経路は外し、名前・お気に入りは今の値に揃える。 */
-  fun syncWith(all: List<GpsTrack>) {
+  fun syncWith(all: List<TrackView>) {
     val byId = all.associateBy { it.id }
     updateSelected { list -> list.mapNotNull { o -> byId[o.track.id]?.let { o.copy(track = it) } } }
   }

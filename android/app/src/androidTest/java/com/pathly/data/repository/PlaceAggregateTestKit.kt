@@ -6,10 +6,9 @@ import com.pathly.data.outbox.OutboxProcessor
 import com.pathly.data.outbox.RoomOutbox
 import com.pathly.domain.gateway.PlaceNameLookup
 import com.pathly.domain.gateway.PlaceRegionLookup
-import com.pathly.domain.model.PlanDetail
-import com.pathly.domain.model.PlanStatus
-import com.pathly.domain.model.PlanTrackSource
 import com.pathly.domain.place.PlaceAllocation
+import com.pathly.domain.plan.PlanStatus
+import com.pathly.domain.plan.PlanTrackSource
 import com.pathly.domain.policy.AddRecordedStopPolicy
 import com.pathly.domain.policy.AllocateStayPlacePolicy
 import com.pathly.domain.policy.CloseFinishedTrackPolicy
@@ -26,6 +25,7 @@ import com.pathly.domain.policy.RequestPlaceNamePolicy
 import com.pathly.domain.policy.RequestPlaceRegionPolicy
 import com.pathly.domain.policy.SmoothedPointsProjection
 import com.pathly.domain.policy.UnlinkDeletedTrackPolicy
+import com.pathly.domain.query.PlanDetail
 import com.pathly.domain.query.PlanQueries
 import com.pathly.domain.query.RecordingQueries
 import com.pathly.domain.shared.Coordinate

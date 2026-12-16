@@ -1,6 +1,5 @@
 package com.pathly.domain.plan
 
-import com.pathly.domain.model.PlanVersionReason
 import com.pathly.domain.shared.PlanId
 import java.time.Instant
 

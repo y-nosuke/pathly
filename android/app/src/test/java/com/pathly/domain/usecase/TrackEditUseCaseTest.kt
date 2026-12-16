@@ -1,21 +1,21 @@
 package com.pathly.domain.usecase
 
-import com.pathly.domain.model.PlaceSource
-import com.pathly.domain.model.PlanStatus
-import com.pathly.domain.model.PlanStatusReason
-import com.pathly.domain.model.PlanTrackSource
-import com.pathly.domain.model.Priority
-import com.pathly.domain.model.WishFulfillmentSource
 import com.pathly.domain.place.FakePlaceRepository
+import com.pathly.domain.place.PlaceSource
+import com.pathly.domain.place.Priority
 import com.pathly.domain.place.WishFulfillment
+import com.pathly.domain.place.WishFulfillmentSource
 import com.pathly.domain.place.testPlace
 import com.pathly.domain.place.testPlaceAllocation
 import com.pathly.domain.plan.FakePlanDraftRepository
 import com.pathly.domain.plan.FakePlanHistoryWriter
 import com.pathly.domain.plan.FakePlanLinkQueries
 import com.pathly.domain.plan.FakePlanRepository
+import com.pathly.domain.plan.PlanStatus
+import com.pathly.domain.plan.PlanStatusReason
 import com.pathly.domain.plan.PlanStatusTransition
 import com.pathly.domain.plan.PlanTrack
+import com.pathly.domain.plan.PlanTrackSource
 import com.pathly.domain.plan.testContent
 import com.pathly.domain.plan.testItem
 import com.pathly.domain.plan.testPlan

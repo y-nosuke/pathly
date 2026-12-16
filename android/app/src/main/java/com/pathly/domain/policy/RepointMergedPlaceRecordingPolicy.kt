@@ -23,7 +23,7 @@ class RepointMergedPlaceRecordingPolicy @Inject constructor(
 
   override suspend fun on(event: DomainEvent, scope: UnitOfWorkScope) {
     val merged = event as PlaceMerged
-    val trackIds = queries.recordingsHolding(merged.placeId)
+    val trackIds = queries.loadRecordingsHolding(merged.placeId)
     if (trackIds.isEmpty()) return
     for (recording in scope.loadAll(recordings, trackIds)) {
       if (recording.repointPlace(merged.placeId, merged.into)) scope.save(recordings, recording)

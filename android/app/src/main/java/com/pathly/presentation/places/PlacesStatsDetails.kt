@@ -1,8 +1,7 @@
 package com.pathly.presentation.places
 
-import com.pathly.domain.model.PlaceCategoryFacet
-import com.pathly.domain.model.PlaceListItem
-
+import com.pathly.domain.place.PlaceCategoryFacet
+import com.pathly.domain.query.PlaceListItem
 /**
  * 場所の統計のカードに出す、帯に無い数字（→ docs/specs/screens.md の「統計のカード」）。数える場所は統計の帯と同じく
  * 絞り込み・名前の検索の後に残った場所。帯と同じ数字は [PlacesStatistics] にある。
@@ -18,7 +17,7 @@ data class PlacesStatsDetails(
     const val TOP_CATEGORIES = 3
 
     fun of(items: List<PlaceListItem>): PlacesStatsDetails {
-      val counts = items.groupingBy { PlaceCategoryFacet.of(it.place) }.eachCount()
+      val counts = items.groupingBy { it.place.categoryFacet }.eachCount()
         .entries
         .sortedWith(compareByDescending<Map.Entry<PlaceCategoryFacet, Int>> { it.value }.thenBy { it.key.ordinal })
         .map { CategoryShare(it.key, it.value) }

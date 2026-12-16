@@ -28,9 +28,9 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
-import com.pathly.domain.model.Plan
-import com.pathly.domain.model.PlanTrackSource
+import com.pathly.domain.plan.PlanTrackSource
 import com.pathly.domain.query.PlanQueries
+import com.pathly.domain.query.PlanView
 import com.pathly.domain.query.TrackQueries
 import com.pathly.domain.usecase.PlanEditUseCase
 import com.pathly.presentation.common.LIST_SEPARATOR
@@ -52,7 +52,7 @@ import java.time.LocalDate
 import javax.inject.Inject
 
 /** 記録の開始で聞く中身: 始めた経路と、今日が日付に入る計画（最初に選んでおく計画は先頭）。 */
-data class PlanLinkPrompt(val trackId: Long, val plans: List<Plan>, val today: LocalDate) {
+data class PlanLinkPrompt(val trackId: Long, val plans: List<PlanView>, val today: LocalDate) {
   /** 初めに選んでおく計画（開始日の早い順の先頭）。 */
   val initialPlanId: Long get() = plans.first().id
 }
@@ -81,12 +81,12 @@ class PlanLinkPromptViewModel @Inject constructor(
     job?.cancel()
     job = viewModelScope.launch {
       try {
-        val plans = planQueries.plansOn(today)
+        val plans = planQueries.loadPlansOn(today)
         if (plans.isEmpty()) return@launch
         // 経路はサービスが作るので、記録中の経路が出てくるのを待つ（開始できなかったら出てこないので、待つのをやめる）。
         val trackId = withTimeoutOrNull(TRACK_WAIT_MILLIS) {
           // 押す前から残っていた記録中の経路（中断したものなど）ではなく、押した後に始まった経路を待つ。
-          trackQueries.getActiveTrackRealtime()
+          trackQueries.observeActiveTrack()
             .mapNotNull { track -> track?.takeIf { it.startTime.time >= startedAtMillis - START_SLACK_MILLIS }?.id }
             .first()
         } ?: return@launch
@@ -183,7 +183,7 @@ internal fun PlanLinkPromptDialog(prompt: PlanLinkPrompt, onChoose: (planId: Lon
 }
 
 /** 「11/30(日) 日帰り」「11/29(土)〜12/1(月)・2日目」。 */
-private fun planWhen(plan: Plan, today: LocalDate): String {
+private fun planWhen(plan: PlanView, today: LocalDate): String {
   val start = plan.startDate ?: return dayCountLabel(plan.dayCount)
   if (plan.dayCount <= 1) return "${formatPlanDate(start, today)} 日帰り"
   val day = (today.toEpochDay() - start.toEpochDay() + 1).toInt()

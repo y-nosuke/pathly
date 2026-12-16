@@ -1,7 +1,6 @@
 package com.pathly.data.local.entity
 
-import com.pathly.domain.model.PlaceCategory
-
+import com.pathly.domain.place.PlaceCategory
 /**
  * 表示名の解決に必要な最小限の場所情報（ユーザー名と Google 由来の情報を1行で取る）。
  *

@@ -13,11 +13,11 @@ import com.google.android.libraries.places.api.model.RectangularBounds
 import com.google.android.libraries.places.api.net.FetchPlaceRequest
 import com.google.android.libraries.places.api.net.FindAutocompletePredictionsRequest
 import com.google.android.libraries.places.api.net.PlacesClient
+import com.pathly.domain.gateway.MapRegion
+import com.pathly.domain.gateway.PlacePrediction
 import com.pathly.domain.gateway.PlaceSearch
-import com.pathly.domain.model.GeoBounds
-import com.pathly.domain.model.MapRegion
-import com.pathly.domain.model.PlacePrediction
-import com.pathly.domain.model.PlaceSearchResult
+import com.pathly.domain.place.PlaceSearchResult
+import com.pathly.domain.shared.GeoBounds
 import com.pathly.util.Logger
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.Dispatchers
@@ -151,7 +151,7 @@ class PlacesTextSearcher @Inject constructor(
   }
 
   /**
-   * 地名（[RegionKey.searchQuery][com.pathly.domain.model.RegionKey.searchQuery]）から地域の範囲を引く（場所一覧の地域の見出しから地図で見るとき）。
+   * 地名（[RegionKey.searchQuery][com.pathly.domain.place.RegionKey.searchQuery]）から地域の範囲を引く（場所一覧の地域の見出しから地図で見るとき）。
    * 地域に絞った Autocomplete の候補のうち、[topLevel]（都道府県・国）なら都道府県・国の、そうでなければ（市区町村・都市）
    * 国でない先頭の候補を、同じセッションのまま [fetchRegion] と同じ項目で確定する（ソウルのように都市が州の段の所もあるので、
    * 都市では州の段も受ける）

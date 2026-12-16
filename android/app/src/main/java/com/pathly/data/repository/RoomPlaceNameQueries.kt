@@ -11,5 +11,5 @@ import javax.inject.Singleton
 @Singleton
 class RoomPlaceNameQueries @Inject constructor(private val placeDao: PlaceDao) : PlaceNameQueries {
 
-  override suspend fun placesWithoutFacility(trackId: TrackId): List<PlaceId> = placeDao.getPlacesWithoutGoogleIdForTrack(trackId.value).map { PlaceId(it.id) }
+  override suspend fun loadPlacesWithoutFacility(trackId: TrackId): List<PlaceId> = placeDao.getPlacesWithoutGoogleIdForTrack(trackId.value).map { PlaceId(it.id) }
 }

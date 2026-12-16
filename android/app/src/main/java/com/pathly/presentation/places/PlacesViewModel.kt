@@ -3,27 +3,27 @@ package com.pathly.presentation.places
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.pathly.domain.gateway.MapRegion
+import com.pathly.domain.gateway.PlacePrediction
 import com.pathly.domain.gateway.PlaceSearch
-import com.pathly.domain.model.GeoBounds
-import com.pathly.domain.model.MapPlaceFilter
-import com.pathly.domain.model.MapRegion
-import com.pathly.domain.model.MapSurface
-import com.pathly.domain.model.NearbyRegisterPrompt
-import com.pathly.domain.model.PlaceCategoryFacet
-import com.pathly.domain.model.PlaceGrouping
-import com.pathly.domain.model.PlaceListItem
-import com.pathly.domain.model.PlacePrediction
-import com.pathly.domain.model.PlaceSearchResult
-import com.pathly.domain.model.PlaceVisit
-import com.pathly.domain.model.PlaceWithDistance
-import com.pathly.domain.model.RegionKey
-import com.pathly.domain.model.RegisteredPlace
-import com.pathly.domain.model.SameFacilityPlace
-import com.pathly.domain.model.StatsList
+import com.pathly.domain.place.PlaceCategoryFacet
+import com.pathly.domain.place.PlaceSearchResult
+import com.pathly.domain.place.RegionKey
+import com.pathly.domain.query.PlaceListItem
 import com.pathly.domain.query.PlaceQueries
+import com.pathly.domain.query.PlaceVisit
+import com.pathly.domain.query.PlaceWithDistance
+import com.pathly.domain.query.RegisteredPlace
+import com.pathly.domain.query.SameFacilityPlace
 import com.pathly.domain.settings.AppSettings
+import com.pathly.domain.settings.MapPlaceFilter
+import com.pathly.domain.settings.MapSurface
+import com.pathly.domain.settings.PlaceGrouping
+import com.pathly.domain.settings.StatsList
+import com.pathly.domain.shared.GeoBounds
 import com.pathly.domain.usecase.PlaceEditUseCase
 import com.pathly.presentation.common.ListMapMode
+import com.pathly.presentation.common.NearbyRegisterPrompt
 import com.pathly.presentation.common.failureMessage
 import com.pathly.presentation.common.toggled
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -152,7 +152,7 @@ class PlacesViewModel @Inject constructor(
     viewModelScope.launch {
       _uiState.update { it.copy(isLoading = true) }
       try {
-        placeQueries.getPlaces().collect { items ->
+        placeQueries.observePlaces().collect { items ->
           _uiState.update {
             it.copy(
               items = items,

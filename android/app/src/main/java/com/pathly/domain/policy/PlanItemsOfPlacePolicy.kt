@@ -34,7 +34,7 @@ class PlanItemsOfPlacePolicy @Inject constructor(
       is PlaceDeleted -> event.placeId
       else -> return
     }
-    val planIds = queries.plansUsingPlace(placeId)
+    val planIds = queries.loadPlansUsingPlace(placeId)
     if (planIds.isEmpty()) return
     val now = clock.instant()
     var changed = 0

@@ -5,7 +5,7 @@
 
 関連: DDD と読み書きの分離 [0067](0067-domain-driven-design-with-cqrs-and-events.md)、集約 [0068](0068-aggregates-place-track-plan-recording.md)、
 場所の窓口の分け方 [0049](0049-split-place-repository-by-responsibility.md)、アーキテクチャのテスト [0071](0071-architecture-tests-with-konsist.md)、
-アウトボックス [0074](0074-place-resolution-outbox.md)。今の姿は [designs/domain-model.md](../designs/domain-model.md) の「domain のパッケージ構成」。
+アウトボックス [0074](0074-place-resolution-outbox.md)。「結果」に残した `domain/model` の仕分けとクエリのメソッド名は [0076](0076-sort-domain-types-by-concept.md) で片付けた。今の姿は [designs/domain-model.md](../designs/domain-model.md) の「domain のパッケージ構成」。
 
 ## Context（背景）
 

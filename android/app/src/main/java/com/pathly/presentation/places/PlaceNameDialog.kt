@@ -1,7 +1,7 @@
 package com.pathly.presentation.places
 
 import androidx.compose.runtime.Composable
-import com.pathly.domain.model.Place
+import com.pathly.domain.query.PlaceView
 import com.pathly.presentation.common.NameDialog
 
 /**
@@ -18,7 +18,7 @@ import com.pathly.presentation.common.NameDialog
  */
 @Composable
 internal fun PlaceNameDialog(
-  place: Place,
+  place: PlaceView,
   onDismiss: () -> Unit,
   onConfirm: (String) -> Unit,
   currentName: String = place.name.orEmpty(),

@@ -1,9 +1,9 @@
 package com.pathly.presentation.tracking
 
+import com.pathly.domain.gateway.MapRegion
+import com.pathly.domain.gateway.PlacePrediction
 import com.pathly.domain.gateway.PlaceSearch
-import com.pathly.domain.model.GeoBounds
-import com.pathly.domain.model.MapRegion
-import com.pathly.domain.model.PlacePrediction
+import com.pathly.domain.shared.GeoBounds
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow

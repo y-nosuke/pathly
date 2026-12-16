@@ -1,10 +1,10 @@
 package com.pathly.domain.usecase
 
-import com.pathly.domain.model.PlanActuals
-import com.pathly.domain.model.PlanCompletePrompt
-import com.pathly.domain.model.PlanCompletion
-import com.pathly.domain.model.PlanCompletionCheck
-import com.pathly.domain.model.PlanDetail
+import com.pathly.domain.query.PlanActuals
+import com.pathly.domain.query.PlanCompletePrompt
+import com.pathly.domain.query.PlanCompletion
+import com.pathly.domain.query.PlanCompletionCheck
+import com.pathly.domain.query.PlanDetail
 import com.pathly.domain.query.PlanQueries
 import kotlinx.coroutines.flow.first
 import java.time.LocalDate
