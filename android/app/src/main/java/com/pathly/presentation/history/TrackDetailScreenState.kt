@@ -237,6 +237,7 @@ internal class TrackDetailScreenState(nameEditState: MutableState<String?> = mut
  * 経路詳細の 3 つのシートの開き具合。画面の高さが変わると作り直されるので、[TrackDetailScreenState] には持たせず、
  * 画面を組み立てるたびに [rememberTrackDetailSheets] で取る。
  */
+@Stable
 internal class TrackDetailSheets(
   /**
    * 立ち寄りの一覧（通常モード。地図の上に重ねる自前のシート）。3 段階: 隠す（全画面地図）/ ハーフ（地図＋一覧を同時に）/
@@ -254,7 +255,7 @@ internal fun rememberTrackDetailSheets(): TrackDetailSheets {
   val place = rememberFloatingSheetState(peekFraction = PLACE_SHEET_PEEK_FRACTION)
   val duration = rememberFloatingSheetState(peekFraction = 0.5f)
   val list = rememberFloatingSheetState(peekFraction = 0.45f, fullFraction = 0.92f)
-  return TrackDetailSheets(list = list, place = place, duration = duration)
+  return remember(list, place, duration) { TrackDetailSheets(list = list, place = place, duration = duration) }
 }
 
 /**
