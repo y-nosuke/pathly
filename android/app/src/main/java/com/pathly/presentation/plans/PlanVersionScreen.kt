@@ -96,9 +96,9 @@ fun PlanVersionRoute(
   onBack: () -> Unit,
   onEdited: () -> Unit,
 ) {
-  val history by viewModel.history.collectAsStateWithLifecycle()
+  val history by viewModel.history.log.collectAsStateWithLifecycle()
   // アプリが裏で落とされて戻ったときは、履歴をまだ読んでいない。
-  LaunchedEffect(viewModel) { if (viewModel.history.value == null) viewModel.loadHistory() }
+  LaunchedEffect(viewModel) { if (viewModel.history.log.value == null) viewModel.history.load() }
   val log = history ?: return
   val version = log.versions.firstOrNull { it.id == versionId }
   val detail = version?.detail
@@ -111,7 +111,7 @@ fun PlanVersionRoute(
   val diff = remember(log, versionId) { diffOf(previous, version) }
   var confirmReplace by remember { mutableStateOf(false) }
   val edit = {
-    if (viewModel.editFromVersion(versionId)) onEdited()
+    if (viewModel.history.editFromVersion(versionId)) onEdited()
   }
   PlanVersionContent(
     title = "${historyTime(version.createdAt)} の版",
@@ -120,7 +120,7 @@ fun PlanVersionRoute(
     diff = diff,
     viewModel = viewModel,
     onBack = onBack,
-    onEditFromVersion = { if (viewModel.hasEditsToReplace) confirmReplace = true else edit() },
+    onEditFromVersion = { if (viewModel.history.hasEditsToReplace) confirmReplace = true else edit() },
   )
   if (confirmReplace) {
     ConfirmDialog(
