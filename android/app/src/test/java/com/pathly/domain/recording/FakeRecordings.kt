@@ -106,6 +106,10 @@ class FakeRecordedPoints : RecordedPoints {
     appendedFrom += firstSeq
     list += points
   }
+
+  override suspend fun replaceSmoothed(trackId: TrackId, points: List<GpsPoint>) {
+    smoothedPoints[trackId] = points.toMutableList()
+  }
 }
 
 /** [StayPeriod] を [Instant] の秒で作る（テストの読みやすさのため）。 */

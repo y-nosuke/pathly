@@ -3,6 +3,7 @@ package com.pathly.presentation.places
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.pathly.domain.gateway.PlaceSearch
 import com.pathly.domain.model.GeoBounds
 import com.pathly.domain.model.MapPlaceFilter
 import com.pathly.domain.model.MapRegion
@@ -19,9 +20,8 @@ import com.pathly.domain.model.RegionKey
 import com.pathly.domain.model.RegisteredPlace
 import com.pathly.domain.model.SameFacilityPlace
 import com.pathly.domain.model.StatsList
-import com.pathly.domain.repository.PlaceSearchRepository
-import com.pathly.domain.repository.SettingsRepository
-import com.pathly.domain.repository.WishlistRepository
+import com.pathly.domain.query.PlaceQueries
+import com.pathly.domain.settings.AppSettings
 import com.pathly.domain.usecase.PlaceEditUseCase
 import com.pathly.presentation.common.ListMapMode
 import com.pathly.presentation.common.failureMessage
@@ -42,9 +42,9 @@ import javax.inject.Inject
 
 @HiltViewModel
 class PlacesViewModel @Inject constructor(
-  private val wishlistRepository: WishlistRepository,
-  private val placeSearchRepository: PlaceSearchRepository,
-  private val settingsRepository: SettingsRepository,
+  private val placeQueries: PlaceQueries,
+  private val placeSearch: PlaceSearch,
+  private val appSettings: AppSettings,
   private val placeEditUseCase: PlaceEditUseCase,
   private val savedStateHandle: SavedStateHandle,
   private val listOptionsHub: PlaceListOptionsHub,
@@ -53,8 +53,8 @@ class PlacesViewModel @Inject constructor(
   // 絞り込み・並べ替えはアプリが裏で落とされても戻せるよう savedStateHandle から始める。
   // 分け方・開閉は設定から（開いた直下から分けた見た目で出す）。
   private val _uiState = MutableStateFlow(
-    settingsRepository.placeGrouping.value.let { grouping ->
-      PlacesState(grouping = grouping, openGroups = settingsRepository.openPlaceGroups(grouping).value)
+    appSettings.placeGrouping.value.let { grouping ->
+      PlacesState(grouping = grouping, openGroups = appSettings.openPlaceGroups(grouping).value)
     }.withListOptionsFrom(savedStateHandle).let { state ->
       // 並べ替え・絞り込みは、もう一方の一覧（場所タブ／計画の「場所を選ぶ」）で決めたものがあればそれから始める。
       listOptionsHub.options.value?.let { state.withListOptions(it) } ?: state
@@ -86,51 +86,51 @@ class PlacesViewModel @Inject constructor(
   @OptIn(ExperimentalCoroutinesApi::class)
   private fun observeGrouping() {
     viewModelScope.launch {
-      settingsRepository.placeGrouping
-        .flatMapLatest { grouping -> settingsRepository.openPlaceGroups(grouping).map { grouping to it } }
+      appSettings.placeGrouping
+        .flatMapLatest { grouping -> appSettings.openPlaceGroups(grouping).map { grouping to it } }
         .collect { (grouping, open) -> _uiState.update { it.copy(grouping = grouping, openGroups = open) } }
     }
   }
 
   /** 統計の帯を統計のカードに広げているか（アプリを閉じても残す）。 */
-  val statsExpanded: StateFlow<Boolean> = settingsRepository.statsExpanded(StatsList.PLACES)
+  val statsExpanded: StateFlow<Boolean> = appSettings.statsExpanded(StatsList.PLACES)
 
   fun setStatsExpanded(expanded: Boolean) {
-    settingsRepository.setStatsExpanded(StatsList.PLACES, expanded)
+    appSettings.setStatsExpanded(StatsList.PLACES, expanded)
   }
 
   /** 一覧の分け方（分けない／地域／業種）を変える。開閉は分け方ごとに覚えているものに切り替わる。 */
   fun setGrouping(grouping: PlaceGrouping) {
-    settingsRepository.setPlaceGrouping(grouping)
+    appSettings.setPlaceGrouping(grouping)
   }
 
   /** まとまりの見出しを押して開く／閉じる（いまの分け方の開閉として覚える）。 */
   fun toggleGroup(key: String) {
     val grouping = _uiState.value.grouping
     if (grouping == PlaceGrouping.NONE) return
-    settingsRepository.setOpenPlaceGroups(grouping, settingsRepository.openPlaceGroups(grouping).value.toggled(key))
+    appSettings.setOpenPlaceGroups(grouping, appSettings.openPlaceGroups(grouping).value.toggled(key))
   }
 
   /** その画面の地図に「登録済みの場所」を出すか（画面別・永続化）。 */
-  fun showRegisteredPlaces(surface: MapSurface): StateFlow<Boolean> = settingsRepository.showRegisteredPlaces(surface)
+  fun showRegisteredPlaces(surface: MapSurface): StateFlow<Boolean> = appSettings.showRegisteredPlaces(surface)
 
   fun toggleShowRegisteredPlaces(surface: MapSurface) {
-    settingsRepository.setShowRegisteredPlaces(surface, !settingsRepository.showRegisteredPlaces(surface).value)
+    appSettings.setShowRegisteredPlaces(surface, !appSettings.showRegisteredPlaces(surface).value)
   }
 
   /** その画面の地図の「登録済みの場所」の絞り込み（地図ごとに独立。場所一覧とも別）。 */
-  fun mapPlaceFilter(surface: MapSurface): StateFlow<MapPlaceFilter> = settingsRepository.mapPlaceFilter(surface)
+  fun mapPlaceFilter(surface: MapSurface): StateFlow<MapPlaceFilter> = appSettings.mapPlaceFilter(surface)
 
   fun setMapPlaceFilter(surface: MapSurface, filter: MapPlaceFilter) {
-    settingsRepository.setMapPlaceFilter(surface, filter)
+    appSettings.setMapPlaceFilter(surface, filter)
   }
 
   /** 場所の登録・編集・削除・まとめる（記録画面・経路詳細と共有）。結果の一言は今いる画面（一覧・詳細）の下に出す。 */
   val placeEdit = PlaceEditActions(
     scope = viewModelScope,
     placeEditUseCase = placeEditUseCase,
-    wishlistRepository = wishlistRepository,
-    placeSearchRepository = placeSearchRepository,
+    placeQueries = placeQueries,
+    placeSearch = placeSearch,
     // 近接確認で「見えている」とみなす場所。場所詳細の地図から登録するとき（[mainPlaceId] がある）だけ、
     // 表示 ON で地図の絞り込みに合うか、主マーカーとして出ている場所。地図で選んで追加・検索して追加は、
     // 登録済みのマーカーから紐付けられないので、いつも近接確認を出す（何も見えていない扱い）。
@@ -138,8 +138,8 @@ class PlacesViewModel @Inject constructor(
       if (mainPlaceId == null) {
         { false }
       } else {
-        val show = settingsRepository.showRegisteredPlaces(MapSurface.PLACE_DETAIL).value
-        val filter = settingsRepository.mapPlaceFilter(MapSurface.PLACE_DETAIL).value
+        val show = appSettings.showRegisteredPlaces(MapSurface.PLACE_DETAIL).value
+        val filter = appSettings.mapPlaceFilter(MapSurface.PLACE_DETAIL).value
         ({ place -> show && (place.placeId == mainPlaceId || filter.matches(place)) })
       }
     },
@@ -152,7 +152,7 @@ class PlacesViewModel @Inject constructor(
     viewModelScope.launch {
       _uiState.update { it.copy(isLoading = true) }
       try {
-        wishlistRepository.getPlaces().collect { items ->
+        placeQueries.getPlaces().collect { items ->
           _uiState.update {
             it.copy(
               items = items,
@@ -308,14 +308,14 @@ class PlacesViewModel @Inject constructor(
    * 入る範囲で、同じ名前の地域を取り違えないよう候補をそこに寄せる。地域不明・オフライン・引けないときは null。
    */
   suspend fun findRegion(region: RegionKey, near: GeoBounds?): MapRegion? = region.searchQuery?.let {
-    placeSearchRepository.findRegion(it, topLevel = region.city == null, near = near)
+    placeSearch.findRegion(it, topLevel = region.city == null, near = near)
   }
 
   private var predictJob: Job? = null
 
   /** 検索画面を開いたとき。セッション開始＋状態リセット。 */
   fun startSearch() {
-    placeSearchRepository.startSession()
+    placeSearch.startSession()
     _uiState.update { it.copy(search = SearchState()) }
   }
 
@@ -329,7 +329,7 @@ class PlacesViewModel @Inject constructor(
     predictJob = viewModelScope.launch {
       delay(300) // デバウンス（打鍵ごとに叩かない）
       _uiState.update { it.copy(search = it.search.copy(isSearching = true)) }
-      val preds = placeSearchRepository.predict(query)
+      val preds = placeSearch.predict(query)
       _uiState.update {
         it.copy(
           search = it.search.copy(predictions = preds, isSearching = false),
@@ -341,7 +341,7 @@ class PlacesViewModel @Inject constructor(
   /** 候補を選んで確定（fetchPlace）。取得できたら入力フォーム用に result を保持する。 */
   fun selectPrediction(placeId: String) {
     viewModelScope.launch {
-      val result = placeSearchRepository.fetch(placeId)
+      val result = placeSearch.fetch(placeId)
       if (result == null) {
         _uiState.update { it.copy(errorMessage = "場所を取得できませんでした（オフラインなど）") }
       } else {

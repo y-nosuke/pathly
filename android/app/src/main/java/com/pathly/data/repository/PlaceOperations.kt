@@ -1,46 +1,31 @@
 package com.pathly.data.repository
 
-import com.pathly.data.local.dao.GooglePlaceCategoryDao
 import com.pathly.data.local.dao.GooglePlaceDao
 import com.pathly.data.local.dao.PlaceDao
 import com.pathly.data.local.dao.idOf
 import com.pathly.data.local.entity.GooglePlaceWithCategory
-import com.pathly.data.local.entity.NamedPlaceRow
 import com.pathly.data.local.entity.PlaceEntity
 import com.pathly.data.local.entity.SmoothedPointEntity
 import com.pathly.data.local.entity.StopWithPlace
-import com.pathly.domain.model.Geo
 import com.pathly.domain.model.GpsPoint
 import com.pathly.domain.model.Place
 import com.pathly.domain.model.PlaceCategory
 import com.pathly.domain.model.Stop
-import com.pathly.domain.place.PlaceAllocation
 import javax.inject.Inject
 import javax.inject.Singleton
 
 /**
- * 場所と立ち寄りの窓口が共有する読み出しの処理（→ adr/0049）。名前の解決は `ResolvePlaceNameUseCase`（→ adr/0074）。場所を作るのは場所の確保
- * （`com.pathly.domain.place.PlaceAllocation`）だけ。
- *
- * どれもロックを取らない。呼び出しは書き込みのロック（[SessionWriteLock]）の下で行う。
+ * 場所の行から表示用の [Place] を組み立てる（記録中の立ち寄り中を出す [RoomRecordingQueries] が使う）。ロックを取らない。
+ * ファイルの下の変換（立ち寄り・場所・補正の点の行 → domain の型）は、クエリの実装が共有する。
  */
 @Singleton
 class PlaceOperations @Inject constructor(
   private val placeDao: PlaceDao,
   private val googlePlaceDao: GooglePlaceDao,
-  private val googlePlaceCategoryDao: GooglePlaceCategoryDao,
 ) {
 
   /** 表示用の [Place]（Google 情報つき）。場所が無ければ null。 */
   suspend fun placeOf(placeId: Long): Place? = placeDao.getById(placeId)?.toPlace(googlePlaceDao.getWithCategoryByPlace(placeId))
-
-  suspend fun categoryIdOf(category: PlaceCategory?): Long? = googlePlaceCategoryDao.idOf(category)
-
-  /** 同じ場所とみなす距離の矩形に入る場所の、Google 情報つきの行（表示名の解決用。正確な距離は呼び出し側で測る）。 */
-  suspend fun namedPlacesNear(latitude: Double, longitude: Double): List<NamedPlaceRow> {
-    val bounds = Geo.boundsAround(latitude, longitude, PlaceAllocation.SAME_PLACE_RADIUS_METERS)
-    return placeDao.getNamedPlacesInBounds(bounds.minLatitude, bounds.maxLatitude, bounds.minLongitude, bounds.maxLongitude)
-  }
 }
 
 internal fun StopWithPlace.toStop(): Stop = Stop(

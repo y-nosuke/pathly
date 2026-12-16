@@ -3,6 +3,7 @@ package com.pathly.presentation.tracking
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.pathly.data.tracking.TrackingController
+import com.pathly.domain.gateway.PlaceSearch
 import com.pathly.domain.model.GeoBounds
 import com.pathly.domain.model.MapPlaceFilter
 import com.pathly.domain.model.MapRegion
@@ -18,13 +19,11 @@ import com.pathly.domain.model.PlanCompletePrompt
 import com.pathly.domain.model.Priority
 import com.pathly.domain.model.RegisteredPlace
 import com.pathly.domain.model.SameFacilityPlace
+import com.pathly.domain.query.PlaceQueries
 import com.pathly.domain.query.RecordingQueries
-import com.pathly.domain.repository.GpsTrackRepository
-import com.pathly.domain.repository.PlaceRepository
-import com.pathly.domain.repository.PlaceSearchRepository
-import com.pathly.domain.repository.SettingsRepository
-import com.pathly.domain.repository.StopRepository
-import com.pathly.domain.repository.WishlistRepository
+import com.pathly.domain.query.StopQueries
+import com.pathly.domain.query.TrackQueries
+import com.pathly.domain.settings.AppSettings
 import com.pathly.domain.shared.TrackId
 import com.pathly.domain.usecase.AddManualStopUseCase
 import com.pathly.domain.usecase.LiveStopUseCase
@@ -61,13 +60,12 @@ import javax.inject.Inject
 @HiltViewModel
 class TrackingViewModel @Inject constructor(
   private val trackingController: TrackingController,
-  private val gpsTrackRepository: GpsTrackRepository,
-  private val placeRepository: PlaceRepository,
-  private val stopRepository: StopRepository,
+  private val trackQueries: TrackQueries,
+  private val placeQueries: PlaceQueries,
+  private val stopQueries: StopQueries,
   private val recordingQueries: RecordingQueries,
   private val liveStopUseCase: LiveStopUseCase,
-  private val wishlistRepository: WishlistRepository,
-  private val settingsRepository: SettingsRepository,
+  private val appSettings: AppSettings,
   private val placeEditUseCase: PlaceEditUseCase,
   private val resolvePlaceName: ResolvePlaceNameUseCase,
   private val addManualStopUseCase: AddManualStopUseCase,
@@ -75,7 +73,7 @@ class TrackingViewModel @Inject constructor(
   private val trackEditUseCase: TrackEditUseCase,
   private val recordingUseCase: RecordingUseCase,
   // 「Googleで情報を取得」の名前検索フォールバック用（場所詳細と同じ編集機能を出すため）。
-  private val placeSearchRepository: PlaceSearchRepository,
+  private val placeSearch: PlaceSearch,
 ) : ViewModel() {
 
   private val logger = Logger("TrackingViewModel")
@@ -136,26 +134,26 @@ class TrackingViewModel @Inject constructor(
   /** 「登録済みの場所」トグルと全place を購読して地図に反映する（記録画面の画面別トグル）。 */
   private fun observeRegisteredPlaces() {
     viewModelScope.launch {
-      settingsRepository.showRegisteredPlaces(MapSurface.RECORDING).collect { show ->
+      appSettings.showRegisteredPlaces(MapSurface.RECORDING).collect { show ->
         _uiState.update { it.copy(showRegisteredPlaces = show) }
       }
     }
     viewModelScope.launch {
-      placeRepository.observeRegisteredPlaces().collect { places ->
+      placeQueries.observeRegisteredPlaces().collect { places ->
         _uiState.update { it.copy(registeredPlaces = places) }
       }
     }
   }
 
   fun toggleShowRegisteredPlaces() {
-    settingsRepository.setShowRegisteredPlaces(MapSurface.RECORDING, !_uiState.value.showRegisteredPlaces)
+    appSettings.setShowRegisteredPlaces(MapSurface.RECORDING, !_uiState.value.showRegisteredPlaces)
   }
 
   /** この画面の地図の「登録済みの場所」の絞り込み（地図ごとに独立。場所一覧とも別）。 */
-  val mapPlaceFilter: StateFlow<MapPlaceFilter> = settingsRepository.mapPlaceFilter(MapSurface.RECORDING)
+  val mapPlaceFilter: StateFlow<MapPlaceFilter> = appSettings.mapPlaceFilter(MapSurface.RECORDING)
 
   fun setMapPlaceFilter(filter: MapPlaceFilter) {
-    settingsRepository.setMapPlaceFilter(MapSurface.RECORDING, filter)
+    appSettings.setMapPlaceFilter(MapSurface.RECORDING, filter)
   }
 
   // 近接確認で「見えている」とみなす場所（表示 ON で、地図の絞り込みに合うか、記録中の経路の立ち寄りとして
@@ -181,8 +179,8 @@ class TrackingViewModel @Inject constructor(
   val placeEdit = PlaceEditActions(
     scope = viewModelScope,
     placeEditUseCase = placeEditUseCase,
-    wishlistRepository = wishlistRepository,
-    placeSearchRepository = placeSearchRepository,
+    placeQueries = placeQueries,
+    placeSearch = placeSearch,
     shownOnMap = { shownOnMap() },
     placeNameOf = { placeId -> _uiState.value.registeredPlaces.firstOrNull { it.placeId == placeId }?.displayName },
     onMessage = ::showMessage,
@@ -204,7 +202,7 @@ class TrackingViewModel @Inject constructor(
   /** 記録中の経路の立ち寄りを直す・場所を取得する・同じ施設の確認待ち（経路詳細と共有）。 */
   val stopEdit = StopEditActions(
     scope = viewModelScope,
-    placeRepository = placeRepository,
+    placeQueries = placeQueries,
     stopEditUseCase = stopEditUseCase,
     liveStopUseCase = liveStopUseCase,
     placeEditUseCase = placeEditUseCase,
@@ -253,7 +251,7 @@ class TrackingViewModel @Inject constructor(
       _uiState.map { it.currentTrackId }
         .distinctUntilChanged()
         .flatMapLatest { id ->
-          if (id == null) flowOf(emptyList()) else stopRepository.getStopsForTrack(id)
+          if (id == null) flowOf(emptyList()) else stopQueries.getStopsForTrack(id)
         }
         .collect { stops ->
           _uiState.update { it.copy(stops = stops) }
@@ -270,7 +268,7 @@ class TrackingViewModel @Inject constructor(
    * 画面の初期化時と、予期せぬ切断からの復帰判定で共用する。
    */
   private suspend fun reconcileTrackingState() {
-    val activeTrack = gpsTrackRepository.getActiveTrack()
+    val activeTrack = trackQueries.getActiveTrack()
     // サービスの実際の状態を読み直す（記録中なら接続も張り直す）。
     val serviceTracking = trackingController.reattach()
 
@@ -435,17 +433,17 @@ class TrackingViewModel @Inject constructor(
 
   /** 地図の上の検索窓を開いたとき: 検索のセッションを始める（候補〜確定を 1 セッションにまとめて課金を抑える）。 */
   fun startPlaceSearch() {
-    placeSearchRepository.startSession()
+    placeSearch.startSession()
   }
 
   /** 地図の上の検索窓: 施設と地域の候補を 1 回で返す。開いたときに地図に映っていた範囲 [bias] の中を優先する。 */
-  suspend fun predictPlacesNear(query: String, bias: GeoBounds?): List<PlacePrediction> = placeSearchRepository.predict(query, bias)
+  suspend fun predictPlacesNear(query: String, bias: GeoBounds?): List<PlacePrediction> = placeSearch.predict(query, bias)
 
   /** 地図の上の検索窓（立ち寄りの追加中）: 地名の候補（地域だけに絞る）。[bias] の範囲の中を優先する。 */
-  suspend fun predictRegions(query: String, bias: GeoBounds?): List<PlacePrediction> = placeSearchRepository.predict(query, bias, regionsOnly = true)
+  suspend fun predictRegions(query: String, bias: GeoBounds?): List<PlacePrediction> = placeSearch.predict(query, bias, regionsOnly = true)
 
   /** 地域へ移動: 選んだ地名の範囲と中心。取れなければ null。 */
-  suspend fun fetchRegion(placeId: String): MapRegion? = placeSearchRepository.fetchRegion(placeId)
+  suspend fun fetchRegion(placeId: String): MapRegion? = placeSearch.fetchRegion(placeId)
 
   fun clearPlaceRegisteredMessage() {
     _uiState.update { it.copy(placeRegisteredMessage = null) }
@@ -495,7 +493,7 @@ class TrackingViewModel @Inject constructor(
 
   private fun observeActiveTrack() {
     viewModelScope.launch {
-      gpsTrackRepository.getActiveTrackRealtime().collect { activeTrack ->
+      trackQueries.getActiveTrackRealtime().collect { activeTrack ->
         _uiState.update {
           it.copy(
             currentTrack = activeTrack,

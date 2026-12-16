@@ -1,5 +1,7 @@
 package com.pathly.domain.track
 
+import com.pathly.domain.model.GpsPoint
+import com.pathly.domain.model.TrackSmoother
 import com.pathly.domain.shared.AggregateRoot
 import com.pathly.domain.shared.Note
 import com.pathly.domain.shared.PlaceId
@@ -69,9 +71,20 @@ class Track(
     record(TrackFinalized(requireId()))
   }
 
-  /** 総移動距離を焼き込む（記録の確定・起動時の埋め直し・補正の点の作り直し）。一覧はこの値だけを読む。 */
+  /** 総移動距離を焼き込む（記録の確定・起動時の埋め直し）。一覧はこの値だけを読む。 */
   fun bakeDistance(meters: Double) {
     totalDistanceMeters = meters
+  }
+
+  /**
+   * 生の点から作り直した補正の点 [smoothed] に差し替える（欠落をまたいで平均された点の作り直し → adr/0022）。
+   * 総移動距離も焼き直し、[TrackResmoothed] を出す（補正の点を書くのは投影のポリシー）。記録中の経路は何もしない
+   * （末尾は記録中の集約が書き足している）。
+   */
+  fun resmooth(smoothed: List<GpsPoint>) {
+    if (recording) return
+    bakeDistance(TrackSmoother.totalDistanceMeters(smoothed))
+    record(TrackResmoothed(requireId(), smoothed))
   }
 
   // ---- 名前・お気に入り ----

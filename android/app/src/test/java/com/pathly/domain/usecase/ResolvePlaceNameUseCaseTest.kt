@@ -1,10 +1,10 @@
 package com.pathly.domain.usecase
 
+import com.pathly.domain.gateway.PlaceNameLookup
 import com.pathly.domain.place.FacilityLink
 import com.pathly.domain.place.FacilityResolution
 import com.pathly.domain.place.FakePlaceAllocationQueries
 import com.pathly.domain.place.FakePlaceRepository
-import com.pathly.domain.place.PlaceNameLookup
 import com.pathly.domain.place.ResolvePlaceName
 import com.pathly.domain.place.testPlace
 import com.pathly.domain.plan.FakePlanDraftRepository

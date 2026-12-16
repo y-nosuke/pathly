@@ -3,7 +3,7 @@ package com.pathly.domain.usecase
 import com.pathly.domain.model.RegisteredPlace
 import com.pathly.domain.place.FacilityLink
 import com.pathly.domain.place.PlaceAllocation
-import com.pathly.domain.repository.PlaceRepository
+import com.pathly.domain.query.PlaceQueries
 import com.pathly.domain.shared.Coordinate
 import com.pathly.domain.shared.PlaceId
 import com.pathly.domain.shared.PlaceName
@@ -30,7 +30,7 @@ import javax.inject.Singleton
  */
 @Singleton
 class AddManualStopUseCase @Inject constructor(
-  private val placeRepository: PlaceRepository,
+  private val placeQueries: PlaceQueries,
   private val unitOfWork: UnitOfWork,
   private val tracks: TrackRepository,
   private val allocation: PlaceAllocation,
@@ -78,7 +78,7 @@ class AddManualStopUseCase @Inject constructor(
     pointedOnMap: Boolean = false,
   ): AddResult {
     if (googlePlaceId == null) {
-      placeRepository.findNearbyPlaces(latitude, longitude)
+      placeQueries.findNearbyPlaces(latitude, longitude)
         .firstOrNull { !isShownOnMap(it) }
         ?.let { return AddResult.NearbyFound(it) }
     }

@@ -4,7 +4,7 @@ import com.pathly.domain.model.RegisteredPlace
 import com.pathly.domain.place.AllocatedPlace
 import com.pathly.domain.place.FacilityLink
 import com.pathly.domain.place.PlaceAllocation
-import com.pathly.domain.repository.PlaceRepository
+import com.pathly.domain.query.PlaceQueries
 import com.pathly.domain.shared.Coordinate
 import com.pathly.domain.shared.PlaceId
 import com.pathly.domain.shared.PlaceName
@@ -33,7 +33,7 @@ import java.util.Date
  */
 class AddManualStopUseCaseTest {
 
-  private val placeRepository = mockk<PlaceRepository>(relaxed = true)
+  private val placeQueries = mockk<PlaceQueries>(relaxed = true)
 
   /** 場所の確保（ここでは呼ばれ方だけを見る。寄せ方は PlaceAllocationTest）。 */
   private val allocation = mockk<PlaceAllocation>()
@@ -41,7 +41,7 @@ class AddManualStopUseCaseTest {
   /** 経路 1 を置いた経路の集約。足した立ち寄りには id 100 から振られる。 */
   private val tracks = FakeTrackRepository().apply { put(testTrack(id = 1L, recording = true)) }
   private val useCase = AddManualStopUseCase(
-    placeRepository,
+    placeQueries,
     testUnitOfWork(),
     tracks,
     allocation,
@@ -70,14 +70,14 @@ class AddManualStopUseCaseTest {
     )
 
     assertEquals(AddManualStopUseCase.AddResult.Added(100L), result)
-    coVerify(exactly = 0) { placeRepository.findNearbyPlaces(any(), any()) }
+    coVerify(exactly = 0) { placeQueries.findNearbyPlaces(any(), any()) }
     coVerify { allocation.forUser(any(), Coordinate(35.0, 139.0), FacilityLink("gp-1", null), PlaceName.of("カフェ"), false, markResolved = true) }
   }
 
   @Test
   fun `近くの既存が地図に見えていれば近接確認しない`() = runTest {
     val nearby = RegisteredPlace(placeId = 5L, name = "隣の店", latitude = 35.0, longitude = 139.0)
-    coEvery { placeRepository.findNearbyPlaces(any(), any()) } returns listOf(nearby)
+    coEvery { placeQueries.findNearbyPlaces(any(), any()) } returns listOf(nearby)
 
     val result = useCase.addWithNearbyCheck(
       trackId = 1L,
@@ -97,7 +97,7 @@ class AddManualStopUseCaseTest {
   fun `地図の空き地点を指したら見えている既存が近くにあっても別の場所として足す`() = runTest {
     // #171: 施設の別の入口・隣の駐車場などを、近くの登録済みの場所とは別に足せるように。
     val nearby = RegisteredPlace(placeId = 5L, name = "隣の店", latitude = 35.0, longitude = 139.0)
-    coEvery { placeRepository.findNearbyPlaces(any(), any()) } returns listOf(nearby)
+    coEvery { placeQueries.findNearbyPlaces(any(), any()) } returns listOf(nearby)
 
     val result = useCase.addWithNearbyCheck(
       trackId = 1L,
@@ -118,7 +118,7 @@ class AddManualStopUseCaseTest {
   @Test
   fun `今ここでの追加はこれまでどおり近くの既存の場所に寄せる`() = runTest {
     // 現在地は GPS の誤差があるので、自動検出の立ち寄りと同じく 30m の座標同定に任せる。
-    coEvery { placeRepository.findNearbyPlaces(any(), any()) } returns emptyList()
+    coEvery { placeQueries.findNearbyPlaces(any(), any()) } returns emptyList()
 
     useCase.addWithNearbyCheck(
       trackId = 1L,
@@ -157,7 +157,7 @@ class AddManualStopUseCaseTest {
     // 最寄りは見えている。2 番目に近いものが絞り込みで隠れている。
     val visible = RegisteredPlace(placeId = 5L, name = "見えている店", latitude = 35.0, longitude = 139.0, isWishlisted = true)
     val hidden = RegisteredPlace(placeId = 6L, name = "隠れた店", latitude = 35.0001, longitude = 139.0)
-    coEvery { placeRepository.findNearbyPlaces(any(), any()) } returns listOf(visible, hidden)
+    coEvery { placeQueries.findNearbyPlaces(any(), any()) } returns listOf(visible, hidden)
 
     val result = useCase.addWithNearbyCheck(
       trackId = 1L,
@@ -176,7 +176,7 @@ class AddManualStopUseCaseTest {
   @Test
   fun `近くに既存があれば追加せず確認を返す`() = runTest {
     val nearby = RegisteredPlace(placeId = 5L, name = "隣の店", latitude = 35.0, longitude = 139.0)
-    coEvery { placeRepository.findNearbyPlaces(any(), any()) } returns listOf(nearby)
+    coEvery { placeQueries.findNearbyPlaces(any(), any()) } returns listOf(nearby)
 
     val result = useCase.addWithNearbyCheck(
       trackId = 1L,
@@ -197,7 +197,7 @@ class AddManualStopUseCaseTest {
 
   @Test
   fun `近くに既存が無ければそのまま追加する`() = runTest {
-    coEvery { placeRepository.findNearbyPlaces(any(), any()) } returns emptyList()
+    coEvery { placeQueries.findNearbyPlaces(any(), any()) } returns emptyList()
 
     val result = useCase.addWithNearbyCheck(
       trackId = 1L,

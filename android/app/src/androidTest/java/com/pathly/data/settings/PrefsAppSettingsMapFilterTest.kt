@@ -14,20 +14,20 @@ import org.junit.runner.RunWith
 
 /** 地図の絞り込みが地図ごとに設定へ保存され、アプリを開き直しても（作り直しても）戻ることを確かめる。 */
 @RunWith(AndroidJUnit4::class)
-class SettingsRepositoryMapFilterTest {
+class PrefsAppSettingsMapFilterTest {
 
   private val context: Context = InstrumentationRegistry.getInstrumentation().targetContext
   private lateinit var saved: Map<MapSurface, MapPlaceFilter>
 
   @Before
   fun setUp() {
-    val repository = SettingsRepositoryImpl(context)
+    val repository = PrefsAppSettings(context)
     saved = MapSurface.entries.associateWith { repository.mapPlaceFilter(it).value }
   }
 
   @After
   fun tearDown() {
-    val repository = SettingsRepositoryImpl(context)
+    val repository = PrefsAppSettings(context)
     saved.forEach { (surface, filter) -> repository.setMapPlaceFilter(surface, filter) }
   }
 
@@ -39,27 +39,27 @@ class SettingsRepositoryMapFilterTest {
       categories = setOf(PlaceCategoryFacet.CAFE, PlaceCategoryFacet.UNCATEGORIZED),
     )
 
-    SettingsRepositoryImpl(context).setMapPlaceFilter(MapSurface.RECORDING, filter)
+    PrefsAppSettings(context).setMapPlaceFilter(MapSurface.RECORDING, filter)
 
-    assertEquals(filter, SettingsRepositoryImpl(context).mapPlaceFilter(MapSurface.RECORDING).value)
+    assertEquals(filter, PrefsAppSettings(context).mapPlaceFilter(MapSurface.RECORDING).value)
   }
 
   @Test
   fun `絞り込みなしも保存して戻る`() {
-    SettingsRepositoryImpl(context).setMapPlaceFilter(MapSurface.HISTORY, MapPlaceFilter(wishlisted = false))
-    SettingsRepositoryImpl(context).setMapPlaceFilter(MapSurface.HISTORY, MapPlaceFilter())
+    PrefsAppSettings(context).setMapPlaceFilter(MapSurface.HISTORY, MapPlaceFilter(wishlisted = false))
+    PrefsAppSettings(context).setMapPlaceFilter(MapSurface.HISTORY, MapPlaceFilter())
 
-    assertEquals(MapPlaceFilter(), SettingsRepositoryImpl(context).mapPlaceFilter(MapSurface.HISTORY).value)
+    assertEquals(MapPlaceFilter(), PrefsAppSettings(context).mapPlaceFilter(MapSurface.HISTORY).value)
   }
 
   @Test
   fun `地図ごとに独立して持つ`() {
-    val repository = SettingsRepositoryImpl(context)
+    val repository = PrefsAppSettings(context)
     repository.setMapPlaceFilter(MapSurface.RECORDING, MapPlaceFilter(wishlisted = true))
     repository.setMapPlaceFilter(MapSurface.HISTORY, MapPlaceFilter())
     repository.setMapPlaceFilter(MapSurface.PLACE_DETAIL, MapPlaceFilter(categories = setOf(PlaceCategoryFacet.PARK)))
 
-    val reopened = SettingsRepositoryImpl(context)
+    val reopened = PrefsAppSettings(context)
     assertEquals(MapPlaceFilter(wishlisted = true), reopened.mapPlaceFilter(MapSurface.RECORDING).value)
     assertEquals(MapPlaceFilter(), reopened.mapPlaceFilter(MapSurface.HISTORY).value)
     assertEquals(MapPlaceFilter(categories = setOf(PlaceCategoryFacet.PARK)), reopened.mapPlaceFilter(MapSurface.PLACE_DETAIL).value)

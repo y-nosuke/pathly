@@ -15,7 +15,6 @@ import com.pathly.domain.model.GpsPoint
 import com.pathly.domain.model.GpsTrack
 import com.pathly.domain.model.PlaceCategoryFacet
 import com.pathly.domain.model.PlaceRegion
-import com.pathly.domain.usecase.TrackEditUseCase
 import io.mockk.coEvery
 import io.mockk.coVerify
 import io.mockk.every
@@ -39,7 +38,7 @@ import org.junit.Test
 import java.util.Date
 
 @OptIn(ExperimentalCoroutinesApi::class)
-class GpsTrackRepositoryImplTest {
+class RoomTrackQueriesTest {
 
   @get:Rule
   val instantTaskExecutorRule = InstantTaskExecutorRule()
@@ -50,7 +49,7 @@ class GpsTrackRepositoryImplTest {
   private val mockSmoothedPointDao = mockk<SmoothedPointDao>(relaxed = true)
   private val mockStopDao = mockk<StopDao>(relaxed = true)
 
-  private lateinit var repository: GpsTrackRepositoryImpl
+  private lateinit var repository: RoomTrackQueries
 
   @Before
   fun setup() {
@@ -60,12 +59,11 @@ class GpsTrackRepositoryImplTest {
     every { mockStopDao.observeStopCountsByTrack() } returns flowOf(emptyList())
     every { mockStopDao.observeStopCategoriesByTrack() } returns flowOf(emptyList())
     every { mockStopDao.observeStopRegionsByTrack() } returns flowOf(emptyList())
-    repository = GpsTrackRepositoryImpl(
+    repository = RoomTrackQueries(
       mockGpsTrackDao,
       mockGpsPointDao,
       mockSmoothedPointDao,
       mockStopDao,
-      mockk<TrackEditUseCase>(relaxed = true),
     )
   }
 

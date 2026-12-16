@@ -1,5 +1,6 @@
 package com.pathly.domain.usecase
 
+import com.pathly.domain.gateway.PlaceSearch
 import com.pathly.domain.model.PlaceListItem
 import com.pathly.domain.model.PlaceSearchResult
 import com.pathly.domain.model.PlaceWithDistance
@@ -11,8 +12,8 @@ import com.pathly.domain.place.Place
 import com.pathly.domain.place.PlaceAllocation
 import com.pathly.domain.place.PlaceRepository
 import com.pathly.domain.place.toFacilityLink
+import com.pathly.domain.query.PlaceQueries
 import com.pathly.domain.query.PlaceStopsQueries
-import com.pathly.domain.repository.WishlistRepository
 import com.pathly.domain.shared.Coordinate
 import com.pathly.domain.shared.Note
 import com.pathly.domain.shared.PlaceId
@@ -27,7 +28,6 @@ import java.time.LocalDate
 import java.time.ZoneId
 import javax.inject.Inject
 import javax.inject.Singleton
-import com.pathly.domain.repository.PlaceRepository as PlaceOperationsRepository
 
 /**
  * 場所の登録・紐付け・編集の手順をまとめる。
@@ -46,8 +46,8 @@ import com.pathly.domain.repository.PlaceRepository as PlaceOperationsRepository
  */
 @Singleton
 class PlaceEditUseCase @Inject constructor(
-  private val wishlistRepository: WishlistRepository,
-  private val placeRepository: PlaceOperationsRepository,
+  private val placeQueries: PlaceQueries,
+  private val placeSearch: PlaceSearch,
   private val unitOfWork: UnitOfWork,
   private val places: PlaceRepository,
   private val allocation: PlaceAllocation,
@@ -110,7 +110,7 @@ class PlaceEditUseCase @Inject constructor(
         googleName = googleName,
       )
     }
-    wishlistRepository.findNearbyPlaces(latitude, longitude)
+    placeQueries.findNearbyPlaces(latitude, longitude)
       .firstOrNull { !isShownOnMap(it) }
       ?.let { return RegisterResult.NearbyFound(it) }
     return register(latitude, longitude, name, wishlist, priority, visited, memo, googlePlaceId = null, forceNewPlace = true)
@@ -138,8 +138,8 @@ class PlaceEditUseCase @Inject constructor(
     googleName: String? = null,
   ): RegisterResult.Registered {
     // 施設名がもう分かっている施設なら、その場所に相乗りするだけなので引かない（Google を二度叩かない）。
-    val facility = googlePlaceId?.takeUnless { wishlistRepository.isFacilityNamed(it) }?.let { id ->
-      val details = knownDetails?.takeIf { it.googlePlaceId == id } ?: wishlistRepository.fetchPlaceDetails(id)
+    val facility = googlePlaceId?.takeUnless { placeQueries.isFacilityNamed(it) }?.let { id ->
+      val details = knownDetails?.takeIf { it.googlePlaceId == id } ?: placeSearch.fetch(id)
       // オフライン等で取れなくても、id とタップ時に分かっている施設名は控える（少なくとも未命名にはならない）。
       details?.toFacilityLink() ?: FacilityLink(googlePlaceId = id, name = googleName)
     }
@@ -209,7 +209,7 @@ class PlaceEditUseCase @Inject constructor(
     // 他の編集はそのまま保存し、断られたことだけ呼び出し側へ返す。
     var linkRefused = false
     if (link != null) {
-      if (wishlistRepository.placeHoldingFacility(link.googlePlaceId, exceptPlaceId = item.place.id) != null) {
+      if (placeQueries.placeHoldingFacility(link.googlePlaceId, exceptPlaceId = item.place.id) != null) {
         // どちらの施設か分かったことは記録し、まとめる・選び直す・別のまま残すをユーザーに選んでもらう（→ adr/0037）。
         place.refuseFacility(link.googlePlaceId, now)
         linkRefused = true
@@ -300,7 +300,7 @@ class PlaceEditUseCase @Inject constructor(
    * 手でまとめる相手の候補（場所の編集の「ほかの場所とまとめる」→ docs/specs/places.md）。
    * [item] から [MERGE_RADIUS_METERS] 以内のほかの場所を、近い順に返す（[item] 自身は除く）。
    */
-  suspend fun findMergeCandidates(item: PlaceListItem): List<PlaceWithDistance> = placeRepository.findPlacesAround(item.place.latitude, item.place.longitude, MERGE_RADIUS_METERS)
+  suspend fun findMergeCandidates(item: PlaceListItem): List<PlaceWithDistance> = placeQueries.findPlacesAround(item.place.latitude, item.place.longitude, MERGE_RADIUS_METERS)
     .filter { it.place.placeId != item.place.id }
 
   /**

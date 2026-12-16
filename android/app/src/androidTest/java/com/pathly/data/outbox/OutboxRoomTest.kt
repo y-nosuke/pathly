@@ -11,10 +11,10 @@ import com.pathly.data.local.entity.OutboxEventEntity.Companion.TYPE_RESOLVE_PLA
 import com.pathly.data.local.entity.PlaceEntity
 import com.pathly.data.local.entity.StopEntity
 import com.pathly.data.repository.PlaceAggregateTestKit
+import com.pathly.domain.gateway.PlaceNameLookup
+import com.pathly.domain.gateway.PlaceRegionLookup
 import com.pathly.domain.model.PlaceRegion
 import com.pathly.domain.place.FacilityLink
-import com.pathly.domain.place.PlaceNameLookup
-import com.pathly.domain.place.PlaceRegionLookup
 import com.pathly.domain.shared.Coordinate
 import kotlinx.coroutines.test.runTest
 import org.junit.After

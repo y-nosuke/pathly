@@ -60,8 +60,8 @@ GPS が取れなかった時間帯（長いトンネル・圏外・アプリが�
 
 そこで `TrackSmoother.GENERATION`（平滑化の世代）を持ち、保存済みの点がどの世代で
 作られたかを `MaintenanceStore` に覚えておく。古ければ起動時に
-`GpsTrackRepository.resmoothGappedTracks()` が**欠落を含む完了済み経路だけ**を作り直す
-（距離も焼き直す）。やり切れたときだけ世代を進めるので、途中で落ちても記録中でも
+`TrackMaintenanceUseCase.resmoothGappedTracks()` が**欠落を含む完了済み経路だけ**を作り直す
+（経路の集約の `Track.resmooth` で距離も焼き直し、補正の点は投影が同じトランザクションで差し替える）。やり切れたときだけ世代を進めるので、途中で落ちても記録中でも
 次の起動でやり直される。**立ち寄りは検出し直さない**（手で直したものを壊さないため。
 やり直したいときは再解析から → [ADR-0012](../adr/0012-non-destructive-reanalysis.md)）。
 
@@ -154,7 +154,7 @@ weight_j = 1 / (accuracy_j² + 1)
 
 ## GPS間隔との連動
 
-記録間隔は設定で変更可（`domain/repository/SettingsRepository.kt`、既定10秒／5・10・30・60秒）。間隔は点密度を決め、補正の効き方（特に窓）に影響する。
+記録間隔は設定で変更可（`domain/settings/AppSettings.kt`、既定10秒／5・10・30・60秒）。間隔は点密度を決め、補正の効き方（特に窓）に影響する。
 
 ## 実装マップ
 
@@ -164,7 +164,7 @@ weight_j = 1 / (accuracy_j² + 1)
 | トラックの補正後点・距離         | `domain/model/GpsTrack.kt`（`smoothedPoints` / `totalDistanceMeters`）                                                            |
 | 詳細画面の描画・調整UI           | `presentation/history/TrackDetailMapLayer.kt`・`TrackDetailMap.kt`                                                                |
 | 記録画面のライブ描画             | `presentation/tracking/TrackingMap.kt`                                                                                            |
-| 記録間隔の設定                   | `domain/repository/SettingsRepository.kt`（実装は `data/settings/SettingsRepositoryImpl.kt`）/ 設定画面                           |
+| 記録間隔の設定                   | `domain/settings/AppSettings.kt`（実装は `data/settings/PrefsAppSettings.kt`）/ 設定画面                                          |
 | 記録中の増分補正・保存           | `domain/usecase/RecordingUseCase.kt` → `Recording.recordPoints` → `domain/policy/SmoothedPointsProjection.kt`（確定ぶんのみ追記） |
 | 補正後の永続化                   | `data/local/entity/SmoothedPointEntity.kt` / `data/local/dao/SmoothedPointDao.kt`                                                 |
 | 補正調整（デバッグ・プレビュー） | 詳細画面の `ic_tune`（スライダーで補正を試すのみ。永続化はしない）                                                                |

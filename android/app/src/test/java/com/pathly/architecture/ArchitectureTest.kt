@@ -58,7 +58,7 @@ class ArchitectureTest {
   fun `domain はほかの層に依存しない`() {
     filesIn("com.pathly.domain").assertFalse(
       additionalMessage = "domain は data・presentation・service・di を import しない（依存は domain に向く）。" +
-        "要るものは domain にインターフェースを置き、data で実装して di/RepositoryModule の @Binds で差す" +
+        "要るものは domain にインターフェースを置き、data で実装して di/DomainBindingsModule の @Binds で差す" +
         "（docs/designs/architecture.md の「レイヤーと依存の向き」）",
     ) { file -> file.imports.any { imp -> OUTER_LAYERS.any { imp.name.startsWith(it) } } }
   }
@@ -75,7 +75,7 @@ class ArchitectureTest {
   fun `presentation が data を直に使うのは決まった 3 つだけ`() {
     filesIn("com.pathly.presentation").assertFalse(
       additionalMessage = "presentation が data を直に使ってよいのは data.tracking.TrackingController・data.backup・" +
-        "data.crash だけ（ADR-0048）。それ以外は domain にインターフェースを置き、di/RepositoryModule の @Binds で" +
+        "data.crash だけ（ADR-0048）。それ以外は domain にインターフェースを置き、di/DomainBindingsModule の @Binds で" +
         "実装を差す（docs/designs/architecture.md の「レイヤーと依存の向き」）",
     ) { file ->
       file.imports.any { imp ->
@@ -84,6 +84,34 @@ class ArchitectureTest {
           PRESENTATION_ALLOWED_DATA_PACKAGES.none { imp.name.startsWith(it) }
       }
     }
+  }
+
+  @Test
+  fun `Repository は集約の Repository だけ`() {
+    scope.interfaces().filter { it.name.endsWith("Repository") }.assertTrue(
+      additionalMessage = "`〜Repository` は集約の Repository（load・save だけ）の名前で、集約のパッケージ（domain の place・track・plan・recording）に置く" +
+        "（土台の AggregateRepository・IdIssuingRepository は domain.shared）。画面の読み出しは domain/query の `〜Queries`、" +
+        "外への通信は domain/gateway、設定は domain/settings に置く（docs/designs/domain-model.md の「domain のパッケージ構成」）",
+    ) { it.packagee?.name in AGGREGATE_PACKAGES + "com.pathly.domain.shared" }
+  }
+
+  @Test
+  fun `presentation は集約の Repository を使わない`() {
+    filesIn("com.pathly.presentation").assertFalse(
+      additionalMessage = "画面と ViewModel は集約の Repository を使わない。読み出しは domain/query の `〜Queries`、" +
+        "書き込みはアプリケーションサービス（domain/usecase の `〜UseCase`）を通す（docs/designs/domain-model.md の「書き込みと読み出しの流れ」）",
+    ) { file ->
+      file.imports.any { imp -> AGGREGATE_PACKAGES.any { imp.name.startsWith("$it.") } && imp.name.endsWith("Repository") }
+    }
+  }
+
+  @Test
+  fun `集約とポリシーは外へ通信しない`() {
+    (AGGREGATE_PACKAGES + "com.pathly.domain.policy").flatMap { filesIn(it) }.assertFalse(
+      additionalMessage = "集約とポリシーは Unit of Work の中で動くので、domain/gateway（Places などへの通信）を使わない" +
+        "（ロックを持ったまま通信しない → ADR-0067）。要る値はアプリケーションサービスが Unit of Work に入る前に引いて渡すか、" +
+        "アウトボックスで後で引く（docs/designs/domain-model.md の「Unit of Work」）",
+    ) { file -> file.imports.any { it.name.startsWith("com.pathly.domain.gateway.") } }
   }
 
   @Test
@@ -97,6 +125,9 @@ class ArchitectureTest {
   private companion object {
     /** android.util.Log を使ってよいファイル。Logger 自身と、WorkManager に Log の定数を渡す PathlyApplication。 */
     val LOG_ALLOWED_FILES = setOf("com.pathly.util.Logger", "com.pathly.PathlyApplication")
+
+    /** 集約のパッケージ（集約・その Repository・イベント → docs/designs/domain-model.md）。 */
+    val AGGREGATE_PACKAGES = listOf("com.pathly.domain.place", "com.pathly.domain.track", "com.pathly.domain.plan", "com.pathly.domain.recording")
 
     val OUTER_LAYERS = listOf("com.pathly.data.", "com.pathly.presentation.", "com.pathly.service.", "com.pathly.di.")
 

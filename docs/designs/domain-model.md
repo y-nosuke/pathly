@@ -2,11 +2,9 @@
 
 Pathly の domain 層を、集約・エンティティ・値オブジェクト・ドメインサービス・ドメインイベントでどう組むか。
 **決めた理由と没案は ADR にある**（[ADR-0067](../adr/0067-domain-driven-design-with-cqrs-and-events.md)・
-[ADR-0068](../adr/0068-aggregates-place-track-plan-recording.md)・[ADR-0069](../adr/0069-recording-aggregate-and-raw-points-as-facts.md)）。
+[ADR-0068](../adr/0068-aggregates-place-track-plan-recording.md)・[ADR-0069](../adr/0069-recording-aggregate-and-raw-points-as-facts.md)・
+[ADR-0075](../adr/0075-read-side-queries-and-gateways.md)）。
 本書は「どこに何を置くか」と「何と何をそろえるか」を書く。決まりそのもの（何が起きるか）は specs が正で、本書には写さない。
-
-> **移している途中**。今のコードの多くは [architecture.md](architecture.md) の前の形（Repository に手順、DAO の SQL に決まり）のまま。
-> 本書の形に移す順番は下の「移し方」と、その Issue が持つ。移し終えた部分から、本書が今の姿になる。
 
 ---
 
@@ -28,36 +26,45 @@ flowchart LR
 
 ## domain のパッケージ構成
 
-移した後の姿（まだ無いパッケージを含む）。今のパッケージ構成は [android/README.md](../../android/README.md) が正で、
-移し終えたらそちらの図に入れ、ここからは消す。どのパッケージももうある。
+パッケージごとの中身の一覧は [android/README.md](../../android/README.md) が正。ここは置き場の決まりを書く。
 
 ```text
 com/pathly/domain/
-├── usecase/      アプリケーションサービス（書き込みの入口）
+├── usecase/      アプリケーションサービス（書き込みの入口。読む・通信する・Unit of Work を通す順番を持つ）
 ├── place/        集約ごとに 1 つ: 集約・エンティティ・値オブジェクト・イベント・集約の Repository の interface
 ├── track/
 ├── plan/
 ├── recording/
-├── policy/       ポリシー（イベントを受けて別の集約を直す）
-├── query/        読み出しの interface と読み出しのモデル
-└── shared/       集約をまたぐ値オブジェクト・id の型・イベントと集約の土台・Unit of Work
+├── policy/       ポリシー（イベントを受けて別の集約を直す）・投影
+├── query/        読み出しの interface（`〜Queries`。画面と、アプリケーションサービス・ポリシーの判断の材料）
+├── gateway/      外への通信の interface（Places・Geocoder。集約とポリシーは使わない）
+├── settings/     設定（端末に残す値。集約でも通信でもない）
+├── model/        読み出しのモデル・ドメインサービス（`StopDetector`・`TrackSmoother`・`Geo` など）・値
+└── shared/       集約をまたぐ値オブジェクト・id の型・イベントと集約の土台・Unit of Work とトランザクションの部品
 ```
 
-読み出しのモデル（`PlaceListItem` など）は集約のパッケージに置かない（集約と取り違えないため）。
+- **`〜Repository` は集約の Repository だけ**で、集約のパッケージに置く（土台の `AggregateRepository`・`IdIssuingRepository` は `shared`）。
+  `domain/repository` というパッケージは置かない。読み出し・通信・設定を「Repository」と呼ぶと、集約の Repository と取り違えるため
+  （→ [ADR-0075](../adr/0075-read-side-queries-and-gateways.md)）。
+- 読み出しのモデル（`PlaceListItem` など）は集約のパッケージに置かない（集約と取り違えないため）。今は `model/` にドメインサービス・値と
+  混ざっていて、`query/` へ仕分けるのは別の Issue。
+- 決まりは `ArchitectureTest`（Konsist）が止める: `Repository` という interface の置き場・presentation が集約の Repository を使わない・
+  集約とポリシーが `gateway` を使わない。
 
 ### 名付け
 
 集約・値オブジェクトの名前は [glossary.md](../specs/glossary.md) の言葉に合わせる。種類ごとの名付けは次のとおり。
 
-| 種類                     | 名付け                                       | 例                                    |
-| ------------------------ | -------------------------------------------- | ------------------------------------- |
-| 集約（ルート）           | 概念の名前そのまま                           | `Place`・`Track`・`Plan`・`Recording` |
-| 集約の Repository        | `〜Repository`（`load`・`save` だけ）        | `PlaceRepository`                     |
-| ドメインイベント         | 過去形                                       | `StopsChanged`・`WishFulfilled`       |
-| ポリシー                 | `〜Policy`（何をするかで名付ける）           | `ReconcileWishesPolicy`               |
-| アプリケーションサービス | `〜UseCase`（Google の推奨の名前に合わせる） | `EditPlaceUseCase`                    |
-| クエリ                   | `〜Queries`（画面の読み出しの interface）    | `PlaceQueries`                        |
-| id                       | `〜Id`                                       | `PlaceId`・`StopId`                   |
+| 種類                     | 名付け                                         | 例                                    |
+| ------------------------ | ---------------------------------------------- | ------------------------------------- |
+| 集約（ルート）           | 概念の名前そのまま                             | `Place`・`Track`・`Plan`・`Recording` |
+| 集約の Repository        | `〜Repository`（`load`・`save` だけ）          | `PlaceRepository`                     |
+| ドメインイベント         | 過去形                                         | `StopsChanged`・`WishFulfilled`       |
+| ポリシー                 | `〜Policy`（何をするかで名付ける）             | `ReconcileWishesPolicy`               |
+| アプリケーションサービス | `〜UseCase`（Google の推奨の名前に合わせる）   | `EditPlaceUseCase`                    |
+| クエリ                   | `〜Queries`（読み出しの interface）            | `PlaceQueries`                        |
+| 外への通信の窓口         | 何をするかで名付ける（`〜Lookup`・`〜Search`） | `PlaceNameLookup`・`PlaceSearch`      |
+| id                       | `〜Id`                                         | `PlaceId`・`StopId`                   |
 
 ## 書き込みと読み出しの流れ
 
@@ -121,11 +128,12 @@ sequenceDiagram
 
 決まり:
 
-- **ロックは再入できない**。Unit of Work の中から別のアプリケーションサービスや、ロックを取る今の Repository のメソッドを呼ばない
+- **ロックは再入できない**。Unit of Work の中から別のアプリケーションサービスを呼ばない
   （ポリシーは Unit of Work の中で直接動く）。
 - **Unit of Work の中でネットワークを呼ばない**。トランザクションを持ったまま待つと、記録サービスの点の保存（ロックの外）まで止まる。
   要るものは Unit of Work に入る前に引いておく。後で処理するものはアウトボックスへ。
-- **集約の表に書くのは Unit of Work を通る道だけ**にする。今はロックの外で列ごとに書く道がある（補正の総移動距離など）。集約を丸ごと保存するようになると、その値を上書きで消すので、各集約の Issue で Unit of Work に移す。
+- **集約の表に書くのは Unit of Work を通る道だけ**にする。ロックの外で列ごとに書くと、集約を丸ごと保存したときにその値を上書きで消すため。
+  起動時の作り直し（総移動距離・補正の点 → `TrackMaintenanceUseCase`）も経路 1 本ごとに Unit of Work を通す。
 
 ### 読み出しの流れ
 
@@ -142,7 +150,7 @@ sequenceDiagram
   end
 ```
 
-集約も Repository も通らない。
+集約も Repository も通らない。アプリケーションサービスとポリシーも、判断の材料はクエリで読む（集約はクエリを持たない → ADR-0068）。
 
 - 読み出しのモデルは画面の都合で作ってよく、集約の形にそろえない。表示が変わったら、ここだけ直す。
 - 集約から画面の値を組み立てない。集約の Repository に Flow を足さない。
@@ -268,6 +276,7 @@ classDiagram
 | 立ち寄りを足す・消す・まとめる・付け替える・期間を変える | `StopsChanged`（変わった場所の id） |
 | 名前を変える・お気に入り                                 | `TrackEdited`                       |
 | 確定する（記録の終わり）                                 | `TrackFinalized`                    |
+| 補正の点を作り直す（起動時。終えた経路だけ）             | `TrackResmoothed`（作り直した点）   |
 | 経路を消す                                               | `TrackDeleted`                      |
 
 - `StopsChanged` には、前に指していた場所と今指す場所の両方を入れる（付け替えで、前の場所の行きたいも戻りうる → ADR-0065）。
@@ -354,6 +363,7 @@ classDiagram
 | 記録     | `StopEnded`                      | 経路に立ち寄りを足す（場所が無ければ確保する）   | 経路                   |
 | 記録     | `RecordingFinished`              | 総移動距離を焼き込み、経路を閉じる               | 経路                   |
 | 記録     | `PointsRecorded`                 | 補正の点を足す（投影）                           | 補正後の点             |
+| 経路     | `TrackResmoothed`                | 補正の点を差し替える（投影）                     | 補正後の点             |
 | 記録     | `StayPlaceReleased`              | 手放した場所がどこからも使われなければ片付ける   | 場所                   |
 | 経路     | `TrackDeleted`                   | 記録中の集約を消す                               | 記録                   |
 | 場所     | `PlaceMerged`                    | 記録中の滞在の場所を残る場所へ差し替える         | 記録                   |
@@ -448,14 +458,3 @@ DB は**コミットのときに参照が守れているかを確かめるだけ
   保存も本物の `UnitOfWork` を通す（テストのために `UnitOfWork.Access` を作る道は作らない）。
 - アプリケーションサービスは、集約の Repository をメモリの偽物にして、イベントからポリシーまでの流れを確かめる。
 - Unit of Work そのものは、テスト用の集約・ポリシーで確かめてある（`UnitOfWorkTest`・本物の Room では `UnitOfWorkRoomTest`）。
-
----
-
-## 移し方
-
-1 段ごとに動く状態を保つ。新しい作りに移した書き込みは、前の Repository のメソッドを消す（新旧で同じ表を別々に書き続けない）。
-移し終えた段は、ここから消す（終わった作業の記録は残さない）。
-
-番号は Issue から指すので、消した段の番号は詰めない（1 の土台・2 の場所の集約・3 の経路の集約・4 の計画の集約・5 の場所をまとめる・消す・6 の記録の集約・7 のアウトボックスは入れ終えた）。
-
-Issue は [Project](https://github.com/users/y-nosuke/projects/3) の並び順で追う。

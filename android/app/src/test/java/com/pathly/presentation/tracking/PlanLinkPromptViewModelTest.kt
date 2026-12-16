@@ -4,7 +4,7 @@ import com.pathly.domain.model.GpsTrack
 import com.pathly.domain.model.Plan
 import com.pathly.domain.model.PlanTrackSource
 import com.pathly.domain.query.PlanQueries
-import com.pathly.domain.repository.GpsTrackRepository
+import com.pathly.domain.query.TrackQueries
 import com.pathly.domain.usecase.PlanEditUseCase
 import io.mockk.coEvery
 import io.mockk.coVerify
@@ -34,14 +34,14 @@ class PlanLinkPromptViewModelTest {
   private val testDispatcher = StandardTestDispatcher()
   private val planRepository = mockk<PlanQueries>(relaxed = true)
   private val planEdit = mockk<PlanEditUseCase>(relaxed = true)
-  private val gpsTrackRepository = mockk<GpsTrackRepository>(relaxed = true)
+  private val trackQueries = mockk<TrackQueries>(relaxed = true)
   private val activeTrack = MutableStateFlow<GpsTrack?>(null)
   private val today = LocalDate.of(2026, 11, 30)
 
   @Before
   fun setup() {
     Dispatchers.setMain(testDispatcher)
-    every { gpsTrackRepository.getActiveTrackRealtime() } returns activeTrack
+    every { trackQueries.getActiveTrackRealtime() } returns activeTrack
   }
 
   @After
@@ -54,7 +54,7 @@ class PlanLinkPromptViewModelTest {
   @Test
   fun asksAfterTheTrackIsCreated_andLinksOnlyTheChosenPlan() = runTest(testDispatcher) {
     coEvery { planRepository.plansOn(today) } returns listOf(plan(2, today), plan(1, today.minusDays(1), days = 3))
-    val vm = PlanLinkPromptViewModel(planRepository, planEdit, gpsTrackRepository)
+    val vm = PlanLinkPromptViewModel(planRepository, planEdit, trackQueries)
 
     vm.onTrackingStarted(today, startedAtMillis = 0L)
     // advanceUntilIdle だと待ちの上限（15 秒）まで時計が進むので、今できることだけ進める。
@@ -81,7 +81,7 @@ class PlanLinkPromptViewModelTest {
   @Test
   fun doesNotAsk_withoutTodaysPlans_orWhenTheTrackNeverStarts() = runTest(testDispatcher) {
     coEvery { planRepository.plansOn(today) } returns emptyList()
-    val vm = PlanLinkPromptViewModel(planRepository, planEdit, gpsTrackRepository)
+    val vm = PlanLinkPromptViewModel(planRepository, planEdit, trackQueries)
     activeTrack.value = GpsTrack(id = 40L, startTime = Date(0), endTime = null, isActive = true, createdAt = Date(0), updatedAt = Date(0))
     vm.onTrackingStarted(today, startedAtMillis = 0L)
     advanceUntilIdle()
@@ -100,7 +100,7 @@ class PlanLinkPromptViewModelTest {
   fun closing_doesNotLink() = runTest(testDispatcher) {
     coEvery { planRepository.plansOn(today) } returns listOf(plan(1, today))
     activeTrack.value = GpsTrack(id = 40L, startTime = Date(0), endTime = null, isActive = true, createdAt = Date(0), updatedAt = Date(0))
-    val vm = PlanLinkPromptViewModel(planRepository, planEdit, gpsTrackRepository)
+    val vm = PlanLinkPromptViewModel(planRepository, planEdit, trackQueries)
     vm.onTrackingStarted(today, startedAtMillis = 0L)
     advanceUntilIdle()
 
@@ -116,7 +116,7 @@ class PlanLinkPromptViewModelTest {
     coEvery { planRepository.plansOn(today) } returns listOf(plan(1, today))
     // 押す前から残っていた記録中の経路（開始が押した時刻より前）。
     activeTrack.value = GpsTrack(id = 30L, startTime = Date(1_000L), endTime = null, isActive = true, createdAt = Date(0), updatedAt = Date(0))
-    val vm = PlanLinkPromptViewModel(planRepository, planEdit, gpsTrackRepository)
+    val vm = PlanLinkPromptViewModel(planRepository, planEdit, trackQueries)
 
     vm.onTrackingStarted(today, startedAtMillis = 100_000L)
     runCurrent()
@@ -131,7 +131,7 @@ class PlanLinkPromptViewModelTest {
   fun choosingTheFirstPlan_linksItOnce() = runTest(testDispatcher) {
     coEvery { planRepository.plansOn(today) } returns listOf(plan(1, today))
     activeTrack.value = GpsTrack(id = 40L, startTime = Date(0), endTime = null, isActive = true, createdAt = Date(0), updatedAt = Date(0))
-    val vm = PlanLinkPromptViewModel(planRepository, planEdit, gpsTrackRepository)
+    val vm = PlanLinkPromptViewModel(planRepository, planEdit, trackQueries)
     vm.onTrackingStarted(today, startedAtMillis = 0L)
     advanceUntilIdle()
 

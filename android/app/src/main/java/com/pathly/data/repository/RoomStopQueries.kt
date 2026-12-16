@@ -1,0 +1,18 @@
+package com.pathly.data.repository
+
+import com.pathly.data.local.dao.StopDao
+import com.pathly.domain.model.Stop
+import com.pathly.domain.query.StopQueries
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.map
+import javax.inject.Inject
+import javax.inject.Singleton
+
+/** [StopQueries] の実装（Room）。立ち寄りは書かない（書くのは経路の集約の Repository → [RoomTrackRepository]）。 */
+@Singleton
+class RoomStopQueries @Inject constructor(
+  private val stopDao: StopDao,
+) : StopQueries {
+
+  override fun getStopsForTrack(trackId: Long): Flow<List<Stop>> = stopDao.getStopsWithPlaceByTrack(trackId).map { list -> list.map { it.toStop() } }
+}

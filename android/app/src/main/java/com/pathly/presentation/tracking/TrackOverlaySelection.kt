@@ -1,8 +1,8 @@
 package com.pathly.presentation.tracking
 
 import com.pathly.domain.model.GpsTrack
-import com.pathly.domain.repository.GpsTrackRepository
-import com.pathly.domain.repository.StopRepository
+import com.pathly.domain.query.StopQueries
+import com.pathly.domain.query.TrackQueries
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -23,8 +23,8 @@ internal class TrackOverlaySelection<S>(
   private val selectedOf: (S) -> List<OverlayTrack>,
   private val withSelected: (S, List<OverlayTrack>) -> S,
   private val withFocus: (S, TrackFocusRequest?) -> S,
-  private val gpsTrackRepository: GpsTrackRepository,
-  private val stopRepository: StopRepository,
+  private val trackQueries: TrackQueries,
+  private val stopQueries: StopQueries,
   private val scope: CoroutineScope,
   // 線の点を読んで区間に分ける計算（補正点が無い古い経路では平滑化も走る）を主スレッドから外す。テストでは差し替える。
   private val computeDispatcher: () -> CoroutineDispatcher,
@@ -51,14 +51,14 @@ internal class TrackOverlaySelection<S>(
 
   private fun load(trackId: Long) {
     scope.launch {
-      val loaded = withContext(computeDispatcher()) { gpsTrackRepository.getDisplaySegments(trackId) }
+      val loaded = withContext(computeDispatcher()) { trackQueries.getDisplaySegments(trackId) }
       if (loaded == null) {
         // 読めなかった（消された）経路は選びから外す。
         updateSelected { list -> list.filterNot { it.track.id == trackId } }
         return@launch
       }
       val segments = loaded.filter { it.size >= 2 }
-      val stops = stopRepository.getStopsForTrack(trackId).first()
+      val stops = stopQueries.getStopsForTrack(trackId).first()
       updateSelected { list ->
         list.map { if (it.track.id == trackId) it.copy(segments = segments, stops = stops, isLoaded = true) else it }
       }

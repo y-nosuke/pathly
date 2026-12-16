@@ -42,7 +42,7 @@ class EntityConversionTest {
       ),
     )
 
-    // When - GpsTrackRepositoryImplの変換ロジックを模擬
+    // When - RoomTrackQueriesの変換ロジックを模擬
     val result = trackEntity.toGpsTrack(points)
 
     // Then
@@ -117,7 +117,7 @@ class EntityConversionTest {
       createdAt = createdAt,
     )
 
-    // When - GpsTrackRepositoryImplの変換ロジックを模擬
+    // When - RoomTrackQueriesの変換ロジックを模擬
     val result = pointEntity.toGpsPoint()
 
     // Then
@@ -181,7 +181,7 @@ class EntityConversionTest {
       updatedAt = updatedAt,
     )
 
-    // When - GpsTrackRepositoryImpl.deleteTrackの変換ロジックを模擬
+    // When - RoomTrackQueries.deleteTrackの変換ロジックを模擬
     val result = GpsTrackEntity(
       id = track.id,
       startTime = track.startTime,
@@ -241,7 +241,7 @@ class EntityConversionTest {
     assertEquals("更新日時変換の整合性", originalEntity.updatedAt, convertedEntity.updatedAt)
   }
 
-  // Extension functions to mimic the private methods in GpsTrackRepositoryImpl
+  // Extension functions to mimic the private methods in RoomTrackQueries
   private fun GpsTrackEntity.toGpsTrack(points: List<GpsPoint> = emptyList()): GpsTrack = GpsTrack(
     id = this.id,
     startTime = this.startTime,

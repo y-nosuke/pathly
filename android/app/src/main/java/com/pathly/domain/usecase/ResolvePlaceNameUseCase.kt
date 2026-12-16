@@ -1,7 +1,7 @@
 package com.pathly.domain.usecase
 
+import com.pathly.domain.gateway.PlaceNameLookup
 import com.pathly.domain.place.Place
-import com.pathly.domain.place.PlaceNameLookup
 import com.pathly.domain.place.PlaceRepository
 import com.pathly.domain.place.ResolvePlaceName
 import com.pathly.domain.query.PlaceAllocationQueries

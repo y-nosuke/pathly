@@ -145,7 +145,7 @@
 | Entity / DAO             | `data/local/entity/StopEntity.kt`, `StopWithPlace.kt` / `data/local/dao/StopDao.kt`                                 |
 | 記録中の検出・保存       | `service/LocationTrackingService.kt` → `domain/usecase/RecordingUseCase.kt` → `domain/recording/Recording.kt`       |
 | ライブ立ち寄り中         | `recordings` の行 → `domain/query/RecordingQueries`（`observeCurrentStop`）→ `presentation/tracking/`               |
-| 再解析                   | `StopRepository.detectMissingStops` / `StopEditUseCase.addCandidates`                                               |
+| 再解析                   | `domain/usecase/DetectMissingStopsUseCase.kt`（候補）/ `StopEditUseCase.addCandidates`                              |
 | 手動追加                 | `domain/usecase/AddManualStopUseCase.kt` ＋ `presentation/stops/ManualStopSheet.kt`                                 |
 | 手動追加・付け替えの部品 | `presentation/stops/ManualStopActions.kt`（確認待ち・結果の一言まで含めて記録画面と経路詳細で共有）                 |
 | 手動追加・付け替えの UI  | `presentation/stops/ManualStopHost.kt`（`ManualStopUi`・追加のシートと近接確認・選び直しのつなぎ込み）              |

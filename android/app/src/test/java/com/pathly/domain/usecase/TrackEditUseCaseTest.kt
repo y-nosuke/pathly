@@ -37,8 +37,6 @@ import com.pathly.domain.track.TrackEdited
 import com.pathly.domain.track.at
 import com.pathly.domain.track.testStop
 import com.pathly.domain.track.testTrack
-import kotlinx.coroutines.async
-import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
@@ -162,22 +160,6 @@ class TrackEditUseCaseTest {
     useCase.delete(1L)
 
     assertNotNull(places[10])
-  }
-
-  @Test
-  fun bakeDistance_andRename_atTheSameTime_keepBothValues() = runTest {
-    // 記録を終える手順が総移動距離を書くのと、経路の名前を変えるのが重なっても、どちらも経路の集約を丸ごと読み書きするので、
-    // Unit of Work のロックで順に行われ、どちらの値も残る（列ごとの書き込みが丸ごとの保存で消えない）。
-    tracks.put(testTrack(recording = true))
-
-    listOf(
-      async { useCase.bakeDistance(1L, 1234.5) },
-      async { useCase.rename(1L, "鎌倉") },
-    ).awaitAll()
-
-    val track = tracks[1]!!
-    assertEquals(1234.5, track.totalDistanceMeters!!, 0.0)
-    assertEquals("鎌倉", track.name)
   }
 
   @Test

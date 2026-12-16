@@ -1,6 +1,6 @@
 package com.pathly.domain.usecase
 
-import com.pathly.domain.place.PlaceRegionLookup
+import com.pathly.domain.gateway.PlaceRegionLookup
 import com.pathly.domain.place.PlaceRepository
 import com.pathly.domain.place.ResolvePlaceRegion
 import com.pathly.domain.shared.PlaceId

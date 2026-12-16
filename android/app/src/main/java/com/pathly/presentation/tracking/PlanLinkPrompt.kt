@@ -31,7 +31,7 @@ import androidx.lifecycle.viewModelScope
 import com.pathly.domain.model.Plan
 import com.pathly.domain.model.PlanTrackSource
 import com.pathly.domain.query.PlanQueries
-import com.pathly.domain.repository.GpsTrackRepository
+import com.pathly.domain.query.TrackQueries
 import com.pathly.domain.usecase.PlanEditUseCase
 import com.pathly.presentation.common.LIST_SEPARATOR
 import com.pathly.presentation.plans.dayCountLabel
@@ -66,7 +66,7 @@ data class PlanLinkPrompt(val trackId: Long, val plans: List<Plan>, val today: L
 class PlanLinkPromptViewModel @Inject constructor(
   private val planQueries: PlanQueries,
   private val planEdit: PlanEditUseCase,
-  private val gpsTrackRepository: GpsTrackRepository,
+  private val trackQueries: TrackQueries,
 ) : ViewModel() {
 
   private val logger = Logger("PlanLinkPrompt")
@@ -86,7 +86,7 @@ class PlanLinkPromptViewModel @Inject constructor(
         // 経路はサービスが作るので、記録中の経路が出てくるのを待つ（開始できなかったら出てこないので、待つのをやめる）。
         val trackId = withTimeoutOrNull(TRACK_WAIT_MILLIS) {
           // 押す前から残っていた記録中の経路（中断したものなど）ではなく、押した後に始まった経路を待つ。
-          gpsTrackRepository.getActiveTrackRealtime()
+          trackQueries.getActiveTrackRealtime()
             .mapNotNull { track -> track?.takeIf { it.startTime.time >= startedAtMillis - START_SLACK_MILLIS }?.id }
             .first()
         } ?: return@launch

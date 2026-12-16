@@ -1,5 +1,6 @@
 package com.pathly.domain.track
 
+import com.pathly.domain.model.GpsPoint
 import com.pathly.domain.shared.DomainEvent
 import com.pathly.domain.shared.PlaceId
 import com.pathly.domain.shared.StopId
@@ -10,7 +11,10 @@ import com.pathly.domain.shared.TrackId
 /** 名前・お気に入りを変えた。受けるポリシーはまだ無い。 */
 data class TrackEdited(val trackId: TrackId) : DomainEvent
 
-/** 記録を終えた（→ adr/0021）。受けるポリシーはまだ無い（計画は #366、記録の集約は #368）。 */
+/** 補正の点を作り直した（→ [Track.resmooth]）。受けるのは補正の点の投影（`SmoothedPointsProjection`）で、[points] に差し替える。 */
+data class TrackResmoothed(val trackId: TrackId, val points: List<GpsPoint>) : DomainEvent
+
+/** 記録を終えた（→ adr/0021）。受けるポリシーは無い。 */
 data class TrackFinalized(val trackId: TrackId) : DomainEvent
 
 /**

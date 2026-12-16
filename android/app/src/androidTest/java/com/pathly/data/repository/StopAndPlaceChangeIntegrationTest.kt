@@ -17,8 +17,6 @@ import com.pathly.data.local.entity.StopEntity
 import com.pathly.data.local.entity.VisitedPlaceEntity
 import com.pathly.data.local.entity.WishlistEntity
 import com.pathly.data.local.entity.WishlistFulfillmentEntity
-import com.pathly.data.places.PlacesNameResolver
-import com.pathly.data.places.PlacesTextSearcher
 import com.pathly.domain.model.PlaceSearchResult
 import com.pathly.domain.model.PlaceSource
 import com.pathly.domain.model.PlanVersionReason
@@ -68,14 +66,12 @@ import java.util.Date
 class StopAndPlaceChangeIntegrationTest {
 
   private lateinit var database: PathlyDatabase
-  private lateinit var placeRepository: PlaceRepositoryImpl
   private lateinit var stopEdit: StopEditUseCase
   private lateinit var addManualStop: AddManualStopUseCase
   private lateinit var trackEdit: TrackEditUseCase
 
   /** 最後の立ち寄りの変更の取り消しの札（画面が持つのと同じ）。 */
   private var lastUndo: UndoToken? = null
-  private lateinit var wishlistRepository: WishlistRepositoryImpl
   private lateinit var kit: PlaceAggregateTestKit
 
   private var trackId = 0L
@@ -90,18 +86,9 @@ class StopAndPlaceChangeIntegrationTest {
 
     // 本番と同じく、窓口どうしで 1 つのロックと状態を共有する（→ adr/0049）。
     kit = PlaceAggregateTestKit(database)
-    placeRepository = PlaceRepositoryImpl(database.placeDao(), PlacesNameResolver(context))
     stopEdit = StopEditUseCase(kit.unitOfWork, kit.tracks, kit.places, kit.allocation, kit.clock)
-    addManualStop = AddManualStopUseCase(placeRepository, kit.unitOfWork, kit.tracks, kit.allocation, kit.clock)
+    addManualStop = AddManualStopUseCase(kit.placeQueries, kit.unitOfWork, kit.tracks, kit.allocation, kit.clock)
     trackEdit = TrackEditUseCase(kit.unitOfWork, kit.tracks, kit.clock)
-    wishlistRepository = WishlistRepositoryImpl(
-      database.wishlistFulfillmentDao(),
-      database.placeDao(),
-      database.googlePlaceDao(),
-      database.stopDao(),
-      placeRepository,
-      PlacesTextSearcher(context),
-    )
 
     trackId = database.gpsTrackDao().insertTrack(
       GpsTrackEntity(
@@ -347,7 +334,7 @@ class StopAndPlaceChangeIntegrationTest {
     val placeId = insertPlace(PlaceSource.USER, name = "消す場所")
     val planId = plan(placeId)
     val rowsBefore = database.planDao().getItems(planId)
-    assertEquals("消す前に「N 件の計画」を数えられる", 1, wishlistRepository.getPlace(placeId)!!.planCount)
+    assertEquals("消す前に「N 件の計画」を数えられる", 1, kit.placeQueries.observePlace(placeId).first()!!.planCount)
 
     deletePlace(placeId)
     assertTrue("場所の行はポリシーが消す", database.planDao().getItems(planId).isEmpty())
@@ -373,7 +360,7 @@ class StopAndPlaceChangeIntegrationTest {
     assertEquals(2, history.priority)
     assertEquals("入れた日時", BASE, history.wishedAt.time)
     assertEquals("行った日時は立ち寄りの到着", BASE + HOUR, history.fulfilledAt?.time)
-    val item = wishlistRepository.getPlace(placeId)!!
+    val item = kit.placeQueries.observePlace(placeId).first()!!
     assertEquals(1, item.fulfilledWishCount)
     assertEquals(BASE + HOUR, item.lastFulfilledAt?.time)
     assertEquals(WishlistFlag.FULFILLED, item.wishlistFlag)
@@ -389,7 +376,7 @@ class StopAndPlaceChangeIntegrationTest {
 
     assertNotNull("入れる前の立ち寄りでは終わらない", database.wishlistDao().getByPlaceId(placeId))
     assertEquals(0, database.wishlistFulfillmentDao().countByPlace(placeId))
-    assertEquals(WishlistFlag.ACTIVE, wishlistRepository.getPlace(placeId)!!.wishlistFlag)
+    assertEquals(WishlistFlag.ACTIVE, kit.placeQueries.observePlace(placeId).first()!!.wishlistFlag)
   }
 
   @Test
@@ -401,7 +388,7 @@ class StopAndPlaceChangeIntegrationTest {
     wish(placeId, at = BASE + 5 * HOUR)
     addManualStop.addForExistingPlace(trackId, placeId, Date(BASE + 6 * HOUR), Date(BASE + 7 * HOUR))
 
-    val item = wishlistRepository.getPlace(placeId)!!
+    val item = kit.placeQueries.observePlace(placeId).first()!!
     assertEquals(2, item.fulfilledWishCount)
     assertEquals("最後に行った日時", BASE + 6 * HOUR, item.lastFulfilledAt?.time)
     assertNull(database.wishlistDao().getByPlaceId(placeId))
@@ -637,7 +624,7 @@ class StopAndPlaceChangeIntegrationTest {
     wish(placeId, at = BASE)
     addManualStop.addForExistingPlace(trackId, placeId, Date(BASE + HOUR), Date(BASE + 2 * HOUR))
 
-    val history = wishlistRepository.getWishHistory(placeId).first()
+    val history = kit.placeQueries.getWishHistory(placeId).first()
 
     assertEquals(3, history.size)
     assertEquals(WishFulfillmentSource.STOP, history[0].source)
@@ -667,7 +654,7 @@ class StopAndPlaceChangeIntegrationTest {
     assertEquals("入れた日時はその行きたいのもの", BASE, history.wishedAt.time)
     assertEquals("行った日は選んだ日（その日の始まり）", startOfDay(visitedOn), history.fulfilledAt?.time)
     assertNotNull("立ち寄りの無い場所は訪問済みの印も付く", database.visitedPlaceDao().getByPlaceId(placeId))
-    val item = wishlistRepository.getPlace(placeId)!!
+    val item = kit.placeQueries.observePlace(placeId).first()!!
     assertEquals(1, item.fulfilledWishCount)
     assertEquals(startOfDay(visitedOn), item.lastFulfilledAt?.time)
     assertEquals(WishlistFlag.FULFILLED, item.wishlistFlag)
@@ -685,7 +672,7 @@ class StopAndPlaceChangeIntegrationTest {
     val histories = database.wishlistFulfillmentDao().getByPlaceId(placeId)
     assertEquals("回数に入る", 2, histories.size)
     assertEquals("日付が分からない回は日付なしで残る", 1, histories.count { it.fulfilledAt == null })
-    val item = wishlistRepository.getPlace(placeId)!!
+    val item = kit.placeQueries.observePlace(placeId).first()!!
     assertEquals(2, item.fulfilledWishCount)
     assertEquals("最後に行った日は日付のある回から", BASE + HOUR, item.lastFulfilledAt?.time)
   }
@@ -697,7 +684,7 @@ class StopAndPlaceChangeIntegrationTest {
 
     fulfillWithoutRecord(placeId, Priority.MEDIUM, null)
 
-    val item = wishlistRepository.getPlace(placeId)!!
+    val item = kit.placeQueries.observePlace(placeId).first()!!
     assertEquals(1, item.fulfilledWishCount)
     assertNull(item.lastFulfilledAt)
   }
@@ -724,7 +711,7 @@ class StopAndPlaceChangeIntegrationTest {
 
     assertEquals("旗を外す（行かずにやめた）は履歴に残らない", 0, database.wishlistFulfillmentDao().countByPlace(placeId))
     assertNull(database.visitedPlaceDao().getByPlaceId(placeId))
-    assertEquals(WishlistFlag.NONE, wishlistRepository.getPlace(placeId)!!.wishlistFlag)
+    assertEquals(WishlistFlag.NONE, kit.placeQueries.observePlace(placeId).first()!!.wishlistFlag)
   }
 
   @Test
@@ -987,22 +974,22 @@ class StopAndPlaceChangeIntegrationTest {
     insertStop(dup, arrival = BASE, departure = BASE + 10 * MINUTE)
 
     // 確認待ちは「未取得」に数えず、「場所を取得」でも問い合わせ直さない。
-    assertEquals(0, placeRepository.unresolvedCountForTrack(trackId).first())
+    assertEquals(0, kit.placeQueries.unresolvedCountForTrack(trackId).first())
     assertTrue(database.placeDao().getPlacesWithoutGoogleIdForTrack(trackId).isEmpty())
-    val pending = placeRepository.observeSameFacilityPending(trackId).first().single()
+    val pending = kit.placeQueries.observeSameFacilityPending(trackId).first().single()
     assertEquals(dup, pending.placeId)
     assertEquals("裏の入口", pending.placeName)
     assertEquals(holder, pending.other.placeId)
     assertEquals("神社", pending.other.name)
     // 場所詳細にも相手が出る。
-    assertEquals(holder, wishlistRepository.getPlace(dup)!!.sameFacility!!.placeId)
-    assertNull(wishlistRepository.getPlace(holder)!!.sameFacility)
+    assertEquals(holder, kit.placeQueries.observePlace(dup).first()!!.sameFacility!!.placeId)
+    assertNull(kit.placeQueries.observePlace(holder).first()!!.sameFacility)
 
     keepSeparate(dup)
 
-    assertTrue("決めたら確認待ちから外れる", placeRepository.observeSameFacilityPending(trackId).first().isEmpty())
-    assertNull(wishlistRepository.getPlace(dup)!!.sameFacility)
-    assertEquals("別のまま残した場所も「未取得」に数えない", 0, placeRepository.unresolvedCountForTrack(trackId).first())
+    assertTrue("決めたら確認待ちから外れる", kit.placeQueries.observeSameFacilityPending(trackId).first().isEmpty())
+    assertNull(kit.placeQueries.observePlace(dup).first()!!.sameFacility)
+    assertEquals("別のまま残した場所も「未取得」に数えない", 0, kit.placeQueries.unresolvedCountForTrack(trackId).first())
   }
 
   @Test
@@ -1016,8 +1003,8 @@ class StopAndPlaceChangeIntegrationTest {
 
     deletePlace(holder)
 
-    assertTrue(placeRepository.observeSameFacilityPending(trackId).first().isEmpty())
-    assertEquals(1, placeRepository.unresolvedCountForTrack(trackId).first())
+    assertTrue(kit.placeQueries.observeSameFacilityPending(trackId).first().isEmpty())
+    assertEquals(1, kit.placeQueries.unresolvedCountForTrack(trackId).first())
   }
 
   // ---- helpers ----

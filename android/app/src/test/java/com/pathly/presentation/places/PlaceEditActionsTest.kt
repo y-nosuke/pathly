@@ -1,12 +1,12 @@
 package com.pathly.presentation.places
 
+import com.pathly.domain.gateway.PlaceSearch
 import com.pathly.domain.model.Place
 import com.pathly.domain.model.PlaceListItem
 import com.pathly.domain.model.Priority
 import com.pathly.domain.model.RegisteredPlace
 import com.pathly.domain.model.SameFacilityPlace
-import com.pathly.domain.repository.PlaceSearchRepository
-import com.pathly.domain.repository.WishlistRepository
+import com.pathly.domain.query.PlaceQueries
 import com.pathly.domain.shared.UndoToken
 import com.pathly.domain.usecase.DeletePlaceUseCase
 import com.pathly.domain.usecase.PlaceEditUseCase
@@ -30,8 +30,8 @@ import java.util.Date
 class PlaceEditActionsTest {
 
   private val useCase = mockk<PlaceEditUseCase>(relaxed = true)
-  private val wishlistRepository = mockk<WishlistRepository>(relaxed = true)
-  private val placeSearchRepository = mockk<PlaceSearchRepository>(relaxed = true)
+  private val placeQueries = mockk<PlaceQueries>(relaxed = true)
+  private val placeSearch = mockk<PlaceSearch>(relaxed = true)
 
   private val messages = mutableListOf<String>()
   private val errors = mutableListOf<String>()
@@ -45,8 +45,8 @@ class PlaceEditActionsTest {
   ) = PlaceEditActions(
     scope = this,
     placeEditUseCase = useCase,
-    wishlistRepository = wishlistRepository,
-    placeSearchRepository = placeSearchRepository,
+    placeQueries = placeQueries,
+    placeSearch = placeSearch,
     shownOnMap = shownOnMap,
     placeNameOf = placeNameOf,
     onMessage = { messages += it },

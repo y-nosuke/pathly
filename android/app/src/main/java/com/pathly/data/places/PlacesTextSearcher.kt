@@ -13,11 +13,11 @@ import com.google.android.libraries.places.api.model.RectangularBounds
 import com.google.android.libraries.places.api.net.FetchPlaceRequest
 import com.google.android.libraries.places.api.net.FindAutocompletePredictionsRequest
 import com.google.android.libraries.places.api.net.PlacesClient
+import com.pathly.domain.gateway.PlaceSearch
 import com.pathly.domain.model.GeoBounds
 import com.pathly.domain.model.MapRegion
 import com.pathly.domain.model.PlacePrediction
 import com.pathly.domain.model.PlaceSearchResult
-import com.pathly.domain.repository.PlaceSearchRepository
 import com.pathly.util.Logger
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.Dispatchers
@@ -26,7 +26,7 @@ import javax.inject.Inject
 import javax.inject.Singleton
 
 /**
- * キーワードから場所を検索する（[PlaceSearchRepository] の Places SDK for Android / New による実装）。
+ * キーワードから場所を検索する（[PlaceSearch] の Places SDK for Android / New による実装）。
  * Autocomplete（候補）→ fetchPlace（確定）をセッショントークンでまとめて課金を最小化する。
  * 詳細は docs/designs/wishlist.md を参照。
  *
@@ -36,7 +36,8 @@ import javax.inject.Singleton
 @Singleton
 class PlacesTextSearcher @Inject constructor(
   @param:ApplicationContext private val context: Context,
-) : PlaceSearchRepository {
+  private val nameResolver: PlacesNameResolver,
+) : PlaceSearch {
   private val logger = Logger("PlacesTextSearcher")
 
   private val client: PlacesClient? by lazy {
@@ -211,6 +212,8 @@ class PlacesTextSearcher @Inject constructor(
     return caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET) &&
       caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED)
   }
+
+  override suspend fun nearbyPois(latitude: Double, longitude: Double): List<PlaceSearchResult> = nameResolver.searchNearbyCandidates(latitude, longitude)
 }
 
 /**

@@ -1,6 +1,7 @@
 package com.pathly.presentation.plans
 
 import androidx.lifecycle.SavedStateHandle
+import com.pathly.domain.gateway.PlaceSearch
 import com.pathly.domain.model.GpsTrack
 import com.pathly.domain.model.Plan
 import com.pathly.domain.model.PlanCompletePrompt
@@ -19,12 +20,11 @@ import com.pathly.domain.model.Stop
 import com.pathly.domain.model.StoredPlanDraft
 import com.pathly.domain.model.TrackStart
 import com.pathly.domain.model.TrackVisit
+import com.pathly.domain.query.PlaceQueries
 import com.pathly.domain.query.PlanQueries
 import com.pathly.domain.query.RecordingQueries
-import com.pathly.domain.repository.GpsTrackRepository
-import com.pathly.domain.repository.PlaceSearchRepository
-import com.pathly.domain.repository.StopRepository
-import com.pathly.domain.repository.WishlistRepository
+import com.pathly.domain.query.StopQueries
+import com.pathly.domain.query.TrackQueries
 import com.pathly.domain.usecase.PlaceEditUseCase
 import com.pathly.domain.usecase.PlanCompletionUseCase
 import com.pathly.domain.usecase.PlanEditUseCase
@@ -66,10 +66,10 @@ class PlanDetailViewModelTest {
   private val planRepository = mockk<PlanQueries>(relaxed = true)
   private val planEdit = mockk<PlanEditUseCase>(relaxed = true)
   private val useCase = mockk<PlaceEditUseCase>(relaxed = true)
-  private val wishlistRepository = mockk<WishlistRepository>(relaxed = true)
-  private val placeSearchRepository = mockk<PlaceSearchRepository>(relaxed = true)
-  private val gpsTrackRepository = mockk<GpsTrackRepository>(relaxed = true)
-  private val stopRepository = mockk<StopRepository>(relaxed = true)
+  private val placeQueries = mockk<PlaceQueries>(relaxed = true)
+  private val placeSearch = mockk<PlaceSearch>(relaxed = true)
+  private val trackQueries = mockk<TrackQueries>(relaxed = true)
+  private val stopQueries = mockk<StopQueries>(relaxed = true)
   private val liveStop = MutableStateFlow<Stop?>(null)
 
   // 「完了にしますか？」の判定（テストごとに返すものを決める。既定は聞かない）。
@@ -104,9 +104,9 @@ class PlanDetailViewModelTest {
     every { planRepository.observeDatedPlans() } returns datedPlans
     every { planRepository.observePlan(any()) } returns savedPlanFlow
     every { planRepository.observeTrackPlans() } returns MutableStateFlow(emptyMap())
-    every { gpsTrackRepository.getAllTracks() } returns tracks
-    every { stopRepository.getStopsForTrack(any()) } returns MutableStateFlow(emptyList())
-    every { gpsTrackRepository.getActiveTrackRealtime() } returns MutableStateFlow(null)
+    every { trackQueries.getAllTracks() } returns tracks
+    every { stopQueries.getStopsForTrack(any()) } returns MutableStateFlow(emptyList())
+    every { trackQueries.getActiveTrackRealtime() } returns MutableStateFlow(null)
   }
 
   @After
@@ -119,10 +119,10 @@ class PlanDetailViewModelTest {
     planEdit,
     SavedStateHandle(mapOf(PlanDetailViewModel.ARG_PLAN_ID to 1L)),
     useCase,
-    wishlistRepository,
-    placeSearchRepository,
-    gpsTrackRepository,
-    stopRepository,
+    placeQueries,
+    placeSearch,
+    trackQueries,
+    stopQueries,
     recordingQueries,
     // 線の読み込みもテストのディスパッチャーで走らせる（Dispatchers.Default だと、テストが終わった後に
     // Main へ戻ろうとして次のテストを落とす）。
@@ -614,7 +614,7 @@ class PlanDetailViewModelTest {
     coEvery { planEdit.savePlan(any(), any(), any(), any()) } returns 2L
     coEvery { planEdit.saveDraft(any(), any(), any(), any()) } returns 5L
     tracks.value = listOf(gpsTrack(30L, Date(0)))
-    val vm = PlanDetailViewModel(planRepository, planEdit, SavedStateHandle(), useCase, wishlistRepository, placeSearchRepository, gpsTrackRepository, stopRepository, recordingQueries, testDispatcher, completion)
+    val vm = PlanDetailViewModel(planRepository, planEdit, SavedStateHandle(), useCase, placeQueries, placeSearch, trackQueries, stopQueries, recordingQueries, testDispatcher, completion)
     backgroundScope.launch { vm.actuals.state.collect {} }
     advanceUntilIdle()
 

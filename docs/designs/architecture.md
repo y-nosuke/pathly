@@ -30,15 +30,16 @@ presentation ──▶ domain ◀── data
 - **presentation（プレゼンテーション）**: Compose 画面 + ViewModel。UI 状態を `StateFlow` で持ち、画面は購読するだけ。
   画面別のパッケージに加え、画面をまたぐ部品を `common/`（`FloatingSheet`・地図描画・確認ダイアログ）と
   `stops/`（立ち寄りの追加・付け替え UI）に置く。
-- **domain（ドメイン）**: ドメインモデル、**Repository インターフェース**（設定の `SettingsRepository`・場所の検索の
-  `PlaceSearchRepository` も）、複数画面で共有する UseCase。他レイヤーに依存しない中心。
-- **data（データ）**: Repository の実装、Room（DAO/Entity/マイグレーション）、Places 連携、設定の保存に加え、
+- **domain（ドメイン）**: 集約とその Repository の interface、読み出しのクエリ（`〜Queries`）、外への通信の窓口（`gateway/`）、
+  設定（`settings/`）、アプリケーションサービス（`〜UseCase`）・ポリシー。他レイヤーに依存しない中心。置き場の決まりは
+  [domain-model.md](domain-model.md) の「domain のパッケージ構成」。
+- **data（データ）**: 集約の Repository とクエリの実装、Room（DAO/Entity/マイグレーション）、Places 連携、設定の保存に加え、
   記録サービスの制御（`tracking/`）・書き出し（`backup/`）・異常終了の記録（`crash/`）とバックグラウンドジョブ（`work/`）。
 - **service（サービス）**: バックグラウンド GPS 追跡。UI からは切り離され、Repository と DAO で永続化する。
 
-domain 層は DDD（集約・値オブジェクト・ドメインイベント）で作り込み、書き込みは集約、読み出しはクエリに分ける形に移している
-（→ [ADR-0067](../adr/0067-domain-driven-design-with-cqrs-and-events.md)。中の組み方は [domain-model.md](domain-model.md)）。
-層の分け方と依存の向きは変わらない。下の設計判断のうち、移し終えたものは domain-model.md の形に置き換わる。
+domain 層は DDD（集約・値オブジェクト・ドメインイベント）で作り込み、書き込みは集約（アプリケーションサービスと Unit of Work）、
+読み出しはクエリに分ける（→ [ADR-0067](../adr/0067-domain-driven-design-with-cqrs-and-events.md)・
+[ADR-0075](../adr/0075-read-side-queries-and-gateways.md)。中の組み方は [domain-model.md](domain-model.md)）。
 
 **依存は domain に向く**（presentation も data も domain の抽象に依存し、domain は誰にも依存しない）。
 これにより data 層の差し替え（例: 将来のクラウド同期）が presentation に波及しない。
@@ -50,10 +51,11 @@ domain 層は DDD（集約・値オブジェクト・ドメインイベント）
 - `data/backup` … データの書き出し・読み込み（設定画面）
 - `data/crash` … 異常終了の記録（設定画面）
 
-ほかに data のものが画面から要るようになったら、まず domain にインターフェースを置き、`di/RepositoryModule` の `@Binds` で実装を差す。
+ほかに data のものが画面から要るようになったら、まず domain にインターフェースを置き、`di/DomainBindingsModule` の `@Binds` で実装を差す
+（書き込みの側の集約の Repository・ポリシーは `di/UnitOfWorkModule`）。
 
-この向き（domain は他の層を import しない・presentation は service を import せず、data は上の 3 つだけ）と、ViewModel に
-`@HiltViewModel` を付けることは、ユニットテストの `architecture/ArchitectureTest` が import と注釈で確かめる
+この向き（domain は他の層を import しない・presentation は service を import せず、data は上の 3 つだけ）、
+`〜Repository` の置き場と使い手（domain-model.md の「domain のパッケージ構成」）と、ViewModel に `@HiltViewModel` を付けることは、ユニットテストの `architecture/ArchitectureTest` が import と注釈で確かめる
 （→ [ADR-0071](../adr/0071-architecture-tests-with-konsist.md)）。例外を足すときは、この節とテストの両方を直す。
 
 ---
@@ -109,25 +111,25 @@ UseCase を呼ぶだけの ViewModel の関数でも、確認待ち・結果の�
 `MapRegisteredPlaces`。`presentation/history/TrackDetailActions.kt`）。画面の中だけの状態が多い画面は、状態を 1 つのクラスに持つ
 （経路詳細の `TrackDetailScreenState`）。地図・ボタン列・シート・ダイアログは、まとまりごとの関数やファイルに分ける。
 
-### Repository インターフェースは domain、実装は data
+### interface は domain、実装は data
 
-依存を反転させ、domain を技術（Room/Places）から独立させる。テストでは Repository をモックして
-ViewModel・UseCase を単体テストできる（[testing.md](./testing.md)）。
+集約の Repository・クエリ・通信の窓口・設定は、interface を domain に、実装を data に置く。依存を反転させ、domain を技術（Room/Places）から
+独立させる。テストではクエリや窓口をモックして ViewModel・アプリケーションサービスを単体テストできる（[testing.md](./testing.md)）。
 
-### 場所と立ち寄りの読み出しの窓口
+### 読み出しはクエリ、書き込みはアプリケーションサービス
 
-場所と立ち寄りの書き込みは、すべて集約（場所・経路・記録中）と Unit of Work を通る（→ [ADR-0068](../adr/0068-aggregates-place-track-plan-recording.md)・
-[domain-model.md](domain-model.md)）。読み出しの窓口（domain のインターフェース。→ [ADR-0049](../adr/0049-split-place-repository-by-responsibility.md)）は 2 つ。
+画面は読み出しを `domain/query` のクエリ（経路 `TrackQueries`・立ち寄り `StopQueries`・場所と行きたい `PlaceQueries`・計画 `PlanQueries`・
+記録中の立ち寄り中 `RecordingQueries`）で購読し、書き込みはアプリケーションサービス（`〜UseCase`）を呼ぶ。集約の Repository は使わない
+（→ [ADR-0075](../adr/0075-read-side-queries-and-gateways.md)）。書き込みは、すべて集約と Unit of Work を通る
+（→ [ADR-0068](../adr/0068-aggregates-place-track-plan-recording.md)・[domain-model.md](domain-model.md)）。
 
-- `StopRepository` … 記録された立ち寄りの読み出しと再解析の候補（記録中は検出の到達点より前だけを候補にする）。
-- `PlaceRepository` … 場所の読み出し・近くの場所・確認待ち。場所を書き換える操作は、すべてアプリケーションサービス（`PlaceEditUseCase`・`MergePlacesUseCase`・`DeletePlaceUseCase` など）。
+- 記録中の立ち寄り（検出・「今ここを立ち寄り」・立ち寄り中の直し）は記録中の集約（`Recording`）と `RecordingUseCase`・`LiveStopUseCase`。
+- 経路詳細の再解析の候補は `DetectMissingStopsUseCase`（書かない。記録中は検出の到達点より前だけを候補にする）。
+- 起動時の作り直し（総移動距離の埋め戻し・補正の点の作り直し）は `TrackMaintenanceUseCase`。
+- Places への問い合わせ（場所の検索・近くの施設の候補・施設の詳細）は `domain/gateway` の `PlaceSearch`。
 
-記録中の立ち寄り（検出・「今ここを立ち寄り」・立ち寄り中の直し）は記録中の集約（`Recording`）と `RecordingUseCase`・`LiveStopUseCase`、
-画面の「立ち寄り中」は `RecordingQueries` が読む。
-
-書き込みのロックは 1 つ（`data/repository/SessionWriteLock`。domain の `WriteLock`）で、Unit of Work が使う。再解析の候補も、DB を同じ時点の姿で
-読むために取る。`PlaceOperations` は窓口が共有する読み出しの処理（近くの命名済みの場所など）。`Mutex` は再入できないので、
-**ロックを持ったまま別の窓口の公開メソッドや Unit of Work を呼ばない**。**ロックを持ったまま通信しない**。名前・地域の解決・再解析の候補の名前
+書き込みのロックは 1 つ（`data/repository/SessionWriteLock`。domain の `WriteLock`）で、Unit of Work だけが使う。`Mutex` は再入できないので、
+**Unit of Work の中から別のアプリケーションサービスを呼ばない**。**ロックを持ったまま通信しない**。名前・地域の解決・再解析の候補の名前
 （ネットワーク）はロックの外で引く（→ [ADR-0074](../adr/0074-place-resolution-outbox.md)）。
 
 ### 編集を溜めて保存する画面は、下書き・保存中・戻りの待ちの形にそろえる

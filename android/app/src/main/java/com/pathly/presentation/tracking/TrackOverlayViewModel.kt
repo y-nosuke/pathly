@@ -4,8 +4,8 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.pathly.domain.model.GeoBounds
 import com.pathly.domain.model.GpsTrack
-import com.pathly.domain.repository.GpsTrackRepository
-import com.pathly.domain.repository.StopRepository
+import com.pathly.domain.query.StopQueries
+import com.pathly.domain.query.TrackQueries
 import com.pathly.util.Logger
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.CancellationException
@@ -28,8 +28,8 @@ import javax.inject.Inject
  */
 @HiltViewModel
 class TrackOverlayViewModel @Inject constructor(
-  private val gpsTrackRepository: GpsTrackRepository,
-  private val stopRepository: StopRepository,
+  private val trackQueries: TrackQueries,
+  private val stopQueries: StopQueries,
 ) : ViewModel() {
 
   private val logger = Logger("TrackOverlayViewModel")
@@ -49,8 +49,8 @@ class TrackOverlayViewModel @Inject constructor(
     selectedOf = { it.selected },
     withSelected = { s, selected -> s.copy(selected = selected) },
     withFocus = { s, focus -> s.copy(focusRequest = focus) },
-    gpsTrackRepository = gpsTrackRepository,
-    stopRepository = stopRepository,
+    trackQueries = trackQueries,
+    stopQueries = stopQueries,
     scope = viewModelScope,
     computeDispatcher = { computeDispatcher },
   )
@@ -61,9 +61,9 @@ class TrackOverlayViewModel @Inject constructor(
     _uiState.update { it.copy(hasSearched = true, isSearching = true, errorMessage = null) }
     searchJob = viewModelScope.launch {
       try {
-        val ids = gpsTrackRepository.getFinishedTrackIdsInBounds(bounds)
+        val ids = trackQueries.getFinishedTrackIdsInBounds(bounds)
         // 一覧の行（名前・距離・お気に入り）は履歴一覧と同じものを使う。点は読まない。
-        val all = gpsTrackRepository.getAllTracks().first()
+        val all = trackQueries.getAllTracks().first()
         _uiState.update { it.copy(isSearching = false, inRange = all.filter { track -> track.id in ids }) }
         selection.syncWith(all)
       } catch (e: Exception) {

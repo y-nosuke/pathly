@@ -3,6 +3,7 @@ package com.pathly.presentation.history
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.pathly.data.tracking.TrackingController
+import com.pathly.domain.gateway.PlaceSearch
 import com.pathly.domain.model.GpsTrack
 import com.pathly.domain.model.MapPlaceFilter
 import com.pathly.domain.model.MapSurface
@@ -19,14 +20,13 @@ import com.pathly.domain.model.SameFacilityPending
 import com.pathly.domain.model.SameFacilityPlace
 import com.pathly.domain.model.Stop
 import com.pathly.domain.model.StopCandidate
+import com.pathly.domain.query.PlaceQueries
 import com.pathly.domain.query.RecordingQueries
-import com.pathly.domain.repository.GpsTrackRepository
-import com.pathly.domain.repository.PlaceRepository
-import com.pathly.domain.repository.PlaceSearchRepository
-import com.pathly.domain.repository.SettingsRepository
-import com.pathly.domain.repository.StopRepository
-import com.pathly.domain.repository.WishlistRepository
+import com.pathly.domain.query.StopQueries
+import com.pathly.domain.query.TrackQueries
+import com.pathly.domain.settings.AppSettings
 import com.pathly.domain.usecase.AddManualStopUseCase
+import com.pathly.domain.usecase.DetectMissingStopsUseCase
 import com.pathly.domain.usecase.LiveStopUseCase
 import com.pathly.domain.usecase.PlaceEditUseCase
 import com.pathly.domain.usecase.ResolvePlaceNameUseCase
@@ -65,20 +65,20 @@ import javax.inject.Inject
 @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
 @HiltViewModel
 class TrackDetailViewModel @Inject constructor(
-  private val placeRepository: PlaceRepository,
-  private val stopRepository: StopRepository,
+  private val placeQueries: PlaceQueries,
+  private val stopQueries: StopQueries,
   private val recordingQueries: RecordingQueries,
   private val liveStopUseCase: LiveStopUseCase,
-  private val gpsTrackRepository: GpsTrackRepository,
-  private val wishlistRepository: WishlistRepository,
-  private val settingsRepository: SettingsRepository,
+  private val trackQueries: TrackQueries,
+  private val appSettings: AppSettings,
   private val placeEditUseCase: PlaceEditUseCase,
   private val resolvePlaceName: ResolvePlaceNameUseCase,
   private val addManualStopUseCase: AddManualStopUseCase,
   private val stopEditUseCase: StopEditUseCase,
   private val trackEditUseCase: TrackEditUseCase,
+  private val detectMissingStops: DetectMissingStopsUseCase,
   // 「Googleで情報を取得」の名前検索フォールバック用（場所詳細と同じ編集機能を出すため）。
-  private val placeSearchRepository: PlaceSearchRepository,
+  private val placeSearch: PlaceSearch,
   private val trackDeletionQueue: TrackDeletionQueue,
   // 記録中の経路の「今ここを立ち寄り」に使う現在地（記録サービスが受けている最新の位置）。
   private val trackingController: TrackingController,
@@ -89,21 +89,21 @@ class TrackDetailViewModel @Inject constructor(
 
   /** 「登録済みの場所」を地図に出すか（履歴詳細の画面別トグル）。 */
   val showRegisteredPlaces: StateFlow<Boolean> =
-    settingsRepository.showRegisteredPlaces(MapSurface.HISTORY)
+    appSettings.showRegisteredPlaces(MapSurface.HISTORY)
 
   /** 地図に出す登録済みの場所（全 place）。トグルON時に描画する。 */
-  val registeredPlaces: StateFlow<List<RegisteredPlace>> = placeRepository.observeRegisteredPlaces()
+  val registeredPlaces: StateFlow<List<RegisteredPlace>> = placeQueries.observeRegisteredPlaces()
     .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
   fun toggleShowRegisteredPlaces() {
-    settingsRepository.setShowRegisteredPlaces(MapSurface.HISTORY, !showRegisteredPlaces.value)
+    appSettings.setShowRegisteredPlaces(MapSurface.HISTORY, !showRegisteredPlaces.value)
   }
 
   /** この画面の地図の「登録済みの場所」の絞り込み（地図ごとに独立。場所一覧とも別）。 */
-  val mapPlaceFilter: StateFlow<MapPlaceFilter> = settingsRepository.mapPlaceFilter(MapSurface.HISTORY)
+  val mapPlaceFilter: StateFlow<MapPlaceFilter> = appSettings.mapPlaceFilter(MapSurface.HISTORY)
 
   fun setMapPlaceFilter(filter: MapPlaceFilter) {
-    settingsRepository.setMapPlaceFilter(MapSurface.HISTORY, filter)
+    appSettings.setMapPlaceFilter(MapSurface.HISTORY, filter)
   }
 
   // 近接確認で「見えている」とみなす場所（表示 ON で、地図の絞り込みに合うか、この経路の立ち寄りとして
@@ -154,8 +154,8 @@ class TrackDetailViewModel @Inject constructor(
   val placeEdit = PlaceEditActions(
     scope = viewModelScope,
     placeEditUseCase = placeEditUseCase,
-    wishlistRepository = wishlistRepository,
-    placeSearchRepository = placeSearchRepository,
+    placeQueries = placeQueries,
+    placeSearch = placeSearch,
     shownOnMap = { shownOnMap() },
     placeNameOf = { placeId -> registeredPlaces.value.firstOrNull { it.placeId == placeId }?.displayName },
     onMessage = { _message.value = it },
@@ -177,7 +177,7 @@ class TrackDetailViewModel @Inject constructor(
   /** この経路の立ち寄りを直す・場所を取得する・同じ施設の確認待ち（記録画面と共有）。 */
   val stopEdit = StopEditActions(
     scope = viewModelScope,
-    placeRepository = placeRepository,
+    placeQueries = placeQueries,
     stopEditUseCase = stopEditUseCase,
     liveStopUseCase = liveStopUseCase,
     placeEditUseCase = placeEditUseCase,
@@ -197,21 +197,21 @@ class TrackDetailViewModel @Inject constructor(
     // 開いても検出はしない。保存済みの立ち寄りと補正後軌跡を表示するだけ。
     trackJob?.cancel()
     trackJob = viewModelScope.launch {
-      val track = gpsTrackRepository.getTrackById(trackId)
+      val track = trackQueries.getTrackById(trackId)
       _displayTrack.value = track
       if (track?.isActive != true) return@launch
       // 記録中の経路は、記録の更新（点が増える・名前が変わる）に合わせて読み直す。開いた時点のままだと、記録を始めて
       // すぐ開いたときに点が 2 つ未満のまま残り、「地図で指して追加」が押せない・線や距離が伸びない。
       // 記録が終わったら、保存済みの補正後の形で読み直す。
-      gpsTrackRepository.getActiveTrackRealtime()
+      trackQueries.getActiveTrackRealtime()
         .takeWhile { it?.id == trackId }
         .collect { _displayTrack.value = it }
-      _displayTrack.value = gpsTrackRepository.getTrackById(trackId)
+      _displayTrack.value = trackQueries.getTrackById(trackId)
     }
 
     collectJob?.cancel()
     collectJob = viewModelScope.launch {
-      stopRepository.getStopsForTrack(trackId).collect { _stops.value = it }
+      stopQueries.getStopsForTrack(trackId).collect { _stops.value = it }
     }
   }
 
@@ -270,7 +270,7 @@ class TrackDetailViewModel @Inject constructor(
   fun reanalyze() {
     val trackId = loadedTrackId.value ?: return
     viewModelScope.launch {
-      _reanalyzeCandidates.value = stopRepository.detectMissingStops(trackId)
+      _reanalyzeCandidates.value = detectMissingStops(trackId)
     }
   }
 

@@ -4,40 +4,39 @@ import com.pathly.data.local.dao.GooglePlaceDao
 import com.pathly.data.local.dao.PlaceDao
 import com.pathly.data.local.dao.StopDao
 import com.pathly.data.local.dao.WishlistFulfillmentDao
-import com.pathly.data.local.entity.PlaceEntity
 import com.pathly.data.local.entity.PlaceWithWishlist
+import com.pathly.data.local.entity.RegisteredPlaceRow
+import com.pathly.domain.model.Geo
+import com.pathly.domain.model.NamedPlace
 import com.pathly.domain.model.Place
 import com.pathly.domain.model.PlaceListItem
 import com.pathly.domain.model.PlaceRegion
-import com.pathly.domain.model.PlaceSearchResult
-import com.pathly.domain.model.PlaceSource
 import com.pathly.domain.model.PlaceVisit
+import com.pathly.domain.model.PlaceWithDistance
 import com.pathly.domain.model.Priority
 import com.pathly.domain.model.RegisteredPlace
+import com.pathly.domain.model.SameFacilityPending
 import com.pathly.domain.model.SameFacilityPlace
+import com.pathly.domain.model.StopDetector
 import com.pathly.domain.model.WishFulfillment
 import com.pathly.domain.model.WishFulfillmentSource
-import com.pathly.domain.repository.PlaceRepository
-import com.pathly.domain.repository.PlaceSearchRepository
-import com.pathly.domain.repository.WishlistRepository
+import com.pathly.domain.place.PlaceAllocation
+import com.pathly.domain.query.PlaceQueries
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
 import javax.inject.Inject
 import javax.inject.Singleton
 
+/** [PlaceQueries] の実装（Room）。場所は書かない（書くのは場所の集約の Repository → [RoomPlaceRepository]）。 */
 @Singleton
-class WishlistRepositoryImpl @Inject constructor(
+class RoomPlaceQueries @Inject constructor(
   private val wishlistFulfillmentDao: WishlistFulfillmentDao,
   private val placeDao: PlaceDao,
   private val googlePlaceDao: GooglePlaceDao,
   private val stopDao: StopDao,
-  private val placeRepository: PlaceRepository,
-  private val placeSearchRepository: PlaceSearchRepository,
-) : WishlistRepository {
+) : PlaceQueries {
 
   override fun getPlaces(): Flow<List<PlaceListItem>> = placeDao.getPlacesWithWishlist().map { list -> list.map { it.toPlaceListItem() } }
-
-  override suspend fun getPlace(placeId: Long): PlaceListItem? = placeDao.getPlaceWithWishlist(placeId)?.toPlaceListItem()
 
   // 一覧の Flow から絞る。場所は数百件の規模なので専用クエリを増やさず、
   // 一覧と同じ1本の購読に相乗りさせる（更新の取りこぼしも起きない）。
@@ -68,7 +67,31 @@ class WishlistRepositoryImpl @Inject constructor(
     }
   }
 
-  override suspend fun fetchPlaceDetails(googlePlaceId: String): PlaceSearchResult? = placeSearchRepository.fetch(googlePlaceId)
+  override fun observeRegisteredPlaces(): Flow<List<RegisteredPlace>> = placeDao.observeRegisteredPlaces().map { rows ->
+    rows.map { it.toRegisteredPlace() }
+  }
+
+  override fun unresolvedCountForTrack(trackId: Long): Flow<Int> = placeDao.countPlacesWithoutGoogleIdForTrack(trackId)
+
+  override fun observeSameFacilityPending(trackId: Long): Flow<List<SameFacilityPending>> = placeDao.observeSameFacilityPendingForTrack(trackId).map { rows ->
+    rows.map { SameFacilityPending(it.placeId, it.placeName, SameFacilityPlace(it.otherPlaceId, it.otherName)) }
+  }
+
+  override suspend fun findNearbyPlaces(latitude: Double, longitude: Double): List<RegisteredPlace> = findPlacesAround(latitude, longitude, StopDetector.RADIUS_METERS).map { it.place }
+
+  override suspend fun findPlacesAround(latitude: Double, longitude: Double, radiusMeters: Double): List<PlaceWithDistance> {
+    // まず矩形（座標索引が効く）で絞り、そのうえで正確な距離で判定する。
+    val bounds = Geo.boundsAround(latitude, longitude, radiusMeters)
+    return placeDao.getRegisteredPlacesInBounds(
+      bounds.minLatitude,
+      bounds.maxLatitude,
+      bounds.minLongitude,
+      bounds.maxLongitude,
+    )
+      .map { PlaceWithDistance(it.toRegisteredPlace(), Geo.distanceMeters(it.latitude, it.longitude, latitude, longitude)) }
+      .filter { it.distanceMeters <= radiusMeters }
+      .sortedBy { it.distanceMeters }
+  }
 
   override suspend fun isFacilityNamed(googlePlaceId: String): Boolean {
     val holder = googlePlaceDao.getPlaceIdByGoogleId(googlePlaceId) ?: return false
@@ -77,12 +100,39 @@ class WishlistRepositoryImpl @Inject constructor(
 
   override suspend fun placeHoldingFacility(googlePlaceId: String, exceptPlaceId: Long): SameFacilityPlace? {
     val holder = googlePlaceDao.getPlaceIdByGoogleId(googlePlaceId)?.takeIf { it != exceptPlaceId } ?: return null
-    return SameFacilityPlace(holder, getPlace(holder)?.displayName)
+    return SameFacilityPlace(holder, placeDao.getPlaceWithWishlist(holder)?.toPlaceListItem()?.displayName)
   }
 
-  override suspend fun nearbyPois(latitude: Double, longitude: Double): List<PlaceSearchResult> = placeRepository.nearbyPois(latitude, longitude)
+  // 近傍だけを Google 情報つきの 1 クエリで取る（場所ごとに google_places を引き直さない）。
+  override suspend fun namedPlacesNear(latitude: Double, longitude: Double): List<NamedPlace> {
+    val bounds = Geo.boundsAround(latitude, longitude, PlaceAllocation.SAME_PLACE_RADIUS_METERS)
+    return placeDao.getNamedPlacesInBounds(bounds.minLatitude, bounds.maxLatitude, bounds.minLongitude, bounds.maxLongitude).map {
+      NamedPlace(
+        latitude = it.latitude,
+        longitude = it.longitude,
+        name = it.name,
+        googleName = it.googleName,
+        googleAddress = it.googleAddress,
+        category = it.category,
+        googlePlaceId = it.googlePlaceId,
+        googleLatitude = it.googleLatitude,
+        googleLongitude = it.googleLongitude,
+      )
+    }
+  }
 
-  override suspend fun findNearbyPlaces(latitude: Double, longitude: Double): List<RegisteredPlace> = placeRepository.findNearbyPlaces(latitude, longitude)
+  private fun RegisteredPlaceRow.toRegisteredPlace(): RegisteredPlace = RegisteredPlace(
+    placeId = placeId,
+    name = name,
+    latitude = latitude,
+    longitude = longitude,
+    isWishlisted = wishlistCount > 0,
+    fulfilledWishCount = fulfilledWishCount,
+    // 「場所」タブと同じ判定: 立ち寄り記録があるか、手動で訪問済みにしたら訪問済み。
+    isVisited = visitCount > 0 || markedVisitedAt != null,
+    categoryCode = categoryCode,
+    hasGoogleInfo = hasGoogleInfo,
+  )
 
   private fun PlaceWithWishlist.toPlaceListItem(): PlaceListItem = PlaceListItem(
     place = Place(

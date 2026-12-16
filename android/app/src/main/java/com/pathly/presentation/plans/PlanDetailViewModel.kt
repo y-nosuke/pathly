@@ -4,6 +4,7 @@ import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.pathly.di.ComputeDispatcher
+import com.pathly.domain.gateway.PlaceSearch
 import com.pathly.domain.model.GeoBounds
 import com.pathly.domain.model.GpsTrack
 import com.pathly.domain.model.MapRegion
@@ -28,12 +29,11 @@ import com.pathly.domain.model.withMemoAdded
 import com.pathly.domain.model.withOrder
 import com.pathly.domain.model.withPlacesAdded
 import com.pathly.domain.model.withTitleAndNote
+import com.pathly.domain.query.PlaceQueries
 import com.pathly.domain.query.PlanQueries
 import com.pathly.domain.query.RecordingQueries
-import com.pathly.domain.repository.GpsTrackRepository
-import com.pathly.domain.repository.PlaceSearchRepository
-import com.pathly.domain.repository.StopRepository
-import com.pathly.domain.repository.WishlistRepository
+import com.pathly.domain.query.StopQueries
+import com.pathly.domain.query.TrackQueries
 import com.pathly.domain.shared.UndoToken
 import com.pathly.domain.usecase.PlaceEditUseCase
 import com.pathly.domain.usecase.PlanCompletionUseCase
@@ -196,10 +196,10 @@ class PlanDetailViewModel @Inject constructor(
   private val planEdit: PlanEditUseCase,
   private val savedStateHandle: SavedStateHandle,
   placeEditUseCase: PlaceEditUseCase,
-  wishlistRepository: WishlistRepository,
-  private val placeSearchRepository: PlaceSearchRepository,
-  gpsTrackRepository: GpsTrackRepository,
-  stopRepository: StopRepository,
+  placeQueries: PlaceQueries,
+  private val placeSearch: PlaceSearch,
+  trackQueries: TrackQueries,
+  stopQueries: StopQueries,
   recordingQueries: RecordingQueries,
   @ComputeDispatcher computeDispatcher: CoroutineDispatcher,
   // 保存した後に「完了にしますか？」の条件に当たっていれば聞く（→ docs/specs/plans.md の「完了にするか聞く」）。
@@ -226,8 +226,8 @@ class PlanDetailViewModel @Inject constructor(
     savedPlanId = _state.map { (it as? PlanDetailState.Loaded)?.edit?.saved?.plan?.id ?: 0L },
     pendingLinks = _state.map { s -> (s as? PlanDetailState.Loaded)?.edit?.let { PendingLinks(it.linkTrackIds, it.unlinkTrackIds) } ?: PendingLinks() },
     planQueries = planQueries,
-    gpsTrackRepository = gpsTrackRepository,
-    stopRepository = stopRepository,
+    trackQueries = trackQueries,
+    stopQueries = stopQueries,
     recordingQueries = recordingQueries,
     scope = viewModelScope,
     computeDispatcher = { computeDispatcher },
@@ -256,8 +256,8 @@ class PlanDetailViewModel @Inject constructor(
   val placeEdit = PlaceEditActions(
     scope = viewModelScope,
     placeEditUseCase = placeEditUseCase,
-    wishlistRepository = wishlistRepository,
-    placeSearchRepository = placeSearchRepository,
+    placeQueries = placeQueries,
+    placeSearch = placeSearch,
     shownOnMap = { { place -> place.placeId in placeIdsShownOnMap } },
     placeNameOf = { placeId -> places.value[placeId]?.name },
     // 登録の一言は出さず、足したことを [onPlaceRegistered] で知らせる。
@@ -465,17 +465,17 @@ class PlanDetailViewModel @Inject constructor(
 
   /** 地図の上の検索窓を開いたとき: 検索のセッションを始める（候補〜確定を 1 セッションにまとめて課金を抑える）。 */
   fun startPlaceSearch() {
-    placeSearchRepository.startSession()
+    placeSearch.startSession()
   }
 
   /** 検索窓: 施設の候補。開いたときに地図に映っていた範囲 [bias] の中を優先する。 */
-  suspend fun predictPlacesNear(query: String, bias: GeoBounds?): List<PlacePrediction> = placeSearchRepository.predict(query, bias)
+  suspend fun predictPlacesNear(query: String, bias: GeoBounds?): List<PlacePrediction> = placeSearch.predict(query, bias)
 
   /** 検索窓: 地名の候補（地域だけに絞る）。 */
-  suspend fun predictRegions(query: String, bias: GeoBounds?): List<PlacePrediction> = placeSearchRepository.predict(query, bias, regionsOnly = true)
+  suspend fun predictRegions(query: String, bias: GeoBounds?): List<PlacePrediction> = placeSearch.predict(query, bias, regionsOnly = true)
 
   /** 地域へ移動: 選んだ地名の範囲と中心。取れなければ null。 */
-  suspend fun fetchRegion(placeId: String): MapRegion? = placeSearchRepository.fetchRegion(placeId)
+  suspend fun fetchRegion(placeId: String): MapRegion? = placeSearch.fetchRegion(placeId)
 
   /**
    * 登録した場所を計画に足す。場所の一覧（[places]）は DB の購読なので、登録した直後はまだ入っていないことがあり、

@@ -1,7 +1,7 @@
 package com.pathly.domain.shared
 
 import com.pathly.domain.policy.Policy
-import com.pathly.domain.repository.TransactionRunner
+import com.pathly.domain.shared.TransactionRunner
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 
