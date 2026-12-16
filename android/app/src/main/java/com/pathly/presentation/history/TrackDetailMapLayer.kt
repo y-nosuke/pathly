@@ -9,16 +9,21 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.Dp
 import com.google.android.gms.maps.model.LatLng
+import com.pathly.R
 import com.pathly.domain.model.GpsPoint
 import com.pathly.domain.model.GpsTrack
 import com.pathly.domain.model.Stop
 import com.pathly.domain.model.StopCandidate
 import com.pathly.domain.model.TrackSmoother
+import com.pathly.presentation.common.MapControls
 import com.pathly.presentation.common.MapInfoWindowState
 import com.pathly.presentation.common.MapRegisteredPlaces
+import com.pathly.presentation.common.MapRoundButton
 import com.pathly.presentation.common.MapTopBarInset
+import com.pathly.presentation.common.requestCurrentLatLng
 import com.pathly.presentation.common.stopSegmentPoints
 import com.pathly.presentation.places.PlaceSheetTarget
 import com.pathly.presentation.stops.ManualStopOrigin
@@ -186,5 +191,30 @@ internal fun NoGpsDataMessage(modifier: Modifier = Modifier) {
       style = MaterialTheme.typography.bodyLarge,
       color = MaterialTheme.colorScheme.onSurfaceVariant,
     )
+  }
+}
+
+/**
+ * 右下の地図の操作: 経路の全体を見る（開いたときの見え方に戻す）と、現在地（許可があるときだけ）。
+ * 現在地は一度だけ取って寄せる（記録画面のように追従はしない）。
+ */
+@Composable
+internal fun TrackDetailMapControls(
+  hasLocationPermission: Boolean,
+  onFitTrack: () -> Unit,
+  onMyLocation: (LatLng) -> Unit,
+  bottomInset: Dp,
+  modifier: Modifier = Modifier,
+) {
+  val context = LocalContext.current
+  MapControls(bottomInset = bottomInset, modifier = modifier) {
+    MapRoundButton(icon = R.drawable.ic_fit, contentDescription = "経路の全体を見る", onClick = onFitTrack)
+    if (hasLocationPermission) {
+      MapRoundButton(
+        icon = R.drawable.ic_my_location,
+        contentDescription = "現在地へ移動",
+        onClick = { requestCurrentLatLng(context, onMyLocation) },
+      )
+    }
   }
 }

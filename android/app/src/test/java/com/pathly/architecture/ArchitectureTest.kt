@@ -198,6 +198,6 @@ class ArchitectureTest {
     val LARGE_VIEW_MODELS = emptySet<String>()
 
     /** 上限を超えている @Composable の関数（「ファイル名/関数名」。分けるまでの例外。減らす方向にだけ動かす）。 */
-    val LARGE_COMPOSABLES = setOf("TrackDetailScreen/TrackDetailScreen")
+    val LARGE_COMPOSABLES = emptySet<String>()
   }
 }

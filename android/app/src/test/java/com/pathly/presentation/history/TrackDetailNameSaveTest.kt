@@ -53,4 +53,67 @@ class TrackDetailNameSaveTest {
     state.saveName(track, rename)
     assertEquals(2, written.size)
   }
+
+  private var backs = 0
+  private val onBack: () -> Unit = { backs++ }
+
+  @Test
+  fun `保存していない名前が無ければ_そのまま戻る`() {
+    state.requestBack(track, onBack)
+
+    assertEquals(1, backs)
+    assertFalse(state.askingLeave)
+  }
+
+  @Test
+  fun `保存していない名前があれば_戻らずに聞く`() {
+    state.nameEdit = "新しい名前"
+
+    state.requestBack(track, onBack)
+
+    assertEquals(0, backs)
+    assertTrue(state.askingLeave)
+  }
+
+  @Test
+  fun `聞いて保存なら_書き終えてから戻り_書いている間の戻るは受け流す`() {
+    state.nameEdit = "新しい名前"
+    state.requestBack(track, onBack)
+
+    state.saveAndLeave(track, rename, onBack)
+    assertFalse(state.askingLeave)
+    assertEquals(listOf("新しい名前"), written)
+    // 書いている間の戻るは、聞き直さず・先に抜けない。
+    state.requestBack(track, onBack)
+    assertFalse(state.askingLeave)
+    assertEquals(0, backs)
+
+    requireNotNull(pendingDone).invoke(true)
+    assertEquals(1, backs)
+    assertFalse(state.savingToLeave)
+  }
+
+  @Test
+  fun `聞いて保存で書けなかったら_画面に残る`() {
+    state.nameEdit = "新しい名前"
+
+    state.saveAndLeave(track, rename, onBack)
+    requireNotNull(pendingDone).invoke(false)
+
+    assertEquals(0, backs)
+    assertFalse(state.savingToLeave)
+    assertTrue(state.hasNameChange(track))
+  }
+
+  @Test
+  fun `聞いて捨てるなら_決めた名前を捨てて戻る`() {
+    state.nameEdit = "新しい名前"
+    state.requestBack(track, onBack)
+
+    state.discardAndLeave(onBack)
+
+    assertEquals(1, backs)
+    assertFalse(state.askingLeave)
+    assertFalse(state.hasNameChange(track))
+  }
 }
