@@ -61,7 +61,7 @@ DAO をモックして JVM で回す。守りたいのは SQL ではなく**書�
 「Google の名前を `places.name` に書いていないか」「取得済みの施設情報があるとき Places を叩き直さないか」
 といった、間違えても動いてしまう種類のバグを狙う。
 
-場所と立ち寄りの今の窓口（`StopRepositoryImpl`・`PlaceRepositoryImpl`）は、テストも窓口ごとに分け、
+場所と立ち寄りの読み出しの窓口（`StopRepositoryImpl`・`PlaceRepositoryImpl`）は、テストも窓口ごとに分け、
 組み立ては `PlaceStopRepositoryTestBase` で共有する。本番と同じく 1 つの書き込みのロックと `PlaceOperations` を共有する
 （→ [ADR-0049](../adr/0049-split-place-repository-by-responsibility.md)）。記録中の立ち寄りの判断は記録中の集約のテスト（`RecordingTest`）、
 つなぎは `RecordingUseCaseTest`（偽物の Repository）と `RecordingRoomTest`（本物の Room）で確かめる。

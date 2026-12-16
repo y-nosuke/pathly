@@ -39,6 +39,7 @@ data class PlaceResolutionEntity(
   /**
    * 同じ施設の相手がいても、**施設情報なしで別の場所として残す**とユーザーが決めた（→ adr/0037）。
    * true なら二度と聞かず、「未取得」にも数えず、Google に問い合わせ直さない。
+   * 場所ごとの決定で、[sameFacilityGooglePlaceId] が null のこともある（場所の編集で施設を選んだ直後に決めたとき）。
    */
   @ColumnInfo(defaultValue = "0")
   val keptSeparate: Boolean = false,

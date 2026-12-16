@@ -7,7 +7,7 @@ import com.pathly.domain.shared.PlanId
 /**
  * 計画の集約の Repository（読む・保存する・消すだけ → [AggregateRepository]）。実装は data（Room の `plans`・`plan_items`・`plan_tracks`）。
  *
- * **`plans`・`plan_items`・`plan_tracks` を書くのはここだけ**（場所をまとめる・消すの今の道は #367 で移す）。
+ * **`plans`・`plan_items`・`plan_tracks` を書くのはここだけ**。
  * 画面の読み出しは `com.pathly.domain.query.PlanQueries`。
  */
 interface PlanRepository : AggregateRepository<PlanId, Plan>

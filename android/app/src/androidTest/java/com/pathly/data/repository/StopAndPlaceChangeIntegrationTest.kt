@@ -90,7 +90,7 @@ class StopAndPlaceChangeIntegrationTest {
 
     // 本番と同じく、窓口どうしで 1 つのロックと状態を共有する（→ adr/0049）。
     kit = PlaceAggregateTestKit(database)
-    placeRepository = PlaceRepositoryImpl(database.placeDao(), database.placeResolutionDao(), PlacesNameResolver(context))
+    placeRepository = PlaceRepositoryImpl(database.placeDao(), PlacesNameResolver(context))
     stopEdit = StopEditUseCase(kit.unitOfWork, kit.tracks, kit.places, kit.allocation, kit.clock)
     addManualStop = AddManualStopUseCase(placeRepository, kit.unitOfWork, kit.tracks, kit.allocation, kit.clock)
     trackEdit = TrackEditUseCase(kit.unitOfWork, kit.tracks, kit.clock)
@@ -998,7 +998,7 @@ class StopAndPlaceChangeIntegrationTest {
     assertEquals(holder, wishlistRepository.getPlace(dup)!!.sameFacility!!.placeId)
     assertNull(wishlistRepository.getPlace(holder)!!.sameFacility)
 
-    placeRepository.keepAsSeparatePlace(dup)
+    keepSeparate(dup)
 
     assertTrue("決めたら確認待ちから外れる", placeRepository.observeSameFacilityPending(trackId).first().isEmpty())
     assertNull(wishlistRepository.getPlace(dup)!!.sameFacility)
@@ -1084,6 +1084,13 @@ class StopAndPlaceChangeIntegrationTest {
     val date = visitedOn?.let { VisitDate.of(Instant.ofEpochMilli(it).atZone(ZoneId.systemDefault()).toLocalDate(), LocalDate.now()) }
     val stops = kit.placeStops.stopsOf(PlaceId(placeId))
     place.fulfillWithoutRecord(priority, date, ZoneId.systemDefault(), stops, Instant.now()).also { save(kit.places, place) }
+  }
+
+  /** 別の場所として残す（場所の編集と同じく、場所の集約を Unit of Work で書く）。 */
+  private suspend fun keepSeparate(placeId: Long) = kit.unitOfWork.run {
+    val place = load(kit.places, PlaceId(placeId))!!
+    assertTrue(place.keepSeparate(Instant.now()))
+    save(kit.places, place)
   }
 
   /** 行きたいから外す（行かずにやめた）。 */

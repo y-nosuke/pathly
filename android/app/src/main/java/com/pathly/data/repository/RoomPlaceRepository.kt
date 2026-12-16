@@ -39,7 +39,7 @@ import javax.inject.Singleton
 
 /**
  * 場所の集約の Repository の実装（Room の 6 表 → docs/designs/domain-model.md の「場所」）。
- * 前の窓口 [PlaceRepositoryImpl]（名前の解決・近くの場所の読み出し）とは別物。
+ * 場所の読み出しの [PlaceRepositoryImpl]（近くの場所・確認待ち）とは別物。
  *
  * - 読むのは場所の id の一覧でまとめて（表ごとに 1 回）。
  * - 保存は丸ごとの姿を書くが、**Unit of Work が渡す DB の今の姿と比べて、変わった行だけ書く**（DB を読み直さない。変わらない行・列に触らない。

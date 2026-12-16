@@ -46,10 +46,4 @@ interface PlaceRepository {
    * （経路詳細の「確認待ち」 → adr/0037）。決めたり相手が消えたりすると外れる。
    */
   fun observeSameFacilityPending(trackId: Long): Flow<List<SameFacilityPending>>
-
-  /**
-   * 同じ施設の相手がいても、施設情報なしで別の場所として残す（→ adr/0037）。
-   * 以後は聞かず、「未取得」にも数えず、Google に問い合わせ直さない。
-   */
-  suspend fun keepAsSeparatePlace(placeId: Long)
 }

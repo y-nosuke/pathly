@@ -11,6 +11,7 @@ import com.pathly.domain.model.SameFacilityPlace
 import com.pathly.domain.model.UnrecordedVisit
 import com.pathly.domain.model.WishFulfillmentSource
 import com.pathly.domain.place.FacilityLink
+import com.pathly.domain.place.FacilityResolution
 import com.pathly.domain.place.FakePlaceRepository
 import com.pathly.domain.place.FakePlaceStopsQueries
 import com.pathly.domain.place.PlaceStops
@@ -24,12 +25,14 @@ import com.pathly.domain.repository.WishlistRepository
 import com.pathly.domain.shared.Coordinate
 import com.pathly.domain.shared.FakeOutbox
 import com.pathly.domain.shared.PlaceId
+import com.pathly.domain.shared.PlaceName
 import com.pathly.domain.shared.StopId
 import com.pathly.domain.shared.UnitOfWork
 import com.pathly.domain.shared.WriteLock
 import io.mockk.coEvery
 import io.mockk.coVerify
 import io.mockk.mockk
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.async
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -672,5 +675,54 @@ class PlaceEditUseCaseTest {
   fun `行きたい切替_場所が無ければ何もしない`() = runTest {
     assertNull(useCase.toggleWishlist(1L))
     assertNull(places[1L])
+  }
+
+  // ---- 別のまま残す（→ adr/0037） ----
+
+  @Test
+  fun `確認待ちの場所を別のまま残すと_場所の集約に残す印が付く`() = runTest {
+    places.put(testPlace(1, name = "裏の入口", resolution = FacilityResolution(now, sameFacilityGooglePlaceId = "gp-same")))
+
+    useCase.keepAsSeparatePlace(1L)
+
+    assertEquals(FacilityResolution(now, sameFacilityGooglePlaceId = "gp-same", keptSeparate = true), places[1]?.resolution)
+  }
+
+  @Test
+  fun `施設を選んだ直後に別のまま残すと_解決の記録が無い場所にも残す印が付く`() = runTest {
+    places.put(testPlace(1, name = "裏の入口"))
+
+    useCase.keepAsSeparatePlace(1L)
+
+    assertEquals(FacilityResolution(now, keptSeparate = true), places[1]?.resolution)
+  }
+
+  @Test
+  fun `場所を読んで保存するまでのほかの書き込みを待ってから残すので_残す印が消えない`() = runTest {
+    places.put(testPlace(1, name = "裏の入口", resolution = FacilityResolution(now, sameFacilityGooglePlaceId = "gp-same")))
+    val loaded = CompletableDeferred<Unit>()
+    val gate = CompletableDeferred<Unit>()
+    // 名前の解決のように、場所を読んでから丸ごと保存するまでの間に止まる書き込み（読んだ姿には残す印が無い）。
+    val other = async {
+      unitOfWork.run {
+        val place = load(places, PlaceId(1))!!
+        loaded.complete(Unit)
+        gate.await()
+        place.rename(PlaceName.of("裏の入口（東）"), now)
+        save(places, place)
+      }
+    }
+    loaded.await()
+
+    val keep = async { useCase.keepAsSeparatePlace(1L) }
+    testScheduler.runCurrent()
+    assertFalse("ほかの書き込みの間は書かない", places[1]!!.resolution!!.keptSeparate)
+
+    gate.complete(Unit)
+    other.await()
+    keep.await()
+
+    assertEquals("裏の入口（東）", places[1]?.name?.value)
+    assertTrue("後から書くので、丸ごとの保存で消えない", places[1]!!.resolution!!.keptSeparate)
   }
 }

@@ -6,7 +6,7 @@ import java.time.Instant
 
 /**
  * 計画の版（`plan_versions`）と状態の変化（`plan_status_changes`）を書き足すもの（→ adr/0054）。集約の外の記録で、
- * 書くのは投影（`PlanHistoryProjection`）と、場所の側の今の道（#367 まで）。実装は data。
+ * 書くのは投影（`PlanHistoryProjection`）と、取り消しで版を戻す `PlanEditUseCase`。実装は data。
  */
 interface PlanHistoryWriter {
 

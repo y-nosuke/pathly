@@ -62,7 +62,7 @@ import javax.inject.Singleton
  * Unit of Work（`domain/shared/UnitOfWork`）と、その中で使う集約の Repository・クエリ・ポリシーを組み立てるもの。
  * ポリシーは、それぞれ `@Binds @IntoSet` でここに足す（Hilt の集合は順番を保証しないので、ポリシーは順番に頼らない）。
  *
- * 集約の Repository は前の窓口（`domain/repository` の同じ名前のもの）と名前がぶつかるので、`RepositoryModule` ではなくここに置く。
+ * 集約の Repository は読み出しの窓口（`domain/repository` の同じ名前のもの）と名前がぶつかるので、`RepositoryModule` ではなくここに置く。
  */
 @Module
 @InstallIn(SingletonComponent::class)

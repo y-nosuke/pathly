@@ -42,8 +42,7 @@ import com.pathly.domain.repository.PlaceRepository as PlaceOperationsRepository
  *
  * 場所を書き換える操作はアプリケーションサービスの形（→ docs/designs/domain-model.md の「書き込みの流れ」）:
  * [UnitOfWork] の中で場所の集約（[Place]）を読み → メソッドを呼び → 保存する。決まりは集約が持ち、ここは順番と結果だけを持つ。
- * ネットワーク（施設の詳細）は Unit of Work に入る前に引く。まとめる・消すは [MergePlacesUseCase]・[DeletePlaceUseCase]、
- * 別のまま残すは、まだ前の窓口のまま。
+ * ネットワーク（施設の詳細）は Unit of Work に入る前に引く。まとめる・消すは [MergePlacesUseCase]・[DeletePlaceUseCase]。
  */
 @Singleton
 class PlaceEditUseCase @Inject constructor(
@@ -318,7 +317,12 @@ class PlaceEditUseCase @Inject constructor(
   suspend fun undo(token: UndoToken): Boolean = unitOfWork.undo(token)
 
   /** 同じ施設の相手がいても、施設情報なしで別の場所として残す（二度と聞かない → adr/0037）。 */
-  suspend fun keepAsSeparatePlace(placeId: Long) = placeRepository.keepAsSeparatePlace(placeId)
+  suspend fun keepAsSeparatePlace(placeId: Long) {
+    unitOfWork.run {
+      val place = load(places, PlaceId(placeId)) ?: return@run
+      if (place.keepSeparate(clock.instant())) save(places, place)
+    }
+  }
 
   companion object {
     /**
