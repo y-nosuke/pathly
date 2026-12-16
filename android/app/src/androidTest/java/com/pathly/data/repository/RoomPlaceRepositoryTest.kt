@@ -6,6 +6,7 @@ import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.pathly.data.local.PathlyDatabase
 import com.pathly.data.local.entity.PlaceEntity
+import com.pathly.domain.gateway.PlaceRegionLookup
 import com.pathly.domain.model.PlaceCategory
 import com.pathly.domain.model.PlaceRegion
 import com.pathly.domain.model.PlaceSource
@@ -13,7 +14,6 @@ import com.pathly.domain.model.Priority
 import com.pathly.domain.model.WishFulfillmentSource
 import com.pathly.domain.place.FacilityLink
 import com.pathly.domain.place.Place
-import com.pathly.domain.place.PlaceRegionLookup
 import com.pathly.domain.place.PlaceStops
 import com.pathly.domain.shared.Coordinate
 import com.pathly.domain.shared.Note

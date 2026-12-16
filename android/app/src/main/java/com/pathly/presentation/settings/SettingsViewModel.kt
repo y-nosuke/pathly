@@ -12,7 +12,7 @@ import com.pathly.data.crash.CrashReportStore
 import com.pathly.data.tracking.TrackingController
 import com.pathly.domain.model.LocationAccuracy
 import com.pathly.domain.model.ThemeMode
-import com.pathly.domain.repository.SettingsRepository
+import com.pathly.domain.settings.AppSettings
 import com.pathly.util.Logger
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -27,7 +27,7 @@ import javax.inject.Inject
 
 @HiltViewModel
 class SettingsViewModel @Inject constructor(
-  private val settingsRepository: SettingsRepository,
+  private val appSettings: AppSettings,
   private val backupManager: DataBackupManager,
   private val crashReportStore: CrashReportStore,
   private val trackingController: TrackingController,
@@ -35,34 +35,34 @@ class SettingsViewModel @Inject constructor(
 
   private val logger = Logger("SettingsViewModel")
 
-  val gpsIntervalSeconds: StateFlow<Int> = settingsRepository.gpsIntervalSeconds
+  val gpsIntervalSeconds: StateFlow<Int> = appSettings.gpsIntervalSeconds
 
-  val gpsIntervalOptions: List<Int> = SettingsRepository.GPS_INTERVAL_OPTIONS
+  val gpsIntervalOptions: List<Int> = AppSettings.GPS_INTERVAL_OPTIONS
 
   fun setGpsIntervalSeconds(seconds: Int) {
-    settingsRepository.setGpsIntervalSeconds(seconds)
+    appSettings.setGpsIntervalSeconds(seconds)
   }
 
-  val locationAccuracy: StateFlow<LocationAccuracy> = settingsRepository.locationAccuracy
+  val locationAccuracy: StateFlow<LocationAccuracy> = appSettings.locationAccuracy
 
   val locationAccuracyOptions: List<LocationAccuracy> = LocationAccuracy.entries
 
   fun setLocationAccuracy(accuracy: LocationAccuracy) {
-    settingsRepository.setLocationAccuracy(accuracy)
+    appSettings.setLocationAccuracy(accuracy)
   }
 
-  val themeMode: StateFlow<ThemeMode> = settingsRepository.themeMode
+  val themeMode: StateFlow<ThemeMode> = appSettings.themeMode
 
   val themeModeOptions: List<ThemeMode> = ThemeMode.entries
 
   fun setThemeMode(mode: ThemeMode) {
-    settingsRepository.setThemeMode(mode)
+    appSettings.setThemeMode(mode)
   }
 
-  val useDynamicColor: StateFlow<Boolean> = settingsRepository.useDynamicColor
+  val useDynamicColor: StateFlow<Boolean> = appSettings.useDynamicColor
 
   fun setUseDynamicColor(use: Boolean) {
-    settingsRepository.setUseDynamicColor(use)
+    appSettings.setUseDynamicColor(use)
   }
 
   // ---- 電池の最適化（記録画面の帯から来る。→ docs/specs/screens.md） ----

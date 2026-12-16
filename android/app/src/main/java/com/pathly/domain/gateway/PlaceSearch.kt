@@ -1,4 +1,4 @@
-package com.pathly.domain.repository
+package com.pathly.domain.gateway
 
 import com.pathly.domain.model.GeoBounds
 import com.pathly.domain.model.MapRegion
@@ -6,11 +6,12 @@ import com.pathly.domain.model.PlacePrediction
 import com.pathly.domain.model.PlaceSearchResult
 
 /**
- * キーワードから場所（施設・地域）を探す。外部の地図サービスに問い合わせるので、オフライン・失敗時は空や null を返す。
+ * キーワードや座標から場所（施設・地域）を探す。外部の地図サービスに問い合わせるので、オフライン・失敗時は空や null を返す。
+ * **Unit of Work の中では呼ばない**（ロックを持ったまま通信しない → adr/0067）。
  *
  * 1 回の検索は [startSession] で始め、候補（[predict]）を何度引いても、確定（[fetch]・[fetchRegion]）でまとめて終える。
  */
-interface PlaceSearchRepository {
+interface PlaceSearch {
   /** 検索画面を開いたときに呼ぶ。新しい検索のまとまりを始める。 */
   fun startSession()
 
@@ -36,4 +37,10 @@ interface PlaceSearchRepository {
    * そうでなければ市区町村・都市の段の候補を選ぶ。[near] の中の候補を優先する。段の合う候補が無い・失敗時は null。
    */
   suspend fun findRegion(query: String, topLevel: Boolean, near: GeoBounds?): MapRegion?
+
+  /**
+   * 座標の近くの施設の候補を、近い順に返す。手で場所を足すときの「候補から選ぶ」と、場所の編集の「Google で情報を取得」に使う。
+   * 最寄りの 1 件だけで名付ける自動の名前の解決と違い、隣の別の施設との取り違えを避けて人に選ばせる。オフライン・失敗時は空。
+   */
+  suspend fun nearbyPois(latitude: Double, longitude: Double): List<PlaceSearchResult>
 }

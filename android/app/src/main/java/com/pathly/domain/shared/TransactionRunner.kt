@@ -1,4 +1,4 @@
-package com.pathly.domain.repository
+package com.pathly.domain.shared
 
 /**
  * いくつかの書き込みを 1 つのトランザクションにまとめる（→ adr/0066）。

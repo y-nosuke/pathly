@@ -14,7 +14,7 @@ import com.pathly.data.outbox.RoomOutbox
 import com.pathly.data.settings.MaintenanceStore
 import com.pathly.data.work.OutboxWorker
 import com.pathly.domain.model.TrackSmoother
-import com.pathly.domain.repository.GpsTrackRepository
+import com.pathly.domain.usecase.TrackMaintenanceUseCase
 import com.pathly.util.Logger
 import dagger.hilt.android.HiltAndroidApp
 import kotlinx.coroutines.CoroutineScope
@@ -35,7 +35,7 @@ class PathlyApplication :
   private val appScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
   @Inject
-  lateinit var gpsTrackRepository: GpsTrackRepository
+  lateinit var trackMaintenance: TrackMaintenanceUseCase
 
   @Inject
   lateinit var maintenanceStore: MaintenanceStore
@@ -87,11 +87,11 @@ class PathlyApplication :
     // （作り直しは距離も焼き直すので、逆だと二度手間になる）。
     appScope.launch {
       // v11 より前に記録した経路の総移動距離を埋める（対象が無ければ即終了する）。
-      gpsTrackRepository.backfillMissingDistances()
+      trackMaintenance.backfillMissingDistances()
       // 欠落をまたいで平均された補正点を作り直す（→ adr/0022）。やり切れたときだけ世代を
       // 進めるので、途中で落ちても記録中でも、次の起動でやり直される。
       if (maintenanceStore.smoothingGeneration < TrackSmoother.GENERATION &&
-        gpsTrackRepository.resmoothGappedTracks()
+        trackMaintenance.resmoothGappedTracks()
       ) {
         maintenanceStore.smoothingGeneration = TrackSmoother.GENERATION
       }

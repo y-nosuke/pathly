@@ -9,7 +9,7 @@ import kotlinx.coroutines.flow.Flow
 
 /**
  * 記録中の集約（`recordings`）の問い合わせ。書くのは `RoomRecordingRepository` だけ（Unit of Work の中）、
- * 読み出しは `RoomRecordingQueries`・再解析（`StopRepositoryImpl`）。
+ * 読み出しは `RoomRecordingQueries`。
  */
 @Dao
 interface RecordingDao {

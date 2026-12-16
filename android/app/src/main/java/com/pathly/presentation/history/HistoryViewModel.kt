@@ -11,10 +11,10 @@ import com.pathly.domain.model.RegionKey
 import com.pathly.domain.model.RegisteredPlace
 import com.pathly.domain.model.StatsList
 import com.pathly.domain.model.TrackGrouping
-import com.pathly.domain.repository.GpsTrackRepository
-import com.pathly.domain.repository.PlaceRepository
-import com.pathly.domain.repository.SettingsRepository
-import com.pathly.domain.repository.StopRepository
+import com.pathly.domain.query.PlaceQueries
+import com.pathly.domain.query.StopQueries
+import com.pathly.domain.query.TrackQueries
+import com.pathly.domain.settings.AppSettings
 import com.pathly.domain.usecase.TrackEditUseCase
 import com.pathly.presentation.common.ListMapMode
 import com.pathly.presentation.common.failureMessage
@@ -35,10 +35,10 @@ import javax.inject.Inject
 
 @HiltViewModel
 class HistoryViewModel @Inject constructor(
-  private val gpsTrackRepository: GpsTrackRepository,
-  private val placeRepository: PlaceRepository,
-  private val stopRepository: StopRepository,
-  private val settingsRepository: SettingsRepository,
+  private val trackQueries: TrackQueries,
+  private val placeQueries: PlaceQueries,
+  private val stopQueries: StopQueries,
+  private val appSettings: AppSettings,
   private val trackDeletionQueue: TrackDeletionQueue,
   private val trackEditUseCase: TrackEditUseCase,
   private val savedStateHandle: SavedStateHandle,
@@ -48,8 +48,8 @@ class HistoryViewModel @Inject constructor(
   // 分け方・開閉は設定から（開いた直後から分けた見た目で出す）。
   private val _uiState = MutableStateFlow(
     HistoryState(
-      grouping = settingsRepository.historyGrouping.value,
-      groupOpenState = settingsRepository.historyGroupOpenState.value,
+      grouping = appSettings.historyGrouping.value,
+      groupOpenState = appSettings.historyGroupOpenState.value,
     ).withListOptionsFrom(savedStateHandle),
   )
   val uiState: StateFlow<HistoryState> = _uiState.asStateFlow()
@@ -64,8 +64,8 @@ class HistoryViewModel @Inject constructor(
     selectedOf = { it.selected },
     withSelected = { s, selected -> s.copy(selected = selected) },
     withFocus = { s, focus -> s.copy(focusRequest = focus) },
-    gpsTrackRepository = gpsTrackRepository,
-    stopRepository = stopRepository,
+    trackQueries = trackQueries,
+    stopQueries = stopQueries,
     scope = viewModelScope,
     computeDispatcher = { computeDispatcher },
   )
@@ -79,21 +79,21 @@ class HistoryViewModel @Inject constructor(
   /** 一覧の分け方と、押して変えた開閉（設定に保存・アプリを閉じても残る）。 */
   private fun observeGrouping() {
     viewModelScope.launch {
-      combine(settingsRepository.historyGrouping, settingsRepository.historyGroupOpenState, ::Pair)
+      combine(appSettings.historyGrouping, appSettings.historyGroupOpenState, ::Pair)
         .collect { (grouping, open) -> _uiState.update { it.copy(grouping = grouping, groupOpenState = open) } }
     }
   }
 
   /** 一覧の分け方（分けない／年月）を変える。 */
   fun setGrouping(grouping: TrackGrouping) {
-    settingsRepository.setHistoryGrouping(grouping)
+    appSettings.setHistoryGrouping(grouping)
   }
 
   /** まとまりの見出しを押して開く／閉じる（押して決めた開閉として覚える）。名前の検索中は開閉しない。 */
   fun toggleGroup(key: String) {
     val state = _uiState.value
     if (state.grouping == TrackGrouping.NONE || state.nameQuery.isNotBlank()) return
-    settingsRepository.setHistoryGroupOpenState(state.groupOpenState.toggled(key, currentlyOpen = state.isGroupOpen(key)))
+    appSettings.setHistoryGroupOpenState(state.groupOpenState.toggled(key, currentlyOpen = state.isGroupOpen(key)))
   }
 
   private fun loadTracks() {
@@ -101,7 +101,7 @@ class HistoryViewModel @Inject constructor(
       _uiState.update { it.copy(isLoading = true) }
       try {
         // 消す予定の経路（スナックバーで取り消しを待っている間）は、もう消したものとして隠す。
-        combine(gpsTrackRepository.getAllTracks(), trackDeletionQueue.hiddenIds) { tracks, hidden ->
+        combine(trackQueries.getAllTracks(), trackDeletionQueue.hiddenIds) { tracks, hidden ->
           tracks.filter { it.id !in hidden }
         }.collect { tracks ->
           // 完了済み（記録中でなく終了時刻あり）だけを一覧に載せる。並べ替えは state 側で行う。
@@ -232,28 +232,28 @@ class HistoryViewModel @Inject constructor(
   fun clearOverlays() = selection.clearAll()
 
   /** 地図表示に「登録済みの場所」を出すか（履歴の地図の画面別トグル。経路詳細とは別）。 */
-  val showRegisteredPlaces: StateFlow<Boolean> = settingsRepository.showRegisteredPlaces(MapSurface.HISTORY_MAP)
+  val showRegisteredPlaces: StateFlow<Boolean> = appSettings.showRegisteredPlaces(MapSurface.HISTORY_MAP)
 
   /** 地図に出す登録済みの場所（全 place）。表示が ON のときに描く。 */
-  val registeredPlaces: StateFlow<List<RegisteredPlace>> = placeRepository.observeRegisteredPlaces()
+  val registeredPlaces: StateFlow<List<RegisteredPlace>> = placeQueries.observeRegisteredPlaces()
     .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
   fun toggleShowRegisteredPlaces() {
-    settingsRepository.setShowRegisteredPlaces(MapSurface.HISTORY_MAP, !showRegisteredPlaces.value)
+    appSettings.setShowRegisteredPlaces(MapSurface.HISTORY_MAP, !showRegisteredPlaces.value)
   }
 
   /** 地図の「登録済みの場所」の絞り込み（地図ごとに独立。場所一覧とも別）。 */
-  val mapPlaceFilter: StateFlow<MapPlaceFilter> = settingsRepository.mapPlaceFilter(MapSurface.HISTORY_MAP)
+  val mapPlaceFilter: StateFlow<MapPlaceFilter> = appSettings.mapPlaceFilter(MapSurface.HISTORY_MAP)
 
   /** 統計の帯を統計のカードに広げているか（アプリを閉じても残す）。 */
-  val statsExpanded: StateFlow<Boolean> = settingsRepository.statsExpanded(StatsList.HISTORY)
+  val statsExpanded: StateFlow<Boolean> = appSettings.statsExpanded(StatsList.HISTORY)
 
   fun setStatsExpanded(expanded: Boolean) {
-    settingsRepository.setStatsExpanded(StatsList.HISTORY, expanded)
+    appSettings.setStatsExpanded(StatsList.HISTORY, expanded)
   }
 
   fun setMapPlaceFilter(filter: MapPlaceFilter) {
-    settingsRepository.setMapPlaceFilter(MapSurface.HISTORY_MAP, filter)
+    appSettings.setMapPlaceFilter(MapSurface.HISTORY_MAP, filter)
   }
 
   /** 並べ替えの向きを選ぶ（表示のメニュー）。 */
@@ -297,7 +297,7 @@ class HistoryViewModel @Inject constructor(
 
   private fun observeActiveTrack() {
     viewModelScope.launch {
-      gpsTrackRepository.getActiveTrackRealtime().collect { activeTrack ->
+      trackQueries.getActiveTrackRealtime().collect { activeTrack ->
         _uiState.update { it.copy(activeTrack = activeTrack) }
       }
     }

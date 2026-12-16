@@ -8,9 +8,9 @@ import com.pathly.data.local.dao.GpsPointDao
 import com.pathly.data.local.dao.GpsTrackDao
 import com.pathly.data.local.entity.GpsPointEntity
 import com.pathly.data.local.entity.GpsTrackEntity
-import com.pathly.data.repository.GpsTrackRepositoryImpl
 import com.pathly.data.repository.PlaceAggregateTestKit
 import com.pathly.data.repository.PlanHistory
+import com.pathly.data.repository.RoomTrackQueries
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import org.junit.After
@@ -36,7 +36,7 @@ class OfflineDataStorageTest {
   private lateinit var database: PathlyDatabase
   private lateinit var gpsTrackDao: GpsTrackDao
   private lateinit var gpsPointDao: GpsPointDao
-  private lateinit var repository: GpsTrackRepositoryImpl
+  private lateinit var repository: RoomTrackQueries
   private lateinit var context: Context
 
   @Before
@@ -52,14 +52,7 @@ class OfflineDataStorageTest {
     gpsTrackDao = database.gpsTrackDao()
     gpsPointDao = database.gpsPointDao()
 
-    val kit = PlaceAggregateTestKit(database)
-    repository = GpsTrackRepositoryImpl(
-      gpsTrackDao,
-      gpsPointDao,
-      database.smoothedPointDao(),
-      database.stopDao(),
-      kit.trackEdit,
-    )
+    repository = PlaceAggregateTestKit(database).trackQueries
   }
 
   @After

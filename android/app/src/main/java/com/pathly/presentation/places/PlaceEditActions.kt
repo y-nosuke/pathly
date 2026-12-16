@@ -1,5 +1,6 @@
 package com.pathly.presentation.places
 
+import com.pathly.domain.gateway.PlaceSearch
 import com.pathly.domain.model.NearbyRegisterPrompt
 import com.pathly.domain.model.PlaceListItem
 import com.pathly.domain.model.PlacePrediction
@@ -11,8 +12,7 @@ import com.pathly.domain.model.RegisteredPlace
 import com.pathly.domain.model.SameFacilityPlace
 import com.pathly.domain.model.UnrecordedVisit
 import com.pathly.domain.model.WishFulfillment
-import com.pathly.domain.repository.PlaceSearchRepository
-import com.pathly.domain.repository.WishlistRepository
+import com.pathly.domain.query.PlaceQueries
 import com.pathly.domain.shared.UndoToken
 import com.pathly.domain.usecase.DeletePlaceUseCase
 import com.pathly.domain.usecase.PlaceEditUseCase
@@ -43,8 +43,8 @@ import kotlinx.coroutines.launch
 class PlaceEditActions internal constructor(
   private val scope: CoroutineScope,
   private val placeEditUseCase: PlaceEditUseCase,
-  private val wishlistRepository: WishlistRepository,
-  private val placeSearchRepository: PlaceSearchRepository,
+  private val placeQueries: PlaceQueries,
+  private val placeSearch: PlaceSearch,
   private val shownOnMap: (mainPlaceId: Long?) -> (RegisteredPlace) -> Boolean,
   private val placeNameOf: (placeId: Long) -> String?,
   private val onMessage: (String) -> Unit,
@@ -162,11 +162,11 @@ class PlaceEditActions internal constructor(
   // ---- 編集 ----
 
   /** 編集シートで既存 place を購読する（保存しても値が古くならない）。 */
-  override fun observePlace(placeId: Long): Flow<PlaceListItem?> = wishlistRepository.observePlace(placeId)
+  override fun observePlace(placeId: Long): Flow<PlaceListItem?> = placeQueries.observePlace(placeId)
 
   /** その場所を含むお出掛けの一覧（編集シートの訪問履歴）。 */
-  override fun visitsFor(placeId: Long): Flow<List<PlaceVisit>> = wishlistRepository.getVisits(placeId)
-  override fun wishHistoryFor(placeId: Long): Flow<List<WishFulfillment>> = wishlistRepository.getWishHistory(placeId)
+  override fun visitsFor(placeId: Long): Flow<List<PlaceVisit>> = placeQueries.getVisits(placeId)
+  override fun wishHistoryFor(placeId: Long): Flow<List<WishFulfillment>> = placeQueries.getWishHistory(placeId)
 
   /**
    * 編集を一括で保存する（名前・メモ・行きたい・優先度・訪問済み・Google 施設の紐付けを差分適用。1 つのトランザクション → adr/0066）。
@@ -197,19 +197,19 @@ class PlaceEditActions internal constructor(
     }
   }
 
-  override suspend fun placeHoldingFacility(googlePlaceId: String, exceptPlaceId: Long): SameFacilityPlace? = wishlistRepository.placeHoldingFacility(googlePlaceId, exceptPlaceId)
+  override suspend fun placeHoldingFacility(googlePlaceId: String, exceptPlaceId: Long): SameFacilityPlace? = placeQueries.placeHoldingFacility(googlePlaceId, exceptPlaceId)
 
   /** 場所シートのプレビュー用: placeId から施設情報（カテゴリ等）を取得する。 */
-  override suspend fun fetchPoiDetails(googlePlaceId: String): PlaceSearchResult? = wishlistRepository.fetchPlaceDetails(googlePlaceId)
+  override suspend fun fetchPoiDetails(googlePlaceId: String): PlaceSearchResult? = placeSearch.fetch(googlePlaceId)
 
   /** 「Googleで情報を取得」・選び直し: 座標の近くの POI 候補を取得する。 */
-  override suspend fun nearbyPois(latitude: Double, longitude: Double): List<PlaceSearchResult> = wishlistRepository.nearbyPois(latitude, longitude)
+  override suspend fun nearbyPois(latitude: Double, longitude: Double): List<PlaceSearchResult> = placeSearch.nearbyPois(latitude, longitude)
 
   /** 「Googleで情報を取得」の名前検索フォールバック: キーワード候補を返す（座標がずれて周辺に出ない施設用）。 */
-  override suspend fun predictPlaces(query: String): List<PlacePrediction> = placeSearchRepository.predict(query)
+  override suspend fun predictPlaces(query: String): List<PlacePrediction> = placeSearch.predict(query)
 
   /** 名前検索で選んだ候補を、座標つきの施設情報に確定する。 */
-  override suspend fun fetchPlaceResult(placeId: String): PlaceSearchResult? = placeSearchRepository.fetch(placeId)
+  override suspend fun fetchPlaceResult(placeId: String): PlaceSearchResult? = placeSearch.fetch(placeId)
 
   // ---- 削除・まとめる ----
 

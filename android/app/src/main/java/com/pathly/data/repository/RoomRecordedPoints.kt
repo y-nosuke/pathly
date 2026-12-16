@@ -33,19 +33,23 @@ class RoomRecordedPoints @Inject constructor(
 
   override suspend fun appendSmoothed(trackId: TrackId, firstSeq: Int, points: List<GpsPoint>) {
     if (points.isEmpty()) return
-    smoothedPointDao.insertAll(
-      points.mapIndexed { i, point ->
-        SmoothedPointEntity(
-          trackId = trackId.value,
-          seq = firstSeq + i,
-          latitude = point.latitude,
-          longitude = point.longitude,
-          timestamp = point.timestamp,
-          sourcePointId = point.id.takeIf { it != 0L },
-        )
-      },
-    )
+    smoothedPointDao.insertAll(points.toSmoothedRows(trackId, firstSeq))
   }
+
+  override suspend fun replaceSmoothed(trackId: TrackId, points: List<GpsPoint>) {
+    smoothedPointDao.replaceForTrack(trackId.value, points.toSmoothedRows(trackId, firstSeq = 0))
+  }
+}
+
+private fun List<GpsPoint>.toSmoothedRows(trackId: TrackId, firstSeq: Int): List<SmoothedPointEntity> = mapIndexed { i, point ->
+  SmoothedPointEntity(
+    trackId = trackId.value,
+    seq = firstSeq + i,
+    latitude = point.latitude,
+    longitude = point.longitude,
+    timestamp = point.timestamp,
+    sourcePointId = point.id.takeIf { it != 0L },
+  )
 }
 
 private fun GpsPoint.toEntity(trackId: Long): GpsPointEntity = GpsPointEntity(

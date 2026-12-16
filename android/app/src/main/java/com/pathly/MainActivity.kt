@@ -22,7 +22,7 @@ import androidx.compose.ui.Modifier
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.lifecycleScope
 import com.pathly.domain.model.ThemeMode
-import com.pathly.domain.repository.SettingsRepository
+import com.pathly.domain.settings.AppSettings
 import com.pathly.presentation.history.TrackDeletionQueue
 import com.pathly.presentation.navigation.PathlyNavHost
 import com.pathly.presentation.places.PlaceListOptionsHub
@@ -43,7 +43,7 @@ class MainActivity : ComponentActivity() {
   private val viewModel: TrackingViewModel by viewModels()
 
   // 画面の色（壁紙の色を使うか）は全画面にかかるので、テーマを置く Activity で読む。
-  @Inject lateinit var settingsRepository: SettingsRepository
+  @Inject lateinit var appSettings: AppSettings
 
   // アプリ全体で持つ画面の状態。画面を閉じたら初期状態に戻す（onDestroy）。
   @Inject lateinit var placeListOptionsHub: PlaceListOptionsHub
@@ -76,7 +76,7 @@ class MainActivity : ComponentActivity() {
   private fun applyThemeModeOnChange() {
     val uiModeManager = getSystemService(UiModeManager::class.java)
     lifecycleScope.launch {
-      settingsRepository.themeMode.collect { mode ->
+      appSettings.themeMode.collect { mode ->
         val nightMode = when (mode) {
           ThemeMode.SYSTEM -> UiModeManager.MODE_NIGHT_AUTO
           ThemeMode.LIGHT -> UiModeManager.MODE_NIGHT_NO
@@ -103,7 +103,7 @@ class MainActivity : ComponentActivity() {
       enableEdgeToEdge()
     }
     setContent {
-      val useDynamicColor by settingsRepository.useDynamicColor.collectAsStateWithLifecycle()
+      val useDynamicColor by appSettings.useDynamicColor.collectAsStateWithLifecycle()
       PathlyAndroidTheme(dynamicColor = useDynamicColor) {
         Box(modifier = Modifier.fillMaxSize()) {
           PathlyNavHost(

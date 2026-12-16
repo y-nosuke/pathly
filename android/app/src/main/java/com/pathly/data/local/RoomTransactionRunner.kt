@@ -2,7 +2,7 @@ package com.pathly.data.local
 
 import android.database.sqlite.SQLiteConstraintException
 import androidx.room.withTransaction
-import com.pathly.domain.repository.TransactionRunner
+import com.pathly.domain.shared.TransactionRunner
 import javax.inject.Inject
 import javax.inject.Singleton
 

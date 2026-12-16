@@ -8,8 +8,8 @@ import com.pathly.domain.model.PlanTrackSource
 import com.pathly.domain.model.Stop
 import com.pathly.domain.query.PlanQueries
 import com.pathly.domain.query.RecordingQueries
-import com.pathly.domain.repository.GpsTrackRepository
-import com.pathly.domain.repository.StopRepository
+import com.pathly.domain.query.StopQueries
+import com.pathly.domain.query.TrackQueries
 import com.pathly.util.Logger
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
@@ -81,8 +81,8 @@ internal class PlanDetailActuals(
   /** 保存までの結び付きの予定（実際に結び付ける・外すのは保存のとき）。 */
   pendingLinks: Flow<PendingLinks>,
   private val planQueries: PlanQueries,
-  private val gpsTrackRepository: GpsTrackRepository,
-  private val stopRepository: StopRepository,
+  private val trackQueries: TrackQueries,
+  private val stopQueries: StopQueries,
   private val recordingQueries: RecordingQueries,
   private val scope: CoroutineScope,
   // 線の点を読んで区間に分ける計算を主スレッドから外す。テストでは差し替える。
@@ -99,14 +99,14 @@ internal class PlanDetailActuals(
     .stateIn(scope, SharingStarted.WhileSubscribed(5_000), emptyMap())
 
   /** すべての経路（結び付ける画面の一覧と、結び付いた経路の名前・距離）。 */
-  val allTracks: StateFlow<List<GpsTrack>> = gpsTrackRepository.getAllTracks()
+  val allTracks: StateFlow<List<GpsTrack>> = trackQueries.getAllTracks()
     .stateIn(scope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
   val state: StateFlow<PlanActualsState> = combine(
     links,
     planQueries.observeTrackStarts(),
     planQueries.observeTrackVisits(),
-    gpsTrackRepository.getAllTracks(),
+    trackQueries.getAllTracks(),
     pendingLinks,
   ) { links, starts, visits, tracks, pending ->
     val byId = tracks.associateBy { it.id }
@@ -127,7 +127,7 @@ internal class PlanDetailActuals(
 
   /** 記録中の経路（結び付いているときだけ）。記録の更新に合わせて線が伸びる。 */
   val liveTrack: StateFlow<GpsTrack?> = state.map { it.recordingTrackId }.distinctUntilChanged().flatMapLatest { id ->
-    if (id == null) flowOf(null) else gpsTrackRepository.getActiveTrackRealtime().map { it?.takeIf { t -> t.id == id } }
+    if (id == null) flowOf(null) else trackQueries.getActiveTrackRealtime().map { it?.takeIf { t -> t.id == id } }
   }.stateIn(scope, SharingStarted.Eagerly, null)
 
   /**
@@ -138,7 +138,7 @@ internal class PlanDetailActuals(
     val confirmed: Flow<List<Stop>> = if (ids.isEmpty()) {
       flowOf(emptyList())
     } else {
-      combine(ids.map { stopRepository.getStopsForTrack(it) }) { lists -> lists.flatMap { it } }
+      combine(ids.map { stopQueries.getStopsForTrack(it) }) { lists -> lists.flatMap { it } }
     }
     combine(confirmed, recordingQueries.observeCurrentStop()) { stops, live ->
       (
@@ -178,7 +178,7 @@ internal class PlanDetailActuals(
 
   private suspend fun loadLine(trackId: Long) {
     try {
-      val segments = withContext(computeDispatcher()) { gpsTrackRepository.getDisplaySegments(trackId) } ?: return
+      val segments = withContext(computeDispatcher()) { trackQueries.getDisplaySegments(trackId) } ?: return
       _lines.update { it + (trackId to segments) }
     } catch (e: CancellationException) {
       throw e

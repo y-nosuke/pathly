@@ -13,36 +13,26 @@ import com.pathly.domain.model.GpsTrack
 import com.pathly.domain.model.PlaceCategoryFacet
 import com.pathly.domain.model.PlaceRegion
 import com.pathly.domain.model.TrackSegments
-import com.pathly.domain.model.TrackSmoother
-import com.pathly.domain.repository.GpsTrackRepository
-import com.pathly.domain.usecase.TrackEditUseCase
+import com.pathly.domain.query.TrackQueries
 import com.pathly.util.Logger
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.onEach
-import kotlinx.coroutines.sync.Mutex
-import kotlinx.coroutines.sync.withLock
 import javax.inject.Inject
 import javax.inject.Singleton
 
+/** [TrackQueries] の実装（Room）。経路は書かない（書くのは経路の集約の Repository → [RoomTrackRepository]）。 */
 @Singleton
-class GpsTrackRepositoryImpl @Inject constructor(
+class RoomTrackQueries @Inject constructor(
   private val gpsTrackDao: GpsTrackDao,
   private val gpsPointDao: GpsPointDao,
   private val smoothedPointDao: SmoothedPointDao,
   private val stopDao: StopDao,
-  // 総移動距離は経路の集約を通して焼き込む（`gps_tracks` を書くのは経路の集約の Repository だけ）。
-  // 補正のロック（smoothingMutex）の中から Unit of Work のロックを取る。逆の順で取る道は作らない。
-  private val trackEdit: TrackEditUseCase,
-) : GpsTrackRepository {
+) : TrackQueries {
 
-  private val logger = Logger("GpsTrackRepositoryImpl")
-
-  // 起動時の作り直し・埋め直しを直列化する（記録中の補正の点は記録中の集約が Unit of Work の中で足すので、ここは通らない。
-  // 作り直すのは終えた経路だけなので、記録中の経路とは競合しない）。
-  private val smoothingMutex = Mutex()
+  private val logger = Logger("RoomTrackQueries")
 
   /**
    * 履歴一覧。**GPS点はロードしない**（点数は集計、距離は gps_tracks の焼き込み値）。
@@ -151,88 +141,11 @@ class GpsTrackRepositoryImpl @Inject constructor(
     return getTrackById(trackId)?.smoothedSegments
   }
 
-  override suspend fun backfillMissingDistances() {
-    try {
-      val ids = gpsTrackDao.getFinishedTrackIdsWithoutDistance()
-      if (ids.isEmpty()) return
-      logger.i("Backfilling total distance for ${ids.size} tracks")
-      for (trackId in ids) {
-        val smoothed = smoothedPointDao.getByTrack(trackId).map { it.toGpsPoint() }
-          .ifEmpty { TrackSmoother.smooth(gpsPointDao.getPointsByTrackIdSync(trackId).map { it.toGpsPoint() }) }
-        trackEdit.bakeDistance(trackId, TrackSmoother.totalDistanceMeters(smoothed))
-      }
-      logger.i("Backfilled total distance for ${ids.size} tracks")
-    } catch (e: Exception) {
-      logger.e("backfillMissingDistances failed", e)
-    }
-  }
+  override suspend fun finishedTrackIds(): List<Long> = gpsTrackDao.getFinishedTrackIds()
 
-  /**
-   * 欠落をまたいで平均された補正点を作り直す（→ adr/0022）。
-   *
-   * 記録中の補正（記録中の集約の `PointsRecorded` の投影）は末尾に足すだけで既存の行を書き直さないので、区間ごとの平滑化を
-   * 入れる前に記録した経路は、欠落の向こう側の点と平均された座標を持ったままになる。
-   * 窓が5点なら欠落直前の点は向こう側へ 2/5 だけ引き寄せられる（160km の空白なら 64km）。
-   * 放っておくと、その架空の移動が地図に**実測の実線**として描かれ、距離の内訳でも
-   * 「記録できた分」に数えられる。作り直したい理由はここで、見た目の細かさではない。
-   *
-   * 立ち寄りは検出し直さない。手で足した・付け替えた・メモを書いたものを壊すため
-   * （やり直したいときは経路詳細の再解析から。→ adr/0012）。
-   *
-   * 「もう呼ばなくてよいか」の記録は呼び出し側（PathlyApplication）が持つ。途中でプロセスが
-   * 死んでも、経路ごとの差し替えは原子的で（[SmoothedPointDao.replaceForTrack]）、
-   * false のときは世代も進まないので、次の起動で最初からやり直せばよい
-   * （作り直しは何度やっても同じ結果になる）。
-   */
-  override suspend fun resmoothGappedTracks(): Boolean = try {
-    var repaired = 0
-    for (trackId in gpsTrackDao.getFinishedTrackIds()) {
-      smoothingMutex.withLock {
-        val stored = smoothedPointDao.getByTrack(trackId).map { it.toGpsPoint() }
-        // 平滑化は時刻を動かさないので、汚染された点列からでも欠落は見える。
-        if (stored.size >= 2 && TrackSegments.hasGap(stored)) {
-          rebuildSmoothed(trackId)
-          repaired++
-        }
-      }
-    }
-    logger.i("Re-smoothed $repaired tracks with gaps")
-    // 記録中の経路には触っていない。1本でも走っていたら、その分は次の起動に回す。
-    gpsTrackDao.getActiveTrack() == null
-  } catch (e: Exception) {
-    logger.e("resmoothGappedTracks failed", e)
-    false
-  }
+  override suspend fun finishedTrackIdsWithoutDistance(): List<Long> = gpsTrackDao.getFinishedTrackIdsWithoutDistance()
 
-  /**
-   * 1本ぶんの補正点を生点から作り直す。呼び出しは [smoothingMutex] で直列化されている前提。
-   *
-   * **組み立ててから丸ごと差し替える**（消してから入れ直さない）。消した直後に死ぬと 0 行のまま
-   * 残り、次の起動では「欠落なし」と見えて作り直しの対象から外れてしまうため。
-   * 距離は差し替えの前に焼き直す。ここで死んでも行は古いまま＝また欠落ありと判定されるので、
-   * 次の起動でやり直して同じ値に落ち着く。
-   */
-  private suspend fun rebuildSmoothed(trackId: Long) {
-    val raw = gpsPointDao.getPointsByTrackIdSync(trackId).map { it.toGpsPoint() }
-    // 生点が足りない（保存済みと食い違う）ときは触らない。消して 0 行にする方が悪い。
-    if (raw.size < 2) return
-
-    val smoothed = TrackSmoother.smooth(raw)
-    trackEdit.bakeDistance(trackId, TrackSmoother.totalDistanceMeters(smoothed))
-    smoothedPointDao.replaceForTrack(
-      trackId,
-      smoothed.mapIndexed { seq, point -> smoothedRow(trackId, seq, point) },
-    )
-  }
-
-  private fun smoothedRow(trackId: Long, seq: Int, point: GpsPoint): SmoothedPointEntity = SmoothedPointEntity(
-    trackId = trackId,
-    seq = seq,
-    latitude = point.latitude,
-    longitude = point.longitude,
-    timestamp = point.timestamp,
-    sourcePointId = point.id.takeIf { it != 0L },
-  )
+  override suspend fun hasActiveTrack(): Boolean = gpsTrackDao.getActiveTrack() != null
 
   private fun GpsTrackEntity.toGpsTrack(
     points: List<GpsPoint> = emptyList(),

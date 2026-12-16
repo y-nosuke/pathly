@@ -24,13 +24,13 @@ import org.junit.runner.RunWith
 import java.util.Date
 
 @RunWith(AndroidJUnit4::class)
-class GpsTrackRepositoryImplIntegrationTest {
+class RoomTrackQueriesIntegrationTest {
 
   @get:Rule
   val instantTaskExecutorRule = InstantTaskExecutorRule()
 
   private lateinit var database: PathlyDatabase
-  private lateinit var repository: GpsTrackRepositoryImpl
+  private lateinit var repository: RoomTrackQueries
   private lateinit var kit: PlaceAggregateTestKit
 
   @Before
@@ -43,13 +43,7 @@ class GpsTrackRepositoryImplIntegrationTest {
       .build()
 
     kit = PlaceAggregateTestKit(database)
-    repository = GpsTrackRepositoryImpl(
-      database.gpsTrackDao(),
-      database.gpsPointDao(),
-      database.smoothedPointDao(),
-      database.stopDao(),
-      kit.trackEdit,
-    )
+    repository = kit.trackQueries
   }
 
   @After
@@ -129,7 +123,7 @@ class GpsTrackRepositoryImplIntegrationTest {
     // When
     // 一覧は点をロードせず、距離は確定時に焼き込んだ値を読む。エンティティを直接入れた
     // このテストでは距離が未計算なので、アプリ起動時と同じバックフィルを走らせる。
-    repository.backfillMissingDistances()
+    kit.trackMaintenance.backfillMissingDistances()
     val tracks = repository.getAllTracks().first()
 
     // Then
@@ -403,7 +397,7 @@ class GpsTrackRepositoryImplIntegrationTest {
 
     // When - Repository経由でデータを取得
     // 一覧の距離は焼き込み値。未計算なのでアプリ起動時と同じバックフィルを走らせる。
-    repository.backfillMissingDistances()
+    kit.trackMaintenance.backfillMissingDistances()
     val allTracks = repository.getAllTracks().first()
     val specificTrack = repository.getTrackById(trackId)
     val activeTrack = repository.getActiveTrack()

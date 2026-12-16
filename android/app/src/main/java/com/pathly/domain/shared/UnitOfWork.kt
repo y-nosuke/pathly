@@ -1,7 +1,6 @@
 package com.pathly.domain.shared
 
 import com.pathly.domain.policy.Policy
-import com.pathly.domain.repository.TransactionRunner
 import com.pathly.util.Logger
 import kotlinx.coroutines.CancellationException
 import javax.inject.Inject

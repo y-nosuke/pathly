@@ -6,15 +6,15 @@ import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.pathly.data.local.PathlyDatabase
 import com.pathly.data.local.entity.PlaceEntity
-import com.pathly.data.places.PlacesNameResolver
-import com.pathly.data.places.PlacesTextSearcher
+import com.pathly.domain.gateway.PlaceSearch
 import com.pathly.domain.model.Priority
 import com.pathly.domain.place.Place
-import com.pathly.domain.repository.PlaceRepository
+import com.pathly.domain.place.PlaceRepository
 import com.pathly.domain.shared.PlaceId
 import com.pathly.domain.shared.UnitOfWork
 import com.pathly.domain.usecase.PlaceEditUseCase
 import io.mockk.mockk
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.runTest
 import org.junit.After
@@ -26,7 +26,6 @@ import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
 import java.io.IOException
-import com.pathly.domain.place.PlaceRepository as PlaceAggregateRepository
 
 /**
  * 場所の編集の保存が 1 つのトランザクションで入ることを、Room の実 DB で確かめる
@@ -38,7 +37,6 @@ import com.pathly.domain.place.PlaceRepository as PlaceAggregateRepository
 class PlaceEditSaveTransactionTest {
 
   private lateinit var database: PathlyDatabase
-  private lateinit var wishlistRepository: WishlistRepositoryImpl
   private lateinit var kit: PlaceAggregateTestKit
   private var placeId = 0L
 
@@ -49,15 +47,6 @@ class PlaceEditSaveTransactionTest {
       .allowMainThreadQueries()
       .build()
     kit = PlaceAggregateTestKit(database)
-    val placeRepository = PlaceRepositoryImpl(database.placeDao(), PlacesNameResolver(context))
-    wishlistRepository = WishlistRepositoryImpl(
-      database.wishlistFulfillmentDao(),
-      database.placeDao(),
-      database.googlePlaceDao(),
-      database.stopDao(),
-      placeRepository,
-      PlacesTextSearcher(context),
-    )
     placeId = database.placeAggregateDao().insertPlace(PlaceEntity(name = "前の名前", latitude = 35.0, longitude = 139.0, note = "前のメモ"))
   }
 
@@ -66,10 +55,10 @@ class PlaceEditSaveTransactionTest {
     database.close()
   }
 
-  // saveEdits は今の PlaceRepository を使わない。
-  private fun useCase(places: PlaceAggregateRepository = kit.places) = PlaceEditUseCase(
-    wishlistRepository,
-    mockk<PlaceRepository>(),
+  // saveEdits は Places に問い合わせない。
+  private fun useCase(places: PlaceRepository = kit.places) = PlaceEditUseCase(
+    kit.placeQueries,
+    mockk<PlaceSearch>(),
     kit.unitOfWork,
     places,
     kit.allocation,
@@ -81,9 +70,9 @@ class PlaceEditSaveTransactionTest {
 
   @Test
   fun `途中の書き込みで失敗したら どの項目も保存されない`() = runTest {
-    val item = requireNotNull(wishlistRepository.getPlace(placeId))
+    val item = requireNotNull(kit.placeQueries.observePlace(placeId).first())
     // 集約の表を全部書いた後で失敗させる。
-    val failing = object : PlaceAggregateRepository by kit.places {
+    val failing = object : PlaceRepository by kit.places {
       override suspend fun save(aggregate: Place, stored: Place?, access: UnitOfWork.Access): PlaceId {
         kit.places.save(aggregate, stored, access)
         throw IOException("書けなかった")
@@ -95,7 +84,7 @@ class PlaceEditSaveTransactionTest {
     }.exceptionOrNull()
 
     assertTrue(thrown is IOException)
-    val after = requireNotNull(wishlistRepository.getPlace(placeId))
+    val after = requireNotNull(kit.placeQueries.observePlace(placeId).first())
     assertEquals("前の名前", after.place.name)
     assertEquals("前のメモ", after.note)
     assertNull(after.wishlistId)
@@ -104,11 +93,11 @@ class PlaceEditSaveTransactionTest {
 
   @Test
   fun `失敗しなければ 全部の項目が保存される`() = runTest {
-    val item = requireNotNull(wishlistRepository.getPlace(placeId))
+    val item = requireNotNull(kit.placeQueries.observePlace(placeId).first())
 
     useCase().saveEdits(item, name = "後の名前", note = "後のメモ", wishlist = true, priority = Priority.HIGH, visited = true)
 
-    val after = requireNotNull(wishlistRepository.getPlace(placeId))
+    val after = requireNotNull(kit.placeQueries.observePlace(placeId).first())
     assertEquals("後の名前", after.place.name)
     assertEquals("後のメモ", after.note)
     assertNotNull(after.wishlistId)

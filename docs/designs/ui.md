@@ -327,7 +327,7 @@ DB に持たないのは、`R.drawable` の ID を DB に入れられず結局�
 ## 表示トグルの保存先
 
 「登録済みの場所を表示」の ON/OFF は **Room ではなく `SharedPreferences`** に持つ
-（`SettingsRepository` / prefs 名 `pathly_settings`）。トグルは **UI の表示設定**であって
+（`AppSettings` / prefs 名 `pathly_settings`）。トグルは **UI の表示設定**であって
 場所データではないため、DB には持たせない。GPS 記録間隔と同じ扱い。
 
 - **画面ごとに独立**して保持する。画面は `MapSurface`（`RECORDING` / `HISTORY`（経路詳細）/ `PLACE_DETAIL` / `PLACE_ADD` / `HISTORY_MAP`（履歴タブの地図表示））で表す。

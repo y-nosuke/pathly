@@ -2,7 +2,7 @@ package com.pathly.presentation.stops
 
 import com.pathly.domain.model.SameFacilityPending
 import com.pathly.domain.model.Stop
-import com.pathly.domain.repository.PlaceRepository
+import com.pathly.domain.query.PlaceQueries
 import com.pathly.domain.shared.UndoToken
 import com.pathly.domain.usecase.LiveStopUseCase
 import com.pathly.domain.usecase.PlaceEditUseCase
@@ -42,7 +42,7 @@ import java.util.Date
 @OptIn(ExperimentalCoroutinesApi::class)
 class StopEditActions internal constructor(
   private val scope: CoroutineScope,
-  private val placeRepository: PlaceRepository,
+  private val placeQueries: PlaceQueries,
   private val stopEditUseCase: StopEditUseCase,
   private val liveStopUseCase: LiveStopUseCase,
   private val placeEditUseCase: PlaceEditUseCase,
@@ -61,12 +61,12 @@ class StopEditActions internal constructor(
 
   /** 未取得（googlePlaceId 無し）の place 件数。「場所を取得」の帯を出すのに使う。 */
   val unresolvedCount: StateFlow<Int> = this.trackId
-    .flatMapLatest { id -> if (id == null) flowOf(0) else placeRepository.unresolvedCountForTrack(id) }
+    .flatMapLatest { id -> if (id == null) flowOf(0) else placeQueries.unresolvedCountForTrack(id) }
     .stateIn(scope, SharingStarted.WhileSubscribed(5_000), 0)
 
   /** この経路の、同じ施設の確認待ち（→ adr/0037）。 */
   val sameFacilityPending: StateFlow<List<SameFacilityPending>> = this.trackId
-    .flatMapLatest { id -> if (id == null) flowOf(emptyList()) else placeRepository.observeSameFacilityPending(id) }
+    .flatMapLatest { id -> if (id == null) flowOf(emptyList()) else placeQueries.observeSameFacilityPending(id) }
     .stateIn(scope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
   private val _sameFacilityDialogOpen = MutableStateFlow(false)

@@ -9,7 +9,7 @@ import javax.inject.Singleton
 /**
  * 一度きりのデータ修復が済んだかどうかの覚え書き（SharedPreferences）。
  *
- * ユーザー設定（[SettingsRepository]）とはファイルを分ける。見せる設定ではなく、
+ * ユーザー設定（[AppSettings]）とはファイルを分ける。見せる設定ではなく、
  * 「保存済みのデータがどの世代の計算で作られたか」というアプリの内部事情だから。
  */
 @Singleton

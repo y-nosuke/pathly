@@ -1,5 +1,6 @@
 package com.pathly.domain.usecase
 
+import com.pathly.domain.gateway.PlaceSearch
 import com.pathly.domain.model.Place
 import com.pathly.domain.model.PlaceCategory
 import com.pathly.domain.model.PlaceListItem
@@ -19,14 +20,13 @@ import com.pathly.domain.place.StopFact
 import com.pathly.domain.place.Wish
 import com.pathly.domain.place.testPlace
 import com.pathly.domain.place.testPlaceAllocation
-import com.pathly.domain.repository.PlaceRepository
-import com.pathly.domain.repository.TransactionRunner
-import com.pathly.domain.repository.WishlistRepository
+import com.pathly.domain.query.PlaceQueries
 import com.pathly.domain.shared.Coordinate
 import com.pathly.domain.shared.FakeOutbox
 import com.pathly.domain.shared.PlaceId
 import com.pathly.domain.shared.PlaceName
 import com.pathly.domain.shared.StopId
+import com.pathly.domain.shared.TransactionRunner
 import com.pathly.domain.shared.UnitOfWork
 import com.pathly.domain.shared.WriteLock
 import io.mockk.coEvery
@@ -61,8 +61,8 @@ import java.util.Date
  */
 class PlaceEditUseCaseTest {
 
-  private val wishlistRepository = mockk<WishlistRepository>(relaxed = true)
-  private val placeRepository = mockk<PlaceRepository>(relaxed = true)
+  private val placeQueries = mockk<PlaceQueries>(relaxed = true)
+  private val placeSearch = mockk<PlaceSearch>(relaxed = true)
 
   /** 登録で作る場所には 100 から id を振る。 */
   private val places = FakePlaceRepository(firstId = 100L)
@@ -87,8 +87,8 @@ class PlaceEditUseCaseTest {
     outbox = FakeOutbox(),
   )
   private val useCase = PlaceEditUseCase(
-    wishlistRepository,
-    placeRepository,
+    placeQueries,
+    placeSearch,
     unitOfWork,
     places,
     testPlaceAllocation(places, clock),
@@ -100,9 +100,9 @@ class PlaceEditUseCaseTest {
 
   @Before
   fun setup() {
-    coEvery { wishlistRepository.isFacilityNamed(any()) } returns false
-    coEvery { wishlistRepository.fetchPlaceDetails(any()) } returns null
-    coEvery { wishlistRepository.placeHoldingFacility(any(), any()) } returns null
+    coEvery { placeQueries.isFacilityNamed(any()) } returns false
+    coEvery { placeSearch.fetch(any()) } returns null
+    coEvery { placeQueries.placeHoldingFacility(any(), any()) } returns null
   }
 
   // ---- 近接確認つきの登録（もとは Composable に書かれていた分岐） ----
@@ -127,7 +127,7 @@ class PlaceEditUseCaseTest {
     assertEquals("gp-1", places[100L]?.facility?.googlePlaceId)
     assertEquals("カフェ", places[100L]?.name?.value)
     // POI は確認不要なので近くの既存は探さない。
-    coVerify(exactly = 0) { wishlistRepository.findNearbyPlaces(any(), any()) }
+    coVerify(exactly = 0) { placeQueries.findNearbyPlaces(any(), any()) }
   }
 
   @Test
@@ -155,7 +155,7 @@ class PlaceEditUseCaseTest {
     )
 
     // 検索時に取得済みなので、登録でもう一度 Google を引かせない（オフラインでも施設情報が欠けない）。
-    coVerify(exactly = 0) { wishlistRepository.fetchPlaceDetails(any()) }
+    coVerify(exactly = 0) { placeSearch.fetch(any()) }
     assertEquals(
       FacilityLink("gp-1", "カフェ", "東京都…", PlaceCategory("cafe", "カフェ"), Coordinate(35.0, 139.0)),
       places[100L]?.facility,
@@ -171,7 +171,7 @@ class PlaceEditUseCaseTest {
     useCase.register(35.65, 139.9, null, false, Priority.MEDIUM, false, null, "gp-42", forceNewPlace = false, knownDetails = other)
 
     // 別施設の情報を取り違えて焼き込まない。
-    coVerify { wishlistRepository.fetchPlaceDetails("gp-42") }
+    coVerify { placeSearch.fetch("gp-42") }
   }
 
   @Test
@@ -185,11 +185,11 @@ class PlaceEditUseCaseTest {
 
   @Test
   fun `施設名がもう分かっている施設は引かない`() = runTest {
-    coEvery { wishlistRepository.isFacilityNamed("gp-1") } returns true
+    coEvery { placeQueries.isFacilityNamed("gp-1") } returns true
 
     useCase.register(35.0, 139.0, null, false, Priority.MEDIUM, false, null, "gp-1", forceNewPlace = false)
 
-    coVerify(exactly = 0) { wishlistRepository.fetchPlaceDetails(any()) }
+    coVerify(exactly = 0) { placeSearch.fetch(any()) }
   }
 
   @Test
@@ -205,7 +205,7 @@ class PlaceEditUseCaseTest {
   fun `近くの既存が地図に見えていれば近接確認せず新規で登録する`() = runTest {
     places.put(testPlace(5L, name = "隣の店"))
     val nearby = RegisteredPlace(placeId = 5L, name = "隣の店", latitude = 35.0, longitude = 139.0)
-    coEvery { wishlistRepository.findNearbyPlaces(any(), any()) } returns listOf(nearby)
+    coEvery { placeQueries.findNearbyPlaces(any(), any()) } returns listOf(nearby)
 
     val result = useCase.registerWithNearbyCheck(
       latitude = 35.0,
@@ -229,7 +229,7 @@ class PlaceEditUseCaseTest {
     // 最寄りは見えている。2 番目に近いものが絞り込みで隠れている。
     val visible = RegisteredPlace(placeId = 5L, name = "見えている店", latitude = 35.0, longitude = 139.0, isWishlisted = true)
     val hidden = RegisteredPlace(placeId = 6L, name = "隠れた店", latitude = 35.0001, longitude = 139.0)
-    coEvery { wishlistRepository.findNearbyPlaces(any(), any()) } returns listOf(visible, hidden)
+    coEvery { placeQueries.findNearbyPlaces(any(), any()) } returns listOf(visible, hidden)
 
     val result = useCase.registerWithNearbyCheck(
       latitude = 35.0,
@@ -250,7 +250,7 @@ class PlaceEditUseCaseTest {
   @Test
   fun `近くに既存があれば登録せず確認を返す`() = runTest {
     val nearby = RegisteredPlace(placeId = 5L, name = "隣の店", latitude = 35.0, longitude = 139.0)
-    coEvery { wishlistRepository.findNearbyPlaces(any(), any()) } returns listOf(nearby)
+    coEvery { placeQueries.findNearbyPlaces(any(), any()) } returns listOf(nearby)
 
     val result = useCase.registerWithNearbyCheck(
       latitude = 35.0,
@@ -271,7 +271,7 @@ class PlaceEditUseCaseTest {
 
   @Test
   fun `近くに既存が無ければそのまま新規で登録する`() = runTest {
-    coEvery { wishlistRepository.findNearbyPlaces(any(), any()) } returns emptyList()
+    coEvery { placeQueries.findNearbyPlaces(any(), any()) } returns emptyList()
 
     val result = useCase.registerWithNearbyCheck(
       latitude = 35.0,
@@ -389,7 +389,7 @@ class PlaceEditUseCaseTest {
   fun `まとめる候補は200m以内のほかの場所で自分は含めない`() = runTest {
     val self = PlaceWithDistance(RegisteredPlace(1L, "自分", 35.0, 139.0), 0.0)
     val other = PlaceWithDistance(RegisteredPlace(2L, "隣", 35.0005, 139.0), 55.0)
-    coEvery { placeRepository.findPlacesAround(35.0, 139.0, 200.0) } returns listOf(self, other)
+    coEvery { placeQueries.findPlacesAround(35.0, 139.0, 200.0) } returns listOf(self, other)
 
     val candidates = useCase.findMergeCandidates(item())
 
@@ -587,7 +587,7 @@ class PlaceEditUseCaseTest {
   fun `編集_同じ施設をほかの場所が持っていたら紐付けず確認待ちにして_ほかの編集は保存する`() = runTest {
     // 同じ施設を他の場所が既に持っていたら紐付けない（→ adr/0025）。どの施設とぶつかったかだけを記録する（→ adr/0037）。
     val item = given()
-    coEvery { wishlistRepository.placeHoldingFacility("gp-42", 1L) } returns SameFacilityPlace(99L, "清瀧神社")
+    coEvery { placeQueries.placeHoldingFacility("gp-42", 1L) } returns SameFacilityPlace(99L, "清瀧神社")
     val link = PlaceSearchResult("gp-42", "清瀧神社", "千葉県浦安市…", null, 35.65, 139.9)
 
     val result = useCase.saveEdits(item, name = "新しい名前", note = "", wishlist = false, priority = Priority.MEDIUM, visited = false, link = link)

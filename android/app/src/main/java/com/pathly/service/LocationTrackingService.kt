@@ -24,7 +24,7 @@ import com.pathly.R
 import com.pathly.domain.model.GpsPoint
 import com.pathly.domain.model.LocationAccuracy
 import com.pathly.domain.query.RecordingQueries
-import com.pathly.domain.repository.SettingsRepository
+import com.pathly.domain.settings.AppSettings
 import com.pathly.domain.shared.TrackId
 import com.pathly.domain.usecase.FinishedRecording
 import com.pathly.domain.usecase.RecordingUseCase
@@ -94,7 +94,7 @@ class LocationTrackingService : Service() {
   }
 
   @Inject
-  lateinit var settingsRepository: SettingsRepository
+  lateinit var appSettings: AppSettings
 
   // 記録を始める・点を受ける・終えるは、記録のアプリケーションサービスを通す（記録中の集約・経路の集約を書く）。
   @Inject
@@ -315,9 +315,9 @@ class LocationTrackingService : Service() {
     }
 
     // 設定された記録間隔（秒）を使う。バッチ許容で省電力化。
-    val intervalMs = settingsRepository.currentGpsIntervalSeconds() * 1000L
+    val intervalMs = appSettings.currentGpsIntervalSeconds() * 1000L
     // 精度も設定に従う。省電力（既定）は Wi-Fi・基地局中心、高精度は GNSS を積極的に使う。
-    val priority = when (settingsRepository.currentLocationAccuracy()) {
+    val priority = when (appSettings.currentLocationAccuracy()) {
       LocationAccuracy.BALANCED -> Priority.PRIORITY_BALANCED_POWER_ACCURACY
       LocationAccuracy.HIGH -> Priority.PRIORITY_HIGH_ACCURACY
     }

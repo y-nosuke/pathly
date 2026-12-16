@@ -4,12 +4,12 @@ import com.pathly.data.local.PathlyDatabase
 import com.pathly.data.local.RoomTransactionRunner
 import com.pathly.data.outbox.OutboxProcessor
 import com.pathly.data.outbox.RoomOutbox
+import com.pathly.domain.gateway.PlaceNameLookup
+import com.pathly.domain.gateway.PlaceRegionLookup
 import com.pathly.domain.model.PlanDetail
 import com.pathly.domain.model.PlanStatus
 import com.pathly.domain.model.PlanTrackSource
 import com.pathly.domain.place.PlaceAllocation
-import com.pathly.domain.place.PlaceNameLookup
-import com.pathly.domain.place.PlaceRegionLookup
 import com.pathly.domain.policy.AddRecordedStopPolicy
 import com.pathly.domain.policy.AllocateStayPlacePolicy
 import com.pathly.domain.policy.CloseFinishedTrackPolicy
@@ -39,6 +39,7 @@ import com.pathly.domain.usecase.RecordingUseCase
 import com.pathly.domain.usecase.ResolvePlaceNameUseCase
 import com.pathly.domain.usecase.ResolvePlaceRegionUseCase
 import com.pathly.domain.usecase.TrackEditUseCase
+import com.pathly.domain.usecase.TrackMaintenanceUseCase
 import java.time.Clock
 import java.time.Instant
 import java.time.ZoneId
@@ -48,7 +49,7 @@ import java.time.ZoneOffset
  * 本物の Room で場所・経路・計画・記録中の集約の道（Unit of Work・集約の Repository・ポリシー）を組むためのテストの道具。
  * Hilt の組み立て（`di/UnitOfWorkModule`）と同じ組み合わせを手で作る。
  *
- * [session] は今の Repository（`StopRepositoryImpl` など）と同じものを渡す（ロックを 1 つにするため）。
+ * [session] を渡すと、ロックを外から持てる（ロックの外で通信していることを確かめるため）。
  * [recordingQueries] を渡すと、計画の読み出しが重ねる記録中の立ち寄りを差し替えられる。
  */
 class PlaceAggregateTestKit(
@@ -66,7 +67,7 @@ class PlaceAggregateTestKit(
   val recordedPoints = RoomRecordedPoints(database.gpsPointDao(), database.smoothedPointDao())
 
   // 表示用の読み出し（記録中の立ち寄りの場所の表示名）。
-  val placeOperations: PlaceOperations = PlaceOperations(database.placeDao(), database.googlePlaceDao(), database.googlePlaceCategoryDao())
+  val placeOperations: PlaceOperations = PlaceOperations(database.placeDao(), database.googlePlaceDao())
 
   /** アウトボックス（本物の表）。処理の予約は数えるだけ（WorkManager を動かさない）。 */
   var outboxScheduled = 0
@@ -112,6 +113,11 @@ class PlaceAggregateTestKit(
   val deletePlace = DeletePlaceUseCase(unitOfWork, places, placeStops, this.recordingQueries)
   val recording = RecordingUseCase(unitOfWork, tracks, recordings, recordedPoints, planLinks, PlanCompletionUseCase(planQueries, planEdit), clock)
   val trackEdit = TrackEditUseCase(unitOfWork, tracks, clock)
+
+  // 画面の読み出し（クエリ）と、起動時の作り直し。
+  val trackQueries = RoomTrackQueries(database.gpsTrackDao(), database.gpsPointDao(), database.smoothedPointDao(), database.stopDao())
+  val placeQueries = RoomPlaceQueries(database.wishlistFulfillmentDao(), database.placeDao(), database.googlePlaceDao(), database.stopDao())
+  val trackMaintenance = TrackMaintenanceUseCase(unitOfWork, tracks, trackQueries, recordedPoints)
   val resolveName = ResolvePlaceNameUseCase(
     unitOfWork,
     places,

@@ -1,4 +1,4 @@
-package com.pathly.domain.repository
+package com.pathly.domain.settings
 
 import com.pathly.domain.model.GroupOpenState
 import com.pathly.domain.model.LocationAccuracy
@@ -13,7 +13,7 @@ import kotlinx.coroutines.flow.StateFlow
 /**
  * アプリ設定。値は StateFlow で公開し、変えるとすぐに流れる。アプリを閉じても残る。
  */
-interface SettingsRepository {
+interface AppSettings {
   /** GPS記録間隔（秒）。UI が購読する。 */
   val gpsIntervalSeconds: StateFlow<Int>
 

@@ -11,7 +11,7 @@ import com.pathly.domain.model.PlaceGrouping
 import com.pathly.domain.model.StatsList
 import com.pathly.domain.model.ThemeMode
 import com.pathly.domain.model.TrackGrouping
-import com.pathly.domain.repository.SettingsRepository
+import com.pathly.domain.settings.AppSettings
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -20,16 +20,16 @@ import javax.inject.Inject
 import javax.inject.Singleton
 
 /**
- * アプリ設定の保存・取得（[SettingsRepository] の SharedPreferences による実装）。
+ * アプリ設定の保存・取得（[AppSettings] の SharedPreferences による実装）。
  */
 @Singleton
-class SettingsRepositoryImpl @Inject constructor(
+class PrefsAppSettings @Inject constructor(
   @ApplicationContext context: Context,
-) : SettingsRepository {
+) : AppSettings {
   private val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
 
   private val _gpsIntervalSeconds =
-    MutableStateFlow(prefs.getInt(KEY_GPS_INTERVAL, SettingsRepository.DEFAULT_GPS_INTERVAL_SECONDS))
+    MutableStateFlow(prefs.getInt(KEY_GPS_INTERVAL, AppSettings.DEFAULT_GPS_INTERVAL_SECONDS))
 
   override val gpsIntervalSeconds: StateFlow<Int> = _gpsIntervalSeconds.asStateFlow()
 
