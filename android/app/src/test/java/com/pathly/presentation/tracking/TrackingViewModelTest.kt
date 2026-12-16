@@ -118,21 +118,21 @@ class TrackingViewModelTest {
   ).also { testDispatcher.scheduler.advanceUntilIdle() }
 
   @Test
-  fun `updateLocationPermission_権限false設定`() = runTest {
+  fun `権限の更新_権限false設定`() = runTest {
     val viewModel = createViewModel()
 
-    viewModel.updateLocationPermission(false)
+    viewModel.recording.updateLocationPermission(false)
 
-    assertFalse("権限状態がfalse", viewModel.uiState.value.hasLocationPermission)
+    assertFalse("権限状態がfalse", viewModel.recording.state.value.hasLocationPermission)
   }
 
   @Test
-  fun `updateLocationPermission_権限true設定`() = runTest {
+  fun `権限の更新_権限true設定`() = runTest {
     val viewModel = createViewModel()
 
-    viewModel.updateLocationPermission(true)
+    viewModel.recording.updateLocationPermission(true)
 
-    assertTrue("権限状態がtrue", viewModel.uiState.value.hasLocationPermission)
+    assertTrue("権限状態がtrue", viewModel.recording.state.value.hasLocationPermission)
   }
 
   @Test
@@ -159,42 +159,42 @@ class TrackingViewModelTest {
   }
 
   @Test
-  fun `startTracking_開始できれば記録中になる`() = runTest {
+  fun `記録の開始_開始できれば記録中になる`() = runTest {
     every { mockController.start() } returns null
     val viewModel = createViewModel()
 
-    viewModel.startTracking()
+    viewModel.recording.start()
 
-    val state = viewModel.uiState.value
+    val state = viewModel.recording.state.value
     assertTrue("記録中になる", state.isTracking)
-    assertNull("エラーは出ない", state.errorMessage)
+    assertNull("エラーは出ない", viewModel.uiState.value.errorMessage)
   }
 
   @Test
-  fun `startTracking_権限が無ければ記録中にせずエラーを出す`() = runTest {
+  fun `記録の開始_権限が無ければ記録中にせずエラーを出す`() = runTest {
     every { mockController.start() } returns TrackingController.StartFailure.MISSING_PERMISSION
     val viewModel = createViewModel()
 
-    viewModel.startTracking()
+    viewModel.recording.start()
 
-    val state = viewModel.uiState.value
+    val state = viewModel.recording.state.value
     // 楽観的に記録中にすると「記録中なのに何も記録されない」状態になるため false のまま
     assertFalse("記録中にはならない", state.isTracking)
-    assertEquals("位置情報の権限が必要です", state.errorMessage)
+    assertEquals("位置情報の権限が必要です", viewModel.uiState.value.errorMessage)
   }
 
   @Test
-  fun `startTracking_位置情報がオフなら記録中にせず設定への導線を出す`() = runTest {
+  fun `記録の開始_位置情報がオフなら記録中にせず設定への導線を出す`() = runTest {
     every { mockController.start() } returns TrackingController.StartFailure.LOCATION_DISABLED
     val viewModel = createViewModel()
 
-    viewModel.startTracking()
+    viewModel.recording.start()
 
-    val state = viewModel.uiState.value
+    val state = viewModel.recording.state.value
     assertFalse("記録中にはならない", state.isTracking)
     assertTrue("位置情報 OFF の案内（設定を開くボタン付き）を出す", state.isLocationDisabled)
     // 案内は専用のカードで出す。errorMessage に載せると他のエラーに上書きされる
-    assertNull(state.errorMessage)
+    assertNull(viewModel.uiState.value.errorMessage)
   }
 
   @Test
@@ -207,31 +207,31 @@ class TrackingViewModelTest {
     disconnects.tryEmit(Unit)
     testDispatcher.scheduler.advanceUntilIdle()
 
-    viewModel.resumeTracking()
+    viewModel.recording.resume()
 
     verify { mockController.resume(9L) }
-    assertFalse(viewModel.uiState.value.isTracking)
-    assertTrue(viewModel.uiState.value.isLocationDisabled)
+    assertFalse(viewModel.recording.state.value.isTracking)
+    assertTrue(viewModel.recording.state.value.isLocationDisabled)
   }
 
   @Test
   fun `位置情報がオフなら前の失敗のメッセージを下ろす`() = runTest {
     every { mockController.start() } returns TrackingController.StartFailure.MISSING_PERMISSION
     val viewModel = createViewModel()
-    viewModel.startTracking()
+    viewModel.recording.start()
 
     every { mockController.start() } returns TrackingController.StartFailure.LOCATION_DISABLED
-    viewModel.startTracking()
+    viewModel.recording.start()
 
     assertNull("権限のメッセージが案内と並んで残らない", viewModel.uiState.value.errorMessage)
-    assertTrue(viewModel.uiState.value.isLocationDisabled)
+    assertTrue(viewModel.recording.state.value.isLocationDisabled)
   }
 
   @Test
   fun `位置情報の設定を開くはコントローラに任せる`() = runTest {
     val viewModel = createViewModel()
 
-    viewModel.openLocationSettings()
+    viewModel.recording.openLocationSettings()
 
     verify { mockController.openLocationSettings() }
   }
@@ -240,50 +240,50 @@ class TrackingViewModelTest {
   fun `設定から戻って位置情報がオンなら案内を下ろす`() = runTest {
     every { mockController.start() } returns TrackingController.StartFailure.LOCATION_DISABLED
     val viewModel = createViewModel()
-    viewModel.startTracking()
+    viewModel.recording.start()
 
     every { mockController.isLocationEnabled() } returns true
-    viewModel.checkLocationEnabled()
+    viewModel.recording.checkLocationEnabled()
 
-    assertFalse(viewModel.uiState.value.isLocationDisabled)
-    assertFalse("自動では記録を始めない", viewModel.uiState.value.isTracking)
+    assertFalse(viewModel.recording.state.value.isLocationDisabled)
+    assertFalse("自動では記録を始めない", viewModel.recording.state.value.isTracking)
   }
 
   @Test
   fun `設定から戻っても位置情報がオフなら案内を残す`() = runTest {
     every { mockController.start() } returns TrackingController.StartFailure.LOCATION_DISABLED
     val viewModel = createViewModel()
-    viewModel.startTracking()
+    viewModel.recording.start()
 
     every { mockController.isLocationEnabled() } returns false
-    viewModel.checkLocationEnabled()
+    viewModel.recording.checkLocationEnabled()
 
-    assertTrue(viewModel.uiState.value.isLocationDisabled)
+    assertTrue(viewModel.recording.state.value.isLocationDisabled)
   }
 
   @Test
   fun `位置情報をオンにして開始できれば案内を下ろす`() = runTest {
     every { mockController.start() } returns TrackingController.StartFailure.LOCATION_DISABLED
     val viewModel = createViewModel()
-    viewModel.startTracking()
+    viewModel.recording.start()
 
     every { mockController.start() } returns null
-    viewModel.startTracking()
+    viewModel.recording.start()
 
-    assertTrue(viewModel.uiState.value.isTracking)
-    assertFalse(viewModel.uiState.value.isLocationDisabled)
+    assertTrue(viewModel.recording.state.value.isTracking)
+    assertFalse(viewModel.recording.state.value.isLocationDisabled)
   }
 
   @Test
-  fun `stopTracking_コントローラへ停止を伝え状態を戻す`() = runTest {
+  fun `記録の停止_コントローラへ停止を伝え状態を戻す`() = runTest {
     every { mockController.start() } returns null
     val viewModel = createViewModel()
-    viewModel.startTracking()
+    viewModel.recording.start()
 
-    viewModel.stopTracking()
+    viewModel.recording.stop()
 
     verify { mockController.stop() }
-    val state = viewModel.uiState.value
+    val state = viewModel.recording.state.value
     assertFalse("記録中でなくなる", state.isTracking)
     assertNull("現在地は消える", state.currentLocation)
   }
@@ -320,7 +320,7 @@ class TrackingViewModelTest {
     disconnects.tryEmit(Unit)
     testDispatcher.scheduler.advanceUntilIdle()
 
-    val state = viewModel.uiState.value
+    val state = viewModel.recording.state.value
     assertTrue("記録中に戻る", state.isTracking)
     assertEquals(7L, state.currentTrackId)
     assertNull("中断ダイアログは出さない", state.interruptedTrack)
@@ -336,7 +336,7 @@ class TrackingViewModelTest {
     disconnects.tryEmit(Unit)
     testDispatcher.scheduler.advanceUntilIdle()
 
-    val state = viewModel.uiState.value
+    val state = viewModel.recording.state.value
     assertFalse("記録中ではない", state.isTracking)
     assertEquals("再開/完了をユーザーに選ばせる", track, state.interruptedTrack)
   }
@@ -367,7 +367,7 @@ class TrackingViewModelTest {
 
     val viewModel = createViewModel()
 
-    assertNotNull("中断として扱う", viewModel.uiState.value.interruptedTrack)
+    assertNotNull("中断として扱う", viewModel.recording.state.value.interruptedTrack)
     assertNull("立ち寄り中は出さない", viewModel.uiState.value.currentStop)
   }
 
@@ -376,16 +376,16 @@ class TrackingViewModelTest {
   @Test
   fun `保存中はサービスの状態がそのまま画面に出る`() = runTest {
     val viewModel = createViewModel()
-    assertFalse("初期は保存中ではない", viewModel.uiState.value.isFinalizing)
+    assertFalse("初期は保存中ではない", viewModel.recording.state.value.isFinalizing)
 
     // 停止を受けたサービスが確定に入る。画面はローディングを出してバックを塞ぐ。
     finalizing.value = true
     testDispatcher.scheduler.advanceUntilIdle()
-    assertTrue("保存中になる", viewModel.uiState.value.isFinalizing)
+    assertTrue("保存中になる", viewModel.recording.state.value.isFinalizing)
 
     finalizing.value = false
     testDispatcher.scheduler.advanceUntilIdle()
-    assertFalse("終われば戻る", viewModel.uiState.value.isFinalizing)
+    assertFalse("終われば戻る", viewModel.recording.state.value.isFinalizing)
   }
 
   @Test
@@ -401,13 +401,13 @@ class TrackingViewModelTest {
     coEvery { mockRecording.finish(TrackId(9L), any()) } returns FinishedRecording(TrackId(9L), prompt)
     var asked: PlanCompletePrompt? = null
 
-    viewModel.finishInterruptedTracking { asked = it }
+    viewModel.recording.finishInterrupted { asked = it }
     testDispatcher.scheduler.advanceUntilIdle()
 
     // 確定と閉じるのは記録を終える手順が 1 つの書き込みで行う（素通しで閉じると、確定できていない経路が確定済みの顔で並ぶ）。
     coVerify { mockRecording.finish(TrackId(9L), any()) }
     assertEquals(prompt, asked)
-    val state = viewModel.uiState.value
+    val state = viewModel.recording.state.value
     assertNull("中断ダイアログは閉じる", state.interruptedTrack)
     assertFalse("保存中の表示も戻る", state.isFinalizing)
   }

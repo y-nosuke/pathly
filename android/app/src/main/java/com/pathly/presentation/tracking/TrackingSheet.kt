@@ -35,6 +35,7 @@ internal fun TrackingSheet(
   tab: TrackingSheetTab,
   onSelectTab: (TrackingSheetTab) -> Unit,
   sheetState: FloatingSheetState,
+  recording: RecordingControlState,
   uiState: TrackingState,
   recordActions: RecordTabActions,
   overlayState: TrackOverlayState,
@@ -49,7 +50,7 @@ internal fun TrackingSheet(
   FloatingSheet(
     state = sheetState,
     modifier = modifier.testTag("trackingRecordSheet"),
-    restoreLabel = restoreLabelOf(tab, uiState, overlayState.selected.size, planCount),
+    restoreLabel = restoreLabelOf(tab, recording, overlayState.selected.size, planCount),
     lowerTo = lowerTo,
   ) {
     SheetTabs(
@@ -68,7 +69,7 @@ internal fun TrackingSheet(
       onSelect = { onSelectTab(TrackingSheetTab.entries[it]) },
     )
     when (tab) {
-      TrackingSheetTab.RECORD -> TrackingRecordContent(uiState = uiState, actions = recordActions)
+      TrackingSheetTab.RECORD -> TrackingRecordContent(recording = recording, uiState = uiState, actions = recordActions)
 
       TrackingSheetTab.TRACKS -> TrackOverlayTabContent(
         state = overlayState,
@@ -98,9 +99,9 @@ internal data class TrackTabActions(
 )
 
 /** 畳んだときの戻すボタンの文言（今のタブの要約）。 */
-internal fun restoreLabelOf(tab: TrackingSheetTab, uiState: TrackingState, trackCount: Int, planCount: Int): String = when (tab) {
-  TrackingSheetTab.RECORD -> if (uiState.isTracking) {
-    "▲ 記録中$LIST_SEPARATOR${formatRecordingKm(uiState.currentTrack?.totalDistanceMeters)}"
+internal fun restoreLabelOf(tab: TrackingSheetTab, recording: RecordingControlState, trackCount: Int, planCount: Int): String = when (tab) {
+  TrackingSheetTab.RECORD -> if (recording.isTracking) {
+    "▲ 記録中$LIST_SEPARATOR${formatRecordingKm(recording.currentTrack?.totalDistanceMeters)}"
   } else {
     "▲ 記録していません"
   }
