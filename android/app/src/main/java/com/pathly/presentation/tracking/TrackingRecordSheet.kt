@@ -139,6 +139,7 @@ internal data class RecordTabActions(
  */
 @Composable
 internal fun ColumnScope.TrackingRecordContent(
+  recording: RecordingControlState,
   uiState: TrackingState,
   actions: RecordTabActions,
 ) {
@@ -151,9 +152,9 @@ internal fun ColumnScope.TrackingRecordContent(
   val onRenameTrack = actions.onRenameTrack
   val rowActions = actions.rowActions
   val wishlistFlags = actions.wishlistFlags
-  if (uiState.isTracking) {
+  if (recording.isTracking) {
     // 見出しの行は経路の名前（未命名なら「名前を付ける」）。押すと経路詳細と同じ名前のダイアログ。
-    val trackName = uiState.currentTrack?.name
+    val trackName = recording.currentTrack?.name
     SheetHeader(
       title = trackName ?: "名前を付ける",
       onTitleClick = onRenameTrack,
@@ -161,8 +162,8 @@ internal fun ColumnScope.TrackingRecordContent(
       titleColor = if (trackName != null) Color.Unspecified else MaterialTheme.colorScheme.primary,
     )
     TrackingRecordInfo(
-      distanceMeters = uiState.currentTrack?.totalDistanceMeters,
-      pointCount = uiState.currentTrack?.points?.size ?: uiState.locationCount,
+      distanceMeters = recording.currentTrack?.totalDistanceMeters,
+      pointCount = recording.currentTrack?.points?.size ?: recording.locationCount,
       currentStopName = uiState.currentStop?.place?.displayName,
       onStopTracking = onStopTracking,
       modifier = Modifier.padding(horizontal = SheetContentHorizontalPadding),
@@ -187,9 +188,9 @@ internal fun ColumnScope.TrackingRecordContent(
     Spacer(modifier = Modifier.height(PathlySpacing.md))
     // 「今ここ」は近くの施設候補から選ばせる。「地図で指して追加」はモード（ON=地図タップが立ち寄り追加／OFF=場所登録）。
     AddStopActions(
-      onAddHere = { uiState.currentLocation?.let(onAddStopHere) },
+      onAddHere = { recording.currentLocation?.let(onAddStopHere) },
       // 立ち寄り中は押せない（今いる立ち寄りを変えるのは、立ち寄り中の行の ⋮ から）。
-      addHereEnabled = uiState.hasLocationPermission && uiState.currentLocation != null && uiState.currentStop == null,
+      addHereEnabled = recording.hasLocationPermission && recording.currentLocation != null && uiState.currentStop == null,
       onMapPick = onToggleManualMode,
       mapPickActive = manualMode,
     )

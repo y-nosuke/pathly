@@ -1,0 +1,193 @@
+package com.pathly.presentation.tracking
+
+import androidx.compose.foundation.layout.BoxScope
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
+import com.pathly.domain.model.RegisteredPlace
+import com.pathly.domain.model.Stop
+import com.pathly.domain.model.WishlistFlag
+import com.pathly.presentation.common.CloseInfoWindowWithSheet
+import com.pathly.presentation.common.SheetLowerTo
+import com.pathly.presentation.places.PlaceEditActions
+import com.pathly.presentation.places.PlaceEditHost
+import com.pathly.presentation.stops.LiveStopActions
+import com.pathly.presentation.stops.ManualStopActions
+import com.pathly.presentation.stops.ManualStopHost
+import com.pathly.presentation.stops.ManualStopOrigin
+import com.pathly.presentation.stops.ManualStopTarget
+import com.pathly.presentation.stops.StopDurationSheet
+import com.pathly.presentation.stops.StopEditActions
+import com.pathly.presentation.stops.isLive
+
+/**
+ * 記録のタブの操作（開始・停止・立ち寄りを足す・やることの帯・立ち寄りの行）を組み立てる。シートや地図を開く操作は [screen] に書く。
+ *
+ * @param onStartTracking 開始（計画を結び付けるかも聞く）。
+ * @param onDeleteStop 立ち寄りの削除（取り消しのスナックバーを出す）。
+ */
+@Composable
+internal fun recordTabActions(
+  screen: TrackingScreenState,
+  recording: RecordingControlState,
+  stopEdit: StopEditActions,
+  todos: RecordSheetTodos,
+  registeredPlaces: List<RegisteredPlace>,
+  onStartTracking: () -> Unit,
+  onDeleteStop: (Stop) -> Unit,
+): RecordTabActions {
+  // 滞在時間の編集・場所の選び直しは、対象を地図に出してから始める（地図を見ながら直せるように）。
+  fun editDuration(stop: Stop) {
+    screen.focusOn(stop)
+    screen.durationEditStop = stop
+  }
+  return RecordTabActions(
+    manualMode = screen.manualMode,
+    onToggleManualMode = { screen.manualMode = !screen.manualMode },
+    onAddStopHere = { loc -> screen.manualTarget = ManualStopTarget(loc.latitude, loc.longitude, ManualStopOrigin.CurrentLocation) },
+    onStartTracking = onStartTracking,
+    onStopTracking = { screen.showStopConfirm = true },
+    todos = todos,
+    onRenameTrack = { screen.renamingTrack = true },
+    rowActions = RecordingStopRowActions(
+      onFocus = screen::focusOn,
+      onToggleWishlist = { stop -> stopEdit.toggleWishlist(stop.place.id) },
+      onEditName = { stop -> screen.editingStop = stop },
+      onEditNote = { stop -> screen.editingNoteStop = stop },
+      onEditDuration = ::editDuration,
+      canEditDuration = (recording.currentTrack?.smoothedPoints?.size ?: 0) >= 2,
+      onReassign = { stop ->
+        screen.focusOn(stop)
+        screen.reassignTarget = stop
+      },
+      onDelete = onDeleteStop,
+      live = LiveStopActions(
+        onEditNote = { stop -> screen.editingNoteStop = stop },
+        onEditName = { stop -> screen.editingStop = stop },
+        onEditArrival = ::editDuration,
+        // 場所の選び直しは「今ここを立ち寄り」と同じ候補のシートで（到着はそのまま、場所だけ変わる）。
+        onReassign = { stop ->
+          screen.manualTarget = ManualStopTarget(stop.place.latitude, stop.place.longitude, ManualStopOrigin.CurrentLocation)
+        },
+        onDismiss = { stopEdit.dismissLiveStop() },
+      ),
+    ),
+    wishlistFlags = remember(registeredPlaces) {
+      registeredPlaces.associate { it.placeId to WishlistFlag.of(it.isWishlisted, it.fulfilledWishCount) }
+    },
+  )
+}
+
+/** 下のシート（記録・履歴・計画のタブ）。主役の開始・停止も記録のタブの中にある（畳むと戻すボタンだけが残る → adr/0044）。 */
+@Composable
+internal fun BoxScope.TrackingScreenRecordSheet(
+  screen: TrackingScreenState,
+  layout: RecordSheetLayout,
+  recording: RecordingControlState,
+  uiState: TrackingState,
+  recordActions: RecordTabActions,
+  overlayState: TrackOverlayState,
+  trackActions: TrackTabActions,
+  planOverlay: PlanOverlayUiState,
+  onTogglePlan: (planId: Long, on: Boolean) -> Unit,
+  onSelectTab: (TrackingSheetTab) -> Unit,
+) {
+  TrackingSheet(
+    tab = screen.sheetTab,
+    onSelectTab = onSelectTab,
+    sheetState = layout.sheetState,
+    recording = recording,
+    uiState = uiState,
+    recordActions = recordActions,
+    overlayState = overlayState,
+    trackActions = trackActions,
+    planOverlay = planOverlay,
+    onTogglePlan = onTogglePlan,
+    lowerTo = if (layout.raised) SheetLowerTo(layout.naturalHeight) { screen.sheetHeightFloor = 0.dp } else null,
+    modifier = Modifier.align(Alignment.BottomCenter),
+  )
+}
+
+/**
+ * 地図の1点タップで開く統一の「場所シート」。未登録の空き地点/POI＝登録、登録済み＝その場で編集。
+ * 場所を削除したら「取り消す」を出す（場所一覧・経路詳細と同じ出し方）。記録中のみ「立ち寄りに追加」。
+ */
+@Composable
+internal fun BoxScope.TrackingScreenPlaceSheet(
+  screen: TrackingScreenState,
+  placeEdit: PlaceEditActions,
+  isTracking: Boolean,
+  snackbarHostState: SnackbarHostState,
+  onOpenTrack: (trackId: Long) -> Unit,
+) {
+  PlaceEditHost(
+    placeEdit = placeEdit,
+    target = screen.placeSheetTarget,
+    onDismiss = { screen.placeSheetTarget = null },
+    // 保存していない変更を聞いて「編集を続ける」なら、入れ替えずに元のシートに戻す。
+    onRestoreTarget = { screen.placeSheetTarget = it },
+    modifier = Modifier.align(Alignment.BottomCenter),
+    infoWindow = screen.infoWindow,
+    snackbarHostState = snackbarHostState,
+    sheetState = screen.placeSheetState,
+    onOpenTrack = onOpenTrack,
+    // この訪問を既存 place にひも付ける手動追加へ流す。
+    onAddStop = if (isTracking) {
+      { item -> screen.addStopAt(item.place.latitude, item.place.longitude, item.place.id, item.displayName) }
+    } else {
+      null
+    },
+  )
+}
+
+/** 滞在時間の編集: 地図を見ながら滞在区間を調整する（経路詳細と同じシート）。 */
+@Composable
+internal fun BoxScope.TrackingScreenDurationSheet(screen: TrackingScreenState, stopEdit: StopEditActions) {
+  val stop = screen.durationEditStop ?: return
+  val points = screen.durationPoints
+  if (points.size < 2) return
+  CloseInfoWindowWithSheet(screen.infoWindow)
+  StopDurationSheet(
+    stop = stop,
+    points = points,
+    onConfirm = { arrivalIdx, departureIdx ->
+      if (stop.isLive) {
+        stopEdit.updateLiveStopArrival(points[arrivalIdx].timestamp)
+      } else {
+        stopEdit.updateStopDuration(stop.id, points[arrivalIdx].timestamp, points[departureIdx].timestamp)
+      }
+      screen.durationEditStop = null
+    },
+    arrivalOnly = stop.isLive,
+    onCancel = { screen.durationEditStop = null },
+    onRangeChange = { start, end -> screen.durationRange = start to end },
+    sheetState = screen.durationSheetState,
+    modifier = Modifier.align(Alignment.BottomCenter),
+  )
+}
+
+/** 立ち寄りを足すシート（地図で指した地点・今ここ・登録済みの場所から）。 */
+@Composable
+internal fun BoxScope.TrackingScreenManualStopSheet(
+  screen: TrackingScreenState,
+  manualStop: ManualStopActions,
+  placeEdit: PlaceEditActions,
+  liveStop: Stop?,
+) {
+  ManualStopHost(
+    manualStop = manualStop,
+    placeEdit = placeEdit,
+    target = screen.manualTarget,
+    points = screen.manualPoints,
+    onAdded = { screen.manualTarget = null },
+    onCancel = { screen.manualTarget = null },
+    onRangeChange = { start, end -> screen.manualRange = start to end },
+    modifier = Modifier.align(Alignment.BottomCenter),
+    infoWindow = screen.infoWindow,
+    sheetState = screen.manualSheetState,
+    liveStop = liveStop,
+  )
+}

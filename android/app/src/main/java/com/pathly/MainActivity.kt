@@ -54,7 +54,7 @@ class MainActivity : ComponentActivity() {
     ActivityResultContracts.RequestMultiplePermissions(),
   ) { permissions ->
     val allGranted = permissions.values.all { it }
-    viewModel.updateLocationPermission(allGranted)
+    viewModel.recording.updateLocationPermission(allGranted)
     // フォアグラウンド位置が許可されたら、続けて「常に許可」を要求する
     // （アプリを閉じてもバックグラウンドで記録を続けるため）
     if (allGranted) {

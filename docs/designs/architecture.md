@@ -115,7 +115,8 @@ UseCase を呼ぶだけの ViewModel の関数でも、確認待ち・結果の�
 - **ViewModel は 1 画面に 1 つ**のまま、まとまりを素の Kotlin のクラス（ホルダー）に出す。ViewModel が `viewModelScope` と要るものを渡して組み立て、
   プロパティで公開する。画面は `viewModel.status.setStatus(…)` のようにホルダーを通して呼ぶ。
   例: `PlanDetailViewModel` の `actuals`（計画と実績）・`status`（計画の状態・完了の帯・日付の重なり）・`history`（変更の履歴・版から編集）・
-  `placeAdding`（場所を登録して日に足す・検索窓）。
+  `placeAdding`（場所を登録して日に足す・検索窓）、`TrackingViewModel` の `recording`（記録の開始・停止・中断からの再開と端末の状態）・
+  `mapPlaces`（地図の登録済みの場所と絞り込み）・`mapSearch`（検索窓）。
 - **ホルダーは自分の状態だけを持つ**。ViewModel の状態は `StateFlow` で読むだけにし、書くときは ViewModel から渡された関数
   （一つ戻すの 1 つになる操作など）を通す。ホルダーどうしは直に呼び合わない。
 - **編集を溜める画面の決まりは、状態のクラスの関数に持たせる**（`PlanEditState`）。一つ戻すの積み方・保存中は受け付けない・
@@ -124,9 +125,10 @@ UseCase を呼ぶだけの ViewModel の関数でも、確認待ち・結果の�
 - 操作のまとまりごとに ViewModel を分けることはしない。編集中の中身を共有するので、ViewModel どうしの受け渡しが暗黙になる。
 - 引数の多い画面は、まとまりごとに 1 つの引数にする（経路詳細の `TrackStopActions`・`StopReanalysis`・`SameFacilityReview`・
   `MapRegisteredPlaces`。`presentation/history/TrackDetailActions.kt`）。画面の中だけの状態が多い画面は、状態を 1 つのクラスに持つ
-  （経路詳細の `TrackDetailScreenState`・計画の詳細の `PlanDetailScreenState`）。地図・ボタン列・シート・ダイアログは、まとまりごとの関数やファイルに分け
-  （計画の詳細は `PlanDetailMap`・`PlanDetailTopBar`・`PlanDetailSheet`・`PlanDetailDialogs`、経路詳細は `TrackDetailMapLayer`・`TrackDetailTopBar`・
-  `StopListSheet`・`TrackDetailModePanels`・`TrackDetailDialogs`・`TrackDetailBackHandlers`）、画面の関数はそれらをつなぐだけにする。
+  （経路詳細の `TrackDetailScreenState`・計画の詳細の `PlanDetailScreenState`・記録画面の `TrackingScreenState`）。地図・ボタン列・シート・ダイアログは、まとまりごとの関数やファイルに分け
+  （計画の詳細は `PlanDetailMap`・`PlanDetailTopBar`・`PlanDetailSheet`・`PlanDetailDialogs`、記録画面は `TrackingScreenMap`・`TrackingScreenTopArea`・
+  `TrackingScreenSheets`・`TrackingScreenDialogs`、経路詳細は `TrackDetailMapLayer`・`TrackDetailTopBar`・`StopListSheet`・`TrackDetailModePanels`・
+  `TrackDetailDialogs`・`TrackDetailBackHandlers`）、画面の関数はそれらをつなぐだけにする。
   シートの開き具合（`FloatingSheetState`）は画面の高さが変わると作り直されるので、状態のクラスに閉じ込めず、画面を組み立てるたびに取る（`TrackDetailSheets`）。
 - **行数の上限**: ViewModel のクラスは 400 行・`@Composable` の関数は 300 行まで（KDoc は数えない）。ユニットテストの
   `architecture/ArchitectureTest` が止める。いま超えているものは、そこの例外の表に名前を挙げてあり、分けたら表から外す

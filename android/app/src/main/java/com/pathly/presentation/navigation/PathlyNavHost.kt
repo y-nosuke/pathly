@@ -168,7 +168,7 @@ fun PathlyNavHost(
       popExitTransition = { ExitTransition.None },
     ) {
       composable(Routes.TRACKING) {
-        CloseAppOnBack(isTracking = { trackingViewModel.uiState.value.isTracking })
+        CloseAppOnBack(isTracking = { trackingViewModel.recording.state.value.isTracking })
         TrackingScreen(
           onRequestPermission = onRequestPermission,
           onOpenTrack = { trackId -> navController.navigate(Routes.trackDetail(trackId)) },

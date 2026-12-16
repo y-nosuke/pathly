@@ -288,19 +288,20 @@ internal fun LocatingPill(modifier: Modifier = Modifier) {
  */
 @Composable
 internal fun TrackingNotices(
-  uiState: TrackingState,
+  recording: RecordingControlState,
+  errorMessage: String?,
   onOpenBatterySettings: () -> Unit,
   onOpenLocationSettings: () -> Unit,
 ) {
   // 電池の最適化が有効なままだとバックグラウンド記録が止まりやすい。詳しい説明と切り替えは設定にある。
-  if (uiState.hasLocationPermission && !uiState.isIgnoringBatteryOptimizations) {
+  if (recording.hasLocationPermission && !recording.isIgnoringBatteryOptimizations) {
     MapNoticeBanner(
       text = "電池の最適化で記録が止まることがあります",
       icon = R.drawable.ic_battery_alert,
       onClick = onOpenBatterySettings,
     )
   }
-  if (uiState.isLocationDisabled && uiState.interruptedTrack == null) {
+  if (recording.isLocationDisabled && recording.interruptedTrack == null) {
     MapNoticeBanner(
       text = "端末の位置情報がオフです",
       icon = R.drawable.ic_my_location,
@@ -308,7 +309,7 @@ internal fun TrackingNotices(
       isError = true,
     )
   }
-  uiState.errorMessage?.let { error ->
+  errorMessage?.let { error ->
     // 押せない知らせなので、全文が読めるよう行を増やす。
     MapNoticeBanner(text = error, icon = R.drawable.ic_help, onClick = null, isError = true, maxLines = 4)
   }

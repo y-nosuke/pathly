@@ -88,6 +88,10 @@ class TrackingScreenTest {
   private lateinit var plansFlow: MutableStateFlow<List<PlanSummary>>
   private lateinit var planDetails: MutableMap<Long, PlanDetail>
   private lateinit var uiStateFlow: MutableStateFlow<TrackingState>
+  private lateinit var recordingFlow: MutableStateFlow<RecordingControlState>
+  private lateinit var recordingControl: RecordingControl
+  private lateinit var mapPlaces: TrackingMapPlaces
+  private lateinit var mapSearch: TrackingMapSearchActions
   private lateinit var placeEdit: PlaceEditActions
   private lateinit var regionMarkers: RegionMarkerActions
   private lateinit var stopEdit: StopEditActions
@@ -122,20 +126,19 @@ class TrackingScreenTest {
     coEvery { planRepository.loadPlan(any()) } answers { planDetails[firstArg()] }
     planOverlayViewModel = PlanOverlayViewModel(planRepository)
 
-    uiStateFlow = MutableStateFlow(
-      TrackingState(
-        hasLocationPermission = true,
-        isTracking = false,
-        errorMessage = null,
-      ),
-    )
-
+    uiStateFlow = MutableStateFlow(TrackingState())
     io.mockk.every { mockViewModel.uiState } returns uiStateFlow
-    io.mockk.every { mockViewModel.checkLocationPermission() } returns Unit
-    io.mockk.every { mockViewModel.startTracking() } returns Unit
-    io.mockk.every { mockViewModel.stopTracking() } returns Unit
-    // 地図の「登録済みの場所」の絞り込み（ボタン列が毎回受け取るので、本物の値を返す）。
-    io.mockk.every { mockViewModel.mapPlaceFilter } returns MutableStateFlow(MapPlaceFilter())
+    // 記録の開始・停止・復帰の部品。状態はテストごとに変える。
+    recordingFlow = MutableStateFlow(RecordingControlState(hasLocationPermission = true, isTracking = false))
+    recordingControl = mockk(relaxed = true)
+    io.mockk.every { recordingControl.state } returns recordingFlow
+    io.mockk.every { mockViewModel.recording } returns recordingControl
+    // 地図の「登録済みの場所」（ボタン列が毎回受け取るので、本物の値を返す）。
+    mapPlaces = mockk(relaxed = true)
+    io.mockk.every { mapPlaces.show } returns MutableStateFlow(false)
+    io.mockk.every { mapPlaces.places } returns MutableStateFlow(emptyList())
+    io.mockk.every { mapPlaces.filter } returns MutableStateFlow(MapPlaceFilter())
+    io.mockk.every { mockViewModel.mapPlaces } returns mapPlaces
     // 場所の編集・立ち寄りの手動追加の部品。確認待ち・取り消しは出していない状態にする。
     placeEdit = mockk(relaxed = true)
     io.mockk.every { placeEdit.nearbyRegisterPrompt } returns MutableStateFlow(null)
@@ -157,15 +160,17 @@ class TrackingScreenTest {
     // 地域の目印は本物（チップの増減・選び直し・上限を画面で確かめるため）。
     regionMarkers = RegionMarkerActions()
     io.mockk.every { mockViewModel.regionMarkers } returns regionMarkers
-    // 「場所｜地域」の選んだほうは本物の流れで持つ（切り替え・開き直しを画面で確かめるため）。
+    // 検索窓。「場所｜地域」の選んだほうは本物の流れで持つ（切り替え・開き直しを画面で確かめるため）。
+    mapSearch = mockk(relaxed = true)
     val mapSearchMode = MutableStateFlow(MapSearchMode.Place)
-    io.mockk.every { mockViewModel.mapSearchMode } returns mapSearchMode
-    io.mockk.every { mockViewModel.setMapSearchMode(any()) } answers { mapSearchMode.value = firstArg() }
+    io.mockk.every { mapSearch.mode } returns mapSearchMode
+    io.mockk.every { mapSearch.setMode(any()) } answers { mapSearchMode.value = firstArg() }
+    io.mockk.every { mockViewModel.mapSearch } returns mapSearch
   }
 
   @Test
   fun trackingScreen_noPermission_showsPermissionRequest() {
-    uiStateFlow.value = TrackingState(hasLocationPermission = false)
+    recordingFlow.value = RecordingControlState(hasLocationPermission = false)
 
     composeTestRule.setContent {
       PathlyAndroidTheme {
@@ -197,7 +202,7 @@ class TrackingScreenTest {
 
   @Test
   fun trackingScreen_permissionButton_triggersCallback() {
-    uiStateFlow.value = TrackingState(hasLocationPermission = false)
+    recordingFlow.value = RecordingControlState(hasLocationPermission = false)
 
     composeTestRule.setContent {
       PathlyAndroidTheme {
@@ -222,7 +227,7 @@ class TrackingScreenTest {
 
   @Test
   fun trackingScreen_hasPermissionNotTracking_showsStartButton() {
-    uiStateFlow.value = TrackingState(hasLocationPermission = true, isTracking = false)
+    recordingFlow.value = RecordingControlState(hasLocationPermission = true, isTracking = false)
 
     composeTestRule.setContent {
       PathlyAndroidTheme {
@@ -251,7 +256,7 @@ class TrackingScreenTest {
 
   @Test
   fun trackingScreen_startButton_triggersViewModel() {
-    uiStateFlow.value = TrackingState(hasLocationPermission = true, isTracking = false)
+    recordingFlow.value = RecordingControlState(hasLocationPermission = true, isTracking = false)
 
     composeTestRule.setContent {
       PathlyAndroidTheme {
@@ -271,12 +276,12 @@ class TrackingScreenTest {
       .onNodeWithContentDescription("記録開始")
       .performClick()
 
-    verify { mockViewModel.startTracking() }
+    verify { recordingControl.start() }
   }
 
   @Test
   fun trackingScreen_tracking_showsStopButtonAndStatus() {
-    uiStateFlow.value = TrackingState(hasLocationPermission = true, isTracking = true)
+    recordingFlow.value = RecordingControlState(hasLocationPermission = true, isTracking = true)
 
     composeTestRule.setContent {
       PathlyAndroidTheme {
@@ -312,7 +317,7 @@ class TrackingScreenTest {
 
   @Test
   fun trackingScreen_stopButton_triggersViewModel() {
-    uiStateFlow.value = TrackingState(hasLocationPermission = true, isTracking = true)
+    recordingFlow.value = RecordingControlState(hasLocationPermission = true, isTracking = true)
 
     composeTestRule.setContent {
       PathlyAndroidTheme {
@@ -336,17 +341,14 @@ class TrackingScreenTest {
       .onNodeWithTag("stopTrackingConfirm")
       .performClick()
 
-    verify { mockViewModel.stopTracking() }
+    verify { recordingControl.stop() }
   }
 
   @Test
   fun trackingScreen_withError_showsErrorMessage() {
     val errorMessage = "GPS信号を受信できません"
-    uiStateFlow.value = TrackingState(
-      hasLocationPermission = true,
-      isTracking = false,
-      errorMessage = errorMessage,
-    )
+    recordingFlow.value = RecordingControlState(hasLocationPermission = true, isTracking = false)
+    uiStateFlow.value = TrackingState(errorMessage = errorMessage)
 
     composeTestRule.setContent {
       PathlyAndroidTheme {
@@ -393,7 +395,7 @@ class TrackingScreenTest {
       .assertIsDisplayed()
 
     composeTestRule.runOnUiThread {
-      uiStateFlow.value = TrackingState(hasLocationPermission = true, isTracking = true)
+      recordingFlow.value = RecordingControlState(hasLocationPermission = true, isTracking = true)
     }
 
     composeTestRule
@@ -407,7 +409,7 @@ class TrackingScreenTest {
 
   @Test
   fun trackingScreen_permissionGranted_hidesPermissionOverlay() {
-    uiStateFlow.value = TrackingState(hasLocationPermission = false)
+    recordingFlow.value = RecordingControlState(hasLocationPermission = false)
 
     composeTestRule.setContent {
       PathlyAndroidTheme {
@@ -428,7 +430,7 @@ class TrackingScreenTest {
       .assertIsDisplayed()
 
     composeTestRule.runOnUiThread {
-      uiStateFlow.value = TrackingState(hasLocationPermission = true, isTracking = false)
+      recordingFlow.value = RecordingControlState(hasLocationPermission = true, isTracking = false)
     }
 
     composeTestRule
@@ -442,7 +444,7 @@ class TrackingScreenTest {
 
   @Test
   fun trackingScreen_searchAndRegister_selectingPredictionOpensPlaceSheet() {
-    coEvery { mockViewModel.predictPlacesNear(any(), any()) } returns
+    coEvery { mapSearch.predictPlaces(any(), any()) } returns
       listOf(PlacePrediction(placeId = "p1", primaryText = "テスト喫茶", secondaryText = "東京都千代田区"))
     coEvery { placeEdit.fetchPlaceResult("p1") } returns
       PlaceSearchResult(
@@ -472,7 +474,7 @@ class TrackingScreenTest {
     composeTestRule.onNodeWithContentDescription(SEARCH_ENTRY).performClick()
     composeTestRule.onNodeWithTag("trackingPlaceSearch").assertIsDisplayed()
     composeTestRule.onNodeWithContentDescription(SEARCH_ENTRY).assertDoesNotExist()
-    verify { mockViewModel.startPlaceSearch() }
+    verify { mapSearch.start() }
 
     // 窓を開くと「場所」で探す（窓の下の切り替えは「場所」が選ばれている）。
     composeTestRule.onNodeWithTag(MODE_PLACE).assertIsSelected()
@@ -524,11 +526,11 @@ class TrackingScreenTest {
     // 検索窓を開く（施設と地域の共通の窓）。
     composeTestRule.onNodeWithContentDescription(SEARCH_ENTRY).performClick()
     composeTestRule.onNodeWithTag("trackingPlaceSearch").assertIsDisplayed()
-    verify { mockViewModel.startPlaceSearch() }
+    verify { mapSearch.start() }
 
     // 「地域へ移動」の行を選ぶと、その範囲を引いて窓を閉じる（場所シートは出さない＝登録はしない）。
     selectRegion(query = "札幌", openSearch = false)
-    coVerify { mockViewModel.fetchRegion("r1") }
+    coVerify { mapSearch.fetchRegion("r1") }
     coVerify(exactly = 0) { placeEdit.fetchPlaceResult(any()) }
     composeTestRule.onNodeWithText("登録").assertDoesNotExist()
     composeTestRule.onNodeWithContentDescription(SEARCH_ENTRY).assertIsDisplayed()
@@ -546,7 +548,7 @@ class TrackingScreenTest {
     composeTestRule.onNodeWithTag("regionMarkerChip").assertIsDisplayed()
 
     // 記録中も、上の下で記録中のピルと並んで出る（記録中の操作は下のシート）。
-    uiStateFlow.value = TrackingState(hasLocationPermission = true, isTracking = true)
+    recordingFlow.value = RecordingControlState(hasLocationPermission = true, isTracking = true)
     composeTestRule.onNodeWithContentDescription("地図で指して足す").assertIsDisplayed()
     composeTestRule.onNodeWithTag("regionMarkerChip").assertIsDisplayed()
 
@@ -578,7 +580,7 @@ class TrackingScreenTest {
     composeTestRule.onAllNodesWithText("北九州市").assertCountEquals(1)
     composeTestRule.onNodeWithTag(REGISTER_ROW).assert(hasText("場所として登録"))
     composeTestRule.onNodeWithTag(MOVE_ROW).assertDoesNotExist()
-    coVerify(exactly = 0) { mockViewModel.predictRegions(any(), any()) }
+    coVerify(exactly = 0) { mapSearch.predictRegions(any(), any()) }
 
     // 「地域」に切り替えると、打ってある言葉のまま地域に絞って探し直し、「地域へ移動」の 1 行になる。窓の文言も替わる。
     composeTestRule.onNodeWithTag(MODE_REGION).performClick()
@@ -586,7 +588,7 @@ class TrackingScreenTest {
       composeTestRule.onAllNodesWithTag(MOVE_ROW).fetchSemanticsNodes().isNotEmpty()
     }
     composeTestRule.onNodeWithTag(MODE_REGION).assertIsSelected()
-    coVerify { mockViewModel.predictRegions("北九州", any()) }
+    coVerify { mapSearch.predictRegions("北九州", any()) }
     composeTestRule.onAllNodesWithText("北九州市").assertCountEquals(1)
     composeTestRule.onNodeWithTag(MOVE_ROW).assert(hasText("地域へ移動"))
     composeTestRule.onNodeWithTag(REGISTER_ROW).assertDoesNotExist()
@@ -601,7 +603,7 @@ class TrackingScreenTest {
       composeTestRule.onAllNodesWithTag("trackingPlaceSearch").fetchSemanticsNodes().isEmpty()
     }
     coVerify { placeEdit.fetchPlaceResult("r2") }
-    coVerify(exactly = 0) { mockViewModel.fetchRegion(any()) }
+    coVerify(exactly = 0) { mapSearch.fetchRegion(any()) }
     composeTestRule.onNodeWithTag("regionMarkerChip").assertDoesNotExist()
     composeTestRule.onNodeWithText("登録").assertExists()
   }
@@ -615,7 +617,7 @@ class TrackingScreenTest {
     selectRegion(query = "札幌")
     composeTestRule.onNodeWithText("すべて外す").assertDoesNotExist()
     // 開き直すと、前に選んだ「地域」のまま（はじめは「場所」）。
-    assertEquals(MapSearchMode.Region, mockViewModel.mapSearchMode.value)
+    assertEquals(MapSearchMode.Region, mapSearch.mode.value)
     composeTestRule.onNodeWithContentDescription(SEARCH_ENTRY).performClick()
     composeTestRule.onNodeWithTag(MODE_REGION).assertIsSelected()
     composeTestRule.onNodeWithContentDescription("検索を閉じる").performClick()
@@ -634,7 +636,7 @@ class TrackingScreenTest {
     selectRegion(query = "北九州")
     composeTestRule.onAllNodesWithTag("regionMarkerChip").assertCountEquals(2)
     chip("北九州市").assertIsSelected()
-    coVerify(exactly = 1) { mockViewModel.fetchRegion("r2") }
+    coVerify(exactly = 1) { mapSearch.fetchRegion("r2") }
 
     // × でその地域だけを外す。1 つになると「すべて外す」は消える。
     composeTestRule.onNodeWithContentDescription("北九州市の目印を外す").performClick()
@@ -757,11 +759,11 @@ class TrackingScreenTest {
         else -> emptyList()
       }
     }
-    coEvery { mockViewModel.predictPlacesNear(any(), any()) } answers { regionPredictions(firstArg()) }
-    coEvery { mockViewModel.predictRegions(any(), any()) } answers { regionPredictions(firstArg()) }
-    coEvery { mockViewModel.fetchRegion("r1") } returns
+    coEvery { mapSearch.predictPlaces(any(), any()) } answers { regionPredictions(firstArg()) }
+    coEvery { mapSearch.predictRegions(any(), any()) } answers { regionPredictions(firstArg()) }
+    coEvery { mapSearch.fetchRegion("r1") } returns
       MapRegion(placeId = "sapporo", bounds = GeoBounds(42.9, 141.2, 43.2, 141.5), latitude = 43.06, longitude = 141.35)
-    coEvery { mockViewModel.fetchRegion("r2") } returns
+    coEvery { mapSearch.fetchRegion("r2") } returns
       MapRegion(placeId = "kitakyushu", bounds = GeoBounds(33.7, 130.6, 34.0, 131.0), latitude = 33.88, longitude = 130.88)
   }
 
@@ -801,7 +803,7 @@ class TrackingScreenTest {
 
   @Test
   fun trackingScreen_recordSheet_hideAlsoHidesStopAndRestoreBringsItBack() {
-    uiStateFlow.value = TrackingState(hasLocationPermission = true, isTracking = true)
+    recordingFlow.value = RecordingControlState(hasLocationPermission = true, isTracking = true)
     composeTestRule.setContent {
       PathlyAndroidTheme {
         TrackingScreen(
@@ -829,7 +831,7 @@ class TrackingScreenTest {
 
   @Test
   fun trackingScreen_recordSheet_startAndStopAreInsideSheet() {
-    uiStateFlow.value = TrackingState(hasLocationPermission = true, isTracking = false)
+    recordingFlow.value = RecordingControlState(hasLocationPermission = true, isTracking = false)
     composeTestRule.setContent {
       PathlyAndroidTheme {
         TrackingScreen(
@@ -848,21 +850,20 @@ class TrackingScreenTest {
     composeTestRule.onNode(hasContentDescription("記録開始") and hasAnyAncestor(hasTestTag("trackingRecordSheet")))
       .assertIsDisplayed()
       .performClick()
-    verify { mockViewModel.startTracking() }
+    verify { recordingControl.start() }
 
     // 記録中は、シートの情報の段の停止。押すと確認ダイアログが出る（すぐには止めない）。
-    uiStateFlow.value = uiStateFlow.value.copy(isTracking = true)
+    recordingFlow.value = recordingFlow.value.copy(isTracking = true)
     composeTestRule.onNode(hasContentDescription("記録停止") and hasAnyAncestor(hasTestTag("trackingRecordSheet")))
       .assertIsDisplayed()
       .performClick()
-    verify(exactly = 0) { mockViewModel.stopTracking() }
+    verify(exactly = 0) { recordingControl.stop() }
   }
 
   @Test
   fun trackingScreen_recordSheet_listsStopsNewestFirst() {
+    recordingFlow.value = RecordingControlState(hasLocationPermission = true, isTracking = true)
     uiStateFlow.value = TrackingState(
-      hasLocationPermission = true,
-      isTracking = true,
       stops = listOf(stop(id = 1L, name = "動物園", minutesFromStart = 0), stop(id = 2L, name = "売店", minutesFromStart = 60)),
       currentStop = stop(id = 0L, name = "カフェ", minutesFromStart = 120),
     )
@@ -899,7 +900,7 @@ class TrackingScreenTest {
 
   @Test
   fun trackingScreen_recordSheet_staysHiddenWhenFirstStopArrives() {
-    uiStateFlow.value = TrackingState(hasLocationPermission = true, isTracking = true)
+    recordingFlow.value = RecordingControlState(hasLocationPermission = true, isTracking = true)
     composeTestRule.setContent {
       PathlyAndroidTheme {
         TrackingScreen(
@@ -925,7 +926,7 @@ class TrackingScreenTest {
 
   @Test
   fun trackingScreen_recordSheet_saysNoStopsYet() {
-    uiStateFlow.value = TrackingState(hasLocationPermission = true, isTracking = true)
+    recordingFlow.value = RecordingControlState(hasLocationPermission = true, isTracking = true)
     composeTestRule.setContent {
       PathlyAndroidTheme {
         TrackingScreen(
@@ -945,11 +946,9 @@ class TrackingScreenTest {
 
   @Test
   fun trackingScreen_recordSheet_editsStopsLikeTrackDetail() {
-    uiStateFlow.value = TrackingState(
+    recordingFlow.value = RecordingControlState(
       hasLocationPermission = true,
       isTracking = true,
-      stops = listOf(stop(id = 1L, name = "動物園", minutesFromStart = 0)),
-      currentStop = stop(id = 0L, name = "カフェ", minutesFromStart = 60),
       currentLocation = LocationInfo(latitude = 35.0, longitude = 139.0, accuracy = 5f, timestamp = "10:00"),
       currentTrack = GpsTrack(
         id = 1L,
@@ -959,6 +958,10 @@ class TrackingScreenTest {
         createdAt = Date(0L),
         updatedAt = Date(0L),
       ),
+    )
+    uiStateFlow.value = TrackingState(
+      stops = listOf(stop(id = 1L, name = "動物園", minutesFromStart = 0)),
+      currentStop = stop(id = 0L, name = "カフェ", minutesFromStart = 60),
     )
     unresolvedCountFlow.value = 2
     composeTestRule.setContent {
@@ -1003,7 +1006,7 @@ class TrackingScreenTest {
   @Test
   fun trackingScreen_addHere_startsStopRightAway() {
     coEvery { placeEdit.nearbyPois(any(), any()) } returns emptyList()
-    uiStateFlow.value = TrackingState(
+    recordingFlow.value = RecordingControlState(
       hasLocationPermission = true,
       isTracking = true,
       currentLocation = LocationInfo(latitude = 35.0, longitude = 139.0, accuracy = 5f, timestamp = "10:00"),
@@ -1066,12 +1069,12 @@ class TrackingScreenTest {
     composeTestRule.onNodeWithText("計画を重ねる").assertDoesNotExist()
 
     composeTestRule.onNodeWithText("登録済みの場所").performClick()
-    verify { mockViewModel.toggleShowRegisteredPlaces() }
+    verify { mapPlaces.toggleShow() }
   }
 
   @Test
   fun trackingScreen_sheetTabs_switchBetweenRecordTracksAndPlans() {
-    uiStateFlow.value = TrackingState(hasLocationPermission = true, isTracking = false)
+    recordingFlow.value = RecordingControlState(hasLocationPermission = true, isTracking = false)
     setTrackingScreen()
 
     // 停止中もタブを出す。はじめは記録のタブ。
@@ -1100,7 +1103,7 @@ class TrackingScreenTest {
 
   @Test
   fun trackingScreen_sheetTabs_keepHeightWhileSwitchingUntilShrunk() {
-    uiStateFlow.value = TrackingState(hasLocationPermission = true, isTracking = false)
+    recordingFlow.value = RecordingControlState(hasLocationPermission = true, isTracking = false)
     setTrackingScreen()
     fun tabsTop() = composeTestRule.onNodeWithTag(TAB_RECORD).getBoundsInRoot().top
     val stoppedTop = tabsTop()
@@ -1138,11 +1141,11 @@ class TrackingScreenTest {
 
   @Test
   fun trackingScreen_sheetTabs_startingRecordingReturnsToRecordTab() {
-    uiStateFlow.value = TrackingState(hasLocationPermission = true, isTracking = false)
+    recordingFlow.value = RecordingControlState(hasLocationPermission = true, isTracking = false)
     setTrackingScreen()
 
     composeTestRule.onNodeWithTag(TAB_PLANS).performClick()
-    uiStateFlow.value = uiStateFlow.value.copy(isTracking = true)
+    recordingFlow.value = recordingFlow.value.copy(isTracking = true)
     composeTestRule.waitForIdle()
     composeTestRule.onNodeWithTag(TAB_RECORD).assertIsSelected()
     composeTestRule.onNodeWithContentDescription("記録停止").assertIsDisplayed()
@@ -1150,7 +1153,7 @@ class TrackingScreenTest {
 
   @Test
   fun trackingScreen_batteryBanner_opensSettings() {
-    uiStateFlow.value = TrackingState(hasLocationPermission = true, isIgnoringBatteryOptimizations = false)
+    recordingFlow.value = RecordingControlState(hasLocationPermission = true, isIgnoringBatteryOptimizations = false)
     val onOpenSettings = mockk<() -> Unit>(relaxed = true)
     composeTestRule.setContent {
       PathlyAndroidTheme {
