@@ -136,7 +136,7 @@ class PlanDetailViewModelTest {
     } returns result
   }
 
-  private fun PlanDetailViewModel.register() = placeEdit.registerPlaceWithNearbyCheck(35.0, 139.0, "新しい店", true, Priority.MEDIUM, false, null, null)
+  private fun PlanDetailViewModel.register() = placeAdding.placeEdit.registerPlaceWithNearbyCheck(35.0, 139.0, "新しい店", true, Priority.MEDIUM, false, null, null)
 
   private val PlanDetailViewModel.addedPlaces: List<Pair<Long, Int>>
     get() = (state.value as PlanDetailState.Loaded).edit.detail.items.mapNotNull { item -> item.place?.let { it.placeId to item.dayIndex } }
@@ -154,7 +154,7 @@ class PlanDetailViewModelTest {
     val events = events(viewModel)
     advanceUntilIdle()
 
-    viewModel.prepareRegister(2)
+    viewModel.placeAdding.prepareRegister(2)
     viewModel.register()
     // 時間を進めると待つのが時間切れになるので、今動けるものだけ動かす。
     runCurrent()
@@ -176,7 +176,7 @@ class PlanDetailViewModelTest {
     places.value = mapOf(9L to newPlace.copy(name = "35.00000, 139.00000"))
     val viewModel = viewModel()
     advanceUntilIdle()
-    viewModel.prepareRegister(1)
+    viewModel.placeAdding.prepareRegister(1)
     viewModel.register()
     runCurrent()
 
@@ -194,10 +194,10 @@ class PlanDetailViewModelTest {
     val viewModel = viewModel()
     advanceUntilIdle()
 
-    viewModel.prepareRegister(1)
+    viewModel.placeAdding.prepareRegister(1)
     viewModel.register()
     advanceUntilIdle()
-    viewModel.placeEdit.confirmNearbyLink()
+    viewModel.placeAdding.placeEdit.confirmNearbyLink()
     advanceUntilIdle()
 
     assertEquals(listOf(5L to 1), viewModel.addedPlaces)
@@ -216,7 +216,7 @@ class PlanDetailViewModelTest {
     val viewModel = viewModel()
     advanceUntilIdle()
 
-    viewModel.setPlacesShownOnMap(setOf(5L))
+    viewModel.placeAdding.setPlacesShownOnMap(setOf(5L))
     viewModel.register()
     advanceUntilIdle()
 
@@ -231,7 +231,7 @@ class PlanDetailViewModelTest {
     val events = events(viewModel)
     advanceUntilIdle()
 
-    viewModel.prepareRegister(1)
+    viewModel.placeAdding.prepareRegister(1)
     viewModel.register()
     advanceTimeBy(6_000)
     advanceUntilIdle()
@@ -253,9 +253,9 @@ class PlanDetailViewModelTest {
     advanceUntilIdle()
 
     // 1 つ目の結果が届く前に 2 つ目を押す。
-    viewModel.prepareRegister(2)
+    viewModel.placeAdding.prepareRegister(2)
     viewModel.register()
-    viewModel.prepareRegister(3)
+    viewModel.placeAdding.prepareRegister(3)
     viewModel.register()
     advanceUntilIdle()
 
@@ -269,13 +269,13 @@ class PlanDetailViewModelTest {
     val viewModel = viewModel()
     advanceUntilIdle()
 
-    viewModel.prepareRegister(2)
+    viewModel.placeAdding.prepareRegister(2)
     viewModel.register()
     advanceUntilIdle()
-    viewModel.placeEdit.dismissNearbyPrompt()
+    viewModel.placeAdding.placeEdit.dismissNearbyPrompt()
 
     registerReturns(PlaceEditUseCase.RegisterResult.Registered(9L, alreadyExisted = false))
-    viewModel.prepareRegister(3)
+    viewModel.placeAdding.prepareRegister(3)
     viewModel.register()
     advanceUntilIdle()
 
@@ -448,9 +448,9 @@ class PlanDetailViewModelTest {
     val vm = viewModel()
     advanceUntilIdle()
 
-    assertEquals("京都旅行", vm.overlappingPlan(day, 3)?.title)
-    assertEquals("最後の日に始まるのはよい", null, vm.overlappingPlan(day, 2))
-    assertEquals("日帰りはよい", null, vm.overlappingPlan(day.plusDays(2), 1))
+    assertEquals("京都旅行", vm.status.overlappingPlan(day, 3)?.title)
+    assertEquals("最後の日に始まるのはよい", null, vm.status.overlappingPlan(day, 2))
+    assertEquals("日帰りはよい", null, vm.status.overlappingPlan(day.plusDays(2), 1))
 
     vm.setDates(day, 3)
     vm.save()
@@ -465,7 +465,7 @@ class PlanDetailViewModelTest {
     val vm = viewModel()
     advanceUntilIdle()
 
-    assertEquals("中止の計画とは重ならない", null, vm.overlappingPlan(day, 3))
+    assertEquals("中止の計画とは重ならない", null, vm.status.overlappingPlan(day, 3))
   }
 
   @Test
@@ -474,26 +474,26 @@ class PlanDetailViewModelTest {
     val cancelled = Plan(1L, "鎌倉", null, day, 3, Date(0), Date(0), status = PlanStatus.CANCELLED)
     coEvery { planRepository.loadPlan(1L) } returns PlanDetail(cancelled, emptyList())
     val vm = viewModel()
-    backgroundScope.launch { vm.savedPlan.collect {} }
+    backgroundScope.launch { vm.status.savedPlan.collect {} }
     advanceUntilIdle()
 
-    vm.setStatus(PlanStatus.DONE)
+    vm.status.setStatus(PlanStatus.DONE)
     advanceUntilIdle()
     coVerify { planEdit.setStatus(1L, PlanStatus.DONE) }
 
     savedPlanFlow.value = cancelled
     datedPlans.value = listOf(Plan(2L, "京都旅行", null, day.plusDays(1), 3, Date(0), Date(0)))
     advanceUntilIdle()
-    assertEquals("京都旅行", vm.cancelUndoOverlap()?.title)
-    vm.undoStatus()
+    assertEquals("京都旅行", vm.status.cancelUndoOverlap()?.title)
+    vm.status.undoStatus()
     advanceUntilIdle()
     coVerify(exactly = 0) { planEdit.undoStatus(any()) }
 
     // 重ならなければ取り消せる。
     datedPlans.value = emptyList()
     advanceUntilIdle()
-    assertEquals(null, vm.cancelUndoOverlap())
-    vm.undoStatus()
+    assertEquals(null, vm.status.cancelUndoOverlap())
+    vm.status.undoStatus()
     advanceUntilIdle()
     coVerify { planEdit.undoStatus(1L) }
   }
@@ -801,11 +801,11 @@ class PlanDetailViewModelTest {
     coEvery { planRepository.loadHistory(1L) } returns PlanHistoryLog(versions = listOf(PlanVersion(7L, Date(0), null, version)))
     val vm = viewModel()
     advanceUntilIdle()
-    assertFalse(vm.hasEditsToReplace)
+    assertFalse(vm.history.hasEditsToReplace)
 
-    vm.loadHistory()
+    vm.history.load()
     advanceUntilIdle()
-    vm.editFromVersion(7L)
+    vm.history.editFromVersion(7L)
     advanceUntilIdle()
 
     val detail = vm.edit.detail
@@ -814,10 +814,10 @@ class PlanDetailViewModelTest {
     assertEquals(listOf("今の名前", "昼ごはん"), detail.items.map { it.label })
     assertTrue(detail.items.all { it.id < 0 })
     assertTrue(vm.edit.canSave)
-    assertTrue(vm.hasEditsToReplace)
-    assertEquals("版を読み込みました（もう無い場所の行 1 件は外しました）", vm.pendingMessage.value)
-    vm.consumePendingMessage()
-    assertEquals(null, vm.pendingMessage.value)
+    assertTrue(vm.history.hasEditsToReplace)
+    assertEquals("版を読み込みました（もう無い場所の行 1 件は外しました）", vm.history.pendingMessage.value)
+    vm.history.consumePendingMessage()
+    assertEquals(null, vm.history.pendingMessage.value)
 
     // 一つ戻すで、読み込む前に戻る。
     vm.undo()
@@ -839,7 +839,7 @@ class PlanDetailViewModelTest {
     vm.updateTitleAndNote("鎌倉散歩", "メモ")
     vm.save()
     advanceUntilIdle()
-    assertEquals(completePrompt, vm.completionPrompt.value)
+    assertEquals(completePrompt, vm.status.completionPrompt.value)
     coVerifyOrder {
       completion.before(1L, any())
       planEdit.savePlan(any(), any(), any(), any())
@@ -847,18 +847,18 @@ class PlanDetailViewModelTest {
     }
 
     // 「まだ続ける」（もう聞かないに付けない）なら何も書かない。
-    vm.answerCompletion(complete = false, stopAsking = false)
+    vm.status.answerCompletion(complete = false, stopAsking = false)
     advanceUntilIdle()
-    assertEquals(null, vm.completionPrompt.value)
+    assertEquals(null, vm.status.completionPrompt.value)
     coVerify(exactly = 0) { completion.answer(any(), any(), any()) }
 
     // 「もう聞かない」に付けて「まだ続ける」。
     vm.updateTitleAndNote("鎌倉", null)
     vm.save()
     advanceUntilIdle()
-    vm.answerCompletion(complete = false, stopAsking = true)
+    vm.status.answerCompletion(complete = false, stopAsking = true)
     advanceUntilIdle()
-    assertEquals(null, vm.completionPrompt.value)
+    assertEquals(null, vm.status.completionPrompt.value)
     coVerify { completion.answer(1L, complete = false, stopAsking = true) }
   }
 
@@ -872,14 +872,14 @@ class PlanDetailViewModelTest {
     vm.setDates(null, 2)
     vm.save()
     advanceUntilIdle()
-    assertEquals(null, vm.completionPrompt.value)
+    assertEquals(null, vm.status.completionPrompt.value)
 
     // 戻るときの［保存］では確かめない（画面を離れるため）。
     coEvery { completion.checkOnSave(1L, any(), any()) } returns completePrompt
     vm.setDates(null, 1)
     vm.save(leave = true)
     advanceUntilIdle()
-    assertEquals(null, vm.completionPrompt.value)
+    assertEquals(null, vm.status.completionPrompt.value)
     coVerify(exactly = 1) { completion.checkOnSave(any(), any(), any()) }
   }
 
@@ -893,24 +893,24 @@ class PlanDetailViewModelTest {
     links.value = listOf(PlanTrackLink(trackId = 7L, planId = 1L, source = PlanTrackSource.START))
     trackStarts.value = listOf(TrackStart(7L, Date(), isActive = false))
     val vm = viewModel()
-    backgroundScope.launch { vm.completionBanner.collect {} }
+    backgroundScope.launch { vm.status.completionBanner.collect {} }
     advanceUntilIdle()
-    assertEquals("旅行の途中で場所が残っていれば出さない", null, vm.completionBanner.value)
+    assertEquals("旅行の途中で場所が残っていれば出さない", null, vm.status.completionBanner.value)
 
     visits.value = listOf(TrackVisit(7L, 5L))
     advanceUntilIdle()
-    assertEquals("計画した場所にすべて行きました", vm.completionBanner.value)
+    assertEquals("計画した場所にすべて行きました", vm.status.completionBanner.value)
 
     // 記録中は出さない。
     trackStarts.value = listOf(TrackStart(7L, Date(), isActive = true))
     advanceUntilIdle()
-    assertEquals(null, vm.completionBanner.value)
+    assertEquals(null, vm.status.completionBanner.value)
 
     // 完了にしたら出さない。
     trackStarts.value = listOf(TrackStart(7L, Date(), isActive = false))
     savedPlanFlow.value = traveling.copy(status = PlanStatus.DONE)
     advanceUntilIdle()
-    assertEquals(null, vm.completionBanner.value)
+    assertEquals(null, vm.status.completionBanner.value)
   }
 
   private fun gpsTrack(id: Long, start: Date) = GpsTrack(id = id, startTime = start, endTime = start, isActive = false, createdAt = start, updatedAt = start)

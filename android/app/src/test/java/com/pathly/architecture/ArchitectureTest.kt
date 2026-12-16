@@ -122,6 +122,59 @@ class ArchitectureTest {
     ) { cls -> cls.annotations.any { it.name == "HiltViewModel" } }
   }
 
+  @Test
+  fun `ViewModel は上限の行数まで`() {
+    val over = viewModels().map { "${it.containingFile.name}/${it.name}" to linesOf(it.text) }.filter { (_, lines) -> lines > VIEW_MODEL_MAX_LINES }
+    assertWithinLimit(
+      over,
+      LARGE_VIEW_MODELS,
+      "ViewModel のクラスは $VIEW_MODEL_MAX_LINES 行まで。超えたら、まとまり（状態と、それを変える操作）をホルダーのクラスに出し、" +
+        "ViewModel が組み立てて公開する（PlanDetailViewModel の PlanStatusActions・PlanHistoryActions のように）。編集の決まりは" +
+        "状態のクラスの関数にする（PlanEditState）。docs/designs/architecture.md の「画面の中のまとまりはホルダーに分ける」",
+    )
+  }
+
+  @Test
+  fun `Composable の関数は上限の行数まで`() {
+    val over = scope.functions(includeNested = true)
+      .filter { fn -> fn.annotations.any { it.name == "Composable" } }
+      .map { "${it.containingFile.name}/${it.name}" to linesOf(it.text) }
+      .filter { (_, lines) -> lines > COMPOSABLE_MAX_LINES }
+    assertWithinLimit(
+      over,
+      LARGE_COMPOSABLES,
+      "@Composable の関数は $COMPOSABLE_MAX_LINES 行まで。超えたら、画面の中だけの状態を 1 つのクラスに持ち（TrackDetailScreenState）、" +
+        "地図・ボタン列・シート・帯・ダイアログをまとまりごとの関数やファイルに分ける。docs/designs/architecture.md の「画面の中のまとまりはホルダーに分ける」",
+    )
+  }
+
+  /**
+   * 宣言の行数。先頭の KDoc・注釈・空行は数えず、`fun`・`class` の行から数える
+   * （Konsist の text が KDoc を含むかに左右されないように）。
+   */
+  private fun linesOf(text: String): Int = text.lines().dropWhile { line ->
+    val t = line.trim()
+    t.isEmpty() || t.startsWith("/**") || t.startsWith("*") || t.startsWith("@")
+  }.size
+
+  /**
+   * 上限を超えたものが例外の表 [allowed] にだけあるか。表にあるのに上限の内に収まったものは、表から外すよう求める
+   * （例外は減らす方向にだけ動かす）。
+   */
+  private fun assertWithinLimit(over: List<Pair<String, Int>>, allowed: Set<String>, howToFix: String) {
+    val newlyOver = over.filter { (name, _) -> name !in allowed }
+    Assert.assertTrue(
+      "上限を超えた: ${newlyOver.joinToString { (name, lines) -> "$name（$lines 行）" }}。$howToFix。" +
+        "例外の表に足して通すことはしない（表は減らす方向にだけ動かす）",
+      newlyOver.isEmpty(),
+    )
+    val fixed = allowed - over.map { it.first }.toSet()
+    Assert.assertTrue(
+      "上限の内に収まったので、ArchitectureTest の例外の表から外す: ${fixed.joinToString()}",
+      fixed.isEmpty(),
+    )
+  }
+
   private companion object {
     /** android.util.Log を使ってよいファイル。Logger 自身と、WorkManager に Log の定数を渡す PathlyApplication。 */
     val LOG_ALLOWED_FILES = setOf("com.pathly.util.Logger", "com.pathly.PathlyApplication")
@@ -134,5 +187,17 @@ class ArchitectureTest {
     /** presentation が直に使ってよい data のもの（ADR-0048）。クラスは名前で、パッケージは中のもの全部。 */
     val PRESENTATION_ALLOWED_DATA_CLASSES = setOf("com.pathly.data.tracking.TrackingController")
     val PRESENTATION_ALLOWED_DATA_PACKAGES = listOf("com.pathly.data.backup.", "com.pathly.data.crash.")
+
+    /** ViewModel のクラスの行数の上限（→ docs/designs/architecture.md の「画面の中のまとまりはホルダーに分ける」）。 */
+    const val VIEW_MODEL_MAX_LINES = 400
+
+    /** @Composable の関数の行数の上限。 */
+    const val COMPOSABLE_MAX_LINES = 300
+
+    /** 上限を超えている ViewModel（「ファイル名/クラス名」。分けるまでの例外。減らす方向にだけ動かす）。 */
+    val LARGE_VIEW_MODELS = setOf("TrackingViewModel/TrackingViewModel")
+
+    /** 上限を超えている @Composable の関数（「ファイル名/関数名」。分けるまでの例外。減らす方向にだけ動かす）。 */
+    val LARGE_COMPOSABLES = setOf("PlanDetailScreen/PlanDetailContent", "TrackingScreen/TrackingScreen", "TrackDetailScreen/TrackDetailScreen")
   }
 }

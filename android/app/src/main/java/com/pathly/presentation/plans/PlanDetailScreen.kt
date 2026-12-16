@@ -167,13 +167,13 @@ fun PlanDetailRoute(
     }
   }
   // 保存した後に聞く条件に当たっていたときの「完了にしますか？」（→ docs/specs/plans.md の「完了にするか聞く」）。
-  val completionPrompt by viewModel.completionPrompt.collectAsStateWithLifecycle()
-  completionPrompt?.let { PlanCompleteDialog(prompt = it, onAnswer = viewModel::answerCompletion) }
+  val completionPrompt by viewModel.status.completionPrompt.collectAsStateWithLifecycle()
+  completionPrompt?.let { PlanCompleteDialog(prompt = it, onAnswer = viewModel.status::answerCompletion) }
   // 版を見る画面で「この版から編集する」を選んで戻ってきたときの一言。
-  val pendingMessage by viewModel.pendingMessage.collectAsStateWithLifecycle()
+  val pendingMessage by viewModel.history.pendingMessage.collectAsStateWithLifecycle()
   LaunchedEffect(pendingMessage) {
     val message = pendingMessage ?: return@LaunchedEffect
-    viewModel.consumePendingMessage()
+    viewModel.history.consumePendingMessage()
     scope.launch { snackbarHostState.showSnackbar(message) }
   }
   when (val s = state) {
@@ -267,11 +267,11 @@ private fun PlanDetailContent(
   val actualLines by viewModel.actuals.lines.collectAsStateWithLifecycle()
   val actualStops by viewModel.actuals.stops.collectAsStateWithLifecycle()
   // 保存済みの計画の今の状態（→ docs/specs/plans.md の「計画の状態」）。
-  val savedPlan by viewModel.savedPlan.collectAsStateWithLifecycle()
+  val savedPlan by viewModel.status.savedPlan.collectAsStateWithLifecycle()
   // 日付が過ぎたのに経路が無い（保存済みの日付で見る。帯で完了・中止を選んでもらう）。
   val overdue = savedPlan?.let { PlanStatusRules.isOverdue(it, LocalDate.now()) } == true
   // 旅行中で完了の条件に当たっている（当たっている条件の一言。帯で完了にするかを選んでもらう）。
-  val completionBanner by viewModel.completionBanner.collectAsStateWithLifecycle()
+  val completionBanner by viewModel.status.completionBanner.collectAsStateWithLifecycle()
 
   // 新しく登録する場所（地図のタップ・POI・検索で選んだ施設）。出している間は計画のシートを下げて登録のシートを出す。
   var placeSheetTarget by remember { mutableStateOf<PlaceSheetTarget?>(null) }
@@ -280,8 +280,8 @@ private fun PlanDetailContent(
   var mapSearchBias by remember { mutableStateOf<GeoBounds?>(null) }
   // 「地図で選ぶ」の案内の帯を出しているか（地図をタップするか、計画のシートを戻せば消える）。
   var pickOnMap by remember { mutableStateOf(false) }
-  val regionMarkers by viewModel.regionMarkers.state.collectAsStateWithLifecycle()
-  val mapSearchMode by viewModel.mapSearchMode.collectAsStateWithLifecycle()
+  val regionMarkers by viewModel.placeAdding.regionMarkers.state.collectAsStateWithLifecycle()
+  val mapSearchMode by viewModel.placeAdding.mapSearchMode.collectAsStateWithLifecycle()
 
   val sheetState = rememberFloatingSheetState()
   val placeSheetState = rememberFloatingSheetState(peekFraction = PLACE_SHEET_PEEK_FRACTION)
@@ -424,7 +424,7 @@ private fun PlanDetailContent(
   // 地図に見えている登録済みの場所（番号のマーカー・レイヤーで出した場所）は、近接確認で確かめない。
   val visibleRegistered = registeredPlaces.visible
   LaunchedEffect(inPlan, visibleRegistered) {
-    viewModel.setPlacesShownOnMap(inPlan + visibleRegistered.map { it.placeId })
+    viewModel.placeAdding.setPlacesShownOnMap(inPlan + visibleRegistered.map { it.placeId })
   }
   // 「地図で選ぶ」の帯は、シートが畳み切ってから戻されたら消す（押した直後はまだ畳み切っていない）。
   LaunchedEffect(pickOnMap) {
@@ -447,7 +447,7 @@ private fun PlanDetailContent(
   }
   // 地域の目印からその地域の範囲へ寄せ直す（選んだときと同じ合わせ方）。
   fun refitRegion(region: RegionMarker) {
-    viewModel.regionMarkers.focus(region.placeId)
+    viewModel.placeAdding.regionMarkers.focus(region.placeId)
     scope.launch { cameraPositionState.animate(CameraUpdateFactory.newLatLngBounds(region.bounds.toLatLngBounds(), with(density) { FitPadding.roundToPx() })) }
   }
   // この地図で境界を描けるか。描ける間だけ、目印があるときに地図を明るくする（境界は明るい地図にしか描けない。記録画面と同じ）。
@@ -459,11 +459,11 @@ private fun PlanDetailContent(
       markers = regionMarkers.markers,
       focusedPlaceId = regionMarkers.focusedPlaceId,
       onRefit = ::refitRegion,
-      onClear = { viewModel.regionMarkers.remove(it.placeId) },
-      onClearAll = viewModel.regionMarkers::clear,
-      onMove = { region, to -> viewModel.regionMarkers.move(region.placeId, to) },
-      onFold = { viewModel.regionMarkers.fold(it.placeId) },
-      onBringUp = { viewModel.regionMarkers.bringUp(it.placeId, VISIBLE_REGION_CHIPS - 1) },
+      onClear = { viewModel.placeAdding.regionMarkers.remove(it.placeId) },
+      onClearAll = viewModel.placeAdding.regionMarkers::clear,
+      onMove = { region, to -> viewModel.placeAdding.regionMarkers.move(region.placeId, to) },
+      onFold = { viewModel.placeAdding.regionMarkers.fold(it.placeId) },
+      onBringUp = { viewModel.placeAdding.regionMarkers.bringUp(it.placeId, VISIBLE_REGION_CHIPS - 1) },
     )
   }
   // 登録のシートで足す日（初期は「＋ 足す」で選んだ日、無ければ今見ている日。「すべて」なら最後の日）。
@@ -488,13 +488,13 @@ private fun PlanDetailContent(
       { RegisterDayChips(dayCount = plan.dayCount, selected = registerDay, onSelect = { registerDay = it }) }
     },
     belowHeadingHeight = if (plan.isDayTrip) 0.dp else RegisterDayRowHeight,
-    onRegister = { viewModel.prepareRegister(if (plan.isDayTrip) 1 else registerDay) },
+    onRegister = { viewModel.placeAdding.prepareRegister(if (plan.isDayTrip) 1 else registerDay) },
   )
   // 検索で選んだ施設（地図の印を、未登録なら青いピン・登録済みならその場所の丸い印にする）。
   val searchResult = (placeSheetTarget as? PlaceSheetTarget.NewSearchResult)?.result
   // 計画に入っている場所も引けるよう、全部の場所から探す（入っていれば番号の印があるので、下で重ねて出さない）。
   val allPlaces = remember(placesState.items) { placesState.items.map { it.toRegisteredPlace() } }
-  val searchPick = rememberSearchPick(searchResult, allPlaces, viewModel.placeEdit::registeredPlaceFor)
+  val searchPick = rememberSearchPick(searchResult, allPlaces, viewModel.placeAdding.placeEdit::registeredPlaceFor)
 
   Box(modifier = Modifier.fillMaxSize()) {
     GoogleMap(
@@ -593,9 +593,9 @@ private fun PlanDetailContent(
             savedPlan?.let { saved ->
               PlanStatusMenuItems(
                 plan = saved,
-                cancelUndoOverlap = viewModel.cancelUndoOverlap(),
-                onSetStatus = viewModel::setStatus,
-                onUndo = viewModel::undoStatus,
+                cancelUndoOverlap = viewModel.status.cancelUndoOverlap(),
+                onSetStatus = viewModel.status::setStatus,
+                onUndo = viewModel.status::undoStatus,
                 close = close,
               )
             }
@@ -643,8 +643,8 @@ private fun PlanDetailContent(
               onClick = null,
               modifier = Modifier.testTag("planOverdueBanner"),
               actions = {
-                TextButton(onClick = { viewModel.setStatus(PlanStatus.DONE) }, modifier = Modifier.testTag("planOverdueDone")) { Text("完了にする") }
-                TextButton(onClick = { viewModel.setStatus(PlanStatus.CANCELLED) }, modifier = Modifier.testTag("planOverdueCancel")) { Text("中止にする") }
+                TextButton(onClick = { viewModel.status.setStatus(PlanStatus.DONE) }, modifier = Modifier.testTag("planOverdueDone")) { Text("完了にする") }
+                TextButton(onClick = { viewModel.status.setStatus(PlanStatus.CANCELLED) }, modifier = Modifier.testTag("planOverdueCancel")) { Text("中止にする") }
               },
             )
           }
@@ -656,7 +656,7 @@ private fun PlanDetailContent(
               modifier = Modifier.testTag("planCompletionBanner"),
               maxLines = 2,
               actions = {
-                TextButton(onClick = { viewModel.setStatus(PlanStatus.DONE) }, modifier = Modifier.testTag("planCompletionBannerDone")) { Text("完了にする") }
+                TextButton(onClick = { viewModel.status.setStatus(PlanStatus.DONE) }, modifier = Modifier.testTag("planCompletionBannerDone")) { Text("完了にする") }
               },
             )
           }
@@ -712,7 +712,7 @@ private fun PlanDetailContent(
             onSearchPlace = {
               pendingAddDay = it
               mapSearchBias = cameraPositionState.projection?.visibleRegion?.latLngBounds?.toGeoBounds()
-              viewModel.startPlaceSearch()
+              viewModel.placeAdding.startPlaceSearch()
               mapSearchOpen = true
             },
             onPickOnMap = {
@@ -775,7 +775,7 @@ private fun PlanDetailContent(
     // 新しく登録する場所のシート（場所タブ・記録画面と同じ登録のシートに、足す日と「登録して N日目に足す」を足す）。
     // 近くに登録済みの場所があれば、その場所を使うか新しく作るかを聞く（ADR-0009）。
     PlaceEditHost(
-      placeEdit = viewModel.placeEdit,
+      placeEdit = viewModel.placeAdding.placeEdit,
       target = placeSheetTarget,
       onDismiss = { placeSheetTarget = null },
       modifier = Modifier.align(Alignment.BottomCenter),
@@ -799,12 +799,12 @@ private fun PlanDetailContent(
       TrackingMapSearch(
         registerEnabled = true,
         selectedMode = mapSearchMode,
-        onSelectMode = viewModel::setMapSearchMode,
+        onSelectMode = viewModel.placeAdding::setMapSearchMode,
         bias = mapSearchBias,
-        onPredictPlaces = viewModel::predictPlacesNear,
-        onFetchPlace = viewModel.placeEdit::fetchPlaceResult,
-        onPredictRegions = viewModel::predictRegions,
-        onFetchRegion = viewModel::fetchRegion,
+        onPredictPlaces = viewModel.placeAdding::predictPlacesNear,
+        onFetchPlace = viewModel.placeAdding.placeEdit::fetchPlaceResult,
+        onPredictRegions = viewModel.placeAdding::predictRegions,
+        onFetchRegion = viewModel.placeAdding::fetchRegion,
         regionMarkers = regionMarkers,
         // 場所: 閉じて、その場所へ地図を寄せ、登録のシートを出す。
         onPlaceSelected = { result ->
@@ -815,7 +815,7 @@ private fun PlanDetailContent(
         // 「＋ 足す」から開いていれば、足す日（pendingAddDay）は残す（移った地域で地図をタップして足すことが多いため）。
         onRegionSelected = { region ->
           mapSearchOpen = false
-          viewModel.regionMarkers.show(region)
+          viewModel.placeAdding.regionMarkers.show(region)
           scope.launch { cameraPositionState.animate(CameraUpdateFactory.newLatLngBounds(region.bounds.toLatLngBounds(), with(density) { FitPadding.roundToPx() })) }
         },
         onClose = {
@@ -863,7 +863,7 @@ private fun PlanDetailContent(
       slots = detail.items.map { PlanSlot(it.id, it.dayIndex, it.position) },
       onSave = viewModel::setDates,
       onDismiss = { dialog = null },
-      overlapOf = viewModel::overlappingPlan,
+      overlapOf = viewModel.status::overlappingPlan,
       outsideTracksOf = { start, days -> viewModel.tracksOutside(start, days).map { trackTitle(it, ZoneId.systemDefault(), LocalDate.now()) } },
     )
 

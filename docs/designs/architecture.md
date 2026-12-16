@@ -107,9 +107,27 @@ UseCase を呼ぶだけの ViewModel の関数でも、確認待ち・結果の�
 1 か所にまとめ、各画面はそれを置くだけにする（`PlaceEditHost`・`ManualStopHost`・`StopReassignHost`）。
 画面を組み替えても、場所の操作の出し方が画面ごとにずれないようにするため。
 
-引数の多い画面は、まとまりごとに 1 つの引数にする（経路詳細の `TrackStopActions`・`StopReanalysis`・`SameFacilityReview`・
-`MapRegisteredPlaces`。`presentation/history/TrackDetailActions.kt`）。画面の中だけの状態が多い画面は、状態を 1 つのクラスに持つ
-（経路詳細の `TrackDetailScreenState`）。地図・ボタン列・シート・ダイアログは、まとまりごとの関数やファイルに分ける。
+### 画面の中のまとまりはホルダーに分ける
+
+1 つの画面が大きくなったら、ViewModel も画面も、まとまり（状態と、それを変える操作）ごとに分ける（→ #403）。
+直すときに読む範囲を 1 つのまとまりに収め、関係のない状態に触れないようにするため。
+
+- **ViewModel は 1 画面に 1 つ**のまま、まとまりを素の Kotlin のクラス（ホルダー）に出す。ViewModel が `viewModelScope` と要るものを渡して組み立て、
+  プロパティで公開する。画面は `viewModel.status.setStatus(…)` のようにホルダーを通して呼ぶ。
+  例: `PlanDetailViewModel` の `actuals`（計画と実績）・`status`（計画の状態・完了の帯・日付の重なり）・`history`（変更の履歴・版から編集）・
+  `placeAdding`（場所を登録して日に足す・検索窓）。
+- **ホルダーは自分の状態だけを持つ**。ViewModel の状態は `StateFlow` で読むだけにし、書くときは ViewModel から渡された関数
+  （一つ戻すの 1 つになる操作など）を通す。ホルダーどうしは直に呼び合わない。
+- **編集を溜める画面の決まりは、状態のクラスの関数に持たせる**（`PlanEditState`）。一つ戻すの積み方・保存中は受け付けない・
+  下書きに書いた後の作り直しは、どれも新しい状態を返す関数にし、ViewModel は受けた操作を渡して返った状態を入れるだけにする。
+  決まりは ViewModel を通さずに単体テストする（`PlanEditStateTest`）。置き場は presentation（画面の編集のもので、ドメインの規則ではない）。
+- 操作のまとまりごとに ViewModel を分けることはしない。編集中の中身を共有するので、ViewModel どうしの受け渡しが暗黙になる。
+- 引数の多い画面は、まとまりごとに 1 つの引数にする（経路詳細の `TrackStopActions`・`StopReanalysis`・`SameFacilityReview`・
+  `MapRegisteredPlaces`。`presentation/history/TrackDetailActions.kt`）。画面の中だけの状態が多い画面は、状態を 1 つのクラスに持つ
+  （経路詳細の `TrackDetailScreenState`）。地図・ボタン列・シート・ダイアログは、まとまりごとの関数やファイルに分ける。
+- **行数の上限**: ViewModel のクラスは 400 行・`@Composable` の関数は 300 行まで（KDoc は数えない）。ユニットテストの
+  `architecture/ArchitectureTest` が止める。いま超えているものは、そこの例外の表に名前を挙げてあり、分けたら表から外す
+  （表は減らす方向にだけ動かし、足して通すことはしない）。
 
 ### interface は domain、実装は data
 

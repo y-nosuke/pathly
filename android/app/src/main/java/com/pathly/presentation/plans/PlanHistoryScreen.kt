@@ -47,9 +47,9 @@ fun PlanHistoryRoute(
   onOpenVersion: (versionId: Long) -> Unit,
 ) {
   // 開くたびに読み直す（保存・状態の変化で増えるため）。
-  LaunchedEffect(viewModel) { viewModel.loadHistory() }
-  val history by viewModel.history.collectAsStateWithLifecycle()
-  val failed by viewModel.historyFailed.collectAsStateWithLifecycle()
+  LaunchedEffect(viewModel) { viewModel.history.load() }
+  val history by viewModel.history.log.collectAsStateWithLifecycle()
+  val failed by viewModel.history.failed.collectAsStateWithLifecycle()
   PlanHistoryScreen(history = history, onBack = onBack, onOpenVersion = onOpenVersion, failed = failed)
 }
 
