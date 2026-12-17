@@ -9,7 +9,9 @@ import androidx.compose.ui.test.assertHasClickAction
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasSetTextAction
+import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.StateRestorationTester
 import androidx.compose.ui.test.junit4.v2.createComposeRule
@@ -797,8 +799,7 @@ class TrackDetailScreenTest {
 
     // 名前の変更が無いうちは［保存］の行を出さない。
     composeTestRule.onNodeWithTag("trackSave").assertDoesNotExist()
-    // 名前の編集は ⋮ の中（見出しを押しても開ける）。
-    composeTestRule.onNodeWithContentDescription("その他の操作").performClick()
+    // 名前の編集は見出しのタップ（未命名は色を付けた「名前を付ける」。⋮ には重ねない → adr/0078）。
     composeTestRule.onNodeWithText("名前を付ける").performClick()
     composeTestRule.onNodeWithText("経路の名前").assertIsDisplayed()
     // 何も入れていないうちは決められない。
@@ -836,7 +837,6 @@ class TrackDetailScreenTest {
       }
     }
 
-    composeTestRule.onNodeWithContentDescription("その他の操作").performClick()
     composeTestRule.onNodeWithText("名前を付ける").performClick()
     composeTestRule.onNode(hasSetTextAction()).performTextInput("鎌倉さんぽ")
     composeTestRule.onNodeWithText("決める").performClick()
@@ -871,7 +871,6 @@ class TrackDetailScreenTest {
       }
     }
 
-    composeTestRule.onNodeWithContentDescription("その他の操作").performClick()
     composeTestRule.onNodeWithText("名前を付ける").performClick()
     composeTestRule.onNode(hasSetTextAction()).performTextInput("鎌倉さんぽ")
     composeTestRule.onNodeWithText("決める").performClick()
@@ -895,7 +894,6 @@ class TrackDetailScreenTest {
       }
     }
 
-    composeTestRule.onNodeWithContentDescription("その他の操作").performClick()
     composeTestRule.onNodeWithText("名前を付ける").performClick()
     composeTestRule.onNode(hasSetTextAction()).performTextInput("鎌倉さんぽ")
     composeTestRule.onNodeWithText("決める").performClick()
@@ -920,11 +918,15 @@ class TrackDetailScreenTest {
       }
     }
 
-    // 一覧のカードと同じ見せ方: 上のバーの見出しが名前、日付は副題。⋮ の中は「名前を編集」に変わる。
+    // 一覧のカードと同じ見せ方: 上のバーの見出しが名前、日付は副題。押せると分かるよう鉛筆を添える。
     composeTestRule.onNodeWithText("鎌倉さんぽ").assertIsDisplayed()
     composeTestRule.onNodeWithText("2022年1月1日(土)").assertIsDisplayed()
+    composeTestRule.onNodeWithTag("mapBackTitleEditIcon", useUnmergedTree = true).assertIsDisplayed()
+    // 名前とお気に入りは見えている入口があるので ⋮ に重ねない（→ adr/0078）。
     composeTestRule.onNodeWithContentDescription("その他の操作").performClick()
-    composeTestRule.onNodeWithText("名前を編集").assertIsDisplayed()
+    composeTestRule.onNodeWithTag("mapOverflowMenu").assertIsDisplayed()
+    composeTestRule.onNode(hasText("名前を編集") and hasAnyAncestor(hasTestTag("mapOverflowMenu"))).assertDoesNotExist()
+    composeTestRule.onNode(hasText("お気に入り", substring = true) and hasAnyAncestor(hasTestTag("mapOverflowMenu"))).assertDoesNotExist()
   }
 
   @Test
@@ -942,7 +944,7 @@ class TrackDetailScreenTest {
   }
 
   @Test
-  fun trackDetailScreen_menu_favoriteTogglesAndLabelFollowsState() {
+  fun trackDetailScreen_favoriteButton_togglesAndLabelFollowsState() {
     val onToggleFavorite = mockk<() -> Unit>(relaxed = true)
     var track by mutableStateOf(createSampleTrack())
 
@@ -957,15 +959,13 @@ class TrackDetailScreenTest {
       }
     }
 
-    composeTestRule.onNodeWithContentDescription("その他の操作").performClick()
-    composeTestRule.onNodeWithTag("mapOverflowMenu").assertIsDisplayed()
-    composeTestRule.onNodeWithText("お気に入りに入れる").performClick()
+    // お気に入りは上のバーのハート（その場で切り替えるものは ⋮ にしまわない → adr/0078）。
+    composeTestRule.onNodeWithContentDescription("お気に入りに入れる").performClick()
     verify { onToggleFavorite() }
 
     // お気に入りの経路では「外す」になる。
     track = track.copy(isFavorite = true)
-    composeTestRule.onNodeWithContentDescription("その他の操作").performClick()
-    composeTestRule.onNodeWithText("お気に入りから外す").assertIsDisplayed()
+    composeTestRule.onNodeWithContentDescription("お気に入りから外す").assertIsDisplayed()
   }
 
   // 経路の削除は ⋮ の中。確かめずに消す予定にし（取り消しはアプリ全体のスナックバー）、記録中の経路には出さない。

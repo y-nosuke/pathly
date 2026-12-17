@@ -29,6 +29,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
@@ -173,6 +174,9 @@ fun MapNoticeBanner(
  * 詳細の画面の上の左: 戻る＋見出し（[title]。その下に小さく [subtitle]）を 1 つの浮かぶ窓にまとめる。
  * [MapTopBar] の leading に `Modifier.weight(1f)` を付けて置く。[onTitleClick] を渡すと見出しを押せる
  * （経路詳細の名前の編集など。押せることは [titleClickLabel] で読み上げる）。
+ *
+ * 見出しが ⋮ に重ねない唯一の入口になるので（→ docs/adr/0078）、押せる見出しは右に鉛筆を添えて押せると分かる形にする。
+ * [titleIsPlaceholder] なら、[title] は名前の代わりの呼びかけ（「名前を付ける」）として色を付ける。
  */
 @Composable
 fun MapBackTitle(
@@ -182,6 +186,7 @@ fun MapBackTitle(
   subtitle: String? = null,
   onTitleClick: (() -> Unit)? = null,
   titleClickLabel: String? = null,
+  titleIsPlaceholder: Boolean = false,
 ) {
   Surface(
     modifier = modifier.heightIn(min = 48.dp),
@@ -193,7 +198,7 @@ fun MapBackTitle(
       IconButton(onClick = onBack) {
         Icon(painter = painterResource(R.drawable.ic_arrow_back), contentDescription = "戻る")
       }
-      Column(
+      Row(
         modifier = Modifier
           .weight(1f)
           .heightIn(min = 48.dp)
@@ -205,21 +210,39 @@ fun MapBackTitle(
             },
           )
           .padding(end = PathlySpacing.lg, top = PathlySpacing.xs, bottom = PathlySpacing.xs),
-        verticalArrangement = Arrangement.Center,
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(PathlySpacing.sm),
       ) {
-        Text(
-          text = title,
-          style = MaterialTheme.typography.titleMedium,
-          maxLines = 1,
-          overflow = TextOverflow.Ellipsis,
-        )
-        subtitle?.let {
+        Column(
+          modifier = Modifier.weight(1f, fill = false),
+          verticalArrangement = Arrangement.Center,
+        ) {
           Text(
-            text = it,
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            text = title,
+            style = MaterialTheme.typography.titleMedium,
+            color = if (titleIsPlaceholder) MaterialTheme.colorScheme.primary else Color.Unspecified,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
+          )
+          subtitle?.let {
+            Text(
+              text = it,
+              style = MaterialTheme.typography.bodySmall,
+              color = MaterialTheme.colorScheme.onSurfaceVariant,
+              maxLines = 1,
+              overflow = TextOverflow.Ellipsis,
+            )
+          }
+        }
+        if (onTitleClick != null) {
+          // 読み上げは見出しの titleClickLabel で足りるので、鉛筆そのものは読ませない。
+          Icon(
+            painter = painterResource(R.drawable.ic_edit),
+            contentDescription = null,
+            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier
+              .size(18.dp)
+              .testTag("mapBackTitleEditIcon"),
           )
         }
       }
@@ -228,8 +251,9 @@ fun MapBackTitle(
 }
 
 /**
- * 上のバーの右端の ⋮。その画面の対象への操作（名前を編集・お気に入り・再解析、開発版の補正の調整など）を
- * この中にしまう（→ docs/designs/ui-direction.md）。中身は画面ごとに [content] で渡す（`close` でメニューを閉じる）。
+ * 上のバーの右端の ⋮。その画面の対象への操作のうち、見えている入口が無いもの（再解析・削除、開発版の補正の調整など）を
+ * この中にしまう（入れるものと並びの基準 → docs/designs/ui-direction.md の「⋮ に入れるもの」）。
+ * 中身は画面ごとに [content] で渡す（`close` でメニューを閉じる）。
  */
 @Composable
 fun MapOverflowMenuButton(
