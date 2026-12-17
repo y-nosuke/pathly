@@ -2,6 +2,7 @@ package com.pathly.data.local.entity
 
 import com.pathly.domain.query.TrackView
 import com.pathly.domain.shared.GpsPoint
+import com.pathly.testing.uuid
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -19,7 +20,7 @@ class EntityConversionTest {
     val updatedAt = Date(1640995400000L)
 
     val trackEntity = GpsTrackEntity(
-      id = 123L,
+      id = uuid(123),
       startTime = startTime,
       endTime = endTime,
       isActive = false,
@@ -30,7 +31,7 @@ class EntityConversionTest {
     val points = listOf(
       GpsPoint(
         id = 1L,
-        trackId = 123L,
+        trackId = uuid(123),
         latitude = 35.6762,
         longitude = 139.6503,
         altitude = 100.0,
@@ -46,7 +47,7 @@ class EntityConversionTest {
     val result = trackEntity.toGpsTrack(points)
 
     // Then
-    assertEquals("IDが正しくマッピング", 123L, result.id)
+    assertEquals("IDが正しくマッピング", uuid(123), result.id)
     assertEquals("開始時刻が正しくマッピング", startTime, result.startTime)
     assertEquals("終了時刻が正しくマッピング", endTime, result.endTime)
     assertEquals("アクティブ状態が正しくマッピング", false, result.isActive)
@@ -60,7 +61,7 @@ class EntityConversionTest {
   fun `GpsTrackEntity_toGpsTrack変換_空のポイントリスト`() {
     // Given
     val trackEntity = GpsTrackEntity(
-      id = 456L,
+      id = uuid(456),
       startTime = Date(),
       endTime = null,
       isActive = true,
@@ -72,7 +73,7 @@ class EntityConversionTest {
     val result = trackEntity.toGpsTrack(emptyList())
 
     // Then
-    assertEquals("IDが正しい", 456L, result.id)
+    assertEquals("IDが正しい", uuid(456), result.id)
     assertNull("終了時刻がnull", result.endTime)
     assertTrue("アクティブ状態がtrue", result.isActive)
     assertTrue("ポイントリストが空", result.points.isEmpty())
@@ -82,7 +83,7 @@ class EntityConversionTest {
   fun `GpsTrackEntity_toGpsTrack変換_デフォルトパラメータ`() {
     // Given
     val trackEntity = GpsTrackEntity(
-      id = 789L,
+      id = uuid(789),
       startTime = Date(),
       endTime = null,
       isActive = true,
@@ -94,7 +95,7 @@ class EntityConversionTest {
     val result = trackEntity.toGpsTrack()
 
     // Then
-    assertEquals("IDが正しい", 789L, result.id)
+    assertEquals("IDが正しい", uuid(789), result.id)
     assertTrue("ポイントリストがデフォルトで空", result.points.isEmpty())
   }
 
@@ -106,7 +107,7 @@ class EntityConversionTest {
 
     val pointEntity = GpsPointEntity(
       id = 101L,
-      trackId = 202L,
+      trackId = uuid(202),
       latitude = 35.6762,
       longitude = 139.6503,
       altitude = 150.5,
@@ -122,7 +123,7 @@ class EntityConversionTest {
 
     // Then
     assertEquals("IDが正しくマッピング", 101L, result.id)
-    assertEquals("トラックIDが正しくマッピング", 202L, result.trackId)
+    assertEquals("トラックIDが正しくマッピング", uuid(202), result.trackId)
     assertEquals("緯度が正しくマッピング", 35.6762, result.latitude, 0.0001)
     assertEquals("経度が正しくマッピング", 139.6503, result.longitude, 0.0001)
     assertEquals("高度が正しくマッピング", 150.5, result.altitude!!, 0.1)
@@ -138,7 +139,7 @@ class EntityConversionTest {
     // Given
     val pointEntity = GpsPointEntity(
       id = 103L,
-      trackId = 204L,
+      trackId = uuid(204),
       latitude = 35.7000,
       longitude = 139.8000,
       altitude = null,
@@ -154,7 +155,7 @@ class EntityConversionTest {
 
     // Then
     assertEquals("IDが正しい", 103L, result.id)
-    assertEquals("トラックIDが正しい", 204L, result.trackId)
+    assertEquals("トラックIDが正しい", uuid(204), result.trackId)
     assertEquals("緯度が正しい", 35.7000, result.latitude, 0.0001)
     assertEquals("経度が正しい", 139.8000, result.longitude, 0.0001)
     assertNull("高度がnull", result.altitude)
@@ -172,7 +173,7 @@ class EntityConversionTest {
     val updatedAt = Date(1640995400000L)
 
     val track = TrackView(
-      id = 555L,
+      id = uuid(555),
       startTime = startTime,
       endTime = endTime,
       isActive = false,
@@ -192,7 +193,7 @@ class EntityConversionTest {
     )
 
     // Then
-    assertEquals("IDが正しくマッピング", 555L, result.id)
+    assertEquals("IDが正しくマッピング", uuid(555), result.id)
     assertEquals("開始時刻が正しくマッピング", startTime, result.startTime)
     assertEquals("終了時刻が正しくマッピング", endTime, result.endTime)
     assertEquals("アクティブ状態が正しくマッピング", false, result.isActive)
@@ -209,7 +210,7 @@ class EntityConversionTest {
     val updatedAt = Date(1640995400000L)
 
     val originalEntity = GpsTrackEntity(
-      id = 999L,
+      id = uuid(999),
       startTime = startTime,
       endTime = endTime,
       isActive = true,

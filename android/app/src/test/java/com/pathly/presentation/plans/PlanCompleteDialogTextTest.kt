@@ -1,13 +1,14 @@
 package com.pathly.presentation.plans
 
 import com.pathly.domain.query.PlanCompletePrompt
+import com.pathly.testing.uuid
 import org.junit.Assert.assertEquals
 import org.junit.Test
 
 /** 「完了にしますか？」の本文の行（→ docs/specs/plans.md の「完了にするか聞く」）。 */
 class PlanCompleteDialogTextTest {
 
-  private fun prompt(unvisited: List<String>, count: Int) = PlanCompletePrompt(1L, "鎌倉散歩", count, count - unvisited.size, unvisited)
+  private fun prompt(unvisited: List<String>, count: Int) = PlanCompletePrompt(uuid(1), "鎌倉散歩", count, count - unvisited.size, unvisited)
 
   @Test
   fun summaryLines_listUpToFiveNames() {

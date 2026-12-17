@@ -5,6 +5,7 @@ import com.pathly.domain.place.Priority
 import com.pathly.domain.query.PlaceListItem
 import com.pathly.domain.query.PlaceView
 import com.pathly.domain.usecase.UnrecordedVisit
+import com.pathly.testing.uuid
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -13,6 +14,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.time.LocalDate
 import java.util.Date
+import kotlin.uuid.Uuid
 
 /**
  * 場所の編集の下書きと保存の段階（→ adr/0066・docs/specs/places.md の「編集して保存する」）。
@@ -36,7 +38,7 @@ class PlaceEditorStateTest {
 
   @Test
   fun `記録なしで行ったを保存すると_書いている間も戻る前も戻った後も行きたいは付かない`() {
-    val wished = item(wishlistId = 10, priority = Priority.HIGH)
+    val wished = item(wishlistId = uuid(10), priority = Priority.HIGH)
     state.setUnrecordedVisit(wished, UnrecordedVisit(LocalDate.of(2026, 12, 1)))
     assertFalse(state.wishlist(wished))
 
@@ -76,7 +78,7 @@ class PlaceEditorStateTest {
     assertTrue(state.wishlist(plain))
     assertEquals(Priority.HIGH, state.priority(plain))
 
-    val wished = plain.copy(wishlistId = 20, priority = Priority.HIGH)
+    val wished = plain.copy(wishlistId = uuid(20), priority = Priority.HIGH)
     state.settle(wished)
     assertTrue(state.wishlist(wished))
     assertEquals(Priority.HIGH, state.priority(wished))
@@ -90,7 +92,7 @@ class PlaceEditorStateTest {
 
   @Test
   fun `保存が失敗したら_溜めた変更が残り_もう一度保存できる`() {
-    val wished = item(wishlistId = 10, priority = Priority.MEDIUM)
+    val wished = item(wishlistId = uuid(10), priority = Priority.MEDIUM)
     val link = PlaceSearchResult("g-1", "珈琲みなと", null, null, 35.0, 139.0)
     state.setNote("窓際の席")
     state.setUnrecordedVisit(wished, UnrecordedVisit(null))
@@ -169,7 +171,7 @@ class PlaceEditorStateTest {
 
   @Test
   fun `戻りを待つ間に編集できない項目だけが変わっても_押したときの値を見せ続ける`() {
-    val wished = item(wishlistId = 10, priority = Priority.HIGH)
+    val wished = item(wishlistId = uuid(10), priority = Priority.HIGH)
     state.setUnrecordedVisit(wished, UnrecordedVisit(null))
     state.save(wished, onSave)
     finishSave(PlaceSaveOutcome.Saved)
@@ -209,11 +211,11 @@ class PlaceEditorStateTest {
 
   private fun item(
     note: String? = null,
-    wishlistId: Long? = null,
+    wishlistId: Uuid? = null,
     priority: Priority? = null,
   ) = PlaceListItem(
     place = PlaceView(
-      id = 1,
+      id = uuid(1),
       name = null,
       latitude = 35.0,
       longitude = 139.0,

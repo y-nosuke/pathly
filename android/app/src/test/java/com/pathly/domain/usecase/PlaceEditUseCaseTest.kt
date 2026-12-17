@@ -28,6 +28,7 @@ import com.pathly.domain.shared.StopId
 import com.pathly.domain.shared.TransactionRunner
 import com.pathly.domain.shared.UnitOfWork
 import com.pathly.domain.shared.WriteLock
+import com.pathly.testing.uuid
 import io.mockk.coEvery
 import io.mockk.coVerify
 import io.mockk.mockk
@@ -48,6 +49,7 @@ import java.time.LocalDate
 import java.time.ZoneId
 import java.time.ZoneOffset
 import java.util.Date
+import kotlin.uuid.Uuid
 
 /**
  * 場所の登録・紐付け・編集の手順を検証する（→ docs/specs/places.md の「行きたい」・adr/0064・adr/0066）。
@@ -64,7 +66,7 @@ class PlaceEditUseCaseTest {
   private val placeSearch = mockk<PlaceSearch>(relaxed = true)
 
   /** 登録で作る場所には 100 から id を振る。 */
-  private val places = FakePlaceRepository(firstId = 100L)
+  private val places = FakePlaceRepository()
   private val stops = FakePlaceStopsQueries()
   private val now = Instant.parse("2026-12-10T03:00:00Z")
   private val clock = Clock.fixed(now, ZoneOffset.UTC)
@@ -122,9 +124,9 @@ class PlaceEditUseCaseTest {
 
     assertTrue(result is PlaceEditUseCase.RegisterResult.Registered)
     // 施設の同一性で寄せる（施設が無ければ作る）。
-    assertEquals(PlaceEditUseCase.RegisterResult.Registered(100L, alreadyExisted = false), result)
-    assertEquals("gp-1", places[100L]?.facility?.googlePlaceId)
-    assertEquals("カフェ", places[100L]?.name?.value)
+    assertEquals(PlaceEditUseCase.RegisterResult.Registered(places.created(), alreadyExisted = false), result)
+    assertEquals("gp-1", places[places.created()]?.facility?.googlePlaceId)
+    assertEquals("カフェ", places[places.created()]?.name?.value)
     // POI は確認不要なので近くの既存は探さない。
     coVerify(exactly = 0) { placeQueries.loadNearbyPlaces(any(), any()) }
   }
@@ -157,10 +159,10 @@ class PlaceEditUseCaseTest {
     coVerify(exactly = 0) { placeSearch.fetch(any()) }
     assertEquals(
       FacilityLink("gp-1", "カフェ", "東京都…", PlaceCategory("cafe", "カフェ"), Coordinate(35.0, 139.0)),
-      places[100L]?.facility,
+      places[places.created()]?.facility,
     )
     // Google が付けた名前を、自分で付けた名前には書かない。
-    assertNull(places[100L]?.name)
+    assertNull(places[places.created()]?.name)
   }
 
   @Test
@@ -178,8 +180,8 @@ class PlaceEditUseCaseTest {
     useCase.register(35.0, 139.0, null, false, Priority.MEDIUM, false, null, "gp-9", forceNewPlace = false, googleName = "スタバ")
 
     // 住所・カテゴリは欠けても、タップ時に分かっている名前は残す（未命名にしない）。
-    assertEquals(FacilityLink("gp-9", "スタバ"), places[100L]?.facility)
-    assertNull(places[100L]?.name)
+    assertEquals(FacilityLink("gp-9", "スタバ"), places[places.created()]?.facility)
+    assertNull(places[places.created()]?.name)
   }
 
   @Test
@@ -193,17 +195,17 @@ class PlaceEditUseCaseTest {
 
   @Test
   fun `登録は名前の付いた場所の名前を上書きしない`() = runTest {
-    places.put(testPlace(100L, name = "前からの名前"))
+    places.put(testPlace(uuid(100), name = "前からの名前"))
 
     useCase.register(35.0, 139.0, "新しい名前", false, Priority.MEDIUM, false, null, null, forceNewPlace = false)
 
-    assertEquals("前からの名前", places[100L]?.name?.value)
+    assertEquals("前からの名前", places[uuid(100)]?.name?.value)
   }
 
   @Test
   fun `近くの既存が地図に見えていれば近接確認せず新規で登録する`() = runTest {
-    places.put(testPlace(5L, name = "隣の店"))
-    val nearby = RegisteredPlace(placeId = 5L, name = "隣の店", latitude = 35.0, longitude = 139.0)
+    places.put(testPlace(uuid(5), name = "隣の店"))
+    val nearby = RegisteredPlace(placeId = uuid(5), name = "隣の店", latitude = 35.0, longitude = 139.0)
     coEvery { placeQueries.loadNearbyPlaces(any(), any()) } returns listOf(nearby)
 
     val result = useCase.registerWithNearbyCheck(
@@ -219,15 +221,15 @@ class PlaceEditUseCaseTest {
     )
 
     // 30m 以内の場所に寄せず、新しく作る。
-    assertEquals(PlaceEditUseCase.RegisterResult.Registered(100L, alreadyExisted = false), result)
-    assertEquals(PlaceId(5L), places[5L]?.id)
+    assertEquals(PlaceEditUseCase.RegisterResult.Registered(places.created(), alreadyExisted = false), result)
+    assertEquals(PlaceId(uuid(5)), places[uuid(5)]?.id)
   }
 
   @Test
   fun `地図の絞り込みで隠れた既存が近くにあれば登録せず確認を返す`() = runTest {
     // 最寄りは見えている。2 番目に近いものが絞り込みで隠れている。
-    val visible = RegisteredPlace(placeId = 5L, name = "見えている店", latitude = 35.0, longitude = 139.0, isWishlisted = true)
-    val hidden = RegisteredPlace(placeId = 6L, name = "隠れた店", latitude = 35.0001, longitude = 139.0)
+    val visible = RegisteredPlace(placeId = uuid(5), name = "見えている店", latitude = 35.0, longitude = 139.0, isWishlisted = true)
+    val hidden = RegisteredPlace(placeId = uuid(6), name = "隠れた店", latitude = 35.0001, longitude = 139.0)
     coEvery { placeQueries.loadNearbyPlaces(any(), any()) } returns listOf(visible, hidden)
 
     val result = useCase.registerWithNearbyCheck(
@@ -243,12 +245,12 @@ class PlaceEditUseCaseTest {
     )
 
     assertEquals(PlaceEditUseCase.RegisterResult.NearbyFound(hidden), result)
-    assertTrue("作らない", places.all.none { it.id.value >= 100L })
+    assertTrue("作らない", places.createdIds.isEmpty())
   }
 
   @Test
   fun `近くに既存があれば登録せず確認を返す`() = runTest {
-    val nearby = RegisteredPlace(placeId = 5L, name = "隣の店", latitude = 35.0, longitude = 139.0)
+    val nearby = RegisteredPlace(placeId = uuid(5), name = "隣の店", latitude = 35.0, longitude = 139.0)
     coEvery { placeQueries.loadNearbyPlaces(any(), any()) } returns listOf(nearby)
 
     val result = useCase.registerWithNearbyCheck(
@@ -265,7 +267,7 @@ class PlaceEditUseCaseTest {
 
     assertEquals(PlaceEditUseCase.RegisterResult.NearbyFound(nearby), result)
     // ユーザーが選ぶまで登録しない。
-    assertTrue("作らない", places.all.none { it.id.value >= 100L })
+    assertTrue("作らない", places.createdIds.isEmpty())
   }
 
   @Test
@@ -284,23 +286,23 @@ class PlaceEditUseCaseTest {
       isShownOnMap = { false },
     )
 
-    assertEquals(PlaceEditUseCase.RegisterResult.Registered(100L, alreadyExisted = false), result)
+    assertEquals(PlaceEditUseCase.RegisterResult.Registered(places.created(), alreadyExisted = false), result)
   }
 
   @Test
   fun `行きたいONのときだけ wishlist に入れる`() = runTest {
     useCase.register(35.0, 139.0, null, wishlist = false, Priority.HIGH, visited = false, null, null, forceNewPlace = true)
-    assertNull(places[100L]?.wish)
+    assertNull(places[places.created()]?.wish)
 
     useCase.register(35.0, 139.0, null, wishlist = true, Priority.HIGH, visited = false, null, null, forceNewPlace = true)
-    assertEquals(Priority.HIGH, places[101L]?.wish?.priority)
+    assertEquals(Priority.HIGH, places[places.created(1)]?.wish?.priority)
   }
 
   @Test
   fun `登録と同時に行きたいと訪問済みを付けられる`() = runTest {
     useCase.register(35.0, 139.0, null, wishlist = true, Priority.LOW, visited = true, "メモ", null, forceNewPlace = true)
 
-    val place = places[100L]!!
+    val place = places[places.created()]!!
     assertEquals(Priority.LOW, place.wish?.priority)
     assertEquals(now, place.visitedMarkedAt)
     assertEquals("メモ", place.note?.value)
@@ -310,22 +312,22 @@ class PlaceEditUseCaseTest {
 
   @Test
   fun `紐付けはメモが空なら書き込まない`() = runTest {
-    places.put(testPlace(5L))
+    places.put(testPlace(uuid(5)))
 
-    useCase.linkToExisting(placeId = 5L, wishlist = false, priority = Priority.MEDIUM, visited = false, memo = "  ")
+    useCase.linkToExisting(placeId = uuid(5), wishlist = false, priority = Priority.MEDIUM, visited = false, memo = "  ")
 
-    assertNull(places[5L]?.note)
-    assertNull(places[5L]?.wish)
+    assertNull(places[uuid(5)]?.note)
+    assertNull(places[uuid(5)]?.wish)
   }
 
   @Test
   fun `紐付けでメモと行きたいを反映する`() = runTest {
-    places.put(testPlace(5L))
+    places.put(testPlace(uuid(5)))
 
-    useCase.linkToExisting(placeId = 5L, wishlist = true, priority = Priority.LOW, visited = false, memo = "また来たい")
+    useCase.linkToExisting(placeId = uuid(5), wishlist = true, priority = Priority.LOW, visited = false, memo = "また来たい")
 
-    assertEquals("また来たい", places[5L]?.note?.value)
-    assertEquals(Priority.LOW, places[5L]?.wish?.priority)
+    assertEquals("また来たい", places[uuid(5)]?.note?.value)
+    assertEquals(Priority.LOW, places[uuid(5)]?.wish?.priority)
   }
 
   // ---- 編集の差分適用 ----
@@ -336,21 +338,21 @@ class PlaceEditUseCaseTest {
   private fun given(
     name: String? = "元の名前",
     note: String? = null,
-    wishlistId: Long? = null,
+    wishlistId: Uuid? = null,
     priority: Priority? = null,
     markedVisitedAt: Date? = null,
     visitCount: Int = 0,
   ): PlaceListItem {
     places.put(
       testPlace(
-        id = 1L,
+        id = uuid(1),
         name = name,
         wish = wishlistId?.let { Wish(it, priority ?: Priority.MEDIUM, wishedAt, wishedAt) },
         visitedMarkedAt = markedVisitedAt?.toInstant(),
       ),
     )
     if (visitCount > 0) {
-      stops.stops[PlaceId(1L)] = PlaceStops((1..visitCount).map { StopFact(StopId(it.toLong()), Instant.parse("2026-01-01T00:00:00Z")) })
+      stops.stops[PlaceId(uuid(1))] = PlaceStops((1..visitCount).map { StopFact(StopId(uuid(it)), Instant.parse("2026-01-01T00:00:00Z")) })
     }
     return item(name, note, wishlistId, priority, markedVisitedAt, visitCount)
   }
@@ -358,13 +360,13 @@ class PlaceEditUseCaseTest {
   private fun item(
     name: String? = "元の名前",
     note: String? = null,
-    wishlistId: Long? = null,
+    wishlistId: Uuid? = null,
     priority: Priority? = null,
     markedVisitedAt: Date? = null,
     visitCount: Int = 0,
   ) = PlaceListItem(
     place = PlaceView(
-      id = 1L,
+      id = uuid(1),
       name = name,
       latitude = 35.0,
       longitude = 139.0,
@@ -386,23 +388,23 @@ class PlaceEditUseCaseTest {
 
   @Test
   fun `まとめる候補は200m以内のほかの場所で自分は含めない`() = runTest {
-    val self = PlaceWithDistance(RegisteredPlace(1L, "自分", 35.0, 139.0), 0.0)
-    val other = PlaceWithDistance(RegisteredPlace(2L, "隣", 35.0005, 139.0), 55.0)
+    val self = PlaceWithDistance(RegisteredPlace(uuid(1), "自分", 35.0, 139.0), 0.0)
+    val other = PlaceWithDistance(RegisteredPlace(uuid(2), "隣", 35.0005, 139.0), 55.0)
     coEvery { placeQueries.loadPlacesAround(35.0, 139.0, 200.0) } returns listOf(self, other)
 
     val candidates = useCase.findMergeCandidates(item())
 
-    assertEquals(listOf(2L), candidates.map { it.place.placeId })
+    assertEquals(listOf(uuid(2)), candidates.map { it.place.placeId })
   }
 
   @Test
   fun `編集_変更が無ければ何も変えない`() = runTest {
     given()
-    val before = places[1L]!!
+    val before = places[uuid(1)]!!
 
     useCase.saveEdits(item(), name = "元の名前", note = "", wishlist = false, priority = Priority.MEDIUM, visited = false)
 
-    val after = places[1L]!!
+    val after = places[uuid(1)]!!
     assertEquals(before.name, after.name)
     assertEquals(before.updatedAt, after.updatedAt)
     assertNull(after.note)
@@ -417,7 +419,7 @@ class PlaceEditUseCaseTest {
     useCase.saveEdits(item, name = "新しい名前", note = "メモ", wishlist = true, priority = Priority.HIGH, visited = true)
 
     assertEquals(1, transactionCount)
-    val place = places[1L]!!
+    val place = places[uuid(1)]!!
     assertEquals("新しい名前", place.name?.value)
     assertEquals("メモ", place.note?.value)
     assertEquals(Priority.HIGH, place.wish?.priority)
@@ -429,7 +431,7 @@ class PlaceEditUseCaseTest {
 
     useCase.saveEdits(item, name = "   ", note = "", wishlist = false, priority = Priority.MEDIUM, visited = false)
 
-    assertNull(places[1L]?.name)
+    assertNull(places[uuid(1)]?.name)
   }
 
   @Test
@@ -438,9 +440,9 @@ class PlaceEditUseCaseTest {
 
     useCase.saveEdits(item, name = "元の名前", note = "", wishlist = true, priority = Priority.HIGH, visited = true)
 
-    assertEquals(Priority.HIGH, places[1L]?.wish?.priority)
+    assertEquals(Priority.HIGH, places[uuid(1)]?.wish?.priority)
     // 訪問済みは行きたいではなく場所に付く。
-    assertEquals(now, places[1L]?.visitedMarkedAt)
+    assertEquals(now, places[uuid(1)]?.visitedMarkedAt)
   }
 
   @Test
@@ -449,19 +451,19 @@ class PlaceEditUseCaseTest {
 
     useCase.saveEdits(item, name = "元の名前", note = "", wishlist = false, priority = Priority.MEDIUM, visited = true)
 
-    assertEquals(now, places[1L]?.visitedMarkedAt)
-    assertNull(places[1L]?.wish)
+    assertEquals(now, places[uuid(1)]?.visitedMarkedAt)
+    assertNull(places[uuid(1)]?.wish)
   }
 
   @Test
   fun `編集_記録なしで行ったは選んだ日のその日の始まりで行きたいを終える`() = runTest {
     // → docs/specs/places.md の「記録の無い訪問で終える」・adr/0064
     val day = LocalDate.of(2019, 5, 3)
-    val item = given(wishlistId = 9L, priority = Priority.LOW)
+    val item = given(wishlistId = uuid(9), priority = Priority.LOW)
 
     useCase.saveEdits(item, name = "元の名前", note = "", wishlist = false, priority = Priority.LOW, visited = true, unrecordedVisit = UnrecordedVisit(day))
 
-    val place = places[1L]!!
+    val place = places[uuid(1)]!!
     assertNull(place.wish)
     val fulfillment = place.fulfillments.single()
     assertEquals(WishFulfillmentSource.UNRECORDED, fulfillment.source)
@@ -474,22 +476,22 @@ class PlaceEditUseCaseTest {
   @Test
   fun `編集_記録なしで行ったの前に立ち寄りで終わっていたら訪問済みはふつうに保存する`() = runTest {
     // 編集部は行きたい 9 を見せていたが、保存の前に記録中の立ち寄りでその行きたいが終わっていた（記録なしで行ったは入らない）。
-    val item = given(wishlistId = 9L, priority = Priority.LOW)
-    places.put(testPlace(1L, name = "元の名前"))
+    val item = given(wishlistId = uuid(9), priority = Priority.LOW)
+    places.put(testPlace(uuid(1), name = "元の名前"))
 
     useCase.saveEdits(item, name = "元の名前", note = "", wishlist = false, priority = Priority.LOW, visited = true, unrecordedVisit = UnrecordedVisit(null))
 
-    assertTrue(places[1L]!!.fulfillments.isEmpty())
-    assertEquals(now, places[1L]?.visitedMarkedAt)
+    assertTrue(places[uuid(1)]!!.fulfillments.isEmpty())
+    assertEquals(now, places[uuid(1)]?.visitedMarkedAt)
   }
 
   @Test
   fun `編集_記録なしで行ったの日付が分からなければ日付なしで終え直した優先度で残す`() = runTest {
-    val item = given(wishlistId = 9L, priority = Priority.LOW)
+    val item = given(wishlistId = uuid(9), priority = Priority.LOW)
 
     useCase.saveEdits(item, name = "元の名前", note = "", wishlist = false, priority = Priority.HIGH, visited = true, unrecordedVisit = UnrecordedVisit(null))
 
-    val fulfillment = places[1L]!!.fulfillments.single()
+    val fulfillment = places[uuid(1)]!!.fulfillments.single()
     assertNull(fulfillment.fulfilledAt)
     assertEquals(Priority.HIGH, fulfillment.priority)
   }
@@ -500,63 +502,63 @@ class PlaceEditUseCaseTest {
 
     useCase.saveEdits(item, name = "元の名前", note = "", wishlist = false, priority = Priority.MEDIUM, visited = false, unrecordedVisit = UnrecordedVisit(null))
 
-    assertTrue(places[1L]!!.fulfillments.isEmpty())
+    assertTrue(places[uuid(1)]!!.fulfillments.isEmpty())
   }
 
   @Test
   fun `編集_行きたいを外しても訪問済みの印は消さない`() = runTest {
     val marked = Date.from(Instant.parse("2026-02-01T00:00:00Z"))
-    val item = given(wishlistId = 9L, priority = Priority.LOW, markedVisitedAt = marked)
+    val item = given(wishlistId = uuid(9), priority = Priority.LOW, markedVisitedAt = marked)
 
     useCase.saveEdits(item, name = "元の名前", note = "", wishlist = false, priority = Priority.LOW, visited = true)
 
-    assertNull(places[1L]?.wish)
-    assertEquals(marked.toInstant(), places[1L]?.visitedMarkedAt)
+    assertNull(places[uuid(1)]?.wish)
+    assertEquals(marked.toInstant(), places[uuid(1)]?.visitedMarkedAt)
   }
 
   @Test
   fun `編集_立ち寄り記録があるときは手動の訪問済みを触らない`() = runTest {
     val marked = Date.from(Instant.parse("2026-02-01T00:00:00Z"))
-    val item = given(wishlistId = 9L, priority = Priority.MEDIUM, markedVisitedAt = marked, visitCount = 3)
+    val item = given(wishlistId = uuid(9), priority = Priority.MEDIUM, markedVisitedAt = marked, visitCount = 3)
 
     useCase.saveEdits(item, name = "元の名前", note = "", wishlist = true, priority = Priority.MEDIUM, visited = false)
 
-    assertEquals(marked.toInstant(), places[1L]?.visitedMarkedAt)
+    assertEquals(marked.toInstant(), places[uuid(1)]?.visitedMarkedAt)
   }
 
   @Test
   fun `編集_優先度の変更分だけ反映する`() = runTest {
-    val item = given(wishlistId = 9L, priority = Priority.LOW)
+    val item = given(wishlistId = uuid(9), priority = Priority.LOW)
 
     useCase.saveEdits(item, name = "元の名前", note = "", wishlist = true, priority = Priority.HIGH, visited = false)
 
-    val wish = places[1L]?.wish!!
+    val wish = places[uuid(1)]?.wish!!
     assertEquals(Priority.HIGH, wish.priority)
     // 同じ回のまま（入れた日時・行の id は変えない）。
-    assertEquals(9L, wish.rowId)
+    assertEquals(uuid(9), wish.rowId)
     assertEquals(wishedAt, wish.wishedAt)
   }
 
   @Test
   fun `編集_見せていた行きたいが立ち寄りで終わっていたら_優先度も外すも何もしない`() = runTest {
     // 編集部は行きたい 9 を見せていたが、その間に立ち寄りで終わり、ほかの画面で入れ直されて今は 10 の回。
-    val item = given(wishlistId = 9L, priority = Priority.LOW)
-    places.put(testPlace(1L, name = "元の名前", wish = Wish(10L, Priority.MEDIUM, now, now)))
+    val item = given(wishlistId = uuid(9), priority = Priority.LOW)
+    places.put(testPlace(uuid(1), name = "元の名前", wish = Wish(uuid(10), Priority.MEDIUM, now, now)))
 
     useCase.saveEdits(item, name = "元の名前", note = "", wishlist = false, priority = Priority.LOW, visited = false)
 
     // 新しい回を、古い画面の操作で外さない。
-    assertEquals(10L, places[1L]?.wish?.rowId)
+    assertEquals(uuid(10), places[uuid(1)]?.wish?.rowId)
   }
 
   @Test
   fun `編集_行きたいを外しても場所自体は残す`() = runTest {
-    val item = given(wishlistId = 9L, priority = Priority.LOW)
+    val item = given(wishlistId = uuid(9), priority = Priority.LOW)
 
     useCase.saveEdits(item, name = "元の名前", note = "", wishlist = false, priority = Priority.LOW, visited = false)
 
-    assertNull(places[1L]?.wish)
-    assertEquals("元の名前", places[1L]?.name?.value)
+    assertNull(places[uuid(1)]?.wish)
+    assertEquals("元の名前", places[uuid(1)]?.name?.value)
   }
 
   @Test
@@ -574,7 +576,7 @@ class PlaceEditUseCaseTest {
     val result = useCase.saveEdits(item, name = "新しい名前", note = "", wishlist = false, priority = Priority.MEDIUM, visited = false, link = link)
 
     assertFalse(result.linkRefused)
-    val place = places[1L]!!
+    val place = places[uuid(1)]!!
     assertEquals(FacilityLink("gp-9", "スターバックス", "東京都", PlaceCategory("cafe", "カフェ"), Coordinate(35.1, 139.1)), place.facility)
     // 施設の座標は施設の側に入り、アンカーは動かさない（→ adr/0023）。
     assertEquals(Coordinate(35.0, 139.0), place.anchor)
@@ -586,13 +588,13 @@ class PlaceEditUseCaseTest {
   fun `編集_同じ施設をほかの場所が持っていたら紐付けず確認待ちにして_ほかの編集は保存する`() = runTest {
     // 同じ施設を他の場所が既に持っていたら紐付けない（→ adr/0025）。どの施設とぶつかったかだけを記録する（→ adr/0037）。
     val item = given()
-    coEvery { placeQueries.loadPlaceHoldingFacility("gp-42", 1L) } returns SameFacilityPlace(99L, "清瀧神社")
+    coEvery { placeQueries.loadPlaceHoldingFacility("gp-42", uuid(1)) } returns SameFacilityPlace(uuid(99), "清瀧神社")
     val link = PlaceSearchResult("gp-42", "清瀧神社", "千葉県浦安市…", null, 35.65, 139.9)
 
     val result = useCase.saveEdits(item, name = "新しい名前", note = "", wishlist = false, priority = Priority.MEDIUM, visited = false, link = link)
 
     assertTrue(result.linkRefused)
-    val place = places[1L]!!
+    val place = places[uuid(1)]!!
     assertNull(place.facility)
     assertEquals("gp-42", place.resolution?.sameFacilityGooglePlaceId)
     assertFalse(place.resolution!!.keptSeparate)
@@ -603,108 +605,108 @@ class PlaceEditUseCaseTest {
 
   @Test
   fun `名前を変える`() = runTest {
-    places.put(testPlace(1L, name = "売店"))
+    places.put(testPlace(uuid(1), name = "売店"))
 
-    useCase.rename(1L, "  カフェ  ")
+    useCase.rename(uuid(1), "  カフェ  ")
 
-    assertEquals("カフェ", places[1L]?.name?.value)
-    assertEquals(now, places[1L]?.updatedAt)
+    assertEquals("カフェ", places[uuid(1)]?.name?.value)
+    assertEquals(now, places[uuid(1)]?.updatedAt)
   }
 
   @Test
   fun `メモを空にするとメモなし`() = runTest {
-    places.put(testPlace(1L))
-    useCase.editNote(1L, "メモ")
-    assertEquals("メモ", places[1L]?.note?.value)
+    places.put(testPlace(uuid(1)))
+    useCase.editNote(uuid(1), "メモ")
+    assertEquals("メモ", places[uuid(1)]?.note?.value)
 
-    useCase.editNote(1L, "  ")
+    useCase.editNote(uuid(1), "  ")
 
-    assertNull(places[1L]?.note)
+    assertNull(places[uuid(1)]?.note)
   }
 
   @Test
   fun `立ち寄りのある場所には手動の訪問済みを付けない`() = runTest {
-    places.put(testPlace(1L))
-    stops.stops[PlaceId(1L)] = PlaceStops(listOf(StopFact(StopId(1L), now)))
+    places.put(testPlace(uuid(1)))
+    stops.stops[PlaceId(uuid(1))] = PlaceStops(listOf(StopFact(StopId(uuid(1)), now)))
 
-    useCase.setVisited(1L, true)
+    useCase.setVisited(uuid(1), true)
 
-    assertNull(places[1L]?.visitedMarkedAt)
+    assertNull(places[uuid(1)]?.visitedMarkedAt)
   }
 
   // ---- 行きたいのワンタップの付け外し ----
 
   @Test
   fun `行きたい切替_入っていなければ優先度「中」で入れる`() = runTest {
-    places.put(testPlace(1L))
+    places.put(testPlace(uuid(1)))
 
-    val result = useCase.toggleWishlist(1L)
+    val result = useCase.toggleWishlist(uuid(1))
 
     assertEquals(true, result)
-    assertEquals(Priority.MEDIUM, places[1L]?.wish?.priority)
-    assertEquals(now, places[1L]?.wish?.wishedAt)
+    assertEquals(Priority.MEDIUM, places[uuid(1)]?.wish?.priority)
+    assertEquals(now, places[uuid(1)]?.wish?.wishedAt)
   }
 
   @Test
   fun `行きたい切替_入っていれば外し、訪問済みには触らない`() = runTest {
     val marked = Instant.parse("2026-02-01T00:00:00Z")
-    places.put(testPlace(1L, wish = Wish(7L, Priority.HIGH, wishedAt, wishedAt), visitedMarkedAt = marked))
+    places.put(testPlace(uuid(1), wish = Wish(uuid(7), Priority.HIGH, wishedAt, wishedAt), visitedMarkedAt = marked))
 
-    val result = useCase.toggleWishlist(1L)
+    val result = useCase.toggleWishlist(uuid(1))
 
     assertEquals(false, result)
-    assertNull(places[1L]?.wish)
-    assertEquals(marked, places[1L]?.visitedMarkedAt)
+    assertNull(places[uuid(1)]?.wish)
+    assertEquals(marked, places[uuid(1)]?.visitedMarkedAt)
   }
 
   @Test
   fun `行きたい切替_素早い2回押しは順に処理し、入れて外す`() = runTest {
-    places.put(testPlace(1L))
+    places.put(testPlace(uuid(1)))
 
-    val first = async { useCase.toggleWishlist(1L) }
-    val second = async { useCase.toggleWishlist(1L) }
+    val first = async { useCase.toggleWishlist(uuid(1)) }
+    val second = async { useCase.toggleWishlist(uuid(1)) }
 
     // 2 回目は 1 回目が書いた後の姿を読む（Unit of Work のロックで直列になる）。
     assertEquals(true, first.await())
     assertEquals(false, second.await())
-    assertNull(places[1L]?.wish)
+    assertNull(places[uuid(1)]?.wish)
   }
 
   @Test
   fun `行きたい切替_場所が無ければ何もしない`() = runTest {
-    assertNull(useCase.toggleWishlist(1L))
-    assertNull(places[1L])
+    assertNull(useCase.toggleWishlist(uuid(1)))
+    assertNull(places[uuid(1)])
   }
 
   // ---- 別のまま残す（→ adr/0037） ----
 
   @Test
   fun `確認待ちの場所を別のまま残すと_場所の集約に残す印が付く`() = runTest {
-    places.put(testPlace(1, name = "裏の入口", resolution = FacilityResolution(now, sameFacilityGooglePlaceId = "gp-same")))
+    places.put(testPlace(uuid(1), name = "裏の入口", resolution = FacilityResolution(now, sameFacilityGooglePlaceId = "gp-same")))
 
-    useCase.keepAsSeparatePlace(1L)
+    useCase.keepAsSeparatePlace(uuid(1))
 
-    assertEquals(FacilityResolution(now, sameFacilityGooglePlaceId = "gp-same", keptSeparate = true), places[1]?.resolution)
+    assertEquals(FacilityResolution(now, sameFacilityGooglePlaceId = "gp-same", keptSeparate = true), places[uuid(1)]?.resolution)
   }
 
   @Test
   fun `施設を選んだ直後に別のまま残すと_解決の記録が無い場所にも残す印が付く`() = runTest {
-    places.put(testPlace(1, name = "裏の入口"))
+    places.put(testPlace(uuid(1), name = "裏の入口"))
 
-    useCase.keepAsSeparatePlace(1L)
+    useCase.keepAsSeparatePlace(uuid(1))
 
-    assertEquals(FacilityResolution(now, keptSeparate = true), places[1]?.resolution)
+    assertEquals(FacilityResolution(now, keptSeparate = true), places[uuid(1)]?.resolution)
   }
 
   @Test
   fun `場所を読んで保存するまでのほかの書き込みを待ってから残すので_残す印が消えない`() = runTest {
-    places.put(testPlace(1, name = "裏の入口", resolution = FacilityResolution(now, sameFacilityGooglePlaceId = "gp-same")))
+    places.put(testPlace(uuid(1), name = "裏の入口", resolution = FacilityResolution(now, sameFacilityGooglePlaceId = "gp-same")))
     val loaded = CompletableDeferred<Unit>()
     val gate = CompletableDeferred<Unit>()
     // 名前の解決のように、場所を読んでから丸ごと保存するまでの間に止まる書き込み（読んだ姿には残す印が無い）。
     val other = async {
       unitOfWork.run {
-        val place = load(places, PlaceId(1))!!
+        val place = load(places, PlaceId(uuid(1)))!!
         loaded.complete(Unit)
         gate.await()
         place.rename(PlaceName.of("裏の入口（東）"), now)
@@ -713,15 +715,15 @@ class PlaceEditUseCaseTest {
     }
     loaded.await()
 
-    val keep = async { useCase.keepAsSeparatePlace(1L) }
+    val keep = async { useCase.keepAsSeparatePlace(uuid(1)) }
     testScheduler.runCurrent()
-    assertFalse("ほかの書き込みの間は書かない", places[1]!!.resolution!!.keptSeparate)
+    assertFalse("ほかの書き込みの間は書かない", places[uuid(1)]!!.resolution!!.keptSeparate)
 
     gate.complete(Unit)
     other.await()
     keep.await()
 
-    assertEquals("裏の入口（東）", places[1]?.name?.value)
-    assertTrue("後から書くので、丸ごとの保存で消えない", places[1]!!.resolution!!.keptSeparate)
+    assertEquals("裏の入口（東）", places[uuid(1)]?.name?.value)
+    assertTrue("後から書くので、丸ごとの保存で消えない", places[uuid(1)]!!.resolution!!.keptSeparate)
   }
 }

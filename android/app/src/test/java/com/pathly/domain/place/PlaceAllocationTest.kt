@@ -7,6 +7,7 @@ import com.pathly.domain.shared.PlaceId
 import com.pathly.domain.shared.PlaceName
 import com.pathly.domain.shared.UnitOfWorkScope
 import com.pathly.domain.shared.testUnitOfWork
+import com.pathly.testing.uuid
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -69,11 +70,11 @@ class PlaceAllocationTest {
 
   @Test
   fun detectedStay_placeWithin30m_reusesIt_withoutCreatingOrSaving() = runTest {
-    places.put(testPlace(id = 7L, anchor = north(25.0), source = PlaceSource.DETECTED))
+    places.put(testPlace(id = uuid(7), anchor = north(25.0), source = PlaceSource.DETECTED))
 
     val allocated = detected(here)
 
-    assertEquals(AllocatedPlace(PlaceId(7L), created = false), allocated)
+    assertEquals(AllocatedPlace(PlaceId(uuid(7)), created = false), allocated)
     assertEquals(1, places.all.size)
     assertEquals("何も変えない場所は保存しない（取り消しの控えを捨てない）", 0, places.saveCount)
     assertTrue(created.isEmpty())
@@ -81,50 +82,50 @@ class PlaceAllocationTest {
 
   @Test
   fun detectedStay_placeBeyond30m_createsAnother() = runTest {
-    places.put(testPlace(id = 7L, anchor = north(40.0), source = PlaceSource.DETECTED))
+    places.put(testPlace(id = uuid(7), anchor = north(40.0), source = PlaceSource.DETECTED))
 
     val allocated = detected(here)
 
     assertTrue(allocated.created)
-    assertNotEquals(PlaceId(7L), allocated.placeId)
+    assertNotEquals(PlaceId(uuid(7)), allocated.placeId)
   }
 
   @Test
   fun detectedStay_severalWithin30m_reusesTheOldest() = runTest {
-    places.put(testPlace(id = 9L, anchor = here, source = PlaceSource.DETECTED))
-    places.put(testPlace(id = 4L, anchor = north(20.0), source = PlaceSource.DETECTED))
+    places.put(testPlace(id = uuid(9), anchor = here, source = PlaceSource.DETECTED))
+    places.put(testPlace(id = uuid(4), anchor = north(20.0), source = PlaceSource.DETECTED))
 
-    assertEquals(PlaceId(4L), detected(here).placeId)
+    assertEquals(PlaceId(uuid(4)), detected(here).placeId)
   }
 
   @Test
   fun detectedStay_doesNotPromoteDetectedPlace() = runTest {
-    places.put(testPlace(id = 7L, anchor = here, source = PlaceSource.DETECTED))
+    places.put(testPlace(id = uuid(7), anchor = here, source = PlaceSource.DETECTED))
 
     detected(here)
 
-    assertEquals(PlaceSource.DETECTED, places[7L]?.source)
+    assertEquals(PlaceSource.DETECTED, places[uuid(7)]?.source)
   }
 
   // ---- 自分で選んだ場所 ----
 
   @Test
   fun user_reusesNearbyDetectedPlace_andPromotesItToUser() = runTest {
-    places.put(testPlace(id = 7L, anchor = north(10.0), source = PlaceSource.DETECTED))
+    places.put(testPlace(id = uuid(7), anchor = north(10.0), source = PlaceSource.DETECTED))
 
     val allocated = user()
 
-    assertEquals(AllocatedPlace(PlaceId(7L), created = false), allocated)
-    assertEquals("自分で触った場所は自動の回収から守る", PlaceSource.USER, places[7L]?.source)
+    assertEquals(AllocatedPlace(PlaceId(uuid(7)), created = false), allocated)
+    assertEquals("自分で触った場所は自動の回収から守る", PlaceSource.USER, places[uuid(7)]?.source)
   }
 
   @Test
   fun user_reusesNearbyPlace_keepsItsName() = runTest {
-    places.put(testPlace(id = 7L, name = "自宅", anchor = here, resolution = FacilityResolution(Instant.EPOCH)))
+    places.put(testPlace(id = uuid(7), name = "自宅", anchor = here, resolution = FacilityResolution(Instant.EPOCH)))
 
     user(name = "別名")
 
-    assertEquals("命名済みの名前は上書きしない", "自宅", places[7L]?.name?.value)
+    assertEquals("命名済みの名前は上書きしない", "自宅", places[uuid(7)]?.name?.value)
   }
 
   @Test
@@ -151,7 +152,7 @@ class PlaceAllocationTest {
 
   @Test
   fun user_newPlace_doesNotReuseNearbyPlace() = runTest {
-    places.put(testPlace(id = 7L, anchor = here))
+    places.put(testPlace(id = uuid(7), anchor = here))
 
     val allocated = user(name = "日高屋", newPlace = true)
 
@@ -175,19 +176,19 @@ class PlaceAllocationTest {
 
   @Test
   fun user_facilityHeldElsewhere_reusesThatPlace_evenBeyond30m() = runTest {
-    places.put(testPlace(id = 77L, anchor = north(200.0), source = PlaceSource.DETECTED, facility = FacilityLink("gp-9", "スタバ")))
+    places.put(testPlace(id = uuid(77), anchor = north(200.0), source = PlaceSource.DETECTED, facility = FacilityLink("gp-9", "スタバ")))
 
     val allocated = user(facility = FacilityLink("gp-9", "スタバ（別の名前）"))
 
-    assertEquals(AllocatedPlace(PlaceId(77L), created = false), allocated)
-    assertEquals("分かっている施設情報は上書きしない", "スタバ", places[77L]?.facility?.name)
-    assertEquals(PlaceSource.USER, places[77L]?.source)
+    assertEquals(AllocatedPlace(PlaceId(uuid(77)), created = false), allocated)
+    assertEquals("分かっている施設情報は上書きしない", "スタバ", places[uuid(77)]?.facility?.name)
+    assertEquals(PlaceSource.USER, places[uuid(77)]?.source)
   }
 
   @Test
   fun user_facility_doesNotJoinNeighbourByCoordinate() = runTest {
     // 隣の店（30m 以内・別の施設）には相乗りしない（→ adr/0025）。
-    places.put(testPlace(id = 7L, anchor = here, facility = FacilityLink("gp-other", "隣の店")))
+    places.put(testPlace(id = uuid(7), anchor = here, facility = FacilityLink("gp-other", "隣の店")))
 
     val allocated = user(facility = FacilityLink("gp-9", "日高屋"))
 
@@ -197,11 +198,11 @@ class PlaceAllocationTest {
 
   @Test
   fun user_facilityWithoutName_linksTheNameWhenFound() = runTest {
-    places.put(testPlace(id = 77L, facility = FacilityLink("gp-9", name = null)))
+    places.put(testPlace(id = uuid(77), facility = FacilityLink("gp-9", name = null)))
 
     user(facility = FacilityLink("gp-9", "日高屋"))
 
-    assertEquals("施設名がまだ分かっていない場所には付ける", "日高屋", places[77L]?.facility?.name)
+    assertEquals("施設名がまだ分かっていない場所には付ける", "日高屋", places[uuid(77)]?.facility?.name)
   }
 
   // ---- 再解析の候補 ----
@@ -221,23 +222,23 @@ class PlaceAllocationTest {
 
   @Test
   fun candidate_resolvedPlaceOfSameFacility_isReusedAsIs() = runTest {
-    places.put(testPlace(id = 7L, anchor = north(100.0), facility = FacilityLink("gp-zoo", "動物園"), resolution = FacilityResolution(Instant.EPOCH)))
+    places.put(testPlace(id = uuid(7), anchor = north(100.0), facility = FacilityLink("gp-zoo", "動物園"), resolution = FacilityResolution(Instant.EPOCH)))
 
     val allocated = unitOfWork.run { allocation.forCandidate(this, here, FacilityLink("gp-zoo", "動物園（候補）")) }
 
-    assertEquals(AllocatedPlace(PlaceId(7L), created = false), allocated)
-    assertEquals("解決済みの場所には焼き直さない", "動物園", places[7L]?.facility?.name)
+    assertEquals(AllocatedPlace(PlaceId(uuid(7)), created = false), allocated)
+    assertEquals("解決済みの場所には焼き直さない", "動物園", places[uuid(7)]?.facility?.name)
     assertEquals(0, places.saveCount)
   }
 
   @Test
   fun candidate_withoutFacility_reusesNearbyPlace_withoutMarkingResolved() = runTest {
-    places.put(testPlace(id = 7L, anchor = here, source = PlaceSource.DETECTED))
+    places.put(testPlace(id = uuid(7), anchor = here, source = PlaceSource.DETECTED))
 
     val allocated = unitOfWork.run { allocation.forCandidate(this, here, facility = null) }
 
-    assertEquals(PlaceId(7L), allocated.placeId)
-    assertNull("名前は後で自動で引く", places[7L]?.resolution)
+    assertEquals(PlaceId(uuid(7)), allocated.placeId)
+    assertNull("名前は後で自動で引く", places[uuid(7)]?.resolution)
   }
 
   // ---- id ----

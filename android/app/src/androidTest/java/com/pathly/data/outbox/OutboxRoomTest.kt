@@ -26,6 +26,7 @@ import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
 import java.util.Date
+import kotlin.uuid.Uuid
 
 /**
  * アウトボックスを本物の Room で回す（→ docs/specs/stops.md の「名前が付く条件」・adr/0074）。
@@ -36,15 +37,15 @@ class OutboxRoomTest {
 
   private lateinit var database: PathlyDatabase
   private lateinit var kit: PlaceAggregateTestKit
-  private var placeId = 0L
+  private var placeId = Uuid.NIL
 
   @Before
   fun setup() = runTest {
     val context = ApplicationProvider.getApplicationContext<Context>()
     database = Room.inMemoryDatabaseBuilder(context, PathlyDatabase::class.java).allowMainThreadQueries().build()
     kit = PlaceAggregateTestKit(database)
-    placeId = database.placeAggregateDao().insertPlace(PlaceEntity(latitude = 35.0, longitude = 139.0, source = "DETECTED"))
-    val trackId = database.gpsTrackDao().insertTrack(GpsTrackEntity(startTime = Date(0), endTime = Date(10), isActive = false, createdAt = Date(0), updatedAt = Date(0)))
+    placeId = PlaceEntity(latitude = 35.0, longitude = 139.0, source = "DETECTED").also { database.placeAggregateDao().insertPlace(it) }.id
+    val trackId = GpsTrackEntity(startTime = Date(0), endTime = Date(10), isActive = false, createdAt = Date(0), updatedAt = Date(0)).also { database.gpsTrackDao().insertTrack(it) }.id
     database.stopDao().insert(StopEntity(placeId = placeId, trackId = trackId, arrivalTime = Date(0), departureTime = Date(10), note = null, createdAt = Date(0)))
   }
 

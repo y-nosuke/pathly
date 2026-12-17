@@ -7,6 +7,8 @@ import com.pathly.domain.query.TrackQueries
 import com.pathly.domain.query.TrackView
 import com.pathly.domain.shared.GeoBounds
 import com.pathly.domain.shared.GpsPoint
+import com.pathly.testing.n
+import com.pathly.testing.uuid
 import io.mockk.coEvery
 import io.mockk.mockk
 import kotlinx.coroutines.Dispatchers
@@ -24,6 +26,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
 import java.util.Date
+import kotlin.uuid.Uuid
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class TrackOverlayViewModelTest {
@@ -47,10 +50,10 @@ class TrackOverlayViewModelTest {
     Dispatchers.resetMain()
   }
 
-  private fun track(id: Long, name: String? = null) = TrackView(
+  private fun track(id: Uuid, name: String? = null) = TrackView(
     id = id,
-    startTime = Date(id * 1000),
-    endTime = Date(id * 1000 + 500),
+    startTime = Date(id.n * 1000),
+    endTime = Date(id.n * 1000 + 500),
     isActive = false,
     name = name,
     createdAt = Date(),
@@ -59,7 +62,7 @@ class TrackOverlayViewModelTest {
 
   private fun point(i: Int) = GpsPoint(
     id = i.toLong(),
-    trackId = 1,
+    trackId = uuid(1),
     latitude = 35.68 + i * 0.0001,
     longitude = 139.76,
     altitude = null,
@@ -72,8 +75,8 @@ class TrackOverlayViewModelTest {
 
   @Test
   fun `探すと_範囲に入る経路だけを新しい順のまま一覧に出す`() = runTest {
-    coEvery { repository.loadFinishedTrackIdsIn(bounds) } returns setOf(3L, 1L)
-    coEvery { repository.observeTracks() } returns flowOf(listOf(track(3), track(2), track(1)))
+    coEvery { repository.loadFinishedTrackIdsIn(bounds) } returns setOf(uuid(3), uuid(1))
+    coEvery { repository.observeTracks() } returns flowOf(listOf(track(uuid(3)), track(uuid(2)), track(uuid(1))))
 
     viewModel.search(bounds)
     assertTrue("探している間は読み込み中", viewModel.uiState.value.isSearching && viewModel.uiState.value.hasSearched)
@@ -81,17 +84,17 @@ class TrackOverlayViewModelTest {
 
     val state = viewModel.uiState.value
     assertFalse(state.isSearching)
-    assertEquals(listOf(3L, 1L), state.inRange.map { it.id })
+    assertEquals(listOf(uuid(3), uuid(1)), state.inRange.map { it.id })
   }
 
   @Test
   fun `選ぶと_空いている色を割り当てて線を読み込む`() = runTest {
     val points = (0 until 5).map(::point)
-    coEvery { repository.loadDisplaySegments(1L) } returns listOf(points)
-    coEvery { repository.loadDisplaySegments(2L) } returns listOf(points)
+    coEvery { repository.loadDisplaySegments(uuid(1)) } returns listOf(points)
+    coEvery { repository.loadDisplaySegments(uuid(2)) } returns listOf(points)
 
-    viewModel.toggle(track(1))
-    viewModel.toggle(track(2))
+    viewModel.toggle(track(uuid(1)))
+    viewModel.toggle(track(uuid(2)))
     testDispatcher.scheduler.advanceUntilIdle()
 
     val selected = viewModel.uiState.value.selected
@@ -103,55 +106,55 @@ class TrackOverlayViewModelTest {
   fun `外すと_その色が空き_次に選んだ経路が使う`() = runTest {
     coEvery { repository.loadDisplaySegments(any()) } returns listOf(listOf(point(0), point(1)))
 
-    viewModel.toggle(track(1))
-    viewModel.toggle(track(2))
-    viewModel.toggle(track(1)) // 外す
-    viewModel.toggle(track(3))
+    viewModel.toggle(track(uuid(1)))
+    viewModel.toggle(track(uuid(2)))
+    viewModel.toggle(track(uuid(1))) // 外す
+    viewModel.toggle(track(uuid(3)))
     testDispatcher.scheduler.advanceUntilIdle()
 
     val state = viewModel.uiState.value
-    assertEquals(listOf(2L, 3L), state.selected.map { it.track.id })
-    assertEquals(0, state.selected.colorIndexOf(3L))
-    assertEquals(1, state.selected.colorIndexOf(2L))
+    assertEquals(listOf(uuid(2), uuid(3)), state.selected.map { it.track.id })
+    assertEquals(0, state.selected.colorIndexOf(uuid(3)))
+    assertEquals(1, state.selected.colorIndexOf(uuid(2)))
   }
 
   @Test
   fun `上限まで選ぶと_それ以上は足さない`() = runTest {
     coEvery { repository.loadDisplaySegments(any()) } returns listOf(listOf(point(0), point(1)))
 
-    (1L..(TRACK_OVERLAY_MAX + 1).toLong()).forEach { viewModel.toggle(track(it)) }
+    (1L..(TRACK_OVERLAY_MAX + 1).toLong()).forEach { viewModel.toggle(track(uuid(it))) }
     testDispatcher.scheduler.advanceUntilIdle()
 
     val state = viewModel.uiState.value
     assertEquals(TRACK_OVERLAY_MAX, state.selected.size)
     assertFalse(state.selected.canSelectMore())
-    assertNull(state.selected.colorIndexOf((TRACK_OVERLAY_MAX + 1).toLong()))
+    assertNull(state.selected.colorIndexOf(uuid(TRACK_OVERLAY_MAX + 1)))
   }
 
   @Test
   fun `探し直すと_消された経路は選びから外れ_範囲の外の経路は残る`() = runTest {
     coEvery { repository.loadDisplaySegments(any()) } returns listOf(listOf(point(0), point(1)))
-    viewModel.toggle(track(1))
-    viewModel.toggle(track(2))
+    viewModel.toggle(track(uuid(1)))
+    viewModel.toggle(track(uuid(2)))
     testDispatcher.scheduler.advanceUntilIdle()
 
     // 経路 2 は消された。経路 1 は残っているが、今回の範囲には入らない。
-    coEvery { repository.loadFinishedTrackIdsIn(bounds) } returns setOf(5L)
-    coEvery { repository.observeTracks() } returns flowOf(listOf(track(5), track(1, name = "名前を付けた")))
+    coEvery { repository.loadFinishedTrackIdsIn(bounds) } returns setOf(uuid(5))
+    coEvery { repository.observeTracks() } returns flowOf(listOf(track(uuid(5)), track(uuid(1), name = "名前を付けた")))
     viewModel.search(bounds)
     testDispatcher.scheduler.advanceUntilIdle()
 
     val state = viewModel.uiState.value
-    assertEquals(listOf(1L), state.selected.map { it.track.id })
+    assertEquals(listOf(uuid(1)), state.selected.map { it.track.id })
     assertEquals("名前は今の値に揃える", "名前を付けた", state.selected.single().track.name)
-    assertEquals(listOf(1L), state.selected.outsideOf(state.inRange).map { it.id })
+    assertEquals(listOf(uuid(1)), state.selected.outsideOf(state.inRange).map { it.id })
   }
 
   @Test
   fun `読めなかった経路は選びから外す`() = runTest {
-    coEvery { repository.loadDisplaySegments(1L) } returns null
+    coEvery { repository.loadDisplaySegments(uuid(1)) } returns null
 
-    viewModel.toggle(track(1))
+    viewModel.toggle(track(uuid(1)))
     testDispatcher.scheduler.advanceUntilIdle()
 
     assertTrue(viewModel.uiState.value.selected.isEmpty())
@@ -160,14 +163,14 @@ class TrackOverlayViewModelTest {
   @Test
   fun `選んだ経路の立ち寄りも読み込む`() = runTest {
     val place = mockk<PlaceView>(relaxed = true)
-    val stop = StopView(id = 7, place = place, trackId = 1, arrivalTime = Date(1000), departureTime = Date(2000))
-    coEvery { repository.loadDisplaySegments(1L) } returns listOf(listOf(point(0), point(1)))
-    coEvery { stopQueries.observeStopsOfTrack(1L) } returns flowOf(listOf(stop))
+    val stop = StopView(id = uuid(7), place = place, trackId = uuid(1), arrivalTime = Date(1000), departureTime = Date(2000))
+    coEvery { repository.loadDisplaySegments(uuid(1)) } returns listOf(listOf(point(0), point(1)))
+    coEvery { stopQueries.observeStopsOfTrack(uuid(1)) } returns flowOf(listOf(stop))
 
-    viewModel.toggle(track(1))
+    viewModel.toggle(track(uuid(1)))
     testDispatcher.scheduler.advanceUntilIdle()
 
-    assertEquals(listOf(7L), viewModel.uiState.value.selected.single().stops.map { it.id })
+    assertEquals(listOf(uuid(7)), viewModel.uiState.value.selected.single().stops.map { it.id })
   }
 
   @Test
@@ -184,14 +187,14 @@ class TrackOverlayViewModelTest {
 
   @Test
   fun `全体を見る_まだ重ねていない経路は重ねてから寄せる合図を出す`() = runTest {
-    coEvery { repository.loadDisplaySegments(1L) } returns listOf(listOf(point(0), point(3)))
+    coEvery { repository.loadDisplaySegments(uuid(1)) } returns listOf(listOf(point(0), point(3)))
 
-    viewModel.focus(track(1))
+    viewModel.focus(track(uuid(1)))
     testDispatcher.scheduler.advanceUntilIdle()
 
     val state = viewModel.uiState.value
-    assertEquals(listOf(1L), state.selected.map { it.track.id })
-    assertEquals(1L, state.focusRequest?.trackId)
+    assertEquals(listOf(uuid(1)), state.selected.map { it.track.id })
+    assertEquals(uuid(1), state.focusRequest?.trackId)
     val overlay = state.selected.single()
     assertTrue(overlay.isLoaded)
     assertEquals(point(0).latitude, overlay.bounds!!.south, 1e-9)
@@ -204,12 +207,12 @@ class TrackOverlayViewModelTest {
   @Test
   fun `全体を見る_重ねている経路は外さずに合図だけ出す`() = runTest {
     coEvery { repository.loadDisplaySegments(any()) } returns listOf(listOf(point(0), point(1)))
-    viewModel.toggle(track(1))
+    viewModel.toggle(track(uuid(1)))
     testDispatcher.scheduler.advanceUntilIdle()
 
-    viewModel.focus(track(1))
+    viewModel.focus(track(uuid(1)))
     val first = viewModel.uiState.value.focusRequest
-    viewModel.focus(track(1))
+    viewModel.focus(track(uuid(1)))
 
     val state = viewModel.uiState.value
     assertEquals(1, state.selected.size)
@@ -219,9 +222,9 @@ class TrackOverlayViewModelTest {
   @Test
   fun `全体を見る_上限で重ねられないときは何もしない`() = runTest {
     coEvery { repository.loadDisplaySegments(any()) } returns listOf(listOf(point(0), point(1)))
-    (1L..TRACK_OVERLAY_MAX.toLong()).forEach { viewModel.toggle(track(it)) }
+    (1L..TRACK_OVERLAY_MAX.toLong()).forEach { viewModel.toggle(track(uuid(it))) }
 
-    viewModel.focus(track(99))
+    viewModel.focus(track(uuid(99)))
 
     assertNull(viewModel.uiState.value.focusRequest)
   }

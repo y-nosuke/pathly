@@ -12,8 +12,10 @@ import com.pathly.domain.shared.PlaceId
 import com.pathly.domain.shared.StayPeriod
 import com.pathly.domain.shared.StopId
 import com.pathly.domain.shared.TrackId
+import com.pathly.domain.shared.newUuid
 import com.pathly.domain.track.Track
 import com.pathly.domain.usecase.TrackEditUseCase
+import com.pathly.testing.uuid
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.runBlocking
@@ -28,6 +30,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import java.time.Instant
 import java.util.Date
+import kotlin.uuid.Uuid
 
 /**
  * 経路の集約の Repository（[RoomTrackRepository]）を本物の Room と本物の Unit of Work で通す。
@@ -38,8 +41,8 @@ class RoomTrackRepositoryTest {
 
   private lateinit var database: PathlyDatabase
   private lateinit var kit: PlaceAggregateTestKit
-  private var placeA = 0L
-  private var placeB = 0L
+  private var placeA = Uuid.NIL
+  private var placeB = Uuid.NIL
 
   private val t0: Instant = Instant.parse("2026-05-01T00:00:00Z")
   private fun at(minutes: Long): Instant = t0.plusSeconds(minutes * 60)
@@ -51,8 +54,8 @@ class RoomTrackRepositoryTest {
       .allowMainThreadQueries()
       .build()
     kit = PlaceAggregateTestKit(database)
-    placeA = database.placeAggregateDao().insertPlace(PlaceEntity(latitude = 35.0, longitude = 139.0))
-    placeB = database.placeAggregateDao().insertPlace(PlaceEntity(latitude = 35.1, longitude = 139.1))
+    placeA = PlaceEntity(latitude = 35.0, longitude = 139.0).also { database.placeAggregateDao().insertPlace(it) }.id
+    placeB = PlaceEntity(latitude = 35.1, longitude = 139.1).also { database.placeAggregateDao().insertPlace(it) }.id
   }
 
   @After
@@ -132,7 +135,7 @@ class RoomTrackRepositoryTest {
     val id = newTrackWithStops()
     val row = stopRows(id).first()
     // 古い版・読み込んだデータの逆転した行（今の書き込みでは作れない）。
-    database.stopDao().insert(row.copy(id = 0, arrivalTime = Date.from(at(100)), departureTime = Date.from(at(90))))
+    database.stopDao().insert(row.copy(id = newUuid(), arrivalTime = Date.from(at(100)), departureTime = Date.from(at(90))))
 
     val stop = loaded(id)!!.stops.last()
 

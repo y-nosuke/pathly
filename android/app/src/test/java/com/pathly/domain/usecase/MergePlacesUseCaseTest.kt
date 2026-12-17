@@ -15,6 +15,7 @@ import com.pathly.domain.shared.TrackId
 import com.pathly.domain.track.at
 import com.pathly.domain.track.testStop
 import com.pathly.domain.track.testTrack
+import com.pathly.testing.uuid
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -31,32 +32,32 @@ class MergePlacesUseCaseTest {
 
   /** 消える場所 2（行きたい・施設・立ち寄り 2 件・計画の行）と、残る場所 1（立ち寄り 1 件）。 */
   private fun PlaceMergeDeleteFixture.given() {
-    places.put(testPlace(1, name = "本店"))
-    places.put(testPlace(2, name = "カフェ", wish = Wish(5L, Priority.HIGH, at(60), at(60)), facility = FacilityLink("gp-1", "カフェ")))
-    tracks.put(testTrack(1, stops = listOf(testStop(1, 2, arrivalMin = 90), testStop(2, 1, arrivalMin = 120))))
-    tracks.put(testTrack(2, stops = listOf(testStop(3, 2, arrivalMin = 300))))
-    plans.put(testPlan(5, content = testContent(items = listOf(testItem(1, 0, placeId = 2, id = 1), testItem(1, 1, placeId = 1, id = 2)))))
-    recordings.holding(trackId = 3, placeId = 2)
+    places.put(testPlace(uuid(1), name = "本店"))
+    places.put(testPlace(uuid(2), name = "カフェ", wish = Wish(uuid(5), Priority.HIGH, at(60), at(60)), facility = FacilityLink("gp-1", "カフェ")))
+    tracks.put(testTrack(uuid(1), stops = listOf(testStop(uuid(1), uuid(2), arrivalMin = 90), testStop(uuid(2), uuid(1), arrivalMin = 120))))
+    tracks.put(testTrack(uuid(2), stops = listOf(testStop(uuid(3), uuid(2), arrivalMin = 300))))
+    plans.put(testPlan(uuid(5), content = testContent(items = listOf(testItem(1, 0, placeId = uuid(2), id = uuid(1)), testItem(1, 1, placeId = uuid(1), id = uuid(2))))))
+    recordings.holding(trackId = uuid(3), placeId = uuid(2))
   }
 
   @Test
   fun merge_repointsStopsAndPlanItems_reconcilesTheWish_andReplacesTheLiveStop() = runTest {
     val f = PlaceMergeDeleteFixture().apply { given() }
 
-    assertNotNull(f.merge.merge(2L, 1L))
+    assertNotNull(f.merge.merge(uuid(2), uuid(1)))
 
-    assertNull(f.places[2])
-    assertEquals(listOf(PlaceId(1), PlaceId(1)), f.tracks.loadStopsOf(1).map { it.placeId })
-    assertEquals(listOf(PlaceId(1)), f.tracks.loadStopsOf(2).map { it.placeId })
-    val into = f.places[1]!!
+    assertNull(f.places[uuid(2)])
+    assertEquals(listOf(PlaceId(uuid(1)), PlaceId(uuid(1))), f.tracks.loadStopsOf(uuid(1)).map { it.placeId })
+    assertEquals(listOf(PlaceId(uuid(1))), f.tracks.loadStopsOf(uuid(2)).map { it.placeId })
+    val into = f.places[uuid(1)]!!
     assertEquals("本店", into.name?.value)
     assertEquals("gp-1", into.facility?.googlePlaceId)
     // 引き継いだ行きたいは、付け替えた立ち寄り（入れた後の最初の到着）で終わる（→ adr/0036）。
     assertNull(into.wish)
-    assertEquals(listOf(StopId(1)), into.fulfillments.map { it.stopId })
-    assertEquals(listOf(PlaceId(1), PlaceId(1)), f.plans[5]!!.content.items.map { it.placeId })
-    assertEquals(listOf(PlanVersionReason.PLACE_MERGED), f.history.versionsOf(5).map { it.reason })
-    assertEquals(setOf(PlaceId(1)), f.recordings[3]?.heldPlaces)
+    assertEquals(listOf(StopId(uuid(1))), into.fulfillments.map { it.stopId })
+    assertEquals(listOf(PlaceId(uuid(1)), PlaceId(uuid(1))), f.plans[uuid(5)]!!.content.items.map { it.placeId })
+    assertEquals(listOf(PlanVersionReason.PLACE_MERGED), f.history.versionsOf(uuid(5)).map { it.reason })
+    assertEquals(setOf(PlaceId(uuid(1))), f.recordings[uuid(3)]?.heldPlaces)
   }
 
   @Test
@@ -64,12 +65,12 @@ class MergePlacesUseCaseTest {
     val f = PlaceMergeDeleteFixture().apply { given() }
     val before = f.snapshot()
 
-    val token = f.merge.merge(2L, 1L)!!
+    val token = f.merge.merge(uuid(2), uuid(1))!!
     assertTrue(f.merge.undo(token))
 
     assertEquals(before, f.snapshot())
-    assertTrue(f.history.versionsOf(5).isEmpty())
-    assertEquals(setOf(PlaceId(2)), f.recordings[3]?.heldPlaces)
+    assertTrue(f.history.versionsOf(uuid(5)).isEmpty())
+    assertEquals(setOf(PlaceId(uuid(2))), f.recordings[uuid(3)]?.heldPlaces)
     assertFalse("取り消しは 1 回だけ", f.merge.undo(token))
   }
 
@@ -78,7 +79,7 @@ class MergePlacesUseCaseTest {
     // 立ち寄りの付け替えが漏れたら、場所の行を消すところで外部キーの違反になる（本物は全部戻る → UnitOfWorkRoomTest）。
     val f = PlaceMergeDeleteFixture(without = setOf(RepointMergedPlaceStopsPolicy::class.java)).apply { given() }
 
-    val error = runCatching { f.merge.merge(2L, 1L) }.exceptionOrNull()
+    val error = runCatching { f.merge.merge(uuid(2), uuid(1)) }.exceptionOrNull()
 
     assertTrue("外部キーの違反で落ちる（実際は $error）", error is IllegalStateException)
   }
@@ -88,8 +89,8 @@ class MergePlacesUseCaseTest {
     val forward = PlaceMergeDeleteFixture().apply { given() }
     val reversed = PlaceMergeDeleteFixture(order = { it.reversed() }).apply { given() }
 
-    forward.merge.merge(2L, 1L)
-    reversed.merge.merge(2L, 1L)
+    forward.merge.merge(uuid(2), uuid(1))
+    reversed.merge.merge(uuid(2), uuid(1))
 
     assertEquals(forward.snapshot(), reversed.snapshot())
   }
@@ -99,9 +100,9 @@ class MergePlacesUseCaseTest {
     val f = PlaceMergeDeleteFixture().apply { given() }
     val before = f.snapshot()
 
-    assertNull(f.merge.merge(1L, 1L))
-    assertNull(f.merge.merge(9L, 1L))
-    assertNull(f.merge.merge(2L, 9L))
+    assertNull(f.merge.merge(uuid(1), uuid(1)))
+    assertNull(f.merge.merge(uuid(9), uuid(1)))
+    assertNull(f.merge.merge(uuid(2), uuid(9)))
 
     assertEquals(before, f.snapshot())
     assertEquals(0, f.places.saveCount)
@@ -110,20 +111,20 @@ class MergePlacesUseCaseTest {
   @Test
   fun mergeWithoutAsking_onlyMergesPlacesWithoutContentOutsidePlans() = runTest {
     val f = PlaceMergeDeleteFixture()
-    f.places.put(testPlace(1))
-    f.places.put(testPlace(2))
-    f.places.put(testPlace(3, name = "いつもの神社"))
-    f.places.put(testPlace(4))
-    f.plans.put(testPlan(5, content = testContent(items = listOf(testItem(1, 0, placeId = 4)))))
-    f.tracks.put(testTrack(1, stops = listOf(testStop(1, 2, arrivalMin = 90))))
+    f.places.put(testPlace(uuid(1)))
+    f.places.put(testPlace(uuid(2)))
+    f.places.put(testPlace(uuid(3), name = "いつもの神社"))
+    f.places.put(testPlace(uuid(4)))
+    f.plans.put(testPlan(uuid(5), content = testContent(items = listOf(testItem(1, 0, placeId = uuid(4))))))
+    f.tracks.put(testTrack(uuid(1), stops = listOf(testStop(uuid(1), uuid(2), arrivalMin = 90))))
 
-    assertTrue(f.unitOfWork.run { f.merge.mergeWithoutAsking(this, 2L, 1L) })
-    assertFalse("名前を付けた場所は聞く", f.unitOfWork.run { f.merge.mergeWithoutAsking(this, 3L, 1L) })
-    assertFalse("計画に入れた場所は聞く", f.unitOfWork.run { f.merge.mergeWithoutAsking(this, 4L, 1L) })
+    assertTrue(f.unitOfWork.run { f.merge.mergeWithoutAsking(this, uuid(2), uuid(1)) })
+    assertFalse("名前を付けた場所は聞く", f.unitOfWork.run { f.merge.mergeWithoutAsking(this, uuid(3), uuid(1)) })
+    assertFalse("計画に入れた場所は聞く", f.unitOfWork.run { f.merge.mergeWithoutAsking(this, uuid(4), uuid(1)) })
 
-    assertNull(f.places[2])
-    assertEquals(PlaceId(1), f.tracks.loadStopsOf(1).single().placeId)
-    assertNotNull(f.places[3])
-    assertNotNull(f.places[4])
+    assertNull(f.places[uuid(2)])
+    assertEquals(PlaceId(uuid(1)), f.tracks.loadStopsOf(uuid(1)).single().placeId)
+    assertNotNull(f.places[uuid(3)])
+    assertNotNull(f.places[uuid(4)])
   }
 }

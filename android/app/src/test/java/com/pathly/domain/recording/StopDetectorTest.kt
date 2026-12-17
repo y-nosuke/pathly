@@ -1,6 +1,7 @@
 package com.pathly.domain.recording
 
 import com.pathly.domain.shared.GpsPoint
+import com.pathly.testing.uuid
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -15,7 +16,7 @@ class StopDetectorTest {
     timeSec: Long,
   ): GpsPoint = GpsPoint(
     id = index.toLong(),
-    trackId = 1L,
+    trackId = uuid(1),
     latitude = lat,
     longitude = lon,
     altitude = null,

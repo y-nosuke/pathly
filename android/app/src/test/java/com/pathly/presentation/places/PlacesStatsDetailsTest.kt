@@ -4,9 +4,12 @@ import com.pathly.domain.place.PlaceCategory
 import com.pathly.domain.place.PlaceCategoryFacet
 import com.pathly.domain.query.PlaceListItem
 import com.pathly.domain.query.PlaceView
+import com.pathly.testing.n
+import com.pathly.testing.uuid
 import org.junit.Assert.assertEquals
 import org.junit.Test
 import java.util.Date
+import kotlin.uuid.Uuid
 
 class PlacesStatsDetailsTest {
 
@@ -14,10 +17,10 @@ class PlacesStatsDetailsTest {
   fun countsWishlistedNow() {
     val details = PlacesStatsDetails.of(
       listOf(
-        item(id = 1, wishlisted = true),
+        item(id = uuid(1), wishlisted = true),
         // 行きたいで行って外れたものは、いま行きたいに入れない。
-        item(id = 2, fulfilledWishCount = 1),
-        item(id = 3),
+        item(id = uuid(2), fulfilledWishCount = 1),
+        item(id = uuid(3)),
       ),
     )
 
@@ -29,12 +32,12 @@ class PlacesStatsDetailsTest {
   fun categories_upTo4_areAllShown() {
     val details = PlacesStatsDetails.of(
       listOf(
-        item(1, "park"),
-        item(2, "cafe"),
-        item(3, "cafe"),
-        item(4, "restaurant"),
+        item(uuid(1), "park"),
+        item(uuid(2), "cafe"),
+        item(uuid(3), "cafe"),
+        item(uuid(4), "restaurant"),
         // Google の施設情報が無い場所は未分類。
-        item(5, null),
+        item(uuid(5), null),
       ),
     )
 
@@ -54,14 +57,14 @@ class PlacesStatsDetailsTest {
   fun categories_over4_groupRestAsOthers() {
     val details = PlacesStatsDetails.of(
       listOf(
-        item(1, "cafe"),
-        item(2, "cafe"),
-        item(3, "cafe"),
-        item(4, "park"),
-        item(5, "park"),
-        item(6, "restaurant"),
-        item(7, "lodging"),
-        item(8, null),
+        item(uuid(1), "cafe"),
+        item(uuid(2), "cafe"),
+        item(uuid(3), "cafe"),
+        item(uuid(4), "park"),
+        item(uuid(5), "park"),
+        item(uuid(6), "restaurant"),
+        item(uuid(7), "lodging"),
+        item(uuid(8), null),
       ),
     )
 
@@ -83,23 +86,23 @@ class PlacesStatsDetailsTest {
   }
 
   private fun item(
-    id: Long,
+    id: Uuid,
     categoryCode: String? = null,
     wishlisted: Boolean = false,
     fulfilledWishCount: Int = 0,
   ) = PlaceListItem(
     place = PlaceView(
       id = id,
-      name = "場所$id",
+      name = "場所${id.n}",
       latitude = 35.0,
       longitude = 139.0,
       note = null,
       googleName = null,
       googleAddress = null,
       category = categoryCode?.let { PlaceCategory(it) },
-      googlePlaceId = categoryCode?.let { "g$id" },
-      createdAt = Date(id),
-      updatedAt = Date(id),
+      googlePlaceId = categoryCode?.let { "g${id.n}" },
+      createdAt = Date(id.n),
+      updatedAt = Date(id.n),
     ),
     wishlistId = if (wishlisted) id else null,
     priority = null,

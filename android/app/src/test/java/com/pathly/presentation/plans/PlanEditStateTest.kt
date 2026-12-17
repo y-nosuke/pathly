@@ -5,6 +5,7 @@ import com.pathly.domain.query.StoredPlanDraft
 import com.pathly.domain.query.newPlanDetail
 import com.pathly.domain.query.withPlacesAdded
 import com.pathly.domain.query.withTitleAndNote
+import com.pathly.testing.uuid
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -13,6 +14,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.time.LocalDate
 import java.util.Date
+import kotlin.uuid.Uuid
 
 /**
  * シートの下端の操作の行（戻す・進める・下書き・保存）を出すか、戻す・進めるの積み方、編集の決まり
@@ -34,7 +36,7 @@ class PlanEditStateTest {
 
   @Test
   fun newPlan_openedFromItsDraft_showsTheActions_soItCanBeSaved() {
-    assertTrue(PlanEditState(changed, saved = null, persisted = changed, draftId = 1).showsEditActions)
+    assertTrue(PlanEditState(changed, saved = null, persisted = changed, draftId = uuid(1)).showsEditActions)
   }
 
   @Test
@@ -49,12 +51,12 @@ class PlanEditStateTest {
 
   @Test
   fun savedPlan_openedFromADraft_showsTheActions() {
-    assertTrue(PlanEditState(changed, saved = base, persisted = changed, draftId = 1).showsEditActions)
+    assertTrue(PlanEditState(changed, saved = base, persisted = changed, draftId = uuid(1)).showsEditActions)
   }
 
   @Test
   fun savedPlan_withTracksToUnlink_showsTheActions() {
-    assertTrue(PlanEditState(base, saved = base, persisted = base, unlinkTrackIds = setOf(1L)).showsEditActions)
+    assertTrue(PlanEditState(base, saved = base, persisted = base, unlinkTrackIds = setOf(uuid(1))).showsEditActions)
   }
 
   @Test
@@ -76,13 +78,13 @@ class PlanEditStateTest {
     assertEquals("版 4", edit.detail.plan.title)
   }
 
-  private val place = PlanPlace(placeId = 7L, name = "古い名前", latitude = 35.0, longitude = 139.0)
+  private val place = PlanPlace(placeId = uuid(7), name = "古い名前", latitude = 35.0, longitude = 139.0)
 
   @Test
   fun changes_whileSaving_areIgnored() {
     val saving = PlanEditState(base, saved = base, persisted = base).withSaving(true)
     assertSame(saving, saving.contentChanged { it.withTitleAndNote("鎌倉と江の島", null) })
-    assertSame(saving, saving.withTrackLinked(1L, linked = true))
+    assertSame(saving, saving.withTrackLinked(uuid(1), linked = true))
   }
 
   @Test
@@ -97,37 +99,37 @@ class PlanEditStateTest {
   @Test
   fun datesAndUnlinkingOutsideTracks_areOneOperation() {
     val edit = PlanEditState(base, saved = base, persisted = base)
-      .withDates(LocalDate.of(2026, 5, 1), 2, unlinkTrackIds = listOf(3L, 4L))
+      .withDates(LocalDate.of(2026, 5, 1), 2, unlinkTrackIds = listOf(uuid(3), uuid(4)))
     assertEquals(2, edit.detail.plan.dayCount)
-    assertEquals(setOf(3L, 4L), edit.unlinkTrackIds)
+    assertEquals(setOf(uuid(3), uuid(4)), edit.unlinkTrackIds)
     assertEquals(1, edit.undoStack.size)
 
     val back = edit.undone()
     assertEquals(1, back.detail.plan.dayCount)
-    assertEquals(emptySet<Long>(), back.unlinkTrackIds)
+    assertEquals(emptySet<Uuid>(), back.unlinkTrackIds)
   }
 
   @Test
   fun linkingATrackToBeUnlinked_onlyCancelsTheUnlink() {
     val edit = PlanEditState(base, saved = base, persisted = base)
-      .withTrackLinked(3L, linked = false)
-      .withTrackLinked(3L, linked = true)
-    assertEquals(emptySet<Long>(), edit.unlinkTrackIds)
-    assertEquals(emptySet<Long>(), edit.linkTrackIds)
+      .withTrackLinked(uuid(3), linked = false)
+      .withTrackLinked(uuid(3), linked = true)
+    assertEquals(emptySet<Uuid>(), edit.unlinkTrackIds)
+    assertEquals(emptySet<Uuid>(), edit.linkTrackIds)
     assertFalse(edit.canSave)
   }
 
   @Test
   fun freshPlaces_areNotCountedAsAnOperation() {
-    val withPlace = base.withPlacesAdded(1, listOf(place)) { -1L }
+    val withPlace = base.withPlacesAdded(1, listOf(place)) { uuid(-1) }
     val edit = PlanEditState(withPlace, saved = withPlace, persisted = withPlace)
     val renamed = place.copy(name = "新しい名前")
 
-    val fresh = edit.withFreshPlaces(mapOf(7L to renamed))
+    val fresh = edit.withFreshPlaces(mapOf(uuid(7) to renamed))
     assertEquals("新しい名前", fresh.detail.items.single().place?.name)
     assertFalse(fresh.canUndo)
     assertFalse(fresh.hasUnsavedChanges)
-    assertSame(fresh, fresh.withFreshPlaces(mapOf(7L to renamed)))
+    assertSame(fresh, fresh.withFreshPlaces(mapOf(uuid(7) to renamed)))
   }
 
   @Test
@@ -135,19 +137,19 @@ class PlanEditStateTest {
     val written = PlanEditState(base, saved = base, persisted = base).contentChanged { changed }
     val later = written.contentChanged { it.withTitleAndNote("さらに変えた", null) }
 
-    val after = later.draftWritten(written.snapshot, draftId = 5L, at = Date(10))
+    val after = later.draftWritten(written.snapshot, draftId = uuid(5), at = Date(10))
     assertEquals("さらに変えた", after.detail.plan.title)
     assertEquals("鎌倉と江の島", after.persisted.plan.title)
-    assertEquals(5L, after.draftId)
+    assertEquals(uuid(5), after.draftId)
     assertTrue("書いた後に続けた編集は、戻るときに聞く", after.hasUnsavedChanges)
   }
 
   @Test
   fun discardingTheDraft_returnsToTheSavedContent_orLeavesANewPlan() {
-    val draft = StoredPlanDraft(draftId = 5L, detail = changed, updatedAt = Date(10), unlinkTrackIds = setOf(3L))
+    val draft = StoredPlanDraft(draftId = uuid(5), detail = changed, updatedAt = Date(10), unlinkTrackIds = setOf(uuid(3)))
     val opened = PlanEditState.ofDraft(draft, saved = base)
     assertTrue(opened.hasEditsToReplace)
-    assertEquals(setOf(3L), opened.persistedUnlinkTrackIds)
+    assertEquals(setOf(uuid(3)), opened.persistedUnlinkTrackIds)
 
     val restored = opened.discarded()
     assertEquals(base, restored?.detail)
@@ -165,13 +167,13 @@ class PlanEditStateTest {
 
   @Test
   fun loadingAVersion_dropsRowsOfRemovedPlaces_andUsesTheCurrentPlaceNames() {
-    val gone = PlanPlace(placeId = 8L, name = "消した場所", latitude = 35.0, longitude = 139.0)
-    val version = changed.withPlacesAdded(1, listOf(place, gone)) { 1L }
+    val gone = PlanPlace(placeId = uuid(8), name = "消した場所", latitude = 35.0, longitude = 139.0)
+    val version = changed.withPlacesAdded(1, listOf(place, gone)) { uuid(1) }
     var id = -10L
-    val (loaded, dropped) = base.withVersionContent(version, mapOf(7L to place.copy(name = "今の名前")), newItemId = { id-- })
+    val (loaded, dropped) = base.withVersionContent(version, mapOf(uuid(7) to place.copy(name = "今の名前")), newItemId = { uuid(id--) })
     assertEquals("鎌倉と江の島", loaded.plan.title)
     assertEquals(1, dropped)
     assertEquals(listOf("今の名前"), loaded.items.map { it.place?.name })
-    assertEquals(listOf(-10L), loaded.items.map { it.id })
+    assertEquals(listOf(uuid(-10)), loaded.items.map { it.id })
   }
 }

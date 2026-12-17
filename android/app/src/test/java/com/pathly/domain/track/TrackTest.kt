@@ -5,6 +5,8 @@ import com.pathly.domain.shared.PlaceId
 import com.pathly.domain.shared.StayPeriod
 import com.pathly.domain.shared.StopId
 import com.pathly.domain.shared.TrackId
+import com.pathly.testing.uuid
+import com.pathly.testing.version
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -19,22 +21,22 @@ class TrackTest {
   // ---- 足す ----
 
   @Test
-  fun addStop_appendsWithoutId_andReportsThePlace() {
+  fun addStop_appendsWithNewId_andReportsThePlace() {
     val track = testTrack()
-    track.addStop(PlaceId(5), StayPeriod(at(10), at(20)), Note.of(" メモ "), at(30))
+    track.addStop(PlaceId(uuid(5)), StayPeriod(at(10), at(20)), Note.of(" メモ "), at(30))
 
     val stop = track.stops.single()
-    assertNull("保存すると id が付く", stop.id)
-    assertEquals(PlaceId(5), stop.placeId)
+    assertEquals("足すときに id を振る（→ adr/0077）", 7, stop.id.value.version)
+    assertEquals(PlaceId(uuid(5)), stop.placeId)
     assertEquals("メモ", stop.note?.value)
-    assertEquals(listOf(StopsChanged(setOf(PlaceId(5)))), track.events())
+    assertEquals(listOf(StopsChanged(setOf(PlaceId(uuid(5))))), track.events())
   }
 
   @Test
   fun addStop_sameArrivalAndDeparture_isAllowed() {
     // 押してすぐ離れた「今ここを立ち寄り」（→ docs/specs/stops.md）。
     val track = testTrack()
-    track.addStop(PlaceId(5), StayPeriod(at(10), at(10)), null, at(10))
+    track.addStop(PlaceId(uuid(5)), StayPeriod(at(10), at(10)), null, at(10))
     assertEquals(1, track.stops.size)
   }
 
@@ -42,19 +44,19 @@ class TrackTest {
 
   @Test
   fun removeStops_removesOnlyGivenIds_andReportsTheirPlaces() {
-    val track = testTrack(stops = listOf(testStop(1, 10, 0), testStop(2, 20, 30), testStop(3, 20, 60)))
+    val track = testTrack(stops = listOf(testStop(uuid(1), uuid(10), 0), testStop(uuid(2), uuid(20), 30), testStop(uuid(3), uuid(20), 60)))
 
-    val removed = track.removeStops(listOf(StopId(1), StopId(2), StopId(99)))
+    val removed = track.removeStops(listOf(StopId(uuid(1)), StopId(uuid(2)), StopId(uuid(99))))
 
-    assertEquals(listOf(StopId(1), StopId(2)), removed.map { it.id })
-    assertEquals(listOf(StopId(3)), track.stops.map { it.id })
-    assertEquals(listOf(StopsChanged(setOf(PlaceId(10), PlaceId(20)))), track.events())
+    assertEquals(listOf(StopId(uuid(1)), StopId(uuid(2))), removed.map { it.id })
+    assertEquals(listOf(StopId(uuid(3))), track.stops.map { it.id })
+    assertEquals(listOf(StopsChanged(setOf(PlaceId(uuid(10)), PlaceId(uuid(20))))), track.events())
   }
 
   @Test
   fun removeStops_unknownIds_changesNothing() {
-    val track = testTrack(stops = listOf(testStop(1, 10, 0)))
-    assertTrue(track.removeStops(listOf(StopId(99))).isEmpty())
+    val track = testTrack(stops = listOf(testStop(uuid(1), uuid(10), 0)))
+    assertTrue(track.removeStops(listOf(StopId(uuid(99)))).isEmpty())
     assertEquals(1, track.stops.size)
     assertTrue(track.events().isEmpty())
   }
@@ -65,42 +67,42 @@ class TrackTest {
   fun mergeStops_keepsEarliest_coversWholeRange_andJoinsNotesInArrivalOrder() {
     val track = testTrack(
       stops = listOf(
-        testStop(2, 10, arrivalMin = 30, departureMin = 50, note = "後"),
-        testStop(1, 10, arrivalMin = 0, departureMin = 20, note = "先"),
-        testStop(3, 10, arrivalMin = 40, departureMin = 45),
+        testStop(uuid(2), uuid(10), arrivalMin = 30, departureMin = 50, note = "後"),
+        testStop(uuid(1), uuid(10), arrivalMin = 0, departureMin = 20, note = "先"),
+        testStop(uuid(3), uuid(10), arrivalMin = 40, departureMin = 45),
       ),
     )
 
-    val merge = track.mergeStops(listOf(StopId(1), StopId(2), StopId(3)))!!
+    val merge = track.mergeStops(listOf(StopId(uuid(1)), StopId(uuid(2)), StopId(uuid(3))))!!
 
-    assertEquals(StopId(1), merge.survivorId)
-    assertEquals(setOf(StopId(2), StopId(3)), merge.absorbedIds)
+    assertEquals(StopId(uuid(1)), merge.survivorId)
+    assertEquals(setOf(StopId(uuid(2)), StopId(uuid(3))), merge.absorbedIds)
     assertEquals(3, merge.count)
     val survivor = track.stops.single()
     assertEquals(StayPeriod(at(0), at(50)), survivor.period)
     assertEquals("先\n後", survivor.note?.value)
-    assertEquals(listOf(StopsChanged(setOf(PlaceId(10)))), track.events())
+    assertEquals(listOf(StopsChanged(setOf(PlaceId(uuid(10))))), track.events())
   }
 
   @Test
   fun mergeStops_differentPlaces_isRefused() {
-    val track = testTrack(stops = listOf(testStop(1, 10, 0), testStop(2, 20, 30)))
-    assertNull(track.mergeStops(listOf(StopId(1), StopId(2))))
+    val track = testTrack(stops = listOf(testStop(uuid(1), uuid(10), 0), testStop(uuid(2), uuid(20), 30)))
+    assertNull(track.mergeStops(listOf(StopId(uuid(1)), StopId(uuid(2)))))
     assertEquals(2, track.stops.size)
     assertTrue(track.events().isEmpty())
   }
 
   @Test
   fun mergeStops_singleStop_isRefused() {
-    val track = testTrack(stops = listOf(testStop(1, 10, 0), testStop(2, 10, 30)))
-    assertNull(track.mergeStops(listOf(StopId(1))))
+    val track = testTrack(stops = listOf(testStop(uuid(1), uuid(10), 0), testStop(uuid(2), uuid(10), 30)))
+    assertNull(track.mergeStops(listOf(StopId(uuid(1)))))
     assertTrue(track.events().isEmpty())
   }
 
   @Test
   fun mergeStops_withIdNotOnThisTrack_isRefused() {
-    val track = testTrack(stops = listOf(testStop(1, 10, 0), testStop(2, 10, 30)))
-    assertNull(track.mergeStops(listOf(StopId(1), StopId(2), StopId(99))))
+    val track = testTrack(stops = listOf(testStop(uuid(1), uuid(10), 0), testStop(uuid(2), uuid(10), 30)))
+    assertNull(track.mergeStops(listOf(StopId(uuid(1)), StopId(uuid(2)), StopId(uuid(99)))))
     assertEquals(2, track.stops.size)
     assertTrue(track.events().isEmpty())
   }
@@ -109,37 +111,37 @@ class TrackTest {
 
   @Test
   fun reassignStop_reportsBothOldAndNewPlace() {
-    val track = testTrack(stops = listOf(testStop(1, 10, 0)))
+    val track = testTrack(stops = listOf(testStop(uuid(1), uuid(10), 0)))
 
-    assertEquals(PlaceId(10), track.reassignStop(StopId(1), PlaceId(20)))
+    assertEquals(PlaceId(uuid(10)), track.reassignStop(StopId(uuid(1)), PlaceId(uuid(20))))
 
-    assertEquals(PlaceId(20), track.stops.single().placeId)
-    assertEquals(listOf(StopsChanged(setOf(PlaceId(10), PlaceId(20)))), track.events())
+    assertEquals(PlaceId(uuid(20)), track.stops.single().placeId)
+    assertEquals(listOf(StopsChanged(setOf(PlaceId(uuid(10)), PlaceId(uuid(20))))), track.events())
   }
 
   @Test
   fun reassignStop_samePlace_isNoOp() {
-    val track = testTrack(stops = listOf(testStop(1, 10, 0)))
-    assertNull(track.reassignStop(StopId(1), PlaceId(10)))
+    val track = testTrack(stops = listOf(testStop(uuid(1), uuid(10), 0)))
+    assertNull(track.reassignStop(StopId(uuid(1)), PlaceId(uuid(10))))
     assertTrue(track.events().isEmpty())
   }
 
   @Test
   fun changeStopPeriod_rewritesOnlyThatStop_andReportsThePlace() {
-    val track = testTrack(stops = listOf(testStop(1, 10, 0), testStop(2, 20, 30)))
+    val track = testTrack(stops = listOf(testStop(uuid(1), uuid(10), 0), testStop(uuid(2), uuid(20), 30)))
 
-    track.changeStopPeriod(StopId(2), StayPeriod(at(25), at(70)))
+    track.changeStopPeriod(StopId(uuid(2)), StayPeriod(at(25), at(70)))
 
-    assertEquals(StayPeriod(at(25), at(70)), track.stops.first { it.id == StopId(2) }.period)
-    assertEquals(StayPeriod(at(0), at(10)), track.stops.first { it.id == StopId(1) }.period)
-    assertEquals(listOf(StopsChanged(setOf(PlaceId(20)))), track.events())
+    assertEquals(StayPeriod(at(25), at(70)), track.stops.first { it.id == StopId(uuid(2)) }.period)
+    assertEquals(StayPeriod(at(0), at(10)), track.stops.first { it.id == StopId(uuid(1)) }.period)
+    assertEquals(listOf(StopsChanged(setOf(PlaceId(uuid(20))))), track.events())
   }
 
   @Test
   fun editStopNote_doesNotReportStopsChanged() {
     // メモは立ち寄りの事実（どこにいつ着いたか）を変えないので、行きたいの見直しは要らない。
-    val track = testTrack(stops = listOf(testStop(1, 10, 0)))
-    track.editStopNote(StopId(1), Note.of("  夕飯  "))
+    val track = testTrack(stops = listOf(testStop(uuid(1), uuid(10), 0)))
+    track.editStopNote(StopId(uuid(1)), Note.of("  夕飯  "))
     assertEquals("夕飯", track.stops.single().note?.value)
     assertTrue(track.events().isEmpty())
   }
@@ -154,7 +156,7 @@ class TrackTest {
     track.rename("   ", at(2))
     assertNull(track.name)
     assertEquals(at(2), track.updatedAt)
-    assertEquals(listOf(TrackEdited(TrackId(1)), TrackEdited(TrackId(1))), track.events())
+    assertEquals(listOf(TrackEdited(TrackId(uuid(1))), TrackEdited(TrackId(uuid(1)))), track.events())
   }
 
   @Test
@@ -171,14 +173,14 @@ class TrackTest {
     track.changeFavorite(true, at(1))
     track.changeFavorite(true, at(2))
     assertTrue(track.favorite)
-    assertEquals(listOf(TrackEdited(TrackId(1))), track.events())
+    assertEquals(listOf(TrackEdited(TrackId(uuid(1)))), track.events())
   }
 
   @Test
   fun start_thenFinish_closesOnce() {
     val track = Track.start(T0)
     assertTrue(track.recording)
-    assertNull(track.id)
+    assertEquals("始めるときに id を振る（→ adr/0077）", 7, track.id.value.version)
 
     val saved = testTrack(recording = true)
     saved.finish(at(90), at(91))
@@ -186,7 +188,7 @@ class TrackTest {
 
     assertFalse(saved.recording)
     assertEquals("2 回目は何もしない", at(90), saved.endTime)
-    assertEquals(listOf(TrackFinalized(TrackId(1))), saved.events())
+    assertEquals(listOf(TrackFinalized(TrackId(uuid(1)))), saved.events())
   }
 
   @Test
@@ -199,30 +201,30 @@ class TrackTest {
 
   @Test
   fun delete_reportsPlacesAndStopsThatGoAway() {
-    val track = testTrack(stops = listOf(testStop(1, 10, 0), testStop(2, 20, 30), testStop(3, 10, 60)))
+    val track = testTrack(stops = listOf(testStop(uuid(1), uuid(10), 0), testStop(uuid(2), uuid(20), 30), testStop(uuid(3), uuid(10), 60)))
     track.delete()
     assertEquals(
-      listOf(TrackDeleted(TrackId(1), setOf(PlaceId(10), PlaceId(20)), setOf(StopId(1), StopId(2), StopId(3)))),
+      listOf(TrackDeleted(TrackId(uuid(1)), setOf(PlaceId(uuid(10)), PlaceId(uuid(20))), setOf(StopId(uuid(1)), StopId(uuid(2)), StopId(uuid(3))))),
       track.events(),
     )
   }
 
   @Test
   fun repointPlace_movesStopsAndReportsOnlyTheRemainingPlace() {
-    val track = testTrack(stops = listOf(testStop(1, 10, arrivalMin = 90), testStop(2, 20, arrivalMin = 120), testStop(3, 10, arrivalMin = 150)))
+    val track = testTrack(stops = listOf(testStop(uuid(1), uuid(10), arrivalMin = 90), testStop(uuid(2), uuid(20), arrivalMin = 120), testStop(uuid(3), uuid(10), arrivalMin = 150)))
 
-    assertEquals(listOf(StopId(1), StopId(3)), track.repointPlace(PlaceId(10), PlaceId(30)))
+    assertEquals(listOf(StopId(uuid(1)), StopId(uuid(3))), track.repointPlace(PlaceId(uuid(10)), PlaceId(uuid(30))))
 
-    assertEquals(listOf(PlaceId(30), PlaceId(20), PlaceId(30)), track.stops.map { it.placeId })
+    assertEquals(listOf(PlaceId(uuid(30)), PlaceId(uuid(20)), PlaceId(uuid(30))), track.stops.map { it.placeId })
     // 消える場所は見直し・回収の対象にしない（もう消える）。
-    assertEquals(listOf(StopsChanged(setOf(PlaceId(30)))), track.events())
+    assertEquals(listOf(StopsChanged(setOf(PlaceId(uuid(30))))), track.events())
   }
 
   @Test
   fun repointPlace_withoutStopsAtThePlace_isNoOp() {
-    val track = testTrack(stops = listOf(testStop(1, 20, arrivalMin = 90)))
-    assertTrue(track.repointPlace(PlaceId(10), PlaceId(30)).isEmpty())
-    assertTrue(track.repointPlace(PlaceId(20), PlaceId(20)).isEmpty())
+    val track = testTrack(stops = listOf(testStop(uuid(1), uuid(20), arrivalMin = 90)))
+    assertTrue(track.repointPlace(PlaceId(uuid(10)), PlaceId(uuid(30))).isEmpty())
+    assertTrue(track.repointPlace(PlaceId(uuid(20)), PlaceId(uuid(20))).isEmpty())
     assertTrue(track.events().isEmpty())
   }
 }

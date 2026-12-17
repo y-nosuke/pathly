@@ -2,10 +2,13 @@ package com.pathly.presentation.places
 
 import com.pathly.domain.query.PlaceListItem
 import com.pathly.domain.query.PlaceView
+import com.pathly.testing.n
+import com.pathly.testing.uuid
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Test
 import java.util.Date
+import kotlin.uuid.Uuid
 
 class PlacesStatisticsTest {
 
@@ -14,17 +17,17 @@ class PlacesStatisticsTest {
     val stats = PlacesStatistics.of(
       listOf(
         // 立ち寄りの記録で訪問済み。
-        item(id = 1, visitCount = 2),
+        item(id = uuid(1), visitCount = 2),
         // 手で訪問済みにした。
-        item(id = 2, markedVisited = true),
+        item(id = uuid(2), markedVisited = true),
         // いま行きたい（まだ行っていない）。
-        item(id = 3, wishlisted = true),
+        item(id = uuid(3), wishlisted = true),
         // 行きたいで行った（行きたいは外れている）。
-        item(id = 4, visitCount = 1, fulfilledWishCount = 1),
+        item(id = uuid(4), visitCount = 1, fulfilledWishCount = 1),
         // 行きたいで行った後に入れ直した。分母にも分子にも 1 つとして入る。
-        item(id = 5, visitCount = 3, fulfilledWishCount = 2, wishlisted = true),
+        item(id = uuid(5), visitCount = 3, fulfilledWishCount = 2, wishlisted = true),
         // 何もない。
-        item(id = 6),
+        item(id = uuid(6)),
       ),
     )
 
@@ -42,7 +45,7 @@ class PlacesStatisticsTest {
   // 行きたいにした場所が無ければ、割合は出さない（0 で割らない）。
   @Test
   fun noWishes_hasNoPercent() {
-    val stats = PlacesStatistics.of(listOf(item(id = 1, visitCount = 1)))
+    val stats = PlacesStatistics.of(listOf(item(id = uuid(1), visitCount = 1)))
 
     assertNull(stats.fulfilledPercent)
   }
@@ -56,7 +59,7 @@ class PlacesStatisticsTest {
   @Test
   fun stateStatistics_countsOnlyVisibleItems() {
     val state = PlacesState(
-      items = listOf(item(id = 1, visitCount = 1), item(id = 2, wishlisted = true), item(id = 3)),
+      items = listOf(item(id = uuid(1), visitCount = 1), item(id = uuid(2), wishlisted = true), item(id = uuid(3))),
       visitedFilter = VisitedFilter.UNVISITED,
     )
 
@@ -74,7 +77,7 @@ class PlacesStatisticsTest {
   }
 
   private fun item(
-    id: Long,
+    id: Uuid,
     visitCount: Int = 0,
     markedVisited: Boolean = false,
     wishlisted: Boolean = false,
@@ -82,7 +85,7 @@ class PlacesStatisticsTest {
   ) = PlaceListItem(
     place = PlaceView(
       id = id,
-      name = "場所$id",
+      name = "場所${id.n}",
       latitude = 35.0,
       longitude = 139.0,
       note = null,
@@ -90,12 +93,12 @@ class PlacesStatisticsTest {
       googleAddress = null,
       category = null,
       googlePlaceId = null,
-      createdAt = Date(id),
-      updatedAt = Date(id),
+      createdAt = Date(id.n),
+      updatedAt = Date(id.n),
     ),
     wishlistId = if (wishlisted) id else null,
     priority = null,
-    markedVisitedAt = if (markedVisited) Date(id) else null,
+    markedVisitedAt = if (markedVisited) Date(id.n) else null,
     visitCount = visitCount,
     fulfilledWishCount = fulfilledWishCount,
   )

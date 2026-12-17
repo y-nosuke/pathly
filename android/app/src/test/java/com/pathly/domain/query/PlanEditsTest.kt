@@ -1,5 +1,7 @@
 package com.pathly.domain.query
 
+import com.pathly.testing.n
+import com.pathly.testing.uuid
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertSame
@@ -7,30 +9,31 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.time.LocalDate
 import java.util.Date
+import kotlin.uuid.Uuid
 
 class PlanEditsTest {
 
-  private fun place(id: Long) = PlanPlace(id, "場所$id", 35.0, 135.0)
+  private fun place(id: Uuid) = PlanPlace(id, "場所${id.n}", 35.0, 135.0)
 
-  private fun item(id: Long, day: Int, position: Int, placeId: Long? = id) = PlanItemView(
+  private fun item(id: Uuid, day: Int, position: Int, placeId: Uuid? = id) = PlanItemView(
     id = id,
-    planId = 1,
+    planId = uuid(1),
     dayIndex = day,
     position = position,
     place = placeId?.let { place(it) },
-    title = if (placeId == null) "メモ$id" else null,
+    title = if (placeId == null) "メモ${id.n}" else null,
     note = null,
     plannedTime = null,
     stayMinutes = null,
   )
 
-  private fun plan(days: Int, vararg items: PlanItemView) = PlanDetail(PlanView(1, "計画", null, null, days, Date(0), Date(0)), items.toList())
+  private fun plan(days: Int, vararg items: PlanItemView) = PlanDetail(PlanView(uuid(1), "計画", null, null, days, Date(0), Date(0)), items.toList())
 
-  private fun PlanDetail.layout(): List<Pair<Long, Int>> = items.map { it.id to it.dayIndex }
+  private fun PlanDetail.layout(): List<Pair<Long, Int>> = items.map { it.id.n to it.dayIndex }
 
   @Test
   fun withDates_shrinkingMovesRowsOfRemovedDaysToTheEndOfTheLastDay() {
-    val detail = plan(3, item(1, 1, 0), item(2, 2, 0), item(3, 3, 0), item(4, 3, 1))
+    val detail = plan(3, item(uuid(1), 1, 0), item(uuid(2), 2, 0), item(uuid(3), 3, 0), item(uuid(4), 3, 1))
 
     val shrunk = detail.withDates(LocalDate.of(2026, 11, 30), 2)
 
@@ -42,7 +45,7 @@ class PlanEditsTest {
 
   @Test
   fun withDayRemoved_movesTheRowsToTheEndOfThePreviousDay_andShiftsLaterDays() {
-    val detail = plan(3, item(1, 1, 0), item(2, 2, 0), item(3, 2, 1), item(4, 3, 0))
+    val detail = plan(3, item(uuid(1), 1, 0), item(uuid(2), 2, 0), item(uuid(3), 2, 1), item(uuid(4), 3, 0))
 
     val removed = detail.withDayRemoved(2)
 
@@ -52,7 +55,7 @@ class PlanEditsTest {
 
   @Test
   fun withDayRemoved_firstDay_movesTheRowsToTheStartOfTheNextDay() {
-    val detail = plan(3, item(1, 1, 0), item(2, 2, 0), item(3, 3, 0))
+    val detail = plan(3, item(uuid(1), 1, 0), item(uuid(2), 2, 0), item(uuid(3), 3, 0))
 
     val removed = detail.withDayRemoved(1)
 
@@ -62,7 +65,7 @@ class PlanEditsTest {
 
   @Test
   fun withDayRemoved_dayTrip_isNotRemoved() {
-    val detail = plan(1, item(1, 1, 0))
+    val detail = plan(1, item(uuid(1), 1, 0))
 
     assertEquals(detail, detail.withDayRemoved(1))
   }
@@ -70,41 +73,41 @@ class PlanEditsTest {
   @Test
   fun withPlacesAdded_andMemo_goToTheEndOfTheDay() {
     var next = -1L
-    val detail = plan(2, item(1, 1, 0), item(2, 2, 0))
-      .withPlacesAdded(1, listOf(place(10), place(11))) { next-- }
-      .withMemoAdded(1, "昼食", 720, " ", id = -9)
+    val detail = plan(2, item(uuid(1), 1, 0), item(uuid(2), 2, 0))
+      .withPlacesAdded(1, listOf(place(uuid(10)), place(uuid(11)))) { uuid(next--) }
+      .withMemoAdded(1, "昼食", 720, " ", id = uuid(-9))
 
     assertEquals(listOf(1L to 1, -1L to 1, -2L to 1, -9L to 1, 2L to 2), detail.layout())
-    val memo = detail.items.first { it.id == -9L }
+    val memo = detail.items.first { it.id == uuid(-9) }
     assertEquals(720, memo.plannedTime)
     assertEquals("空のメモは持たない", null, memo.note)
   }
 
   @Test
   fun withOrder_movesRowsAcrossDays() {
-    val detail = plan(2, item(1, 1, 0), item(2, 1, 1), item(3, 2, 0))
+    val detail = plan(2, item(uuid(1), 1, 0), item(uuid(2), 1, 1), item(uuid(3), 2, 0))
 
-    val reordered = detail.withOrder(listOf(1L to 1, 3L to 1, 2L to 2))
+    val reordered = detail.withOrder(listOf(uuid(1) to 1, uuid(3) to 1, uuid(2) to 2))
 
     assertEquals(listOf(1L to 1, 3L to 1, 2L to 2), reordered.layout())
   }
 
   @Test
   fun withItemRemoved_dropsOnlyThatRow_andUnknownIdChangesNothing() {
-    val detail = plan(1, item(1, 1, 0), item(2, 1, 1), item(3, 1, 2))
+    val detail = plan(1, item(uuid(1), 1, 0), item(uuid(2), 1, 1), item(uuid(3), 1, 2))
 
-    val removed = detail.withItemRemoved(2)
-    assertEquals(listOf(1L, 3L), removed.items.map { it.id })
+    val removed = detail.withItemRemoved(uuid(2))
+    assertEquals(listOf(uuid(1), uuid(3)), removed.items.map { it.id })
     assertEquals(listOf(0, 1), removed.items.map { it.position })
 
-    assertSame(detail, detail.withItemRemoved(99))
+    assertSame(detail, detail.withItemRemoved(uuid(99)))
   }
 
   @Test
   fun withItemUpdated_keepsPlaceRowsNamedByThePlace_andDepartureIsArrivalPlusStay() {
-    val detail = plan(1, item(1, 1, 0), item(2, 1, 1, placeId = null))
-      .withItemUpdated(1, title = "無視される", plannedTime = 600, stayMinutes = 90, note = null)
-      .withItemUpdated(2, title = "夕食", plannedTime = 1080, stayMinutes = 30, note = "予約")
+    val detail = plan(1, item(uuid(1), 1, 0), item(uuid(2), 1, 1, placeId = null))
+      .withItemUpdated(uuid(1), title = "無視される", plannedTime = 600, stayMinutes = 90, note = null)
+      .withItemUpdated(uuid(2), title = "夕食", plannedTime = 1080, stayMinutes = 30, note = "予約")
 
     val (placeRow, memoRow) = detail.items
     assertEquals("場所1", placeRow.label)
@@ -115,9 +118,9 @@ class PlanEditsTest {
 
   @Test
   fun sameContentAs_ignoresIdsButNotOrder() {
-    val a = plan(1, item(1, 1, 0), item(2, 1, 1))
-    val sameButOtherIds = plan(1, item(1, 1, 0).copy(id = -5), item(2, 1, 1).copy(id = -6))
-    val reordered = a.withOrder(listOf(2L to 1, 1L to 1))
+    val a = plan(1, item(uuid(1), 1, 0), item(uuid(2), 1, 1))
+    val sameButOtherIds = plan(1, item(uuid(1), 1, 0).copy(id = uuid(-5)), item(uuid(2), 1, 1).copy(id = uuid(-6)))
+    val reordered = a.withOrder(listOf(uuid(2) to 1, uuid(1) to 1))
 
     assertTrue(a.sameContentAs(sameButOtherIds))
     assertFalse(a.sameContentAs(reordered))

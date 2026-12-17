@@ -1,6 +1,7 @@
 package com.pathly.domain.shared
 
 import com.pathly.domain.query.TrackView
+import com.pathly.testing.uuid
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -15,7 +16,7 @@ class TrackSegmentsTest {
 
   private fun point(timeSec: Long, lat: Double = 35.0, lon: Double = 139.0): GpsPoint = GpsPoint(
     id = timeSec,
-    trackId = 1L,
+    trackId = uuid(1),
     latitude = lat,
     longitude = lon,
     altitude = null,
@@ -27,7 +28,7 @@ class TrackSegmentsTest {
   )
 
   private fun track(points: List<GpsPoint>): TrackView = TrackView(
-    id = 1L,
+    id = uuid(1),
     startTime = Date(0L),
     endTime = null,
     isActive = false,

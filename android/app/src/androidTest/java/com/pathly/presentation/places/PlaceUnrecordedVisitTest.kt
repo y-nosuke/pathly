@@ -18,6 +18,7 @@ import com.pathly.domain.place.Priority
 import com.pathly.domain.query.PlaceListItem
 import com.pathly.domain.query.PlaceView
 import com.pathly.domain.usecase.UnrecordedVisit
+import com.pathly.testing.uuid
 import com.pathly.ui.theme.PathlyAndroidTheme
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -161,7 +162,7 @@ class PlaceUnrecordedVisitTest {
               current = if (edits.unrecordedVisit != null) {
                 current.copy(wishlistId = null, priority = null, markedVisitedAt = Date(0), fulfilledWishCount = 1)
               } else {
-                current.copy(wishlistId = if (edits.wishlist) 10 else null, priority = if (edits.wishlist) edits.priority else null)
+                current.copy(wishlistId = if (edits.wishlist) uuid(10) else null, priority = if (edits.wishlist) edits.priority else null)
               }
               onDone(PlaceSaveOutcome.Saved)
             },
@@ -215,7 +216,7 @@ class PlaceUnrecordedVisitTest {
   /** いま行きたい（優先度は高）で、立ち寄りも訪問済みの印も無い場所。 */
   private fun wishedItem() = PlaceListItem(
     place = PlaceView(
-      id = 1,
+      id = uuid(1),
       name = null,
       latitude = 35.32,
       longitude = 139.55,
@@ -227,7 +228,7 @@ class PlaceUnrecordedVisitTest {
       createdAt = Date(0),
       updatedAt = Date(0),
     ),
-    wishlistId = 10,
+    wishlistId = uuid(10),
     priority = Priority.HIGH,
     markedVisitedAt = null,
     visitCount = 0,

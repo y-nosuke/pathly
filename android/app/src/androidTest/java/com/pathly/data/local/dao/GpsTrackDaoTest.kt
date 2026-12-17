@@ -62,7 +62,7 @@ class GpsTrackDaoTest {
     )
 
     // When
-    val trackId = gpsTrackDao.insertTrack(track)
+    val trackId = track.also { gpsTrackDao.insertTrack(it) }.id
     val retrievedTrack = gpsTrackDao.getTrackById(trackId)
 
     // Then
@@ -103,8 +103,8 @@ class GpsTrackDaoTest {
       updatedAt = startTime2,
     )
 
-    val trackId1 = gpsTrackDao.insertTrack(track1)
-    val trackId2 = gpsTrackDao.insertTrack(track2)
+    val trackId1 = track1.also { gpsTrackDao.insertTrack(it) }.id
+    val trackId2 = track2.also { gpsTrackDao.insertTrack(it) }.id
 
     // Add GPS points for each track
     val point1 = GpsPointEntity(
@@ -200,7 +200,7 @@ class GpsTrackDaoTest {
     )
 
     gpsTrackDao.insertTrack(inactiveTrack)
-    val activeTrackId = gpsTrackDao.insertTrack(activeTrack)
+    val activeTrackId = activeTrack.also { gpsTrackDao.insertTrack(it) }.id
 
     // When
     val retrievedActiveTrack = gpsTrackDao.getActiveTrack()
@@ -223,7 +223,7 @@ class GpsTrackDaoTest {
       updatedAt = Date(),
     )
 
-    val trackId = gpsTrackDao.insertTrack(track)
+    val trackId = track.also { gpsTrackDao.insertTrack(it) }.id
 
     val point = GpsPointEntity(
       trackId = trackId,
@@ -271,7 +271,7 @@ class GpsTrackDaoTest {
     )
 
     gpsTrackDao.insertTrack(track1)
-    val track2Id = gpsTrackDao.insertTrack(track2)
+    val track2Id = track2.also { gpsTrackDao.insertTrack(it) }.id
 
     // When
     val activeTrack = gpsTrackDao.getActiveTrack()

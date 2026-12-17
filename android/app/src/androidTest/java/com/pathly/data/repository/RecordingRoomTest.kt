@@ -16,6 +16,7 @@ import com.pathly.domain.shared.PlaceId
 import com.pathly.domain.shared.StayPeriod
 import com.pathly.domain.shared.TrackId
 import com.pathly.domain.usecase.DeletePlaceUseCase
+import com.pathly.testing.uuid
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.first
@@ -34,6 +35,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import java.time.Instant
 import java.util.Date
+import kotlin.uuid.Uuid
 
 /**
  * 記録中の集約（`recordings`）を本物の Room で確かめる（→ adr/0072）: 保存と読み、Unit of Work の失敗で戻ること、
@@ -59,11 +61,11 @@ class RecordingRoomTest {
     database.close()
   }
 
-  private suspend fun insertPlace(name: String? = null): Long = database.placeAggregateDao().insertPlace(PlaceEntity(name = name, latitude = 35.0, longitude = 139.0))
+  private suspend fun insertPlace(name: String? = null): Uuid = PlaceEntity(name = name, latitude = 35.0, longitude = 139.0).also { database.placeAggregateDao().insertPlace(it) }.id
 
   private fun point(lat: Double, lon: Double, timeSec: Long) = GpsPoint(
     id = 0L,
-    trackId = 0L,
+    trackId = uuid(0),
     latitude = lat,
     longitude = lon,
     altitude = null,

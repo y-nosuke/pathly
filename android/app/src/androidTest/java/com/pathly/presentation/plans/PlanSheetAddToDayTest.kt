@@ -14,6 +14,7 @@ import com.pathly.domain.query.PlanDetail
 import com.pathly.domain.query.newPlanDetail
 import com.pathly.domain.query.withDates
 import com.pathly.domain.query.withMemoAdded
+import com.pathly.testing.uuid
 import com.pathly.ui.theme.PathlyAndroidTheme
 import org.junit.Assert.assertEquals
 import org.junit.Rule
@@ -64,7 +65,7 @@ class PlanSheetAddToDayTest {
 
   @Test
   fun eachDayHasItsOwnAdd_andTheMenuAddsToThatDay() {
-    setSheet(newPlanDetail("鎌倉と江の島", Date(0)).withDates(null, 3).withMemoAdded(1, "昼食", null, null, id = 1))
+    setSheet(newPlanDetail("鎌倉と江の島", Date(0)).withDates(null, 3).withMemoAdded(1, "昼食", null, null, id = uuid(1)))
 
     pressAdd(1, "登録済みの場所から選ぶ")
     pressAdd(2, "検索して足す")
@@ -84,7 +85,7 @@ class PlanSheetAddToDayTest {
 
   @Test
   fun dayTrip_hasOneAddAtTheEnd_andNoTopButtons() {
-    setSheet(newPlanDetail("鎌倉散歩", Date(0)).withMemoAdded(1, "昼食", null, null, id = 1))
+    setSheet(newPlanDetail("鎌倉散歩", Date(0)).withMemoAdded(1, "昼食", null, null, id = uuid(1)))
 
     composeTestRule.onNodeWithTag("planAddToDay1").assertIsDisplayed()
     composeTestRule.onNodeWithTag("planAddToDay2").assertDoesNotExist()

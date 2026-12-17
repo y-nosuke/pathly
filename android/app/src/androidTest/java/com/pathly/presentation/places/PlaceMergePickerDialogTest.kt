@@ -10,12 +10,14 @@ import com.pathly.domain.query.PlaceView
 import com.pathly.domain.query.PlaceWithDistance
 import com.pathly.domain.query.RegisteredPlace
 import com.pathly.domain.query.SameFacilityPlace
+import com.pathly.testing.uuid
 import com.pathly.ui.theme.PathlyAndroidTheme
 import org.junit.Assert.assertEquals
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import java.util.Date
+import kotlin.uuid.Uuid
 
 /** 「ほかの場所とまとめる」（→ docs/specs/places.md の「手で場所をまとめる」）。 */
 @RunWith(AndroidJUnit4::class)
@@ -24,8 +26,8 @@ class PlaceMergePickerDialogTest {
   @get:Rule
   val composeTestRule = createComposeRule()
 
-  private val withFacility = candidate(placeId = 2, name = "道の駅みなと", distance = 42.0, hasGoogleInfo = true)
-  private val withoutFacility = candidate(placeId = 3, name = "無名の場所", distance = 5.0, hasGoogleInfo = false)
+  private val withFacility = candidate(placeId = uuid(2), name = "道の駅みなと", distance = 42.0, hasGoogleInfo = true)
+  private val withoutFacility = candidate(placeId = uuid(3), name = "無名の場所", distance = 5.0, hasGoogleInfo = false)
 
   private fun setDialog(item: PlaceListItem, onMerge: (SameFacilityPlace) -> Unit = {}) {
     composeTestRule.setContent {
@@ -47,7 +49,7 @@ class PlaceMergePickerDialogTest {
 
     composeTestRule.onNodeWithText("道の駅みなと").performClick()
 
-    assertEquals(SameFacilityPlace(2, "道の駅みなと"), merged)
+    assertEquals(SameFacilityPlace(uuid(2), "道の駅みなと"), merged)
     composeTestRule.onNodeWithText("まとめますか", substring = true).assertDoesNotExist()
   }
 
@@ -76,7 +78,7 @@ class PlaceMergePickerDialogTest {
     composeTestRule.onNodeWithText("外れます", substring = true).assertDoesNotExist()
   }
 
-  private fun candidate(placeId: Long, name: String, distance: Double, hasGoogleInfo: Boolean) = PlaceWithDistance(
+  private fun candidate(placeId: Uuid, name: String, distance: Double, hasGoogleInfo: Boolean) = PlaceWithDistance(
     place = RegisteredPlace(
       placeId = placeId,
       name = name,
@@ -89,7 +91,7 @@ class PlaceMergePickerDialogTest {
 
   private fun item(googlePlaceId: String?, name: String? = "駐車場") = PlaceListItem(
     place = PlaceView(
-      id = 1,
+      id = uuid(1),
       name = name,
       latitude = 35.0,
       longitude = 139.0,

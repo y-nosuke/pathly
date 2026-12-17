@@ -19,6 +19,8 @@ import com.pathly.domain.shared.testUnitOfWork
 import com.pathly.domain.track.FakeTrackRepository
 import com.pathly.domain.track.TrackBackedPlaceStopsQueries
 import com.pathly.domain.track.at
+import com.pathly.testing.n
+import com.pathly.testing.uuid
 import java.time.Clock
 import java.time.ZoneOffset
 
@@ -66,13 +68,13 @@ class PlaceMergeDeleteFixture(
 
   /** 場所・経路・計画・版の今の姿（取り消しで戻ったか・順番で変わらないかを比べる）。 */
   fun snapshot(): String = buildString {
-    for (id in 1L..99L) places[id]?.let { appendLine(it.describe()) }
-    for (id in 1L..9L) tracks[id]?.let { t -> appendLine("track $id: ${t.stops.map { "${it.id?.value}@${it.placeId.value}" }}") }
-    for (r in recordings.all) appendLine("recording ${r.id.value}: ${r.heldPlaces.map { it.value }}")
-    for (p in plans.all) appendLine("plan ${p.id?.value}: ${p.content.items.map { "${it.id}@${it.placeId?.value}" }} ${p.updatedAt}")
-    for (v in history.versions) appendLine("version ${v.planId.value} ${v.reason} ${v.content.items.map { it.placeId?.value }}")
+    for (id in 1L..99L) places[uuid(id)]?.let { appendLine(it.describe()) }
+    for (id in 1L..9L) tracks[uuid(id)]?.let { t -> appendLine("track $id: ${t.stops.map { "${it.id.value.n}@${it.placeId.value.n}" }}") }
+    for (r in recordings.all) appendLine("recording ${r.id.value.n}: ${r.heldPlaces.map { it.value.n }}")
+    for (p in plans.all) appendLine("plan ${p.id.value.n}: ${p.content.items.map { "${it.id.n}@${it.placeId?.value?.n}" }} ${p.updatedAt}")
+    for (v in history.versions) appendLine("version ${v.planId.value.n} ${v.reason} ${v.content.items.map { it.placeId?.value?.n }}")
   }
 
-  private fun Place.describe(): String = "place ${id.value}: $source name=${name?.value} note=${note?.value} wish=${wish?.let { "${it.priority}/${it.wishedAt}" }} " +
-    "visited=$visitedMarkedAt rounds=${fulfillments.map { "${it.stopId?.value}/${it.fulfilledAt}" }} facility=${facility?.googlePlaceId}"
+  private fun Place.describe(): String = "place ${id.value.n}: $source name=${name?.value} note=${note?.value} wish=${wish?.let { "${it.priority}/${it.wishedAt}" }} " +
+    "visited=$visitedMarkedAt rounds=${fulfillments.map { "${it.stopId?.value?.n}/${it.fulfilledAt}" }} facility=${facility?.googlePlaceId}"
 }

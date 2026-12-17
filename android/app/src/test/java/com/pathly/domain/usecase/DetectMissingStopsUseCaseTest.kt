@@ -17,6 +17,7 @@ import com.pathly.domain.track.FakeTrackRepository
 import com.pathly.domain.track.Stop
 import com.pathly.domain.track.testStop
 import com.pathly.domain.track.testTrack
+import com.pathly.testing.uuid
 import io.mockk.coEvery
 import io.mockk.coVerify
 import io.mockk.mockk
@@ -47,7 +48,7 @@ class DetectMissingStopsUseCaseTest {
 
   private fun sp(lat: Double, lon: Double, timeSec: Long) = GpsPoint(
     id = 0L,
-    trackId = 1L,
+    trackId = uuid(1),
     latitude = lat,
     longitude = lon,
     altitude = null,
@@ -77,11 +78,11 @@ class DetectMissingStopsUseCaseTest {
   )
 
   private fun givenTrack(smoothed: List<GpsPoint>, stops: List<Stop> = emptyList(), recording: Boolean = false) {
-    tracks.put(testTrack(id = 1L, stops = stops, recording = recording))
-    points.smoothedPoints[TrackId(1L)] = smoothed.toMutableList()
+    tracks.put(testTrack(id = uuid(1), stops = stops, recording = recording))
+    points.smoothedPoints[TrackId(uuid(1))] = smoothed.toMutableList()
   }
 
-  private fun stopBetween(arrivalSec: Long, departureSec: Long) = testStop(id = 1L, placeId = 10L, arrivalMin = 0).copy(
+  private fun stopBetween(arrivalSec: Long, departureSec: Long) = testStop(id = uuid(1), placeId = uuid(10), arrivalMin = 0).copy(
     period = StayPeriod(Instant.ofEpochSecond(arrivalSec), Instant.ofEpochSecond(departureSec)),
   )
 
@@ -91,9 +92,9 @@ class DetectMissingStopsUseCaseTest {
   fun whileRecording_capsAtBoundary_offersPastExcludesTail() = runTest {
     givenTrack(twoClustersDwellingAtTail(), recording = true)
     // 記録中の検出がクラスタ A（0-240s）を確定し、到達点を A の出発（240s）まで進めた（B は滞在中）。
-    recordings.put(Recording(TrackId(1L), detectionBoundary = Instant.ofEpochSecond(240), detectedStay = null, manualStay = null))
+    recordings.put(Recording(TrackId(uuid(1)), detectionBoundary = Instant.ofEpochSecond(240), detectedStay = null, manualStay = null))
 
-    val candidates = useCase(1L)
+    val candidates = useCase(uuid(1))
 
     assertEquals(1, candidates.size)
     assertEquals(Date(0L), candidates[0].detected.arrivalTime)
@@ -103,16 +104,16 @@ class DetectMissingStopsUseCaseTest {
   @Test
   fun whileRecording_withoutBoundary_offersNothing() = runTest {
     givenTrack(twoClustersDwellingAtTail(), recording = true)
-    recordings.put(Recording.start(TrackId(1L)))
+    recordings.put(Recording.start(TrackId(uuid(1))))
 
-    assertTrue(useCase(1L).isEmpty())
+    assertTrue(useCase(uuid(1)).isEmpty())
   }
 
   @Test
   fun noExisting_returnsAllDetected_withoutWriting() = runTest {
     givenTrack(finishedVisitPoints())
 
-    val result = useCase(1L)
+    val result = useCase(uuid(1))
 
     // 一覧が空なので検出した立ち寄りがそのまま候補になる。何も書かない。
     assertEquals(1, result.size)
@@ -121,7 +122,7 @@ class DetectMissingStopsUseCaseTest {
 
   @Test
   fun unknownTrack_returnsEmpty() = runTest {
-    assertTrue(useCase(9L).isEmpty())
+    assertTrue(useCase(uuid(9)).isEmpty())
   }
 
   // Places に問い合わせている間は、書き込みのロックを持っていない（→ adr/0067。持ったまま待つと記録中の書き込みまで止まる）。
@@ -135,7 +136,7 @@ class DetectMissingStopsUseCaseTest {
       PlaceNameLookup.Result.Found(FacilityLink("gp-1", "カフェ"))
     }
 
-    val result = useCase(1L)
+    val result = useCase(uuid(1))
 
     assertEquals(true, lockWasFree)
     assertEquals("カフェ", result.single().name)
@@ -148,7 +149,7 @@ class DetectMissingStopsUseCaseTest {
       FacilityLink("gp-1", "カフェ", "住所", PlaceCategory("cafe", "カフェ・喫茶"), Coordinate(35.5, 139.5)),
     )
 
-    val result = useCase(1L).single()
+    val result = useCase(uuid(1)).single()
 
     // 候補には追加前の判断用に表示名が付く。施設の代表点も引き継ぐ。
     assertEquals("カフェ", result.name)
@@ -164,7 +165,7 @@ class DetectMissingStopsUseCaseTest {
       NamedPlace(35.0, 139.0, "自宅", null, null, null, null, null, null),
     )
 
-    val result = useCase(1L)
+    val result = useCase(uuid(1))
 
     assertEquals("自宅", result.single().name)
     coVerify(exactly = 0) { nameLookup.lookup(any()) }
@@ -175,7 +176,7 @@ class DetectMissingStopsUseCaseTest {
     givenTrack(finishedVisitPoints(), stops = listOf(stopBetween(0, 240)))
 
     // 既存の立ち寄りと時間帯が重なる候補は「一覧に有る」として除外される。
-    assertTrue(useCase(1L).isEmpty())
+    assertTrue(useCase(uuid(1)).isEmpty())
   }
 
   @Test
@@ -183,6 +184,6 @@ class DetectMissingStopsUseCaseTest {
     givenTrack(finishedVisitPoints(), stops = listOf(stopBetween(10_000, 10_100)))
 
     // 時間帯が重ならない既存があっても、取りこぼした候補は残す。
-    assertEquals(1, useCase(1L).size)
+    assertEquals(1, useCase(uuid(1)).size)
   }
 }

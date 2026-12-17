@@ -7,6 +7,7 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.pathly.data.local.PathlyDatabase
 import com.pathly.data.local.entity.GpsPointEntity
 import com.pathly.data.local.entity.GpsTrackEntity
+import com.pathly.testing.uuid
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.runTest
 import org.junit.After
@@ -19,6 +20,7 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import java.util.Date
+import kotlin.uuid.Uuid
 
 @RunWith(AndroidJUnit4::class)
 class GpsPointDaoTest {
@@ -29,7 +31,7 @@ class GpsPointDaoTest {
   private lateinit var database: PathlyDatabase
   private lateinit var gpsTrackDao: GpsTrackDao
   private lateinit var gpsPointDao: GpsPointDao
-  private var testTrackId: Long = 0
+  private var testTrackId: Uuid = Uuid.NIL
 
   @Before
   fun setup() = runTest {
@@ -51,7 +53,7 @@ class GpsPointDaoTest {
       createdAt = Date(),
       updatedAt = Date(),
     )
-    testTrackId = gpsTrackDao.insertTrack(track)
+    testTrackId = track.also { gpsTrackDao.insertTrack(it) }.id
   }
 
   @After
@@ -191,7 +193,7 @@ class GpsPointDaoTest {
   @Test
   fun getPointsByTrackIdSync_nonExistentTrack() = runTest {
     // Given
-    val nonExistentTrackId = 999L
+    val nonExistentTrackId = uuid(999)
 
     // When
     val points = gpsPointDao.getPointsByTrackIdSync(nonExistentTrackId)
@@ -210,7 +212,7 @@ class GpsPointDaoTest {
       createdAt = Date(),
       updatedAt = Date(),
     )
-    val track2Id = gpsTrackDao.insertTrack(track2)
+    val track2Id = track2.also { gpsTrackDao.insertTrack(it) }.id
 
     // Track1にポイントを追加
     val track1Point = GpsPointEntity(
@@ -276,7 +278,7 @@ class GpsPointDaoTest {
   fun foreignKeyConstraint_invalidTrackId() = runTest {
     // Given - 存在しないトラックIDを参照するポイント
     val invalidPoint = GpsPointEntity(
-      trackId = 999L, // 存在しないトラックID
+      trackId = uuid(999), // 存在しないトラックID
       latitude = 35.6762,
       longitude = 139.6503,
       accuracy = 10f,

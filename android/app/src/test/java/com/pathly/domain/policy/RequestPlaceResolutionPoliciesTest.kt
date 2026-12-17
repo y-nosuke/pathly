@@ -17,10 +17,12 @@ import com.pathly.domain.shared.StopId
 import com.pathly.domain.shared.TrackId
 import com.pathly.domain.shared.testUnitOfWork
 import com.pathly.domain.track.StopsChanged
+import com.pathly.testing.uuid
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Test
 import java.time.Instant
+import kotlin.uuid.Uuid
 
 /**
  * 名前・地域を後で引くよう積むポリシー（→ docs/specs/stops.md の「名前が付く条件」・adr/0014・adr/0029・adr/0074）。
@@ -39,43 +41,43 @@ class RequestPlaceResolutionPoliciesTest {
     for (policy in policies) if (policy.handles(event)) policy.on(event, this)
   }
 
-  private fun withStop(id: Long) {
+  private fun withStop(id: Uuid) {
     stops.stops[PlaceId(id)] = PlaceStops(listOf(StopFact(StopId(id), Instant.EPOCH)))
   }
 
   @Test
   fun stopsChanged_defersOnlyUnresolvedPlacesThatStillHaveStops() = runTest {
-    places.put(testPlace(1))
-    places.put(testPlace(2, resolution = FacilityResolution(Instant.EPOCH)))
-    places.put(testPlace(3))
-    withStop(1)
-    withStop(2)
+    places.put(testPlace(uuid(1)))
+    places.put(testPlace(uuid(2), resolution = FacilityResolution(Instant.EPOCH)))
+    places.put(testPlace(uuid(3)))
+    withStop(uuid(1))
+    withStop(uuid(2))
     // 場所 3 は立ち寄りが無くなった（付け替えた前の場所）。
 
-    dispatch(StopsChanged(setOf(PlaceId(1), PlaceId(2), PlaceId(3))))
+    dispatch(StopsChanged(setOf(PlaceId(uuid(1)), PlaceId(uuid(2)), PlaceId(uuid(3)))))
 
-    assertEquals(setOf(ResolvePlaceName(PlaceId(1))), outbox.pending)
+    assertEquals(setOf(ResolvePlaceName(PlaceId(uuid(1)))), outbox.pending)
   }
 
   @Test
   fun stayPlaceAssigned_defersTheStayPlace_unlessAlreadyResolved() = runTest {
-    places.put(testPlace(1))
-    places.put(testPlace(2, resolution = FacilityResolution(Instant.EPOCH)))
+    places.put(testPlace(uuid(1)))
+    places.put(testPlace(uuid(2), resolution = FacilityResolution(Instant.EPOCH)))
 
-    dispatch(StayPlaceAssigned(TrackId(1), PlaceId(1)))
-    dispatch(StayPlaceAssigned(TrackId(1), PlaceId(2)))
+    dispatch(StayPlaceAssigned(TrackId(uuid(1)), PlaceId(uuid(1))))
+    dispatch(StayPlaceAssigned(TrackId(uuid(1)), PlaceId(uuid(2))))
 
-    assertEquals(setOf(ResolvePlaceName(PlaceId(1))), outbox.pending)
+    assertEquals(setOf(ResolvePlaceName(PlaceId(uuid(1)))), outbox.pending)
     assertEquals(1, outbox.scheduled)
   }
 
   @Test
   fun placeCreated_defersItsRegion_butNotItsName() = runTest {
-    places.put(testPlace(1))
+    places.put(testPlace(uuid(1)))
 
-    dispatch(PlaceCreated(PlaceId(1)))
+    dispatch(PlaceCreated(PlaceId(uuid(1))))
 
     // 作っただけでは名前を引かない（行きたいに座標だけで登録した場所は、立ち寄るまで引かない → adr/0014）。
-    assertEquals(setOf(ResolvePlaceRegion(PlaceId(1))), outbox.pending)
+    assertEquals(setOf(ResolvePlaceRegion(PlaceId(uuid(1)))), outbox.pending)
   }
 }

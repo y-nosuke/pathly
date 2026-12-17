@@ -1,6 +1,7 @@
 package com.pathly.presentation.history
 
 import com.pathly.domain.query.TrackView
+import com.pathly.testing.uuid
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Test
@@ -8,13 +9,14 @@ import java.time.LocalDateTime
 import java.time.YearMonth
 import java.time.ZoneId
 import java.util.Date
+import kotlin.uuid.Uuid
 
 class HistoryStatisticsTest {
 
   private val zone = ZoneId.of("Asia/Tokyo")
   private val now = YearMonth.of(2026, 11)
 
-  private fun track(id: Long, start: LocalDateTime, minutes: Long, meters: Double): TrackView {
+  private fun track(id: Uuid, start: LocalDateTime, minutes: Long, meters: Double): TrackView {
     val startDate = Date.from(start.atZone(zone).toInstant())
     return TrackView(
       id = id,
@@ -31,8 +33,8 @@ class HistoryStatisticsTest {
   fun sumsCountDistanceAndDuration() {
     val stats = HistoryStatistics.of(
       listOf(
-        track(1, LocalDateTime.of(2026, 11, 1, 10, 0), minutes = 90, meters = 3_000.0),
-        track(2, LocalDateTime.of(2026, 10, 5, 10, 0), minutes = 30, meters = 1_500.0),
+        track(uuid(1), LocalDateTime.of(2026, 11, 1, 10, 0), minutes = 90, meters = 3_000.0),
+        track(uuid(2), LocalDateTime.of(2026, 10, 5, 10, 0), minutes = 30, meters = 1_500.0),
       ),
       now = now,
       zone = zone,
@@ -48,13 +50,13 @@ class HistoryStatisticsTest {
   fun monthly_coversLast12MonthsByStartMonth() {
     val stats = HistoryStatistics.of(
       listOf(
-        track(1, LocalDateTime.of(2026, 11, 3, 10, 0), minutes = 10, meters = 1_000.0),
-        track(2, LocalDateTime.of(2026, 11, 20, 10, 0), minutes = 10, meters = 2_000.0),
+        track(uuid(1), LocalDateTime.of(2026, 11, 3, 10, 0), minutes = 10, meters = 1_000.0),
+        track(uuid(2), LocalDateTime.of(2026, 11, 20, 10, 0), minutes = 10, meters = 2_000.0),
         // 月末の夜に始めて翌月にまたいでも、始めた月に入る。
-        track(3, LocalDateTime.of(2026, 9, 30, 23, 30), minutes = 60, meters = 500.0),
-        track(4, LocalDateTime.of(2025, 12, 1, 0, 0), minutes = 10, meters = 700.0),
+        track(uuid(3), LocalDateTime.of(2026, 9, 30, 23, 30), minutes = 60, meters = 500.0),
+        track(uuid(4), LocalDateTime.of(2025, 12, 1, 0, 0), minutes = 10, meters = 700.0),
         // 13 か月前。
-        track(5, LocalDateTime.of(2025, 11, 30, 23, 0), minutes = 10, meters = 9_000.0),
+        track(uuid(5), LocalDateTime.of(2025, 11, 30, 23, 0), minutes = 10, meters = 9_000.0),
       ),
       now = now,
       zone = zone,
@@ -72,9 +74,9 @@ class HistoryStatisticsTest {
   // いちばん長い経路は距離で選び、同じなら新しいほう。
   @Test
   fun longest_isLongestDistanceThenNewest() {
-    val older = track(1, LocalDateTime.of(2026, 1, 1, 10, 0), minutes = 10, meters = 5_000.0)
-    val newer = track(2, LocalDateTime.of(2026, 2, 1, 10, 0), minutes = 10, meters = 5_000.0)
-    val shorter = track(3, LocalDateTime.of(2026, 3, 1, 10, 0), minutes = 10, meters = 1_000.0)
+    val older = track(uuid(1), LocalDateTime.of(2026, 1, 1, 10, 0), minutes = 10, meters = 5_000.0)
+    val newer = track(uuid(2), LocalDateTime.of(2026, 2, 1, 10, 0), minutes = 10, meters = 5_000.0)
+    val shorter = track(uuid(3), LocalDateTime.of(2026, 3, 1, 10, 0), minutes = 10, meters = 1_000.0)
 
     assertEquals(newer, HistoryStatistics.of(listOf(older, shorter, newer), now = now, zone = zone).longest)
   }

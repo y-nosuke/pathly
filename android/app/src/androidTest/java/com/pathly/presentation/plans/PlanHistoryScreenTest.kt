@@ -20,12 +20,15 @@ import com.pathly.domain.query.PlanStatusChange
 import com.pathly.domain.query.PlanVersion
 import com.pathly.domain.query.PlanVersionDiff
 import com.pathly.domain.query.PlanView
+import com.pathly.testing.n
+import com.pathly.testing.uuid
 import com.pathly.ui.theme.PathlyAndroidTheme
 import org.junit.Assert.assertEquals
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import java.util.Date
+import kotlin.uuid.Uuid
 
 /** 変更の履歴の一覧と、版を見る画面のシート（→ docs/specs/plans.md の「変更の履歴」）。 */
 @RunWith(AndroidJUnit4::class)
@@ -34,19 +37,19 @@ class PlanHistoryScreenTest {
   @get:Rule
   val composeTestRule = createComposeRule()
 
-  private fun place(id: Long, day: Int, placeId: Long, name: String, time: Int? = null) = PlanItemView(id, 1L, day, id.toInt(), PlanPlace(placeId, name, 35.0, 139.0), null, null, time, null)
+  private fun place(id: Uuid, day: Int, placeId: Uuid, name: String, time: Int? = null) = PlanItemView(id, uuid(1), day, id.n.toInt(), PlanPlace(placeId, name, 35.0, 139.0), null, null, time, null)
 
-  private fun detail(vararg items: PlanItemView, days: Int = 2) = PlanDetail(PlanView(1L, "鎌倉", null, null, days, Date(0), Date(0)), items.toList())
+  private fun detail(vararg items: PlanItemView, days: Int = 2) = PlanDetail(PlanView(uuid(1), "鎌倉", null, null, days, Date(0), Date(0)), items.toList())
 
-  private val first = detail(place(1, 1, 10, "鶴岡八幡宮", time = 600), place(2, 1, 20, "長谷寺"), place(3, 2, 30, "江ノ島"))
-  private val second = detail(place(1, 1, 10, "鶴岡八幡宮", time = 570), place(2, 1, 30, "江ノ島"), place(3, 1, 40, "小町通り"))
+  private val first = detail(place(uuid(1), 1, uuid(10), "鶴岡八幡宮", time = 600), place(uuid(2), 1, uuid(20), "長谷寺"), place(uuid(3), 2, uuid(30), "江ノ島"))
+  private val second = detail(place(uuid(1), 1, uuid(10), "鶴岡八幡宮", time = 570), place(uuid(2), 1, uuid(30), "江ノ島"), place(uuid(3), 1, uuid(40), "小町通り"))
 
   @Test
   fun versionRowsOpenTheVersion_statusRowsDoNot() {
-    val opened = mutableListOf<Long>()
+    val opened = mutableListOf<Uuid>()
     val log = PlanHistoryLog(
-      versions = listOf(PlanVersion(1, Date(1_000_000), null, first), PlanVersion(2, Date(3_000_000), null, second)),
-      statusChanges = listOf(PlanStatusChange(5, Date(2_000_000), PlanStatus.TRAVELING, PlanStatusReason.LINKED, null)),
+      versions = listOf(PlanVersion(uuid(1), Date(1_000_000), null, first), PlanVersion(uuid(2), Date(3_000_000), null, second)),
+      statusChanges = listOf(PlanStatusChange(uuid(5), Date(2_000_000), PlanStatus.TRAVELING, PlanStatusReason.LINKED, null)),
     )
     composeTestRule.setContent {
       PathlyAndroidTheme { PlanHistoryScreen(history = log, onBack = {}, onOpenVersion = { opened += it }) }
@@ -55,24 +58,24 @@ class PlanHistoryScreenTest {
     composeTestRule.onNodeWithText("今の版").assertIsDisplayed()
     composeTestRule.onNodeWithText("− 長谷寺（1日目）").assertIsDisplayed()
     composeTestRule.onNodeWithText("時刻 鶴岡八幡宮 10:00 → 9:30").assertIsDisplayed()
-    composeTestRule.onNodeWithTag("planHistoryRow:status:5").assertIsDisplayed().assertHasNoClickAction()
-    composeTestRule.onNodeWithTag("planHistoryRow:version:1").assertHasClickAction().performClick()
-    assertEquals(listOf(1L), opened)
+    composeTestRule.onNodeWithTag("planHistoryRow:status:${uuid(5)}").assertIsDisplayed().assertHasNoClickAction()
+    composeTestRule.onNodeWithTag("planHistoryRow:version:${uuid(1)}").assertHasClickAction().performClick()
+    assertEquals(listOf(uuid(1)), opened)
   }
 
   @Test
   fun manyChangesStopAtTheLimit_andTheRestOpenInPlace() {
-    val many = PlanDetail(PlanView(1L, "鎌倉", null, null, 1, Date(0), Date(0)), (1L..7L).map { place(it, 1, it * 10, "場所$it") })
-    val log = PlanHistoryLog(versions = listOf(PlanVersion(1, Date(1_000_000), null, detail(days = 1)), PlanVersion(2, Date(2_000_000), null, many)))
+    val many = PlanDetail(PlanView(uuid(1), "鎌倉", null, null, 1, Date(0), Date(0)), (1L..7L).map { place(uuid(it), 1, uuid(it * 10), "場所$it") })
+    val log = PlanHistoryLog(versions = listOf(PlanVersion(uuid(1), Date(1_000_000), null, detail(days = 1)), PlanVersion(uuid(2), Date(2_000_000), null, many)))
     composeTestRule.setContent {
       PathlyAndroidTheme { PlanHistoryScreen(history = log, onBack = {}, onOpenVersion = {}) }
     }
 
     composeTestRule.onNodeWithText("＋ 場所5").assertIsDisplayed()
     composeTestRule.onNodeWithText("＋ 場所6").assertDoesNotExist()
-    composeTestRule.onNodeWithTag("planHistoryMore:version:2").assertTextEquals("▾ ほか 2件").performClick()
+    composeTestRule.onNodeWithTag("planHistoryMore:version:${uuid(2)}").assertTextEquals("▾ ほか 2件").performClick()
     composeTestRule.onNodeWithText("＋ 場所7").assertIsDisplayed()
-    composeTestRule.onNodeWithTag("planHistoryMore:version:2").assertTextEquals("▴ たたむ").performClick()
+    composeTestRule.onNodeWithTag("planHistoryMore:version:${uuid(2)}").assertTextEquals("▴ たたむ").performClick()
     composeTestRule.onNodeWithText("＋ 場所6").assertDoesNotExist()
   }
 

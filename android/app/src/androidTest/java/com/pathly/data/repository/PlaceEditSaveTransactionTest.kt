@@ -26,6 +26,7 @@ import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
 import java.io.IOException
+import kotlin.uuid.Uuid
 
 /**
  * 場所の編集の保存が 1 つのトランザクションで入ることを、Room の実 DB で確かめる
@@ -38,7 +39,7 @@ class PlaceEditSaveTransactionTest {
 
   private lateinit var database: PathlyDatabase
   private lateinit var kit: PlaceAggregateTestKit
-  private var placeId = 0L
+  private var placeId = Uuid.NIL
 
   @Before
   fun setup() = runBlocking {
@@ -47,7 +48,7 @@ class PlaceEditSaveTransactionTest {
       .allowMainThreadQueries()
       .build()
     kit = PlaceAggregateTestKit(database)
-    placeId = database.placeAggregateDao().insertPlace(PlaceEntity(name = "前の名前", latitude = 35.0, longitude = 139.0, note = "前のメモ"))
+    placeId = PlaceEntity(name = "前の名前", latitude = 35.0, longitude = 139.0, note = "前のメモ").also { database.placeAggregateDao().insertPlace(it) }.id
   }
 
   @After
@@ -73,7 +74,7 @@ class PlaceEditSaveTransactionTest {
     val item = requireNotNull(kit.placeQueries.observePlace(placeId).first())
     // 集約の表を全部書いた後で失敗させる。
     val failing = object : PlaceRepository by kit.places {
-      override suspend fun save(aggregate: Place, stored: Place?, access: UnitOfWork.Access): PlaceId {
+      override suspend fun save(aggregate: Place, stored: Place?, access: UnitOfWork.Access) {
         kit.places.save(aggregate, stored, access)
         throw IOException("書けなかった")
       }

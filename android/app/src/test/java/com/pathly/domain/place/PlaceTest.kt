@@ -4,6 +4,7 @@ import com.pathly.domain.shared.Note
 import com.pathly.domain.shared.PlaceName
 import com.pathly.domain.shared.StopId
 import com.pathly.domain.shared.VisitDate
+import com.pathly.testing.uuid
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -12,6 +13,7 @@ import org.junit.Test
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneOffset
+import kotlin.uuid.Uuid
 
 /**
  * 場所の集約の行きたいの決まり（→ docs/specs/places.md の「行きたい」・adr/0036・adr/0064・adr/0065・adr/0020）。
@@ -23,11 +25,11 @@ class PlaceTest {
   private val wishedAt = Instant.parse("2026-06-01T00:00:00Z")
   private val now = Instant.parse("2026-12-10T00:00:00Z")
   private fun at(day: Int) = Instant.parse("2026-07-%02dT10:00:00Z".format(day))
-  private fun stops(vararg stops: Pair<Long, Instant>) = PlaceStops(stops.map { (id, arrival) -> StopFact(StopId(id), arrival) })
+  private fun stops(vararg stops: Pair<Uuid, Instant>) = PlaceStops(stops.map { (id, arrival) -> StopFact(StopId(id), arrival) })
 
-  private fun wished(priority: Priority = Priority.HIGH, fulfillments: List<WishFulfillment> = emptyList()) = testPlace(wish = Wish(5L, priority, wishedAt, wishedAt), fulfillments = fulfillments)
+  private fun wished(priority: Priority = Priority.HIGH, fulfillments: List<WishFulfillment> = emptyList()) = testPlace(wish = Wish(uuid(5), priority, wishedAt, wishedAt), fulfillments = fulfillments)
 
-  private fun stopRound(id: Long, stopId: Long?, wishedAt: Instant, fulfilledAt: Instant, priority: Priority = Priority.LOW) = WishFulfillment(id, priority, wishedAt, fulfilledAt, WishFulfillmentSource.STOP, stopId?.let(::StopId))
+  private fun stopRound(id: Uuid, stopId: Uuid?, wishedAt: Instant, fulfilledAt: Instant, priority: Priority = Priority.LOW) = WishFulfillment(id, priority, wishedAt, fulfilledAt, WishFulfillmentSource.STOP, stopId?.let(::StopId))
 
   private fun Place.events() = pullEvents()
 
@@ -37,13 +39,13 @@ class PlaceTest {
   fun `入れた後の立ち寄りがある_行ったとして終わり履歴に1回`() {
     val place = wished()
 
-    assertTrue(place.reconcileWithStops(stops(11L to at(3), 10L to at(2)), now))
+    assertTrue(place.reconcileWithStops(stops(uuid(11) to at(3), uuid(10) to at(2)), now))
 
     assertNull(place.wish)
     // 入れた後の立ち寄りのうち、最初の到着で終わる。行った日時はその到着。
     val round = place.fulfillments.single()
     assertEquals(WishFulfillmentSource.STOP, round.source)
-    assertEquals(StopId(10L), round.stopId)
+    assertEquals(StopId(uuid(10)), round.stopId)
     assertEquals(at(2), round.fulfilledAt)
     assertEquals(wishedAt, round.wishedAt)
     assertEquals(Priority.HIGH, round.priority)
@@ -54,9 +56,9 @@ class PlaceTest {
   fun `入れる前の立ち寄りでは終わらない`() {
     val place = wished()
 
-    assertFalse(place.reconcileWithStops(stops(10L to t0), now))
+    assertFalse(place.reconcileWithStops(stops(uuid(10) to t0), now))
 
-    assertEquals(5L, place.wish?.rowId)
+    assertEquals(uuid(5), place.wish?.rowId)
     assertTrue(place.fulfillments.isEmpty())
   }
 
@@ -64,7 +66,7 @@ class PlaceTest {
   fun `入れた日時ちょうどの立ち寄りでは終わる`() {
     val place = wished()
 
-    assertTrue(place.reconcileWithStops(stops(10L to wishedAt), now))
+    assertTrue(place.reconcileWithStops(stops(uuid(10) to wishedAt), now))
 
     assertNull(place.wish)
   }
@@ -76,7 +78,7 @@ class PlaceTest {
 
     assertFalse(place.reconcileWithStops(PlaceStops.NONE, now))
 
-    assertEquals(5L, place.wish?.rowId)
+    assertEquals(uuid(5), place.wish?.rowId)
   }
 
   @Test
@@ -95,27 +97,27 @@ class PlaceTest {
 
     place.addWish(Priority.LOW, now)
 
-    assertEquals(Wish(5L, Priority.HIGH, wishedAt, wishedAt), place.wish)
+    assertEquals(Wish(uuid(5), Priority.HIGH, wishedAt, wishedAt), place.wish)
   }
 
   // ---- 終わらせた立ち寄りが無くなったら戻る（adr/0065） ----
 
   @Test
   fun `終わらせた立ち寄りを消す_履歴のその回が消え行きたいに戻る`() {
-    val place = testPlace(fulfillments = listOf(stopRound(1L, stopId = 10L, wishedAt = wishedAt, fulfilledAt = at(2), priority = Priority.LOW)))
+    val place = testPlace(fulfillments = listOf(stopRound(uuid(1), stopId = uuid(10), wishedAt = wishedAt, fulfilledAt = at(2), priority = Priority.LOW)))
 
     assertTrue(place.reconcileWithStops(PlaceStops.NONE, now))
 
     assertTrue(place.fulfillments.isEmpty())
     // 入れた日時・優先度はその回のもの。
-    assertEquals(Wish(null, Priority.LOW, wishedAt, now), place.wish)
+    assertEquals(Wish(place.wish!!.rowId, Priority.LOW, wishedAt, now), place.wish)
     assertEquals(listOf(WishRestored(place.id)), place.events())
   }
 
   @Test
   fun `経路ごと消して立ち寄りが指されなくなった回も戻る`() {
     // 立ち寄りを消すと、指す立ち寄りが無くなる（DB では SET NULL）。
-    val place = testPlace(fulfillments = listOf(stopRound(1L, stopId = null, wishedAt = wishedAt, fulfilledAt = at(2))))
+    val place = testPlace(fulfillments = listOf(stopRound(uuid(1), stopId = null, wishedAt = wishedAt, fulfilledAt = at(2))))
 
     assertTrue(place.reconcileWithStops(PlaceStops.NONE, now))
 
@@ -125,7 +127,7 @@ class PlaceTest {
   @Test
   fun `その立ち寄りをほかの場所へ付け替える_行きたいに戻る`() {
     // 付け替えた立ち寄りは、この場所の立ち寄りの事実から消える（ほかの場所の事実に入る）。
-    val place = testPlace(fulfillments = listOf(stopRound(1L, stopId = 10L, wishedAt = wishedAt, fulfilledAt = at(2))))
+    val place = testPlace(fulfillments = listOf(stopRound(uuid(1), stopId = uuid(10), wishedAt = wishedAt, fulfilledAt = at(2))))
 
     place.reconcileWithStops(PlaceStops.NONE, now)
 
@@ -134,9 +136,9 @@ class PlaceTest {
 
   @Test
   fun `その立ち寄りの到着を入れた日時より前へ直す_行きたいに戻る`() {
-    val place = testPlace(fulfillments = listOf(stopRound(1L, stopId = 10L, wishedAt = wishedAt, fulfilledAt = at(2))))
+    val place = testPlace(fulfillments = listOf(stopRound(uuid(1), stopId = uuid(10), wishedAt = wishedAt, fulfilledAt = at(2))))
 
-    place.reconcileWithStops(stops(10L to t0), now)
+    place.reconcileWithStops(stops(uuid(10) to t0), now)
 
     assertTrue(place.fulfillments.isEmpty())
     assertEquals(wishedAt, place.wish?.wishedAt)
@@ -145,23 +147,23 @@ class PlaceTest {
   @Test
   fun `同じ場所のほかの立ち寄りとまとめて残る立ち寄りを指す_行ったのまま`() {
     // まとめると、履歴は残る立ち寄りへ指し直される（DAO の repointStops）。その到着が入れた日時以降なら失っていない。
-    val place = testPlace(fulfillments = listOf(stopRound(1L, stopId = 20L, wishedAt = wishedAt, fulfilledAt = at(2))))
+    val place = testPlace(fulfillments = listOf(stopRound(uuid(1), stopId = uuid(20), wishedAt = wishedAt, fulfilledAt = at(2))))
 
-    assertFalse(place.reconcileWithStops(stops(20L to at(1)), now))
+    assertFalse(place.reconcileWithStops(stops(uuid(20) to at(1)), now))
 
-    assertEquals(1L, place.fulfillments.single().rowId)
+    assertEquals(uuid(1), place.fulfillments.single().rowId)
     assertNull(place.wish)
   }
 
   @Test
   fun `入れた後の立ち寄りがほかにも残っている_残った最初の立ち寄りで終わり直す`() {
-    val place = testPlace(fulfillments = listOf(stopRound(1L, stopId = 10L, wishedAt = wishedAt, fulfilledAt = at(2), priority = Priority.HIGH)))
+    val place = testPlace(fulfillments = listOf(stopRound(uuid(1), stopId = uuid(10), wishedAt = wishedAt, fulfilledAt = at(2), priority = Priority.HIGH)))
 
-    assertTrue(place.reconcileWithStops(stops(12L to at(9), 11L to at(5)), now))
+    assertTrue(place.reconcileWithStops(stops(uuid(12) to at(9), uuid(11) to at(5)), now))
 
     assertNull(place.wish)
     val round = place.fulfillments.single()
-    assertEquals(StopId(11L), round.stopId)
+    assertEquals(StopId(uuid(11)), round.stopId)
     assertEquals(at(5), round.fulfilledAt)
     assertEquals(wishedAt, round.wishedAt)
     assertEquals(Priority.HIGH, round.priority)
@@ -171,14 +173,14 @@ class PlaceTest {
   fun `その場所をもう入れ直して今行きたい_履歴のその回が消えるだけ`() {
     val rewishedAt = Instant.parse("2026-08-01T00:00:00Z")
     val place = testPlace(
-      wish = Wish(7L, Priority.MEDIUM, rewishedAt, rewishedAt),
-      fulfillments = listOf(stopRound(1L, stopId = 10L, wishedAt = wishedAt, fulfilledAt = at(2))),
+      wish = Wish(uuid(7), Priority.MEDIUM, rewishedAt, rewishedAt),
+      fulfillments = listOf(stopRound(uuid(1), stopId = uuid(10), wishedAt = wishedAt, fulfilledAt = at(2))),
     )
 
     assertTrue(place.reconcileWithStops(PlaceStops.NONE, now))
 
     assertTrue(place.fulfillments.isEmpty())
-    assertEquals(Wish(7L, Priority.MEDIUM, rewishedAt, rewishedAt), place.wish)
+    assertEquals(Wish(uuid(7), Priority.MEDIUM, rewishedAt, rewishedAt), place.wish)
   }
 
   @Test
@@ -186,15 +188,15 @@ class PlaceTest {
     val first = Instant.parse("2026-03-01T00:00:00Z")
     val place = testPlace(
       fulfillments = listOf(
-        stopRound(1L, stopId = 10L, wishedAt = first, fulfilledAt = Instant.parse("2026-04-01T00:00:00Z"), priority = Priority.LOW),
-        stopRound(2L, stopId = 11L, wishedAt = wishedAt, fulfilledAt = at(2), priority = Priority.HIGH),
+        stopRound(uuid(1), stopId = uuid(10), wishedAt = first, fulfilledAt = Instant.parse("2026-04-01T00:00:00Z"), priority = Priority.LOW),
+        stopRound(uuid(2), stopId = uuid(11), wishedAt = wishedAt, fulfilledAt = at(2), priority = Priority.HIGH),
       ),
     )
 
     place.reconcileWithStops(PlaceStops.NONE, now)
 
     assertTrue(place.fulfillments.isEmpty())
-    assertEquals(Wish(null, Priority.HIGH, wishedAt, now), place.wish)
+    assertEquals(Wish(place.wish!!.rowId, Priority.HIGH, wishedAt, now), place.wish)
   }
 
   @Test
@@ -203,20 +205,20 @@ class PlaceTest {
     val first = Instant.parse("2026-03-01T00:00:00Z")
     val place = testPlace(
       fulfillments = listOf(
-        stopRound(1L, stopId = 10L, wishedAt = first, fulfilledAt = Instant.parse("2026-04-01T00:00:00Z")),
-        stopRound(2L, stopId = 11L, wishedAt = wishedAt, fulfilledAt = at(2)),
+        stopRound(uuid(1), stopId = uuid(10), wishedAt = first, fulfilledAt = Instant.parse("2026-04-01T00:00:00Z")),
+        stopRound(uuid(2), stopId = uuid(11), wishedAt = wishedAt, fulfilledAt = at(2)),
       ),
     )
 
-    place.reconcileWithStops(stops(11L to at(2)), now)
+    place.reconcileWithStops(stops(uuid(11) to at(2)), now)
 
-    assertEquals(listOf(2L), place.fulfillments.map { it.rowId })
+    assertEquals(listOf(uuid(2)), place.fulfillments.map { it.rowId })
     assertNull(place.wish)
   }
 
   @Test
   fun `記録なしで行った回は立ち寄りと関係ないので戻らない`() {
-    val place = testPlace(fulfillments = listOf(WishFulfillment(1L, Priority.LOW, wishedAt, null, WishFulfillmentSource.UNRECORDED, null)))
+    val place = testPlace(fulfillments = listOf(WishFulfillment(uuid(1), Priority.LOW, wishedAt, null, WishFulfillmentSource.UNRECORDED, null)))
 
     assertFalse(place.reconcileWithStops(PlaceStops.NONE, now))
 
@@ -226,9 +228,9 @@ class PlaceTest {
 
   @Test
   fun `立ち寄りの事実が変わらなければ何も変えない`() {
-    val place = testPlace(fulfillments = listOf(stopRound(1L, stopId = 10L, wishedAt = wishedAt, fulfilledAt = at(2))))
+    val place = testPlace(fulfillments = listOf(stopRound(uuid(1), stopId = uuid(10), wishedAt = wishedAt, fulfilledAt = at(2))))
 
-    assertFalse(place.reconcileWithStops(stops(10L to at(2)), now))
+    assertFalse(place.reconcileWithStops(stops(uuid(10) to at(2)), now))
 
     assertTrue(place.events().isEmpty())
   }
@@ -265,7 +267,7 @@ class PlaceTest {
   fun `記録なしで行った_立ち寄りのある場所には訪問済みの印を付けない`() {
     val place = wished()
 
-    place.fulfillWithoutRecord(Priority.HIGH, null, ZoneOffset.UTC, stops(10L to t0), now)
+    place.fulfillWithoutRecord(Priority.HIGH, null, ZoneOffset.UTC, stops(uuid(10) to t0), now)
 
     assertNull(place.visitedMarkedAt)
   }
@@ -273,7 +275,7 @@ class PlaceTest {
   @Test
   fun `記録なしで行った_もう付いている印の日時はそのまま`() {
     val marked = Instant.parse("2026-02-01T00:00:00Z")
-    val place = testPlace(wish = Wish(5L, Priority.HIGH, wishedAt, wishedAt), visitedMarkedAt = marked)
+    val place = testPlace(wish = Wish(uuid(5), Priority.HIGH, wishedAt, wishedAt), visitedMarkedAt = marked)
 
     place.fulfillWithoutRecord(Priority.HIGH, null, ZoneOffset.UTC, PlaceStops.NONE, now)
 
@@ -308,7 +310,7 @@ class PlaceTest {
 
     place.markVisited(true, PlaceStops.NONE, now)
     assertEquals(now, place.visitedMarkedAt)
-    assertEquals(5L, place.wish?.rowId)
+    assertEquals(uuid(5), place.wish?.rowId)
 
     place.markVisited(false, PlaceStops.NONE, now)
     assertNull(place.visitedMarkedAt)
@@ -319,7 +321,7 @@ class PlaceTest {
     val marked = Instant.parse("2026-02-01T00:00:00Z")
     val place = testPlace(visitedMarkedAt = marked)
 
-    place.markVisited(false, stops(10L to t0), now)
+    place.markVisited(false, stops(uuid(10) to t0), now)
 
     assertEquals(marked, place.visitedMarkedAt)
   }

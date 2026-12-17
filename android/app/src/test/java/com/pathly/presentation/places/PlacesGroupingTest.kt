@@ -7,16 +7,19 @@ import com.pathly.domain.query.PlaceListItem
 import com.pathly.domain.query.PlaceView
 import com.pathly.domain.settings.PlaceGrouping
 import com.pathly.presentation.common.ListGroupRow
+import com.pathly.testing.n
+import com.pathly.testing.uuid
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.util.Date
+import kotlin.uuid.Uuid
 
 /** 場所一覧のまとまり（地域・業種で分けて開閉する → specs/screens.md「5. 場所画面」）。 */
 class PlacesGroupingTest {
 
-  private fun item(id: Long, region: PlaceRegion, code: String? = null, wishlisted: Boolean = false, name: String = "場所$id") = PlaceListItem(
+  private fun item(id: Uuid, region: PlaceRegion, code: String? = null, wishlisted: Boolean = false, name: String = "場所${id.n}") = PlaceListItem(
     place = PlaceView(
       id = id,
       name = name,
@@ -26,9 +29,9 @@ class PlacesGroupingTest {
       googleName = null,
       googleAddress = null,
       category = code?.let { PlaceCategory(it, it) },
-      googlePlaceId = code?.let { "gp-$id" },
-      createdAt = Date(id),
-      updatedAt = Date(id),
+      googlePlaceId = code?.let { "gp-${id.n}" },
+      createdAt = Date(id.n),
+      updatedAt = Date(id.n),
     ),
     wishlistId = if (wishlisted) id else null,
     priority = null,
@@ -37,13 +40,13 @@ class PlacesGroupingTest {
     region = region,
   )
 
-  private val fuchuCafe = item(1, PlaceRegion.of("JP", "東京都", "府中市"), code = "cafe", wishlisted = true)
-  private val chofuPark = item(2, PlaceRegion.of("JP", "東京都", "調布市"), code = "park")
-  private val fuchuPark = item(3, PlaceRegion.of("JP", "東京都", "府中市"), code = "park")
-  private val tokyoNoCity = item(4, PlaceRegion.of("JP", "東京都", null))
-  private val hokkaido = item(5, PlaceRegion.of("JP", "北海道", "札幌市"), code = "restaurant")
-  private val unknown = item(6, PlaceRegion.UNKNOWN, code = "unknown_type")
-  private val honolulu = item(7, PlaceRegion.of("US", "ハワイ州", "ホノルル"))
+  private val fuchuCafe = item(uuid(1), PlaceRegion.of("JP", "東京都", "府中市"), code = "cafe", wishlisted = true)
+  private val chofuPark = item(uuid(2), PlaceRegion.of("JP", "東京都", "調布市"), code = "park")
+  private val fuchuPark = item(uuid(3), PlaceRegion.of("JP", "東京都", "府中市"), code = "park")
+  private val tokyoNoCity = item(uuid(4), PlaceRegion.of("JP", "東京都", null))
+  private val hokkaido = item(uuid(5), PlaceRegion.of("JP", "北海道", "札幌市"), code = "restaurant")
+  private val unknown = item(uuid(6), PlaceRegion.UNKNOWN, code = "unknown_type")
+  private val honolulu = item(uuid(7), PlaceRegion.of("US", "ハワイ州", "ホノルル"))
   private val items = listOf(fuchuCafe, chofuPark, fuchuPark, tokyoNoCity, hokkaido, unknown, honolulu)
 
   private fun List<PlaceGroup>.labels() = map { it.label }
@@ -63,7 +66,7 @@ class PlacesGroupingTest {
     // 市区町村は名前順（件数の多さで動かない）。市区町村が分からない場所は都道府県の直下。
     assertEquals(listOf("調布市", "府中市"), tokyo.children.labels())
     assertEquals(listOf(1, 2), tokyo.children.map { it.count })
-    assertEquals(listOf(4L), tokyo.items.map { it.place.id })
+    assertEquals(listOf(uuid(4)), tokyo.items.map { it.place.id })
   }
 
   @Test
@@ -72,7 +75,7 @@ class PlacesGroupingTest {
     val fuchu = groupPlaces(items.reversed(), PlaceGrouping.REGION)
       .single { it.label == "東京都" }.children.single { it.label == "府中市" }
 
-    assertEquals(listOf(3L, 1L), fuchu.items.map { it.place.id })
+    assertEquals(listOf(uuid(3), uuid(1)), fuchu.items.map { it.place.id })
   }
 
   @Test
@@ -108,7 +111,7 @@ class PlacesGroupingTest {
     val described = rows.map { row ->
       when (row) {
         is ListGroupRow.Header -> "${row.depth}:${row.group.label}"
-        is ListGroupRow.Item -> "${row.depth}:#${row.item.place.id}"
+        is ListGroupRow.Item -> "${row.depth}:#${row.item.place.id.n}"
       }
     }
     // 既定の並べ替え（登録の新しい順）で、府中市の中は 3 → 1。
@@ -133,7 +136,7 @@ class PlacesGroupingTest {
     val described = searching.listRows.map { row ->
       when (row) {
         is ListGroupRow.Header -> "${row.group.label}:${row.expanded}"
-        is ListGroupRow.Item -> "#${row.item.place.id}"
+        is ListGroupRow.Item -> "#${row.item.place.id.n}"
       }
     }
     assertEquals(listOf("東京都:true", "府中市:true", "#3"), described)

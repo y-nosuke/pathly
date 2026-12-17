@@ -1,11 +1,13 @@
 package com.pathly.domain.query
 
 import com.pathly.domain.shared.GpsPoint
+import com.pathly.testing.uuid
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.util.Date
 import kotlin.math.abs
+import kotlin.uuid.Uuid
 
 class TrackViewTest {
 
@@ -111,7 +113,7 @@ class TrackViewTest {
   }
 
   private fun createTrackView(
-    id: Long = 1L,
+    id: Uuid = uuid(1),
     points: List<GpsPoint> = emptyList(),
     startTime: Date = Date(),
     endTime: Date? = null,
@@ -130,7 +132,7 @@ class TrackViewTest {
 
   private fun createGpsPoint(
     id: Long = 1L,
-    trackId: Long = 1L,
+    trackId: Uuid = uuid(1),
     latitude: Double,
     longitude: Double,
     altitude: Double? = null,

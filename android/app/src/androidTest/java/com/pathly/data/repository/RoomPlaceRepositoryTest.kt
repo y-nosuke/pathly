@@ -20,6 +20,7 @@ import com.pathly.domain.shared.Note
 import com.pathly.domain.shared.PlaceId
 import com.pathly.domain.shared.PlaceName
 import com.pathly.domain.shared.VisitDate
+import com.pathly.testing.uuid
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.async
 import kotlinx.coroutines.runBlocking
@@ -47,7 +48,7 @@ class RoomPlaceRepositoryTest {
 
   private lateinit var database: PathlyDatabase
   private lateinit var kit: PlaceAggregateTestKit
-  private var placeId = PlaceId(0)
+  private var placeId = PlaceId(uuid(0))
 
   private val base = Instant.ofEpochMilli(1_760_000_000_000L)
 
@@ -57,9 +58,7 @@ class RoomPlaceRepositoryTest {
     database = Room.inMemoryDatabaseBuilder(context, PathlyDatabase::class.java).build()
     kit = PlaceAggregateTestKit(database)
     placeId = PlaceId(
-      database.placeAggregateDao().insertPlace(
-        PlaceEntity(latitude = 35.0, longitude = 135.0, source = PlaceSource.USER.name, createdAt = Date.from(base), updatedAt = Date.from(base)),
-      ),
+      PlaceEntity(latitude = 35.0, longitude = 135.0, source = PlaceSource.USER.name, createdAt = Date.from(base), updatedAt = Date.from(base)).also { database.placeAggregateDao().insertPlace(it) }.id,
     )
   }
 

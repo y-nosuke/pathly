@@ -9,6 +9,7 @@ import com.pathly.data.local.entity.GpsPointEntity
 import com.pathly.data.local.entity.GpsTrackEntity
 import com.pathly.domain.query.TrackView
 import com.pathly.domain.usecase.TrackEditUseCase
+import com.pathly.testing.uuid
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.runTest
 import org.junit.After
@@ -84,8 +85,8 @@ class RoomTrackQueriesIntegrationTest {
       updatedAt = startTime2,
     )
 
-    val track1Id = database.gpsTrackDao().insertTrack(track1)
-    val track2Id = database.gpsTrackDao().insertTrack(track2)
+    val track1Id = track1.also { database.gpsTrackDao().insertTrack(it) }.id
+    val track2Id = track2.also { database.gpsTrackDao().insertTrack(it) }.id
 
     // Track1のポイント（東京駅→新宿駅）
     val track1Points = listOf(
@@ -164,7 +165,7 @@ class RoomTrackQueriesIntegrationTest {
       updatedAt = startTime,
     )
 
-    val trackId = database.gpsTrackDao().insertTrack(track)
+    val trackId = track.also { database.gpsTrackDao().insertTrack(it) }.id
 
     val points = listOf(
       GpsPointEntity(
@@ -210,7 +211,7 @@ class RoomTrackQueriesIntegrationTest {
   @Test
   fun loadTrack_nonExistentTrack_returnsNull() = runTest {
     // When
-    val track = repository.loadTrack(999L)
+    val track = repository.loadTrack(uuid(999))
 
     // Then
     assertNull("存在しないトラックでnull", track)
@@ -246,7 +247,7 @@ class RoomTrackQueriesIntegrationTest {
       updatedAt = Date(),
     )
 
-    val trackId = database.gpsTrackDao().insertTrack(activeTrack)
+    val trackId = activeTrack.also { database.gpsTrackDao().insertTrack(it) }.id
 
     val point = GpsPointEntity(
       trackId = trackId,
@@ -282,7 +283,7 @@ class RoomTrackQueriesIntegrationTest {
       updatedAt = startTime,
     )
 
-    val trackId = database.gpsTrackDao().insertTrack(track)
+    val trackId = track.also { database.gpsTrackDao().insertTrack(it) }.id
 
     val point = GpsPointEntity(
       trackId = trackId,
@@ -343,7 +344,7 @@ class RoomTrackQueriesIntegrationTest {
       updatedAt = startTime,
     )
 
-    val trackId = database.gpsTrackDao().insertTrack(newTrack)
+    val trackId = newTrack.also { database.gpsTrackDao().insertTrack(it) }.id
 
     // 2. GPS記録のシミュレート（30秒間隔で3点）
     val gpsPoints = listOf(

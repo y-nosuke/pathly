@@ -11,6 +11,7 @@ import com.pathly.data.local.entity.GpsTrackEntity
 import com.pathly.data.repository.PlaceAggregateTestKit
 import com.pathly.data.repository.PlanHistory
 import com.pathly.data.repository.RoomTrackQueries
+import com.pathly.testing.uuid
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import org.junit.After
@@ -64,7 +65,6 @@ class OfflineDataStorageTest {
   fun testGpsDataLocalStorage() = runBlocking {
     // Given: GPS軌跡データ
     val track = GpsTrackEntity(
-      id = 0,
       startTime = Date(),
       endTime = null,
       isActive = true,
@@ -73,7 +73,7 @@ class OfflineDataStorageTest {
     )
 
     // When: ローカルデータベースに保存
-    val trackId = gpsTrackDao.insertTrack(track)
+    val trackId = track.also { gpsTrackDao.insertTrack(it) }.id
 
     // Then: データが正常に保存されている
     val savedTrack = gpsTrackDao.getTrackById(trackId)
@@ -85,14 +85,13 @@ class OfflineDataStorageTest {
   fun testGpsPointsLocalStorage() = runBlocking {
     // Given: GPS軌跡とポイントデータ
     val track = GpsTrackEntity(
-      id = 0,
       startTime = Date(),
       endTime = null,
       isActive = true,
       createdAt = Date(),
       updatedAt = Date(),
     )
-    val trackId = gpsTrackDao.insertTrack(track)
+    val trackId = track.also { gpsTrackDao.insertTrack(it) }.id
 
     val points = listOf(
       GpsPointEntity(
@@ -135,8 +134,8 @@ class OfflineDataStorageTest {
     // Given: 複数の軌跡データを保存
     val track1 = createTestTrack(isActive = false)
     val track2 = createTestTrack(isActive = true)
-    val trackId1 = gpsTrackDao.insertTrack(track1)
-    val trackId2 = gpsTrackDao.insertTrack(track2)
+    val trackId1 = track1.also { gpsTrackDao.insertTrack(it) }.id
+    val trackId2 = track2.also { gpsTrackDao.insertTrack(it) }.id
 
     // When: オフライン状態でデータを取得（インターネット接続なしシミュレーション）
     val allTracks = repository.observeTracks().first()
@@ -152,7 +151,7 @@ class OfflineDataStorageTest {
   fun testDatabasePersistenceAfterRestart() = runBlocking {
     // Given: データを保存
     val track = createTestTrack(isActive = false)
-    val trackId = gpsTrackDao.insertTrack(track)
+    val trackId = track.also { gpsTrackDao.insertTrack(it) }.id
 
     // データベースを閉じる（アプリ再起動をシミュレーション）
     database.close()
@@ -186,7 +185,6 @@ class OfflineDataStorageTest {
     isActive: Boolean = false,
     createdAt: Date = Date(),
   ): GpsTrackEntity = GpsTrackEntity(
-    id = 0,
     startTime = createdAt,
     endTime = if (!isActive) Date() else null,
     isActive = isActive,

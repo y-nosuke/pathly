@@ -6,40 +6,43 @@ import com.pathly.domain.place.PlaceCategoryFacet
 import com.pathly.domain.query.PlaceListItem
 import com.pathly.domain.query.PlaceView
 import com.pathly.presentation.common.ListMapMode
+import com.pathly.testing.n
+import com.pathly.testing.uuid
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.util.Date
+import kotlin.uuid.Uuid
 
 class PlacesStateTest {
 
-  private val cafe = item(id = 1, googlePlaceId = "gp-1", code = "cafe")
-  private val park = item(id = 2, googlePlaceId = "gp-2", code = "park", wishlisted = true)
-  private val cafe2 = item(id = 3, googlePlaceId = "gp-3", code = "coffee_shop", wishlisted = true)
-  private val uncategorized = item(id = 4, googlePlaceId = null, code = null)
+  private val cafe = item(id = uuid(1), googlePlaceId = "gp-1", code = "cafe")
+  private val park = item(id = uuid(2), googlePlaceId = "gp-2", code = "park", wishlisted = true)
+  private val cafe2 = item(id = uuid(3), googlePlaceId = "gp-3", code = "coffee_shop", wishlisted = true)
+  private val uncategorized = item(id = uuid(4), googlePlaceId = null, code = null)
   private val items = listOf(cafe, park, cafe2, uncategorized)
 
   // 行きたいで行った回数の多い順。同じ回数なら登録の新しい順（元の並び）を保つ。
   @Test
   fun sortByFulfilledWishCount_descending_keepsRegisteredOrderOnTies() {
     val list = listOf(
-      item(id = 4, googlePlaceId = null, code = null).copy(fulfilledWishCount = 1),
-      item(id = 3, googlePlaceId = null, code = null).copy(fulfilledWishCount = 3),
-      item(id = 2, googlePlaceId = null, code = null),
-      item(id = 1, googlePlaceId = null, code = null).copy(fulfilledWishCount = 1),
+      item(id = uuid(4), googlePlaceId = null, code = null).copy(fulfilledWishCount = 1),
+      item(id = uuid(3), googlePlaceId = null, code = null).copy(fulfilledWishCount = 3),
+      item(id = uuid(2), googlePlaceId = null, code = null),
+      item(id = uuid(1), googlePlaceId = null, code = null).copy(fulfilledWishCount = 1),
     )
     val state = PlacesState(items = list, sort = PlaceSort.FULFILLED_WISH_COUNT, sortDescending = true)
 
-    assertEquals(listOf(3L, 4L, 1L, 2L), state.visibleItems.map { it.place.id })
+    assertEquals(listOf(uuid(3), uuid(4), uuid(1), uuid(2)), state.visibleItems.map { it.place.id })
   }
 
   @Test
   fun categoryFilter_keepsPlacesInAnySelectedCategory() {
     val state = PlacesState(items = items, categoryFilter = setOf(PlaceCategoryFacet.CAFE, PlaceCategoryFacet.UNCATEGORIZED))
 
-    assertEquals(setOf(1L, 3L, 4L), state.visibleItems.map { it.place.id }.toSet())
+    assertEquals(setOf(uuid(1), uuid(3), uuid(4)), state.visibleItems.map { it.place.id }.toSet())
     assertFalse(state.noFilter)
   }
 
@@ -51,7 +54,7 @@ class PlacesStateTest {
       categoryFilter = setOf(PlaceCategoryFacet.CAFE),
     )
 
-    assertEquals(listOf(3L), state.visibleItems.map { it.place.id })
+    assertEquals(listOf(uuid(3)), state.visibleItems.map { it.place.id })
   }
 
   @Test
@@ -120,14 +123,14 @@ class PlacesStateTest {
     assertEquals(base.scrollResetKey, base.copy(isLoading = false, errorMessage = "x").scrollResetKey)
     assertNotEquals(base.scrollResetKey, base.copy(categoryFilter = setOf(PlaceCategoryFacet.CAFE)).scrollResetKey)
     assertNotEquals(base.scrollResetKey, base.copy(sortDescending = !base.sortDescending).scrollResetKey)
-    assertNotEquals("先頭（登録が新しい id 4）が消えた", base.scrollResetKey, base.copy(items = items.filter { it.place.id != 4L }).scrollResetKey)
+    assertNotEquals("先頭（登録が新しい id 4）が消えた", base.scrollResetKey, base.copy(items = items.filter { it.place.id != uuid(4) }).scrollResetKey)
   }
 
   @Test
   fun nameQuery_keepsPlacesWhoseDisplayNameContainsIt() {
     val state = PlacesState(items = items, nameQuery = "場所3")
 
-    assertEquals(listOf(3L), state.visibleItems.map { it.place.id })
+    assertEquals(listOf(uuid(3)), state.visibleItems.map { it.place.id })
     assertFalse(state.noFilter)
   }
 
@@ -136,7 +139,7 @@ class PlacesStateTest {
     // 「場所」は全部に当たるが、行きたいで絞ると行きたいのものだけ残る。
     val state = PlacesState(items = items, nameQuery = "場所", wishlistFilter = WishlistFilter.WISHLISTED)
 
-    assertEquals(setOf(2L, 3L), state.visibleItems.map { it.place.id }.toSet())
+    assertEquals(setOf(uuid(2), uuid(3)), state.visibleItems.map { it.place.id }.toSet())
   }
 
   // 一覧／地図の切り替えも絞り込みと同じく残り、絞り込みの結果は見せ方に依らない。
@@ -186,10 +189,10 @@ class PlacesStateTest {
     assertNotEquals(base.scrollResetKey, base.copy(nameQuery = "場所").scrollResetKey)
   }
 
-  private fun item(id: Long, googlePlaceId: String?, code: String?, wishlisted: Boolean = false) = PlaceListItem(
+  private fun item(id: Uuid, googlePlaceId: String?, code: String?, wishlisted: Boolean = false) = PlaceListItem(
     place = PlaceView(
       id = id,
-      name = "場所$id",
+      name = "場所${id.n}",
       latitude = 35.0,
       longitude = 139.0,
       note = null,
@@ -197,8 +200,8 @@ class PlacesStateTest {
       googleAddress = null,
       category = code?.let { PlaceCategory(it, it) },
       googlePlaceId = googlePlaceId,
-      createdAt = Date(id),
-      updatedAt = Date(id),
+      createdAt = Date(id.n),
+      updatedAt = Date(id.n),
     ),
     wishlistId = if (wishlisted) id else null,
     priority = null,
