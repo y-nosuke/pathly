@@ -10,6 +10,7 @@ import com.pathly.domain.shared.UnitOfWork
 import com.pathly.util.Logger
 import javax.inject.Inject
 import javax.inject.Singleton
+import kotlin.uuid.Uuid
 
 /**
  * 場所を手で消す手順（→ docs/specs/places.md の「消す」）。
@@ -40,7 +41,7 @@ class DeletePlaceUseCase @Inject constructor(
     data object NotFound : Result
   }
 
-  suspend fun delete(placeId: Long): Result {
+  suspend fun delete(placeId: Uuid): Result {
     val id = PlaceId(placeId)
     val undoable = unitOfWork.runUndoable {
       val place = load(places, id) ?: return@runUndoable Result.NotFound

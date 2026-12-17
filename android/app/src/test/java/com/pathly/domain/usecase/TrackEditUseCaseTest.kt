@@ -37,6 +37,7 @@ import com.pathly.domain.track.TrackEdited
 import com.pathly.domain.track.at
 import com.pathly.domain.track.testStop
 import com.pathly.domain.track.testTrack
+import com.pathly.testing.uuid
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
@@ -70,101 +71,101 @@ class TrackEditUseCaseTest {
   fun rename_andFavorite_areSavedWithTrackEdited() = runTest {
     tracks.put(testTrack())
 
-    useCase.rename(1L, "  鎌倉 ")
-    useCase.setFavorite(1L, true)
+    useCase.rename(uuid(1), "  鎌倉 ")
+    useCase.setFavorite(uuid(1), true)
 
-    assertEquals("鎌倉", tracks[1]?.name)
-    assertTrue(tracks[1]!!.favorite)
-    assertEquals(at(1000), tracks[1]?.updatedAt)
-    assertEquals(listOf(TrackEdited(TrackId(1)), TrackEdited(TrackId(1))), recorded.events)
+    assertEquals("鎌倉", tracks[uuid(1)]?.name)
+    assertTrue(tracks[uuid(1)]!!.favorite)
+    assertEquals(at(1000), tracks[uuid(1)]?.updatedAt)
+    assertEquals(listOf(TrackEdited(TrackId(uuid(1))), TrackEdited(TrackId(uuid(1)))), recorded.events)
   }
 
   @Test
   fun delete_restoresWishesFinishedByItsStops_andUnlinksItFromThePlan() = runTest {
     // 経路を消すと、その経路の立ち寄りで終わった行きたいが戻る（行を消すのはポリシーの後なので、ポリシーは消える立ち寄りを外して判断する）。
-    tracks.put(testTrack(stops = listOf(testStop(1, 10, arrivalMin = 90))))
+    tracks.put(testTrack(stops = listOf(testStop(uuid(1), uuid(10), arrivalMin = 90))))
     places.put(
       testPlace(
-        10,
-        fulfillments = listOf(WishFulfillment(701, Priority.HIGH, at(60), at(90), WishFulfillmentSource.STOP, StopId(1))),
+        uuid(10),
+        fulfillments = listOf(WishFulfillment(uuid(701), Priority.HIGH, at(60), at(90), WishFulfillmentSource.STOP, StopId(uuid(1)))),
       ),
     )
-    plans.put(testPlan(5, status = PlanStatus.TRAVELING, tracks = listOf(PlanTrack(TrackId(1), PlanTrackSource.START), PlanTrack(TrackId(2), PlanTrackSource.MANUAL))))
-    plans.put(testPlan(6, status = PlanStatus.TRAVELING, tracks = listOf(PlanTrack(TrackId(3), PlanTrackSource.START))))
+    plans.put(testPlan(uuid(5), status = PlanStatus.TRAVELING, tracks = listOf(PlanTrack(TrackId(uuid(1)), PlanTrackSource.START), PlanTrack(TrackId(uuid(2)), PlanTrackSource.MANUAL))))
+    plans.put(testPlan(uuid(6), status = PlanStatus.TRAVELING, tracks = listOf(PlanTrack(TrackId(uuid(3)), PlanTrackSource.START))))
 
-    useCase.delete(1L)
+    useCase.delete(uuid(1))
 
-    assertNull(tracks[1])
-    assertEquals(listOf(TrackDeleted(TrackId(1), setOf(PlaceId(10)), setOf(StopId(1)))), recorded.events.filterIsInstance<TrackDeleted>())
-    assertTrue(places[10]!!.fulfillments.isEmpty())
-    assertEquals(at(60), places[10]?.wish?.wishedAt)
+    assertNull(tracks[uuid(1)])
+    assertEquals(listOf(TrackDeleted(TrackId(uuid(1)), setOf(PlaceId(uuid(10))), setOf(StopId(uuid(1))))), recorded.events.filterIsInstance<TrackDeleted>())
+    assertTrue(places[uuid(10)]!!.fulfillments.isEmpty())
+    assertEquals(at(60), places[uuid(10)]?.wish?.wishedAt)
     // 計画から結び付きが外れる。ほかの経路が残っていれば旅行中のまま。
-    assertEquals(listOf(TrackId(2)), plans[5]!!.tracks.map { it.trackId })
-    assertEquals(PlanStatus.TRAVELING, plans[5]!!.status)
-    assertTrue(planHistory.statusChangesOf(5).isEmpty())
+    assertEquals(listOf(TrackId(uuid(2))), plans[uuid(5)]!!.tracks.map { it.trackId })
+    assertEquals(PlanStatus.TRAVELING, plans[uuid(5)]!!.status)
+    assertTrue(planHistory.statusChangesOf(uuid(5)).isEmpty())
   }
 
   @Test
   fun delete_theLastLinkedTrack_returnsThePlanToPlanning_withTheReason() = runTest {
     tracks.put(testTrack())
-    plans.put(testPlan(5, status = PlanStatus.TRAVELING, tracks = listOf(PlanTrack(TrackId(1), PlanTrackSource.START))))
+    plans.put(testPlan(uuid(5), status = PlanStatus.TRAVELING, tracks = listOf(PlanTrack(TrackId(uuid(1)), PlanTrackSource.START))))
 
-    useCase.delete(1L)
+    useCase.delete(uuid(1))
 
-    assertTrue(plans[5]!!.tracks.isEmpty())
-    assertEquals(PlanStatus.PLANNING, plans[5]!!.status)
-    assertEquals(listOf(PlanStatusTransition(PlanStatus.PLANNING, PlanStatusReason.TRACK_DELETED, at(1000))), planHistory.statusChangesOf(5).map { it.transition })
+    assertTrue(plans[uuid(5)]!!.tracks.isEmpty())
+    assertEquals(PlanStatus.PLANNING, plans[uuid(5)]!!.status)
+    assertEquals(listOf(PlanStatusTransition(PlanStatus.PLANNING, PlanStatusReason.TRACK_DELETED, at(1000))), planHistory.statusChangesOf(uuid(5)).map { it.transition })
   }
 
   @Test
   fun stopChanges_doNotTouchThePlan() = runTest {
     // 自動の状態は結び付きだけで決まる（→ adr/0060）。立ち寄りの変化（StopsChanged）では計画を読みも書きもしない。
-    tracks.put(testTrack(stops = listOf(testStop(1, 10, arrivalMin = 90))))
-    plans.put(testPlan(5, status = PlanStatus.TRAVELING, tracks = listOf(PlanTrack(TrackId(1), PlanTrackSource.START))))
-    val before = plans[5]!!
+    tracks.put(testTrack(stops = listOf(testStop(uuid(1), uuid(10), arrivalMin = 90))))
+    plans.put(testPlan(uuid(5), status = PlanStatus.TRAVELING, tracks = listOf(PlanTrack(TrackId(uuid(1)), PlanTrackSource.START))))
+    val before = plans[uuid(5)]!!
 
-    StopEditUseCase(unitOfWork, tracks, places, testPlaceAllocation(places, clock), clock).delete(1L, listOf(1L))
+    StopEditUseCase(unitOfWork, tracks, places, testPlaceAllocation(places, clock), clock).delete(uuid(1), listOf(uuid(1)))
 
-    assertEquals(before.tracks, plans[5]!!.tracks)
-    assertEquals(PlanStatus.TRAVELING, plans[5]!!.status)
-    assertTrue(planHistory.statusChangesOf(5).isEmpty())
+    assertEquals(before.tracks, plans[uuid(5)]!!.tracks)
+    assertEquals(PlanStatus.TRAVELING, plans[uuid(5)]!!.status)
+    assertTrue(planHistory.statusChangesOf(uuid(5)).isEmpty())
   }
 
   @Test
   fun delete_recyclesDetectedPlacesNoLongerUsed_keepsTheOthers() = runTest {
     // 経路を消すと、その経路にしか立ち寄りの無い検出由来の場所は回収される（→ docs/specs/places.md の「消す」）。
     // 自分で作った場所・ほかの経路でも立ち寄った場所・計画に入れた場所は残る。
-    tracks.put(testTrack(1, stops = listOf(testStop(1, 10, arrivalMin = 90), testStop(2, 20, arrivalMin = 120), testStop(3, 30, arrivalMin = 150), testStop(4, 40, arrivalMin = 180))))
-    tracks.put(testTrack(2, stops = listOf(testStop(5, 20, arrivalMin = 300))))
-    places.put(testPlace(10, source = PlaceSource.DETECTED))
-    places.put(testPlace(20, source = PlaceSource.DETECTED))
-    places.put(testPlace(30, source = PlaceSource.USER))
-    places.put(testPlace(40, source = PlaceSource.DETECTED))
-    plans.put(testPlan(5, content = testContent(items = listOf(testItem(1, 0, placeId = 40)))))
+    tracks.put(testTrack(uuid(1), stops = listOf(testStop(uuid(1), uuid(10), arrivalMin = 90), testStop(uuid(2), uuid(20), arrivalMin = 120), testStop(uuid(3), uuid(30), arrivalMin = 150), testStop(uuid(4), uuid(40), arrivalMin = 180))))
+    tracks.put(testTrack(uuid(2), stops = listOf(testStop(uuid(5), uuid(20), arrivalMin = 300))))
+    places.put(testPlace(uuid(10), source = PlaceSource.DETECTED))
+    places.put(testPlace(uuid(20), source = PlaceSource.DETECTED))
+    places.put(testPlace(uuid(30), source = PlaceSource.USER))
+    places.put(testPlace(uuid(40), source = PlaceSource.DETECTED))
+    plans.put(testPlan(uuid(5), content = testContent(items = listOf(testItem(1, 0, placeId = uuid(40))))))
 
-    useCase.delete(1L)
+    useCase.delete(uuid(1))
 
-    assertNull("この経路にしか立ち寄りの無い検出由来の場所は回収する", places[10])
-    assertNotNull("ほかの経路でも立ち寄った場所は残す", places[20])
-    assertNotNull("自分で作った場所は残す", places[30])
-    assertNotNull("計画に入れた場所は残す", places[40])
+    assertNull("この経路にしか立ち寄りの無い検出由来の場所は回収する", places[uuid(10)])
+    assertNotNull("ほかの経路でも立ち寄った場所は残す", places[uuid(20)])
+    assertNotNull("自分で作った場所は残す", places[uuid(30)])
+    assertNotNull("計画に入れた場所は残す", places[uuid(40)])
   }
 
   @Test
   fun delete_keepsThePlaceHeldByTheStopBeingRecorded() = runTest {
     // 記録中の滞在が覚えている場所（近くの場所を使い回した）は、立ち寄りの行がまだ無くても回収しない。
-    tracks.put(testTrack(1, stops = listOf(testStop(1, 10, arrivalMin = 90))))
-    places.put(testPlace(10, source = PlaceSource.DETECTED))
-    recordings.holding(trackId = 2, placeId = 10)
+    tracks.put(testTrack(uuid(1), stops = listOf(testStop(uuid(1), uuid(10), arrivalMin = 90))))
+    places.put(testPlace(uuid(10), source = PlaceSource.DETECTED))
+    recordings.holding(trackId = uuid(2), placeId = uuid(10))
 
-    useCase.delete(1L)
+    useCase.delete(uuid(1))
 
-    assertNotNull(places[10])
+    assertNotNull(places[uuid(10)])
   }
 
   @Test
   fun delete_unknownTrack_isNoOp() = runTest {
-    useCase.delete(9L)
+    useCase.delete(uuid(9))
     assertTrue(recorded.events.isEmpty())
   }
 }

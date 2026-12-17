@@ -16,6 +16,7 @@ import com.pathly.domain.shared.FakeOutbox
 import com.pathly.domain.shared.PlaceId
 import com.pathly.domain.shared.TrackId
 import com.pathly.domain.shared.testUnitOfWork
+import com.pathly.testing.uuid
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
@@ -26,6 +27,7 @@ import java.io.IOException
 import java.time.Clock
 import java.time.Instant
 import java.time.ZoneOffset
+import kotlin.uuid.Uuid
 
 /**
  * 名前の解決（→ docs/specs/stops.md の「名前が付く条件」・docs/specs/places.md の「同じ施設の場所が 2 つになったとき」・adr/0014・adr/0074）。
@@ -72,64 +74,64 @@ class ResolvePlaceNameUseCaseTest {
   }
 
   /** 名前をまだ引いていない場所 [id] と、そのアウトボックスのイベントを置く。 */
-  private suspend fun pendingPlace(id: Long, name: String? = null) {
+  private suspend fun pendingPlace(id: Uuid, name: String? = null) {
     places.put(testPlace(id, name = name))
     outbox.add(listOf(ResolvePlaceName(PlaceId(id))))
   }
 
   @Test
   fun found_linksFacility_andCompletesTheEvent() = runTest {
-    pendingPlace(1)
+    pendingPlace(uuid(1))
     lookup.result = PlaceNameLookup.Result.Found(shrine)
 
-    assertEquals(ResolvePlaceNameUseCase.Outcome.DONE, useCase.resolveDeferred(PlaceId(1)))
+    assertEquals(ResolvePlaceNameUseCase.Outcome.DONE, useCase.resolveDeferred(PlaceId(uuid(1))))
 
-    assertEquals(shrine, places[1]?.facility)
-    assertEquals(FacilityResolution(now), places[1]?.resolution)
+    assertEquals(shrine, places[uuid(1)]?.facility)
+    assertEquals(FacilityResolution(now), places[uuid(1)]?.resolution)
     assertTrue(outbox.pending.isEmpty())
   }
 
   @Test
   fun offline_writesNothing_keepsTheEvent_andResolvesWhenBackOnline() = runTest {
     // 圏外で立ち寄りが始まる → 名前は引けず、イベントが残る。
-    pendingPlace(1)
+    pendingPlace(uuid(1))
     lookup.result = PlaceNameLookup.Result.NotAttempted
 
-    assertEquals(ResolvePlaceNameUseCase.Outcome.NOT_ATTEMPTED, useCase.resolveDeferred(PlaceId(1)))
-    assertNull(places[1]?.resolution)
-    assertEquals(setOf(ResolvePlaceName(PlaceId(1))), outbox.pending)
+    assertEquals(ResolvePlaceNameUseCase.Outcome.NOT_ATTEMPTED, useCase.resolveDeferred(PlaceId(uuid(1))))
+    assertNull(places[uuid(1)]?.resolution)
+    assertEquals(setOf(ResolvePlaceName(PlaceId(uuid(1)))), outbox.pending)
 
     // 通信が戻る → 次に動いたときに付く。
     lookup.result = PlaceNameLookup.Result.Found(shrine)
-    assertEquals(ResolvePlaceNameUseCase.Outcome.DONE, useCase.resolveDeferred(PlaceId(1)))
-    assertEquals("gp-shrine", places[1]?.facility?.googlePlaceId)
+    assertEquals(ResolvePlaceNameUseCase.Outcome.DONE, useCase.resolveDeferred(PlaceId(uuid(1))))
+    assertEquals("gp-shrine", places[uuid(1)]?.facility?.googlePlaceId)
     assertTrue(outbox.pending.isEmpty())
   }
 
   @Test
   fun stoppedWhileLookingUp_keepsTheEvent_andResolvesNextTime() = runTest {
-    pendingPlace(1)
+    pendingPlace(uuid(1))
     // 問い合わせの途中で止まる（プロセスが落ちる・通信が切れて例外）。
     lookup.during = { throw IOException("止まった") }
 
-    assertTrue(runCatching { useCase.resolveDeferred(PlaceId(1)) }.exceptionOrNull() is IOException)
-    assertEquals(setOf(ResolvePlaceName(PlaceId(1))), outbox.pending)
+    assertTrue(runCatching { useCase.resolveDeferred(PlaceId(uuid(1))) }.exceptionOrNull() is IOException)
+    assertEquals(setOf(ResolvePlaceName(PlaceId(uuid(1)))), outbox.pending)
 
     lookup.during = {}
     lookup.result = PlaceNameLookup.Result.Found(shrine)
-    assertEquals(ResolvePlaceNameUseCase.Outcome.DONE, useCase.resolveDeferred(PlaceId(1)))
-    assertEquals("gp-shrine", places[1]?.facility?.googlePlaceId)
+    assertEquals(ResolvePlaceNameUseCase.Outcome.DONE, useCase.resolveDeferred(PlaceId(uuid(1))))
+    assertEquals("gp-shrine", places[uuid(1)]?.facility?.googlePlaceId)
   }
 
   @Test
   fun alreadyResolved_doesNotAskPlacesAgain() = runTest {
     // 同じ場所のイベントが重なっても（積み直された・二度動いた）、問い合わせは 1 回（→ adr/0014）。
-    pendingPlace(1)
+    pendingPlace(uuid(1))
     lookup.result = PlaceNameLookup.Result.NoMatch
 
-    useCase.resolveDeferred(PlaceId(1))
-    outbox.add(listOf(ResolvePlaceName(PlaceId(1))))
-    assertEquals(ResolvePlaceNameUseCase.Outcome.DONE, useCase.resolveDeferred(PlaceId(1)))
+    useCase.resolveDeferred(PlaceId(uuid(1)))
+    outbox.add(listOf(ResolvePlaceName(PlaceId(uuid(1)))))
+    assertEquals(ResolvePlaceNameUseCase.Outcome.DONE, useCase.resolveDeferred(PlaceId(uuid(1))))
 
     assertEquals(1, lookup.calls)
     assertTrue(outbox.pending.isEmpty())
@@ -137,75 +139,75 @@ class ResolvePlaceNameUseCaseTest {
 
   @Test
   fun noMatch_recordsThatPlacesWasAsked_withoutFacility() = runTest {
-    pendingPlace(1)
+    pendingPlace(uuid(1))
     lookup.result = PlaceNameLookup.Result.NoMatch
 
-    useCase.resolveDeferred(PlaceId(1))
+    useCase.resolveDeferred(PlaceId(uuid(1)))
 
-    assertNull(places[1]?.facility)
-    assertEquals(FacilityResolution(now), places[1]?.resolution)
+    assertNull(places[uuid(1)]?.facility)
+    assertEquals(FacilityResolution(now), places[uuid(1)]?.resolution)
   }
 
   @Test
   fun placeDeletedWhileLookingUp_endsNormally_andLeavesNoEvent() = runTest {
-    pendingPlace(1)
+    pendingPlace(uuid(1))
     lookup.result = PlaceNameLookup.Result.Found(shrine)
     // 問い合わせの後・書く前に場所が消える（本物ではイベントも CASCADE で消える）。
     lookup.during = {
-      places.remove(PlaceId(1))
-      outbox.complete(listOf(ResolvePlaceName(PlaceId(1))))
+      places.remove(PlaceId(uuid(1)))
+      outbox.complete(listOf(ResolvePlaceName(PlaceId(uuid(1)))))
     }
 
-    assertEquals(ResolvePlaceNameUseCase.Outcome.DONE, useCase.resolveDeferred(PlaceId(1)))
+    assertEquals(ResolvePlaceNameUseCase.Outcome.DONE, useCase.resolveDeferred(PlaceId(uuid(1))))
 
-    assertNull(places[1])
+    assertNull(places[uuid(1)])
     assertTrue(outbox.pending.isEmpty())
   }
 
   @Test
   fun sameFacilityHeldByAnotherPlace_mergesAnEmptyPlaceIntoIt() = runTest {
-    places.put(testPlace(2, facility = shrine))
-    pendingPlace(1)
+    places.put(testPlace(uuid(2), facility = shrine))
+    pendingPlace(uuid(1))
     lookup.result = PlaceNameLookup.Result.Found(shrine)
 
-    assertEquals(ResolvePlaceNameUseCase.Outcome.DONE, useCase.resolveDeferred(PlaceId(1)))
+    assertEquals(ResolvePlaceNameUseCase.Outcome.DONE, useCase.resolveDeferred(PlaceId(uuid(1))))
 
     // 中身の無い場所は聞かずにまとめる（→ adr/0037）。
-    assertNull(places[1])
-    assertNotNull(places[2])
+    assertNull(places[uuid(1)])
+    assertNotNull(places[uuid(2)])
     assertTrue(outbox.pending.isEmpty())
   }
 
   @Test
   fun sameFacilityHeldByAnotherPlace_keepsANamedPlaceWithoutFacility() = runTest {
-    places.put(testPlace(2, facility = shrine))
-    pendingPlace(1, name = "いつもの神社")
+    places.put(testPlace(uuid(2), facility = shrine))
+    pendingPlace(uuid(1), name = "いつもの神社")
     lookup.result = PlaceNameLookup.Result.Found(shrine)
 
-    assertEquals(ResolvePlaceNameUseCase.Outcome.REFUSED, useCase.resolveDeferred(PlaceId(1)))
+    assertEquals(ResolvePlaceNameUseCase.Outcome.REFUSED, useCase.resolveDeferred(PlaceId(uuid(1))))
 
     // 名前を付けた場所は勝手にまとめず、どの施設か分かったことだけ記録する（確認待ち → adr/0037）。
-    assertNull(places[1]?.facility)
-    assertEquals("gp-shrine", places[1]?.resolution?.sameFacilityGooglePlaceId)
+    assertNull(places[uuid(1)]?.facility)
+    assertEquals("gp-shrine", places[uuid(1)]?.resolution?.sameFacilityGooglePlaceId)
     assertTrue(outbox.pending.isEmpty())
   }
 
   @Test
   fun resolveAgain_asksAgainForPlacesWithoutFacility_andCountsRefused() = runTest {
     // 手動の「場所を取得」は、引いたが見つからなかった場所も引き直す。
-    places.put(testPlace(1, resolution = FacilityResolution(Instant.parse("2026-01-01T00:00:00Z"))))
-    places.put(testPlace(2, facility = shrine))
-    places.put(testPlace(3, name = "いつもの神社"))
-    targets.byTrack[TrackId(9)] = listOf(PlaceId(1), PlaceId(3))
+    places.put(testPlace(uuid(1), resolution = FacilityResolution(Instant.parse("2026-01-01T00:00:00Z"))))
+    places.put(testPlace(uuid(2), facility = shrine))
+    places.put(testPlace(uuid(3), name = "いつもの神社"))
+    targets.byTrack[TrackId(uuid(9))] = listOf(PlaceId(uuid(1)), PlaceId(uuid(3)))
     lookup.result = PlaceNameLookup.Result.Found(shrine.copy(googlePlaceId = "gp-cafe"))
 
     // 場所 1 はカフェ、場所 3 は神社（場所 2 が持っている）と分かる。
     lookup.during = { if (lookup.calls == 2) lookup.result = PlaceNameLookup.Result.Found(shrine) }
-    val refused = useCase.resolveAgain(9L)
+    val refused = useCase.resolveAgain(uuid(9))
 
     assertEquals(2, lookup.calls)
-    assertEquals("gp-cafe", places[1]?.facility?.googlePlaceId)
+    assertEquals("gp-cafe", places[uuid(1)]?.facility?.googlePlaceId)
     assertEquals(1, refused)
-    assertEquals("gp-shrine", places[3]?.resolution?.sameFacilityGooglePlaceId)
+    assertEquals("gp-shrine", places[uuid(3)]?.resolution?.sameFacilityGooglePlaceId)
   }
 }

@@ -19,6 +19,7 @@ import com.pathly.domain.shared.DomainEvent
 import com.pathly.domain.shared.PlaceId
 import com.pathly.domain.shared.UnitOfWork
 import com.pathly.domain.shared.UnitOfWorkScope
+import com.pathly.testing.uuid
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.runTest
 import org.junit.After
@@ -41,26 +42,25 @@ class UnitOfWorkRoomTest {
 
   private data class Renamed(val placeId: PlaceId) : DomainEvent
 
-  private class NamedPlace(override val id: PlaceId?, var name: String?) : AggregateRoot<PlaceId>() {
+  private class NamedPlace(override val id: PlaceId, var name: String?) : AggregateRoot<PlaceId>() {
     fun rename(newName: String) {
       name = newName
-      record(Renamed(checkNotNull(id)))
+      record(Renamed(id))
     }
   }
 
-  private class NamedPlaceRepository(private val placeDao: PlaceDao, private val insertPlace: suspend (PlaceEntity) -> Long) : AggregateRepository<PlaceId, NamedPlace> {
+  private class NamedPlaceRepository(private val placeDao: PlaceDao, private val insertPlace: suspend (PlaceEntity) -> Unit) : AggregateRepository<PlaceId, NamedPlace> {
     override suspend fun load(id: PlaceId, access: UnitOfWork.Access): NamedPlace? = placeDao.getById(id.value)?.let { NamedPlace(PlaceId(it.id), it.name) }
 
     override fun copyOf(aggregate: NamedPlace) = NamedPlace(aggregate.id, aggregate.name)
 
-    override suspend fun save(aggregate: NamedPlace, stored: NamedPlace?, access: UnitOfWork.Access): PlaceId {
-      val existing = aggregate.id?.let { placeDao.getById(it.value) }
+    override suspend fun save(aggregate: NamedPlace, stored: NamedPlace?, access: UnitOfWork.Access) {
+      val existing = placeDao.getById(aggregate.id.value)
       if (existing != null) {
         placeDao.update(existing.copy(name = aggregate.name))
-        return PlaceId(existing.id)
+        return
       }
-      val entity = PlaceEntity(id = aggregate.id?.value ?: 0, name = aggregate.name, latitude = 35.0, longitude = 135.0)
-      return PlaceId(insertPlace(entity))
+      insertPlace(PlaceEntity(id = aggregate.id.value, name = aggregate.name, latitude = 35.0, longitude = 135.0))
     }
 
     override suspend fun delete(id: PlaceId, access: UnitOfWork.Access) = placeDao.deleteById(id.value)
@@ -71,7 +71,7 @@ class UnitOfWorkRoomTest {
     override fun handles(event: DomainEvent) = event is Renamed
 
     override suspend fun on(event: DomainEvent, scope: UnitOfWorkScope) {
-      scope.save(places, NamedPlace(null, "相方"))
+      scope.save(places, NamedPlace(PlaceId.new(), "相方"))
     }
   }
 
@@ -83,14 +83,14 @@ class UnitOfWorkRoomTest {
 
   private lateinit var database: PathlyDatabase
   private lateinit var places: NamedPlaceRepository
-  private var placeId = PlaceId(0)
+  private var placeId = PlaceId(uuid(0))
 
   @Before
   fun setup() = runBlocking {
     val context = ApplicationProvider.getApplicationContext<Context>()
     database = Room.inMemoryDatabaseBuilder(context, PathlyDatabase::class.java).build()
     places = NamedPlaceRepository(database.placeDao()) { database.placeAggregateDao().insertPlace(it) }
-    placeId = PlaceId(database.placeAggregateDao().insertPlace(PlaceEntity(name = "前の名前", latitude = 35.0, longitude = 135.0)))
+    placeId = PlaceId(PlaceEntity(name = "前の名前", latitude = 35.0, longitude = 135.0).also { database.placeAggregateDao().insertPlace(it) }.id)
   }
 
   @After
@@ -129,7 +129,7 @@ class UnitOfWorkRoomTest {
     val result = runCatching {
       unitOfWork(CreateCompanionPolicy(places), FailingPolicy()).run {
         renamePlace("新しい名前")
-        save(places, NamedPlace(null, "ブロックで作った場所"))
+        save(places, NamedPlace(PlaceId.new(), "ブロックで作った場所"))
       }
     }
 

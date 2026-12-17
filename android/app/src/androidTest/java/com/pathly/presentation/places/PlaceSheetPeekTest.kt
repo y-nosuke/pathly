@@ -12,6 +12,7 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.google.android.gms.maps.model.LatLng
 import com.pathly.presentation.common.FloatingSheetState
 import com.pathly.presentation.common.rememberFloatingSheetState
+import com.pathly.testing.uuid
 import com.pathly.ui.theme.PathlyAndroidTheme
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -27,7 +28,7 @@ class PlaceSheetPeekTest {
   val composeTestRule = createComposeRule()
 
   private val newPoint = PlaceSheetTarget.NewPoint(LatLng(35.68, 139.76))
-  private val existing = PlaceSheetTarget.Existing(placeId = 1L)
+  private val existing = PlaceSheetTarget.Existing(placeId = uuid(1))
 
   @Test
   fun raisePeekTo_keepsWithinBaseAndFull() {

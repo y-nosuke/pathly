@@ -16,6 +16,7 @@ import com.pathly.data.local.entity.PlanStatusChangeEntity
 import com.pathly.data.local.entity.PlanTrackEntity
 import com.pathly.data.local.entity.PlanVersionEntity
 import com.pathly.data.local.migration.DatabaseMigrations
+import com.pathly.testing.uuid
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import org.junit.After
@@ -138,22 +139,22 @@ class BackupArchiveTest {
   @Test
   fun exportThenApplyRestoresPlansWithTheirRowsDraftsLinkedTracksAndHistory() = runBlocking {
     val db = openDatabase()
-    val placeId = db.placeAggregateDao().insertPlace(PlaceEntity(name = "店", latitude = 35.0, longitude = 135.0))
+    val placeId = PlaceEntity(name = "店", latitude = 35.0, longitude = 135.0).also { db.placeAggregateDao().insertPlace(it) }.id
     val planDao = db.planDao()
-    val planId = planDao.insertPlan(PlanEntity(title = "旅行", note = "メモ", startDate = 20_000, dayCount = 2))
+    val planId = PlanEntity(title = "旅行", note = "メモ", startDate = 20_000, dayCount = 2).also { planDao.insertPlan(it) }.id
     val items = listOf(
       PlanItemEntity(planId = planId, dayIndex = 1, position = 0, placeId = placeId, plannedTime = 10 * 60, stayMinutes = 90),
       PlanItemEntity(planId = planId, dayIndex = 2, position = 0, title = "昼ごはん", note = "駅前"),
     )
     planDao.insertItems(items)
-    val draftOfPlan = planDao.insertDraft(PlanDraftEntity(planId = planId, json = "{\"draft\":1}"))
+    val draftOfPlan = PlanDraftEntity(planId = planId, json = "{\"draft\":1}").also { planDao.insertDraft(it) }.id
     planDao.insertDraft(PlanDraftEntity(json = "{\"draft\":2}"))
     // 結び付いた経路（v23）。
-    val trackId = db.gpsTrackDao().insertTrack(GpsTrackEntity(startTime = Date(0), endTime = Date(1), isActive = false))
+    val trackId = GpsTrackEntity(startTime = Date(0), endTime = Date(1), isActive = false).also { db.gpsTrackDao().insertTrack(it) }.id
     planDao.insertPlanTracks(listOf(PlanTrackEntity(trackId = trackId, planId = planId, source = "START")))
     // 状態と変更の履歴（v24）。
     planDao.updatePlan(planDao.getPlan(planId)!!.copy(status = "CANCELLED", statusChangedAt = Date(5)))
-    val versionId = planDao.insertVersion(PlanVersionEntity(planId = planId, createdAt = Date(3), json = "{\"v\":1}"))
+    val versionId = PlanVersionEntity(planId = planId, createdAt = Date(3), json = "{\"v\":1}").also { planDao.insertVersion(it) }.id
     val change = PlanStatusChangeEntity(planId = planId, changedAt = Date(5), status = "CANCELLED", reason = "MANUAL", versionId = versionId)
     planDao.insertStatusChange(change)
 
@@ -180,7 +181,7 @@ class BackupArchiveTest {
     assertEquals("メモ", plan.note)
     assertEquals(20_000L, plan.startDate)
     assertEquals(2, plan.dayCount)
-    assertEquals(items, restored.getItems(planId).map { it.copy(id = 0) })
+    assertEquals(items.sortedBy { it.dayIndex }, restored.getItems(planId).sortedBy { it.dayIndex })
     assertEquals("場所の行は場所に結び付いたまま", "店", restored.getItemsWithPlace(planId).first().placeName)
     assertEquals("{\"draft\":1}", restored.getDraftOfPlan(planId)?.json)
     assertEquals(listOf("{\"draft\":2}"), restored.observeDrafts().first().filter { it.planId == null }.map { it.json })

@@ -5,6 +5,8 @@ import com.pathly.domain.settings.GroupOpenState
 import com.pathly.domain.settings.TrackGrouping
 import com.pathly.presentation.common.ListGroup
 import com.pathly.presentation.common.ListGroupRow
+import com.pathly.testing.n
+import com.pathly.testing.uuid
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -12,13 +14,14 @@ import org.junit.Test
 import java.time.LocalDateTime
 import java.time.ZoneId
 import java.util.Date
+import kotlin.uuid.Uuid
 
 /** 履歴一覧の年月のまとまり（年 → 月で分けて開閉する → specs/screens.md「2. 履歴画面」）。 */
 class HistoryGroupingTest {
 
   private val zone = ZoneId.systemDefault()
 
-  private fun track(id: Long, start: LocalDateTime, meters: Double = 1000.0, name: String? = null) = TrackView(
+  private fun track(id: Uuid, start: LocalDateTime, meters: Double = 1000.0, name: String? = null) = TrackView(
     id = id,
     startTime = Date.from(start.atZone(zone).toInstant()),
     endTime = Date.from(start.plusHours(1).atZone(zone).toInstant()),
@@ -30,15 +33,15 @@ class HistoryGroupingTest {
   )
 
   // 月の境目: 10/31 23:59 は 10 月、11/1 0:00 は 11 月（開始の日の年月で数える）。年の境目も同じ。
-  private val oct31 = track(1, LocalDateTime.of(2026, 10, 31, 23, 59), meters = 3000.0)
-  private val nov1 = track(2, LocalDateTime.of(2026, 11, 1, 0, 0), meters = 5000.0)
-  private val nov20 = track(3, LocalDateTime.of(2026, 11, 20, 9, 0), meters = 2000.0, name = "鎌倉")
-  private val dec31 = track(4, LocalDateTime.of(2025, 12, 31, 23, 30))
-  private val jan1 = track(5, LocalDateTime.of(2026, 1, 1, 0, 10))
+  private val oct31 = track(uuid(1), LocalDateTime.of(2026, 10, 31, 23, 59), meters = 3000.0)
+  private val nov1 = track(uuid(2), LocalDateTime.of(2026, 11, 1, 0, 0), meters = 5000.0)
+  private val nov20 = track(uuid(3), LocalDateTime.of(2026, 11, 20, 9, 0), meters = 2000.0, name = "鎌倉")
+  private val dec31 = track(uuid(4), LocalDateTime.of(2025, 12, 31, 23, 30))
+  private val jan1 = track(uuid(5), LocalDateTime.of(2026, 1, 1, 0, 10))
   private val tracks = listOf(nov20, nov1, oct31, jan1, dec31)
 
   private fun List<ListGroup<TrackView>>.describe(): List<String> = flatMap { year ->
-    listOf(year.label + ":" + year.count) + year.children.map { "  " + it.label + ":" + it.items.map { t -> t.id } }
+    listOf(year.label + ":" + year.count) + year.children.map { "  " + it.label + ":" + it.items.map { t -> t.id.n } }
   }
 
   @Test
@@ -79,7 +82,7 @@ class HistoryGroupingTest {
   private fun HistoryState.describeRows(): List<String> = listRows.map { row ->
     when (row) {
       is ListGroupRow.Header -> "${row.depth}:${row.group.label}:${if (row.expanded) "open" else "closed"}"
-      is ListGroupRow.Item -> "${row.depth}:#${row.item.id}"
+      is ListGroupRow.Item -> "${row.depth}:#${row.item.id.n}"
     }
   }
 
@@ -111,7 +114,7 @@ class HistoryGroupingTest {
     )
 
     // 12 月の記録ができると、既定は 12 月に移る。押して閉じた 11 月は閉じたまま。
-    val dec = track(6, LocalDateTime.of(2026, 12, 2, 10, 0))
+    val dec = track(uuid(6), LocalDateTime.of(2026, 12, 2, 10, 0))
     val later = state.copy(tracks = listOf(dec) + tracks)
     assertTrue(later.isGroupOpen("month:2026-12"))
     assertFalse(later.isGroupOpen("month:2026-11"))

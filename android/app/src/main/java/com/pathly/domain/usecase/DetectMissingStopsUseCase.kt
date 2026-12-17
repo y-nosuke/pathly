@@ -15,6 +15,7 @@ import com.pathly.domain.shared.UnitOfWork
 import com.pathly.domain.track.TrackRepository
 import javax.inject.Inject
 import javax.inject.Singleton
+import kotlin.uuid.Uuid
 
 /**
  * 経路詳細の再解析（→ docs/specs/stops.md）: 経路を検出し直し、既存の立ち寄りと**時間帯が重ならない**「一覧に無い」候補を返す。
@@ -36,7 +37,7 @@ class DetectMissingStopsUseCase @Inject constructor(
   private val nameLookup: PlaceNameLookup,
 ) {
 
-  suspend operator fun invoke(trackId: Long): List<StopCandidate> {
+  suspend operator fun invoke(trackId: Uuid): List<StopCandidate> {
     val id = TrackId(trackId)
     val candidates = unitOfWork.run {
       val track = load(tracks, id) ?: return@run emptyList()

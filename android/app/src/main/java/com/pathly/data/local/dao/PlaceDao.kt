@@ -10,6 +10,7 @@ import com.pathly.data.local.entity.RegisteredPlaceRow
 import com.pathly.data.local.entity.SameFacilityPendingRow
 import kotlinx.coroutines.flow.Flow
 import java.util.Date
+import kotlin.uuid.Uuid
 
 /**
  * 同じ施設の相手（その施設を持っている別の place）がいて、まだ決めていない（→ adr/0037）。
@@ -53,7 +54,7 @@ interface PlaceDao {
       "LEFT JOIN google_place_categories c ON c.id = g.categoryId " +
       "WHERE p.latitude BETWEEN :minLatitude AND :maxLatitude " +
       "AND p.longitude BETWEEN :minLongitude AND :maxLongitude " +
-      "ORDER BY p.id",
+      "ORDER BY p.createdAt, p.id",
   )
   suspend fun getNamedPlacesInBounds(
     minLatitude: Double,
@@ -114,10 +115,10 @@ interface PlaceDao {
       "LEFT JOIN visited_places v ON v.placeId = p.id " +
       "WHERE p.id = :id",
   )
-  suspend fun getPlaceWithWishlist(id: Long): PlaceWithWishlist?
+  suspend fun getPlaceWithWishlist(id: Uuid): PlaceWithWishlist?
 
   @Query("SELECT * FROM places WHERE id = :id")
-  suspend fun getById(id: Long): PlaceEntity?
+  suspend fun getById(id: Uuid): PlaceEntity?
 
   /**
    * 地図に出す「登録済みの場所」全件（USER・DETECTED どちらも）。名前は
@@ -180,7 +181,7 @@ interface PlaceDao {
       "AND NOT EXISTS (SELECT 1 FROM google_places g WHERE g.placeId = p.id) " +
       "AND NOT $NOT_COUNTED_AS_UNRESOLVED",
   )
-  suspend fun getPlacesWithoutGoogleIdForTrack(trackId: Long): List<PlaceEntity>
+  suspend fun getPlacesWithoutGoogleIdForTrack(trackId: Uuid): List<PlaceEntity>
 
   /** 手動「場所を取得」ボタンの表示用: googlePlaceId が無い place の件数（リアクティブ）。 */
   @Query(
@@ -189,7 +190,7 @@ interface PlaceDao {
       "AND NOT EXISTS (SELECT 1 FROM google_places g WHERE g.placeId = p.id) " +
       "AND NOT $NOT_COUNTED_AS_UNRESOLVED",
   )
-  fun countPlacesWithoutGoogleIdForTrack(trackId: Long): Flow<Int>
+  fun countPlacesWithoutGoogleIdForTrack(trackId: Uuid): Flow<Int>
 
   /**
    * ある経路の場所のうち、同じ施設の相手がいて、まとめるか別のまま残すかをまだ決めていないもの（→ adr/0037）。
@@ -206,18 +207,18 @@ interface PlaceDao {
       "WHERE s.trackId = :trackId AND $SAME_FACILITY_PENDING " +
       "GROUP BY p.id ORDER BY MIN(s.arrivalTime)",
   )
-  fun observeSameFacilityPendingForTrack(trackId: Long): Flow<List<SameFacilityPendingRow>>
+  fun observeSameFacilityPendingForTrack(trackId: Uuid): Flow<List<SameFacilityPendingRow>>
 
   /** 実体をそのまま上書きする（場所をまとめる・その取り消しで、名前・メモ・由来を書き換える）。 */
   @Update
   suspend fun update(place: PlaceEntity)
 
   @Query("UPDATE places SET name = :name, updatedAt = :updatedAt WHERE id = :id")
-  suspend fun updateName(id: Long, name: String?, updatedAt: Date)
+  suspend fun updateName(id: Uuid, name: String?, updatedAt: Date)
 
   // 座標を更新する DAO は**置かない**。places の座標は同定に使うアンカーで、作成時に決まったら
   // 動かさない（→ adr/0023）。Google の座標は google_places 側に書く（GooglePlaceDao）。
 
   @Query("DELETE FROM places WHERE id = :id")
-  suspend fun deleteById(id: Long)
+  suspend fun deleteById(id: Uuid)
 }

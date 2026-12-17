@@ -22,6 +22,7 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.onEach
 import javax.inject.Inject
 import javax.inject.Singleton
+import kotlin.uuid.Uuid
 
 /** [TrackQueries] の実装（Room）。経路は書かない（書くのは経路の集約の Repository → [RoomTrackRepository]）。 */
 @Singleton
@@ -83,7 +84,7 @@ class RoomTrackQueries @Inject constructor(
       emit(null)
     }
 
-  override suspend fun loadTrack(trackId: Long): TrackView? {
+  override suspend fun loadTrack(trackId: Uuid): TrackView? {
     return try {
       val trackEntity = gpsTrackDao.getTrackById(trackId) ?: run {
         logger.w("Track with ID $trackId not found")
@@ -128,22 +129,22 @@ class RoomTrackQueries @Inject constructor(
   }
 
   // 範囲（座標）はログに出さない（docs/designs/logging.md）。件数だけ残す。
-  override suspend fun loadFinishedTrackIdsIn(bounds: GeoBounds): Set<Long> {
+  override suspend fun loadFinishedTrackIdsIn(bounds: GeoBounds): Set<Uuid> {
     val ids = gpsTrackDao.getFinishedTrackIdsInBounds(bounds.south, bounds.west, bounds.north, bounds.east).toSet()
     logger.d("Found ${ids.size} tracks in the map bounds")
     return ids
   }
 
-  override suspend fun loadDisplaySegments(trackId: Long): List<List<GpsPoint>>? {
+  override suspend fun loadDisplaySegments(trackId: Uuid): List<List<GpsPoint>>? {
     val saved = smoothedPointDao.getByTrack(trackId)
     if (saved.isNotEmpty()) return TrackSegments.split(saved.map { it.toGpsPoint() })
     // 保存済みが無い（記録中・古い経路）ときだけ、生の点を読んで計算する。
     return loadTrack(trackId)?.smoothedSegments
   }
 
-  override suspend fun loadFinishedTrackIds(): List<Long> = gpsTrackDao.getFinishedTrackIds()
+  override suspend fun loadFinishedTrackIds(): List<Uuid> = gpsTrackDao.getFinishedTrackIds()
 
-  override suspend fun loadFinishedTrackIdsWithoutDistance(): List<Long> = gpsTrackDao.getFinishedTrackIdsWithoutDistance()
+  override suspend fun loadFinishedTrackIdsWithoutDistance(): List<Uuid> = gpsTrackDao.getFinishedTrackIdsWithoutDistance()
 
   override suspend fun hasActiveTrack(): Boolean = gpsTrackDao.getActiveTrack() != null
 

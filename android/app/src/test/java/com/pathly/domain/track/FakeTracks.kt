@@ -12,7 +12,10 @@ import com.pathly.domain.shared.StopId
 import com.pathly.domain.shared.TrackId
 import com.pathly.domain.shared.UnitOfWork
 import com.pathly.domain.shared.UnitOfWorkScope
+import com.pathly.domain.shared.newUuid
+import com.pathly.testing.uuid
 import java.time.Instant
+import kotlin.uuid.Uuid
 
 /**
  * テスト用の経路の集約の Repository（メモリ）。保存した姿を写しで持ち、読むたびに新しい写しを返す（DB と同じく、読んだ集約を直しても
@@ -20,48 +23,49 @@ import java.time.Instant
  */
 class FakeTrackRepository : TrackRepository {
   private val stored = linkedMapOf<TrackId, Track>()
-  private var nextTrackId = 1L
-  private var nextStopId = 100L
 
   /** 保存した回数（何も書かない操作を確かめる）。 */
   var saveCount = 0
     private set
 
   /** 今の姿（テストの確かめ用）。 */
-  operator fun get(id: Long): Track? = stored[TrackId(id)]?.copy()
+  operator fun get(id: Uuid): Track? = stored[TrackId(id)]?.copy()
 
   /** [trackId] の今の立ち寄り（到着順）。 */
-  fun loadStopsOf(trackId: Long): List<Stop> = stored[TrackId(trackId)]?.stops.orEmpty().sortedBy { it.period.arrival }
+  fun loadStopsOf(trackId: Uuid): List<Stop> = stored[TrackId(trackId)]?.stops.orEmpty().sortedBy { it.period.arrival }
 
   /** 全部の経路の立ち寄り。 */
   fun allStops(): List<Stop> = stored.values.flatMap { it.stops }
 
   /** [placeId] の場所の立ち寄りがある経路。 */
-  fun loadTracksWithStopsAt(placeId: PlaceId): List<TrackId> = stored.values.filter { t -> t.stops.any { it.placeId == placeId } }.mapNotNull { it.id }
+  fun loadTracksWithStopsAt(placeId: PlaceId): List<TrackId> = stored.values.filter { t -> t.stops.any { it.placeId == placeId } }.map { it.id }
 
   /** テストの前提として置く（id の無い立ち寄りには id を振る）。 */
   fun put(track: Track) {
-    val id = checkNotNull(track.id)
-    if (id.value >= nextTrackId) nextTrackId = id.value + 1
-    stored[id] = track.copy(assignIds = true)
+    placedStops += track.stops.map { it.id }
+    stored[track.id] = track.copy()
   }
+
+  /** テストが前提として置いた立ち寄り（[createdStop] から除く）。 */
+  private val placedStops = mutableSetOf<StopId>()
+
+  /** 操作が新しく作った立ち寄りの id（id は作るときに振るので、テストからは前もって分からない）。 */
+  fun createdStop(index: Int = 0): Uuid = allStops().map { it.id }.filter { it !in placedStops }[index].value
 
   override suspend fun load(id: TrackId, access: UnitOfWork.Access): Track? = stored[id]?.copy()
 
   override fun copyOf(aggregate: Track): Track = aggregate.copy()
 
-  override suspend fun save(aggregate: Track, stored: Track?, access: UnitOfWork.Access): TrackId {
+  override suspend fun save(aggregate: Track, stored: Track?, access: UnitOfWork.Access) {
     saveCount++
-    val id = aggregate.id ?: TrackId(nextTrackId++)
-    this.stored[id] = aggregate.copy(id = id, assignIds = true)
-    return id
+    this.stored[aggregate.id] = aggregate.copy()
   }
 
   override suspend fun delete(id: TrackId, access: UnitOfWork.Access) {
     stored.remove(id)
   }
 
-  private fun Track.copy(id: TrackId? = this.id, assignIds: Boolean = false): Track = Track(
+  private fun Track.copy(): Track = Track(
     id = id,
     startTime = startTime,
     endTime = endTime,
@@ -69,7 +73,7 @@ class FakeTrackRepository : TrackRepository {
     name = name,
     favorite = favorite,
     totalDistanceMeters = totalDistanceMeters,
-    stops = stops.map { if (assignIds && it.id == null) it.copy(id = StopId(nextStopId++)) else it },
+    stops = stops,
     createdAt = createdAt,
     updatedAt = updatedAt,
   )
@@ -80,7 +84,7 @@ class TrackBackedPlaceStopsQueries(private val tracks: FakeTrackRepository) : Pl
   override suspend fun loadStopsOf(placeIds: Collection<PlaceId>): Map<PlaceId, PlaceStops> {
     val all = tracks.allStops()
     return placeIds.associateWith { pid ->
-      PlaceStops(all.filter { it.placeId == pid }.map { StopFact(checkNotNull(it.id), it.period.arrival) })
+      PlaceStops(all.filter { it.placeId == pid }.map { StopFact(it.id, it.period.arrival) })
     }
   }
 
@@ -105,13 +109,14 @@ fun at(minutes: Long): Instant = T0.plusSeconds(minutes * 60)
 
 /** テスト用の立ち寄り（[arrivalMin]〜[departureMin] は [T0] からの分）。 */
 fun testStop(
-  id: Long?,
-  placeId: Long,
+  id: Uuid?,
+  placeId: Uuid,
   arrivalMin: Long,
   departureMin: Long = arrivalMin + 10,
   note: String? = null,
 ): Stop = Stop(
-  id = id?.let(::StopId),
+  // id が null なら振る（作ったときに振る → adr/0077）。
+  id = StopId(id ?: newUuid()),
   placeId = PlaceId(placeId),
   period = StayPeriod(at(arrivalMin), at(departureMin)),
   note = Note.of(note),
@@ -120,7 +125,7 @@ fun testStop(
 
 /** テスト用の経路（終えた経路。立ち寄りは引数で）。 */
 fun testTrack(
-  id: Long = 1L,
+  id: Uuid = uuid(1),
   stops: List<Stop> = emptyList(),
   name: String? = null,
   recording: Boolean = false,

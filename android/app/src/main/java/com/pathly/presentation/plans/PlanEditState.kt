@@ -8,14 +8,15 @@ import com.pathly.domain.query.sameContentAs
 import com.pathly.domain.query.withDates
 import java.time.LocalDate
 import java.util.Date
+import kotlin.uuid.Uuid
 
 /**
  * 一つ戻す・進めるで戻す先（→ docs/specs/plans.md の「一つ戻す・進める」）。
  * 計画の中身と、外す・結び付ける予定の経路（どれも保存まで入らない編集）。
  */
-data class PlanEditSnapshot(val detail: PlanDetail, val unlinkTrackIds: Set<Long>, val linkTrackIds: Set<Long> = emptySet()) {
+data class PlanEditSnapshot(val detail: PlanDetail, val unlinkTrackIds: Set<Uuid>, val linkTrackIds: Set<Uuid> = emptySet()) {
   /** [trackId] を結び付ける（[linked]）・外すことにした中身。外す予定・結び付ける予定を打ち消すだけのこともある。 */
-  internal fun withTrackLinked(trackId: Long, linked: Boolean): PlanEditSnapshot = if (linked) {
+  internal fun withTrackLinked(trackId: Uuid, linked: Boolean): PlanEditSnapshot = if (linked) {
     if (trackId in unlinkTrackIds) copy(unlinkTrackIds = unlinkTrackIds - trackId) else copy(linkTrackIds = linkTrackIds + trackId)
   } else {
     if (trackId in linkTrackIds) copy(linkTrackIds = linkTrackIds - trackId) else copy(unlinkTrackIds = unlinkTrackIds + trackId)
@@ -37,18 +38,18 @@ data class PlanEditState(
   /** 最後に書いた中身（保存か下書き）。戻るときに聞くかの基準。 */
   val persisted: PlanDetail,
   /** 下書きの id と保存した日時（下書きが無ければ null）。 */
-  val draftId: Long? = null,
+  val draftId: Uuid? = null,
   val draftUpdatedAt: Date? = null,
   /**
    * 外す予定の経路（手で外した・日付の変更で「結び付きを外す」を選んだ）。見た目では外し、「保存」で実際に外す。結び付きの変更も編集に数える。
    */
-  val unlinkTrackIds: Set<Long> = emptySet(),
+  val unlinkTrackIds: Set<Uuid> = emptySet(),
   /** 最後に書いた（下書きに残した）ときの [unlinkTrackIds]。 */
-  val persistedUnlinkTrackIds: Set<Long> = emptySet(),
+  val persistedUnlinkTrackIds: Set<Uuid> = emptySet(),
   /** 結び付ける予定の経路（見た目では結び付け、「保存」で実際に結び付ける）。 */
-  val linkTrackIds: Set<Long> = emptySet(),
+  val linkTrackIds: Set<Uuid> = emptySet(),
   /** 最後に書いた（下書きに残した）ときの [linkTrackIds]。 */
-  val persistedLinkTrackIds: Set<Long> = emptySet(),
+  val persistedLinkTrackIds: Set<Uuid> = emptySet(),
   /** 一つ戻すで戻る先（古い順。最後が直前の操作の前）。保存・下書きを捨てるで空になる。 */
   val undoStack: List<PlanEditSnapshot> = emptyList(),
   /** 一つ進めるで進む先（最後が直前に戻した操作の後）。新しい操作で空になる。 */
@@ -87,12 +88,12 @@ data class PlanEditState(
   internal fun contentChanged(transform: (PlanDetail) -> PlanDetail): PlanEditState = changed { it.copy(detail = transform(it.detail)) }
 
   /** 日付と日数を変え、[unlinkTrackIds] の経路を外す予定にする（日付と「結び付きを外す」は 1 つの操作で、一つ戻すで一緒に戻る）。 */
-  internal fun withDates(startDate: LocalDate?, dayCount: Int, unlinkTrackIds: Collection<Long> = emptyList()): PlanEditState = changed { s ->
+  internal fun withDates(startDate: LocalDate?, dayCount: Int, unlinkTrackIds: Collection<Uuid> = emptyList()): PlanEditState = changed { s ->
     unlinkTrackIds.fold(s.copy(detail = s.detail.withDates(startDate, dayCount))) { acc, id -> acc.withTrackLinked(id, linked = false) }
   }
 
   /** 経路を結び付ける・外す予定にする（1 回が一つ戻すの 1 つ）。 */
-  internal fun withTrackLinked(trackId: Long, linked: Boolean): PlanEditState = changed { it.withTrackLinked(trackId, linked) }
+  internal fun withTrackLinked(trackId: Uuid, linked: Boolean): PlanEditState = changed { it.withTrackLinked(trackId, linked) }
 
   /** 一つ戻す（戻す先が無い・書いている間はそのまま）。 */
   internal fun undone(): PlanEditState {
@@ -110,7 +111,7 @@ data class PlanEditState(
    * 行が持つ場所の名前・座標を、場所の一覧の今の値 [known] に合わせる（場所の名前は場所のもの → docs/specs/plans.md）。
    * 操作には数えない（中身の比べ方は場所の id しか見ないので、取り直しても「変更あり」にはならない）。変わらなければ同じものを返す。
    */
-  internal fun withFreshPlaces(known: Map<Long, PlanPlace>): PlanEditState {
+  internal fun withFreshPlaces(known: Map<Uuid, PlanPlace>): PlanEditState {
     val fresh = detail.items.map { item ->
       val place = item.place?.let { known[it.placeId] }
       if (place != null && place != item.place) item.copy(place = place) else item
@@ -122,7 +123,7 @@ data class PlanEditState(
   internal fun withSaving(saving: Boolean): PlanEditState = copy(isSaving = saving)
 
   /** [written] を下書き [draftId] に書いた。書いている間に続けた編集は残す（[detail] は今のまま、最後に書いた中身だけ変える）。 */
-  internal fun draftWritten(written: PlanEditSnapshot, draftId: Long, at: Date): PlanEditState = copy(
+  internal fun draftWritten(written: PlanEditSnapshot, draftId: Uuid, at: Date): PlanEditState = copy(
     persisted = written.detail,
     persistedUnlinkTrackIds = written.unlinkTrackIds,
     persistedLinkTrackIds = written.linkTrackIds,

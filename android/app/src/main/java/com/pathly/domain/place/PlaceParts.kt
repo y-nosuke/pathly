@@ -3,17 +3,18 @@ package com.pathly.domain.place
 import com.pathly.domain.shared.Coordinate
 import com.pathly.domain.shared.StopId
 import java.time.Instant
+import kotlin.uuid.Uuid
 
 // 場所の集約（[Place]）の中に持つ値とエンティティ。テーブルとの対応は docs/designs/domain-model.md の「場所」。
 
 /**
  * いまの行きたい（`wishlist` の 1 行）。1 つの場所に最大 1 件（→ docs/specs/places.md の「行きたい」）。
  *
- * @property rowId 行の id。まだ保存していない（いま入れた）ものは null。画面は「いま行きたいか」をこの id で持つ。
+ * @property rowId 行の id（入れたときに振る → adr/0077）。画面は「いま行きたいか」をこの id で持つ。
  * @property wishedAt 行きたいに入れた日時。これより後の立ち寄りで「行った」になる（→ adr/0036）。
  */
 data class Wish(
-  val rowId: Long?,
+  val rowId: Uuid,
   val priority: Priority,
   val wishedAt: Instant,
   val updatedAt: Instant,
@@ -22,14 +23,14 @@ data class Wish(
 /**
  * 行きたいの履歴の 1 回（`wishlist_fulfillments` の 1 行。→ adr/0036・0064・0065）。
  *
- * @property rowId 行の id。まだ保存していないものは null。
+ * @property rowId 行の id（入れたときに振る）。
  * @property priority 行きたいだったときの優先度。
  * @property wishedAt その回に行きたいに入れた日時。
  * @property fulfilledAt 行った日時（立ち寄りの到着・記録なしで選んだ日）。記録なしで日付が分からないときは null。
  * @property stopId その回を終わらせた立ち寄り（[WishFulfillmentSource.STOP] の回）。記録なしで行った回と、立ち寄りが消えた回は null。
  */
 data class WishFulfillment(
-  val rowId: Long?,
+  val rowId: Uuid,
   val priority: Priority,
   val wishedAt: Instant,
   val fulfilledAt: Instant?,

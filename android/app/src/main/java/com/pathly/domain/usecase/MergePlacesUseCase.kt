@@ -11,6 +11,7 @@ import com.pathly.util.Logger
 import java.time.Clock
 import javax.inject.Inject
 import javax.inject.Singleton
+import kotlin.uuid.Uuid
 
 /**
  * 場所をまとめる手順（→ adr/0037・docs/specs/places.md の「手で場所をまとめる」）。手でまとめる・同じ施設と分かって聞いたうえでまとめる・
@@ -36,7 +37,7 @@ class MergePlacesUseCase @Inject constructor(
    *
    * @return 取り消しの番号。どちらかが無い・同じ場所なら null（何も書かない）。
    */
-  suspend fun merge(fromPlaceId: Long, intoPlaceId: Long): UndoToken? {
+  suspend fun merge(fromPlaceId: Uuid, intoPlaceId: Uuid): UndoToken? {
     val undoable = unitOfWork.runUndoable {
       val merged = mergeIn(this, PlaceId(fromPlaceId), PlaceId(intoPlaceId))
       if (merged) logger.i("Merged place $fromPlaceId into $intoPlaceId by user")
@@ -53,7 +54,7 @@ class MergePlacesUseCase @Inject constructor(
    *
    * @return まとめたら true。まとめてよくない・どちらかが無いなら false（何も書かない）。
    */
-  suspend fun mergeWithoutAsking(scope: UnitOfWorkScope, fromPlaceId: Long, intoPlaceId: Long): Boolean {
+  suspend fun mergeWithoutAsking(scope: UnitOfWorkScope, fromPlaceId: Uuid, intoPlaceId: Uuid): Boolean {
     val from = PlaceId(fromPlaceId)
     val place = scope.load(places, from) ?: return false
     if (!place.isMergeableWithoutAsking(inPlan = from in planLinks.loadPlacesInPlans(listOf(from)))) return false

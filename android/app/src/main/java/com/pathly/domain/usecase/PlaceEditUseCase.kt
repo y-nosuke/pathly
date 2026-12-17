@@ -27,6 +27,7 @@ import java.time.LocalDate
 import java.time.ZoneId
 import javax.inject.Inject
 import javax.inject.Singleton
+import kotlin.uuid.Uuid
 
 /**
  * 場所の登録・紐付け・編集の手順をまとめる。
@@ -59,7 +60,7 @@ class PlaceEditUseCase @Inject constructor(
   /** 登録の結果。 */
   sealed interface RegisterResult {
     /** 登録できた（[alreadyExisted] が true なら既存の場所に相乗りした）。 */
-    data class Registered(val placeId: Long, val alreadyExisted: Boolean) : RegisterResult
+    data class Registered(val placeId: Uuid, val alreadyExisted: Boolean) : RegisterResult
 
     /**
      * 近く（検出半径）に既存の場所が見つかったので、まだ登録していない。
@@ -168,7 +169,7 @@ class PlaceEditUseCase @Inject constructor(
   }
 
   /** 近接確認で「この場所に紐付け」を選んだとき。既存の場所に行きたい／訪問済み／メモを反映する（新規は作らない）。 */
-  suspend fun linkToExisting(placeId: Long, wishlist: Boolean, priority: Priority, visited: Boolean, memo: String?) {
+  suspend fun linkToExisting(placeId: Uuid, wishlist: Boolean, priority: Priority, visited: Boolean, memo: String?) {
     editPlace(placeId) { place, now ->
       Note.of(memo)?.let { place.editNote(it, now) }
       if (wishlist) place.addWish(priority, now)
@@ -259,7 +260,7 @@ class PlaceEditUseCase @Inject constructor(
    *
    * @return 付け外しのあとに行きたいに入っているか。場所が無ければ null（何もしない）。
    */
-  suspend fun toggleWishlist(placeId: Long): Boolean? = editPlace(placeId) { place, now ->
+  suspend fun toggleWishlist(placeId: Uuid): Boolean? = editPlace(placeId) { place, now ->
     if (place.wish != null) {
       place.removeWish()
       false
@@ -273,22 +274,22 @@ class PlaceEditUseCase @Inject constructor(
    * 場所の名前（自分で付けた名前）を変える（空なら未命名に戻す。その場所の全ての訪問に効く）。
    * 立ち寄り中の表示は、場所の表から読み出すので、すぐ変わる（書き込み側から押し込まない）。
    */
-  suspend fun rename(placeId: Long, name: String) {
+  suspend fun rename(placeId: Uuid, name: String) {
     editPlace(placeId) { place, now -> place.rename(PlaceName.of(name), now) }
   }
 
   /** 場所のメモを変える（空ならメモなし。行きたいと独立）。 */
-  suspend fun editNote(placeId: Long, note: String?) {
+  suspend fun editNote(placeId: Uuid, note: String?) {
     editPlace(placeId) { place, now -> place.editNote(Note.of(note), now) }
   }
 
   /** 手動の訪問済みの印を付け外しする（行きたいと独立 → adr/0020。立ち寄りのある場所では何もしない）。 */
-  suspend fun setVisited(placeId: Long, visited: Boolean) {
+  suspend fun setVisited(placeId: Uuid, visited: Boolean) {
     editPlace(placeId) { place, now -> place.markVisited(visited, placeStops.loadStopsOf(place.id), now) }
   }
 
   /** [placeId] の場所を読み、[edit] で直して保存する（1 つの Unit of Work）。場所が無ければ何もせず null。 */
-  private suspend fun <T> editPlace(placeId: Long, edit: suspend UnitOfWorkScope.(Place, Instant) -> T): T? = unitOfWork.run {
+  private suspend fun <T> editPlace(placeId: Uuid, edit: suspend UnitOfWorkScope.(Place, Instant) -> T): T? = unitOfWork.run {
     val place = load(places, PlaceId(placeId)) ?: return@run null
     val result = edit(place, clock.instant())
     save(places, place)
@@ -307,16 +308,16 @@ class PlaceEditUseCase @Inject constructor(
    *
    * @return 取り消しの番号（[undo] に渡す）。どちらかが無い・同じ場所なら null。
    */
-  suspend fun mergeIntoSameFacility(placeId: Long, otherPlaceId: Long): UndoToken? = mergePlaces.merge(placeId, otherPlaceId)
+  suspend fun mergeIntoSameFacility(placeId: Uuid, otherPlaceId: Uuid): UndoToken? = mergePlaces.merge(placeId, otherPlaceId)
 
   /** 場所を消す（立ち寄りのある場所は消さない → [DeletePlaceUseCase]）。 */
-  suspend fun deletePlace(placeId: Long): DeletePlaceUseCase.Result = deletePlaceUseCase.delete(placeId)
+  suspend fun deletePlace(placeId: Uuid): DeletePlaceUseCase.Result = deletePlaceUseCase.delete(placeId)
 
   /** 直近のまとめ・削除を取り消す（スナックバーの「取り消す」。[token] がもう新しくなければ何もしない）。戻せたら true。 */
   suspend fun undo(token: UndoToken): Boolean = unitOfWork.undo(token)
 
   /** 同じ施設の相手がいても、施設情報なしで別の場所として残す（二度と聞かない → adr/0037）。 */
-  suspend fun keepAsSeparatePlace(placeId: Long) {
+  suspend fun keepAsSeparatePlace(placeId: Uuid) {
     unitOfWork.run {
       val place = load(places, PlaceId(placeId)) ?: return@run
       if (place.keepSeparate(clock.instant())) save(places, place)

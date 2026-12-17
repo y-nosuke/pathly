@@ -5,6 +5,7 @@ import com.pathly.domain.plan.PlanStatusReason
 import com.pathly.domain.plan.PlanVersionReason
 import java.time.LocalDate
 import java.util.Date
+import kotlin.uuid.Uuid
 
 // 計画の変更の履歴（→ docs/specs/plans.md の「変更の履歴」・adr/0054）。
 
@@ -13,7 +14,7 @@ import java.util.Date
  * 読めない版（先の版の書き出しなど）は [detail] が null。[reason] は null＝保存。
  */
 data class PlanVersion(
-  val id: Long,
+  val id: Uuid,
   val createdAt: Date,
   val reason: PlanVersionReason?,
   val detail: PlanDetail?,
@@ -21,11 +22,11 @@ data class PlanVersion(
 
 /** 状態の変化。[versionId] は保存で状態も変わったときの、その保存でできた版。[reason] は知らない値なら null。 */
 data class PlanStatusChange(
-  val id: Long,
+  val id: Uuid,
   val changedAt: Date,
   val status: PlanStatus,
   val reason: PlanStatusReason?,
-  val versionId: Long?,
+  val versionId: Uuid?,
 )
 
 /** 計画の版と状態の変化（どちらも古い順）。 */
@@ -34,7 +35,7 @@ data class PlanHistoryLog(
   val statusChanges: List<PlanStatusChange> = emptyList(),
 ) {
   /** [versionId] の版の 1 つ前の版（最初の版・見つからなければ null）。 */
-  fun previousOf(versionId: Long): PlanVersion? {
+  fun previousOf(versionId: Uuid): PlanVersion? {
     val index = versions.indexOfFirst { it.id == versionId }
     return if (index > 0) versions[index - 1] else null
   }
@@ -80,7 +81,7 @@ data class PlanVersionDiff(
   val currentStartDate: LocalDate?,
   val previousDayCount: Int,
   /** 今の版の行の id → 違い。 */
-  val rows: Map<Long, PlanRowDiff>,
+  val rows: Map<Uuid, PlanRowDiff>,
   /** 前の版にあって、この版で無くなった行（前の版の行のまま。日も前の版の日）。 */
   val removed: List<PlanItemView>,
   /** 同じ日に残った行の並びが変わった日。 */
@@ -112,7 +113,7 @@ data class PlanVersionDiff(
       // 前の版の行を、対応の鍵ごとに並びの順で待たせる。
       val waiting = prevItems.withIndex().groupBy({ it.value.matchKey() }) { it }.mapValues { ArrayDeque(it.value) }.toMutableMap()
       val matchedPrev = mutableSetOf<Int>()
-      val rows = LinkedHashMap<Long, PlanRowDiff>()
+      val rows = LinkedHashMap<Uuid, PlanRowDiff>()
       // 同じ日に残った行の、前の版での並び（今の版の並びの順）。
       val keptOrder = mutableListOf<Pair<Int, Int>>()
       curItems.forEach { item ->

@@ -9,6 +9,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.stateIn
+import kotlin.uuid.Uuid
 
 /**
  * 記録画面の地図の「登録済みの場所」: 出すか（記録画面の画面別トグル）・全部の場所・絞り込み（地図ごとに独立。場所一覧とも別）。
@@ -41,12 +42,12 @@ class TrackingMapPlaces(
    * マーカーが出ている [stopPlaceIds]）。立ち寄りの場所は登録済みのマーカーには出さないが、番号のマーカーで見えている。
    * 押した時点の条件で判断する。
    */
-  fun shownOnMap(stopPlaceIds: Set<Long>): (RegisteredPlace) -> Boolean {
+  fun shownOnMap(stopPlaceIds: Set<Uuid>): (RegisteredPlace) -> Boolean {
     val show = show.value
     val filter = filter.value
     return { place -> show && (place.placeId in stopPlaceIds || filter.matches(place)) }
   }
 
   /** 場所の名前（地図の場所から引く）。 */
-  fun nameOf(placeId: Long): String? = places.value.firstOrNull { it.placeId == placeId }?.displayName
+  fun nameOf(placeId: Uuid): String? = places.value.firstOrNull { it.placeId == placeId }?.displayName
 }

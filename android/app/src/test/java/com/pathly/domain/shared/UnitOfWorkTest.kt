@@ -22,7 +22,6 @@ class UnitOfWorkTest {
     val counters = mutableMapOf<Long, Int>()
     val mirrors = mutableMapOf<Long, Int>()
     val audit = mutableListOf<String>()
-    var nextId = 100L
     var inTransaction = false
 
     fun copyState() = Triple(counters.toMap(), mirrors.toMap(), audit.toList())
@@ -75,19 +74,19 @@ class UnitOfWorkTest {
   private data class CounterRemoved(val counterId: Long) : DomainEvent
   private data class Mirrored(val mirrorId: Long, val total: Int) : DomainEvent
 
-  private class Counter(override val id: Long?, var count: Int) : AggregateRoot<Long>() {
+  private class Counter(override val id: Long, var count: Int) : AggregateRoot<Long>() {
     fun increment(by: Int) {
       count += by
-      record(Incremented(checkNotNull(id), by))
+      record(Incremented(id, by))
     }
 
-    fun remove() = record(CounterRemoved(checkNotNull(id)))
+    fun remove() = record(CounterRemoved(id))
   }
 
-  private class Mirror(override val id: Long?, var total: Int) : AggregateRoot<Long>() {
+  private class Mirror(override val id: Long, var total: Int) : AggregateRoot<Long>() {
     fun add(by: Int) {
       total += by
-      record(Mirrored(checkNotNull(id), total))
+      record(Mirrored(id, total))
     }
   }
 
@@ -107,12 +106,10 @@ class UnitOfWorkTest {
 
     override fun copyOf(aggregate: Counter) = Counter(aggregate.id, aggregate.count)
 
-    override suspend fun save(aggregate: Counter, stored: Counter?, access: UnitOfWork.Access): Long {
+    override suspend fun save(aggregate: Counter, stored: Counter?, access: UnitOfWork.Access) {
       check(db.inTransaction)
       storedPassed += stored?.count
-      val id = aggregate.id ?: db.nextId++
-      db.counters[id] = aggregate.count
-      return id
+      db.counters[aggregate.id] = aggregate.count
     }
 
     override suspend fun delete(id: Long, access: UnitOfWork.Access) {
@@ -127,11 +124,9 @@ class UnitOfWorkTest {
 
     override fun copyOf(aggregate: Mirror) = Mirror(aggregate.id, aggregate.total)
 
-    override suspend fun save(aggregate: Mirror, stored: Mirror?, access: UnitOfWork.Access): Long {
+    override suspend fun save(aggregate: Mirror, stored: Mirror?, access: UnitOfWork.Access) {
       check(db.inTransaction)
-      val id = checkNotNull(aggregate.id) { "鏡は数と同じ id で作る" }
-      db.mirrors[id] = aggregate.total
-      return id
+      db.mirrors[aggregate.id] = aggregate.total
     }
 
     override suspend fun delete(id: Long, access: UnitOfWork.Access) {
@@ -255,7 +250,7 @@ class UnitOfWorkTest {
 
     unitOfWork().run {
       save(counters, Counter(1L, 9))
-      save(counters, Counter(null, 1))
+      save(counters, Counter(NEW_ID, 1))
     }
 
     assertEquals(listOf<Int?>(5, null), counters.storedPassed)
@@ -465,7 +460,7 @@ class UnitOfWorkTest {
 
     val (createdId, token) = unitOfWork.runUndoable {
       increment(1, 2)
-      save(counters, Counter(null, 1))
+      save(counters, Counter(NEW_ID, 1))
     }
     assertEquals(42, db.mirrors[1])
     assertEquals(1, db.counters[createdId])
@@ -536,7 +531,7 @@ class UnitOfWorkTest {
   fun undoThatCannotBeApplied_changesNothing_andDiscardsTheUndo() = runTest {
     db.counters[1] = 0
     val unitOfWork = standard
-    val (createdId, token) = unitOfWork.runUndoable { save(counters, Counter(null, 3)) }
+    val (createdId, token) = unitOfWork.runUndoable { save(counters, Counter(NEW_ID, 3)) }
     counters.failOnDelete = true
 
     assertFalse(unitOfWork.undo(token))
@@ -558,5 +553,10 @@ class UnitOfWorkTest {
     assertTrue(unitOfWork.undo(token))
     assertEquals(0, db.counters[1])
     assertEquals(1, db.counters[2])
+  }
+
+  private companion object {
+    /** 新しく作る数の id（作るときに振る → adr/0077。今ある数と重ならない値）。 */
+    const val NEW_ID = 100L
   }
 }

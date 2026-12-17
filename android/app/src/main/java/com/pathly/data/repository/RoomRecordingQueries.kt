@@ -11,6 +11,7 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.mapLatest
 import javax.inject.Inject
 import javax.inject.Singleton
+import kotlin.uuid.Uuid
 
 /** [RecordingQueries] の実装（Room の `recordings` と場所の表）。 */
 @Singleton
@@ -27,7 +28,7 @@ class RoomRecordingQueries @Inject constructor(
         val stay = row.toRecording().currentStay ?: return@firstNotNullOfOrNull null
         val place = places.placeOf(stay.placeId.value) ?: return@firstNotNullOfOrNull null
         StopView(
-          id = 0,
+          id = Uuid.NIL,
           place = place,
           trackId = row.trackId,
           arrivalTime = stay.period.arrivalAsDate(),

@@ -2,6 +2,7 @@ package com.pathly.domain.plan
 
 import com.pathly.domain.shared.PlaceId
 import java.time.LocalDate
+import kotlin.uuid.Uuid
 
 /**
  * 計画の中身（題名・メモ・日付・日数・行）。計画の集約（[Plan]）と下書き（[PlanDraft]）が持つ。
@@ -27,21 +28,22 @@ data class PlanContent(
    */
   fun arranged(): PlanContent {
     val days = dayCount.coerceAtLeast(1)
-    val slots = items.mapIndexed { index, item -> PlanSlot(index.toLong(), item.dayIndex.coerceAtLeast(1), item.position) }
+    val slots = items.map { item -> PlanSlot(item.id, item.dayIndex.coerceAtLeast(1), item.position) }
     val moved = PlanArrangement.shrink(slots, days).associateBy { it.itemId }
     val placed = slots.map { moved[it.itemId] ?: it }
-    val ordered = placed.sortedWith(compareBy({ it.dayIndex }, { it.position }, { it.itemId }))
+    // 同じ日・順番なら元の並び順（id には順番の意味を持たせない → adr/0077）。
+    val ordered = placed.withIndex().sortedWith(compareBy({ it.value.dayIndex }, { it.value.position }, { it.index }))
     val counters = mutableMapOf<Int, Int>()
-    val arrangedItems = ordered.map { slot ->
+    val arrangedItems = ordered.map { (index, slot) ->
       val position = counters.getOrDefault(slot.dayIndex, 0)
       counters[slot.dayIndex] = position + 1
-      items[slot.itemId.toInt()].copy(dayIndex = slot.dayIndex, position = position)
+      items[index].copy(dayIndex = slot.dayIndex, position = position)
     }
     return copy(dayCount = days, items = arrangedItems)
   }
 
   /** 中身が同じか（行の id は見ない）。 */
-  fun sameAs(other: PlanContent): Boolean = copy(items = items.map { it.copy(id = null) }) == other.copy(items = other.items.map { it.copy(id = null) })
+  fun sameAs(other: PlanContent): Boolean = copy(items = items.map { it.copy(id = Uuid.NIL) }) == other.copy(items = other.items.map { it.copy(id = Uuid.NIL) })
 }
 
 /**
@@ -49,12 +51,12 @@ data class PlanContent(
  *
  * 画面の読み出しの `com.pathly.domain.query.PlanItemView`（場所の名前・座標入り）とは別物。場所は id でしか持たない。
  *
- * @property id 行の id。まだ保存していない（いま足した）行は null。
+ * @property id 行の id（足したときに振る → adr/0077）。
  * @property plannedTime 着く時刻（0 時からの分）。
  * @property stayMinutes 滞在の目安（分）。
  */
 data class PlanItem(
-  val id: Long?,
+  val id: Uuid,
   val dayIndex: Int,
   val position: Int,
   val placeId: PlaceId?,

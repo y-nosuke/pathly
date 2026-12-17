@@ -11,6 +11,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import kotlin.uuid.Uuid
 
 /**
  * 登録済みの場所を選ぶ（計画の「場所を足す」→ docs/specs/plans.md）。場所タブの一覧・地図を選ぶモードで出す。
@@ -20,14 +21,14 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 fun PlacePickerRoute(
   viewModel: PlacesViewModel,
   destination: String,
-  onAdd: (placeIds: List<Long>) -> Unit,
+  onAdd: (placeIds: List<Uuid>) -> Unit,
   onClose: () -> Unit,
   modifier: Modifier = Modifier,
 ) {
   val uiState by viewModel.uiState.collectAsStateWithLifecycle()
   val statsExpanded by viewModel.statsExpanded.collectAsStateWithLifecycle()
   // 選んだ順を保つ（足す順になる）。
-  var selected by remember { mutableStateOf(listOf<Long>()) }
+  var selected by remember { mutableStateOf(listOf<Uuid>()) }
   BackHandler(onBack = onClose)
 
   Surface(modifier = modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {

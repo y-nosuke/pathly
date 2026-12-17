@@ -4,6 +4,7 @@ import com.pathly.domain.query.RegisteredPlace
 import com.pathly.domain.usecase.AddManualStopUseCase
 import com.pathly.domain.usecase.LiveStopUseCase
 import com.pathly.domain.usecase.StopEditUseCase
+import com.pathly.testing.uuid
 import io.mockk.coEvery
 import io.mockk.coVerify
 import io.mockk.mockk
@@ -16,6 +17,7 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.util.Date
+import kotlin.uuid.Uuid
 
 /** 立ち寄りを手で足す・付け直す部品（記録画面と経路詳細で共有）。 */
 @OptIn(ExperimentalCoroutinesApi::class)
@@ -28,11 +30,11 @@ class ManualStopActionsTest {
   private val messages = mutableListOf<String>()
   private val errors = mutableListOf<String>()
 
-  private val nearby = RegisteredPlace(placeId = 5L, name = "隣の店", latitude = 35.0, longitude = 139.0)
+  private val nearby = RegisteredPlace(placeId = uuid(5), name = "隣の店", latitude = 35.0, longitude = 139.0)
   private val arrival = Date(1_000)
   private val departure = Date(2_000)
 
-  private fun TestScope.actions(trackId: Long? = 7L) = ManualStopActions(
+  private fun TestScope.actions(trackId: Uuid? = uuid(7)) = ManualStopActions(
     scope = this,
     addManualStopUseCase = useCase,
     stopEditUseCase = stopEditUseCase,
@@ -53,13 +55,13 @@ class ManualStopActionsTest {
 
   @Test
   fun `追加_足せたら知らせる`() = runTest {
-    addReturns(AddManualStopUseCase.AddResult.Added(1L))
+    addReturns(AddManualStopUseCase.AddResult.Added(uuid(1)))
     val actions = actions()
 
     actions.addAtPoint()
     advanceUntilIdle()
 
-    coVerify { useCase.addWithNearbyCheck(7L, 35.0, 139.0, arrival, departure, "新しい場所", null, any(), null, true) }
+    coVerify { useCase.addWithNearbyCheck(uuid(7), 35.0, 139.0, arrival, departure, "新しい場所", null, any(), null, true) }
     assertNull(actions.nearbyStopPrompt.value)
     assertEquals(listOf("立ち寄りを足しました"), messages)
   }
@@ -69,7 +71,7 @@ class ManualStopActionsTest {
     val actions = actions(trackId = null)
 
     actions.addAtPoint()
-    actions.addManualStopForPlace(5L, arrival, departure)
+    actions.addManualStopForPlace(uuid(5), arrival, departure)
     advanceUntilIdle()
 
     coVerify(exactly = 0) { useCase.addWithNearbyCheck(any(), any(), any(), any(), any(), any(), any(), any(), any(), any()) }
@@ -102,7 +104,7 @@ class ManualStopActionsTest {
     advanceUntilIdle()
 
     assertNull("確認は閉じる", actions.nearbyStopPrompt.value)
-    coVerify { useCase.addForExistingPlace(7L, 5L, arrival, departure) }
+    coVerify { useCase.addForExistingPlace(uuid(7), uuid(5), arrival, departure) }
     assertEquals(listOf("立ち寄りを足しました"), messages)
   }
 
@@ -117,7 +119,7 @@ class ManualStopActionsTest {
     advanceUntilIdle()
 
     assertNull("確認は閉じる", actions.nearbyStopPrompt.value)
-    coVerify { useCase.addAsNew(7L, 35.0, 139.0, arrival, departure, "新しい場所") }
+    coVerify { useCase.addAsNew(uuid(7), 35.0, 139.0, arrival, departure, "新しい場所") }
     assertEquals(listOf("立ち寄りを足しました"), messages)
   }
 
@@ -126,7 +128,7 @@ class ManualStopActionsTest {
     coEvery { useCase.addForExistingPlace(any(), any(), any(), any()) } throws IllegalStateException("boom")
     val actions = actions()
 
-    actions.addManualStopForPlace(5L, arrival, departure)
+    actions.addManualStopForPlace(uuid(5), arrival, departure)
     advanceUntilIdle()
 
     assertTrue(messages.isEmpty())
@@ -137,10 +139,10 @@ class ManualStopActionsTest {
   fun `付け直しに失敗したら知らせる`() = runTest {
     coEvery { stopEditUseCase.reassign(any(), any(), any(), any()) } throws IllegalStateException("boom")
 
-    actions().reassignStop(1L, null, "手入力")
+    actions().reassignStop(uuid(1), null, "手入力")
     advanceUntilIdle()
 
-    coVerify { stopEditUseCase.reassign(7L, 1L, null, "手入力") }
+    coVerify { stopEditUseCase.reassign(uuid(7), uuid(1), null, "手入力") }
     assertEquals(listOf("場所を選び直せませんでした"), errors)
   }
 }

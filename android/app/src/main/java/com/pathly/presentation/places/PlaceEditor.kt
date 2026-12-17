@@ -57,6 +57,7 @@ import com.pathly.ui.theme.PathlySpacing
 import com.pathly.util.DateFormatters
 import kotlinx.coroutines.launch
 import java.time.LocalDate
+import kotlin.uuid.Uuid
 
 /**
  * 場所をほかの場所にまとめる操作。同じ施設と分かった場所への答え（→ adr/0037）と、
@@ -124,14 +125,14 @@ class PlaceEditorState internal constructor(initiallyOpenLinkPicker: Boolean) {
   // 行きたい・優先度は行きたいの行（wishlistId）ごとに覚える。行きたいを外した・行って終わった（行が変わった）ら保存済みに戻す。
   private var wishlistEdit by mutableStateOf<Boolean?>(null)
   private var priorityEdit by mutableStateOf<Priority?>(null)
-  private var editedWishlistId by mutableStateOf<Long?>(null)
+  private var editedWishlistId by mutableStateOf<Uuid?>(null)
 
   /** 「記録なしで行った」のダイアログ（行った日を選ぶ）の開閉。 */
   var unrecordedVisitDialogOpen by mutableStateOf(false)
 
   // 「記録なしで行った」（→ adr/0064）。保存で確定するまでここに溜める。どの行きたいを終えるかで覚え、
   // その行きたいが無くなったら（保存した・ほかで終わった）溜めていないことになる。日付は epochDay（null は分からない）。
-  private var unrecordedWishlistId by mutableStateOf<Long?>(null)
+  private var unrecordedWishlistId by mutableStateOf<Uuid?>(null)
   private var unrecordedEpochDay by mutableStateOf<Long?>(null)
 
   // ---- 保存の段階（→ adr/0066） ----
@@ -323,8 +324,9 @@ class PlaceEditorState internal constructor(initiallyOpenLinkPicker: Boolean) {
           it.visitedEdit,
           it.wishlistEdit,
           it.priorityEdit?.name,
-          it.editedWishlistId,
-          it.unrecordedWishlistId,
+          // id は Bundle に入らないので文字列で持つ。
+          it.editedWishlistId?.toString(),
+          it.unrecordedWishlistId?.toString(),
           it.unrecordedEpochDay,
         )
       },
@@ -335,8 +337,8 @@ class PlaceEditorState internal constructor(initiallyOpenLinkPicker: Boolean) {
           visitedEdit = v[2] as Boolean?
           wishlistEdit = v[3] as Boolean?
           priorityEdit = (v[4] as String?)?.let(Priority::valueOf)
-          editedWishlistId = v[5] as Long?
-          unrecordedWishlistId = v[6] as Long?
+          editedWishlistId = (v[5] as String?)?.let(Uuid::parse)
+          unrecordedWishlistId = (v[6] as String?)?.let(Uuid::parse)
           unrecordedEpochDay = v[7] as Long?
         }
       },
@@ -391,7 +393,7 @@ internal fun SettlePlaceSave(state: PlaceEditorState, item: PlaceListItem) {
 
 /** [PlaceEditorState] を場所ごとに作る（別の場所に切り替わったら作り直す。保存していない値は画面を作り直しても残す）。 */
 @Composable
-internal fun rememberPlaceEditorState(placeId: Long, initiallyOpenLinkPicker: Boolean = false): PlaceEditorState = rememberSaveable(placeId, saver = PlaceEditorState.Saver) { PlaceEditorState(initiallyOpenLinkPicker) }
+internal fun rememberPlaceEditorState(placeId: Uuid, initiallyOpenLinkPicker: Boolean = false): PlaceEditorState = rememberSaveable(placeId, saver = PlaceEditorState.Saver) { PlaceEditorState(initiallyOpenLinkPicker) }
 
 /**
  * **登録済みの場所を編集する唯一の本体。**
@@ -418,7 +420,7 @@ internal fun ColumnScope.PlaceEditorBody(
   visits: List<PlaceVisit>,
   onSave: PlaceSaveAction,
   onDelete: () -> Unit,
-  onOpenTrack: (trackId: Long) -> Unit,
+  onOpenTrack: (trackId: Uuid) -> Unit,
   // 「Googleで情報を取得」用: 登録座標の近くの POI 候補を取得し、選んだ施設を紐付ける。
   onFetchNearbyPois: suspend (lat: Double, lng: Double) -> List<PlaceSearchResult>,
   // 座標がずれて周辺に出ない施設用: 名前で検索するフォールバック。

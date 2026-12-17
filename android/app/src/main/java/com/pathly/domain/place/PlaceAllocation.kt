@@ -92,7 +92,7 @@ class PlaceAllocation @Inject constructor(
       newPlace -> null
       else -> queries.loadFirstPlaceWithin(anchor, SAME_PLACE_RADIUS_METERS)
     }?.let { load(places, it) }
-    val place = existing ?: Place.create(newId(places), anchor, source, now)
+    val place = existing ?: Place.create(anchor, source, now)
     val changed = apply(place, now)
     if (existing == null || changed) save(places, place)
     return AllocatedPlace(place.id, created = existing == null)

@@ -7,6 +7,8 @@ import com.pathly.data.local.entity.OutboxEventEntity.Companion.TYPE_RESOLVE_PLA
 import com.pathly.domain.shared.PlaceId
 import com.pathly.domain.usecase.ResolvePlaceNameUseCase
 import com.pathly.domain.usecase.ResolvePlaceRegionUseCase
+import com.pathly.testing.n
+import com.pathly.testing.uuid
 import io.mockk.coEvery
 import io.mockk.mockk
 import kotlinx.coroutines.test.runTest
@@ -15,6 +17,7 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.util.Date
+import kotlin.uuid.Uuid
 
 /**
  * アウトボックスの処理の順と再試行（→ adr/0074・adr/0029 の「続けて失敗したらやめる」）。
@@ -33,22 +36,22 @@ class OutboxProcessorTest {
   /** 処理した順（種類の頭文字と場所の id）。 */
   private val handled = mutableListOf<String>()
 
-  private fun row(id: Long, type: String, placeId: Long = id) = OutboxEventEntity(id, type, placeId, Date(0)).also { rows += it }
+  private fun row(id: Long, type: String, placeId: Long = id) = OutboxEventEntity(id, type, uuid(placeId), Date(0)).also { rows += it }
 
   private fun namesAnswer(outcome: (Long) -> ResolvePlaceNameUseCase.Outcome) = coEvery { names.resolveDeferred(any()) } answers {
     val placeId = placeIdArg(firstArg())
     handled += "n$placeId"
-    outcome(placeId).also { if (it != ResolvePlaceNameUseCase.Outcome.NOT_ATTEMPTED) rows.removeAll { r -> r.type == TYPE_RESOLVE_PLACE_NAME && r.placeId == placeId } }
+    outcome(placeId).also { if (it != ResolvePlaceNameUseCase.Outcome.NOT_ATTEMPTED) rows.removeAll { r -> r.type == TYPE_RESOLVE_PLACE_NAME && r.placeId == uuid(placeId) } }
   }
 
   private fun regionsAnswer(outcome: (Long) -> ResolvePlaceRegionUseCase.Outcome) = coEvery { regions.resolveDeferred(any()) } answers {
     val placeId = placeIdArg(firstArg())
     handled += "r$placeId"
-    outcome(placeId).also { if (it == ResolvePlaceRegionUseCase.Outcome.DONE) rows.removeAll { r -> r.type == TYPE_RESOLVE_PLACE_REGION && r.placeId == placeId } }
+    outcome(placeId).also { if (it == ResolvePlaceRegionUseCase.Outcome.DONE) rows.removeAll { r -> r.type == TYPE_RESOLVE_PLACE_REGION && r.placeId == uuid(placeId) } }
   }
 
-  /** mockk は値クラスを中身（Long）のまま渡すことがある。 */
-  private fun placeIdArg(arg: Any): Long = if (arg is PlaceId) arg.value else arg as Long
+  /** mockk は値クラスを中身（Uuid）のまま渡すことがある。場所の id は [uuid] で作った数で見る。 */
+  private fun placeIdArg(arg: Any): Long = if (arg is PlaceId) arg.value.n else (arg as Uuid).n
 
   @Test
   fun processesOldestFirst_untilNoneLeft_acrossBatches() = runTest {

@@ -3,7 +3,9 @@ package com.pathly.data.local.entity
 import androidx.room.ColumnInfo
 import androidx.room.Entity
 import androidx.room.PrimaryKey
+import com.pathly.domain.shared.newUuid
 import java.util.Date
+import kotlin.uuid.Uuid
 
 /**
  * 計画（→ adr/0050）。行（[PlanItemEntity]）を日ごとに並べる入れ物。
@@ -16,8 +18,8 @@ import java.util.Date
  */
 @Entity(tableName = "plans")
 data class PlanEntity(
-  @PrimaryKey(autoGenerate = true)
-  val id: Long = 0,
+  @PrimaryKey
+  val id: Uuid = newUuid(),
   val title: String,
   val note: String? = null,
   val startDate: Long? = null,

@@ -4,6 +4,8 @@ import androidx.room.Entity
 import androidx.room.ForeignKey
 import androidx.room.Index
 import androidx.room.PrimaryKey
+import com.pathly.domain.shared.newUuid
+import kotlin.uuid.Uuid
 
 /**
  * 計画の行（→ adr/0050）。[placeId] があれば場所の行、null なら予定の行（内容は [title]）。
@@ -34,12 +36,12 @@ import androidx.room.PrimaryKey
   indices = [Index(value = ["planId"]), Index(value = ["placeId"])],
 )
 data class PlanItemEntity(
-  @PrimaryKey(autoGenerate = true)
-  val id: Long = 0,
-  val planId: Long,
+  @PrimaryKey
+  val id: Uuid = newUuid(),
+  val planId: Uuid,
   val dayIndex: Int,
   val position: Int,
-  val placeId: Long? = null,
+  val placeId: Uuid? = null,
   val title: String? = null,
   val note: String? = null,
   val plannedTime: Int? = null,

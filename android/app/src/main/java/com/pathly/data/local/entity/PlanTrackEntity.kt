@@ -4,6 +4,7 @@ import androidx.room.Entity
 import androidx.room.ForeignKey
 import androidx.room.Index
 import androidx.room.PrimaryKey
+import kotlin.uuid.Uuid
 
 /**
  * 計画に結び付いた経路（→ adr/0050。v23）。1 つの経路が結び付く計画は 1 つだけ（[trackId] が主キー）。
@@ -32,14 +33,14 @@ import androidx.room.PrimaryKey
 )
 data class PlanTrackEntity(
   @PrimaryKey
-  val trackId: Long,
-  val planId: Long,
+  val trackId: Uuid,
+  val planId: Uuid,
   val source: String,
 )
 
 /** 経路が結び付いている計画とその名前（「経路を結び付ける」で、ほかの計画から付け替えると添えるため）。 */
 data class TrackPlanRow(
-  val trackId: Long,
-  val planId: Long,
+  val trackId: Uuid,
+  val planId: Uuid,
   val title: String,
 )

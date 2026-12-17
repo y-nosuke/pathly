@@ -16,6 +16,7 @@ import com.pathly.domain.place.WishFulfillmentSource
 import com.pathly.domain.query.PlaceListItem
 import com.pathly.domain.query.PlaceView
 import com.pathly.domain.query.WishHistoryEntry
+import com.pathly.testing.uuid
 import com.pathly.ui.theme.PathlyAndroidTheme
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
@@ -25,6 +26,7 @@ import org.junit.runner.RunWith
 import java.time.LocalDate
 import java.time.ZoneId
 import java.util.Date
+import kotlin.uuid.Uuid
 
 /**
  * 「行きたいで N 回行った」から開く回ごとの一覧（→ docs/specs/places.md の「行きたいで行った回を辿る」・adr/0065）。
@@ -36,7 +38,7 @@ class PlaceWishHistoryTest {
   @get:Rule
   val composeTestRule = createComposeRule()
 
-  private var openedTrack: Long? = null
+  private var openedTrack: Uuid? = null
 
   @Test
   fun `行きたいで行った回数を押すと回ごとの一覧が開き経路のある回を押すとその経路へ移る`() {
@@ -51,7 +53,7 @@ class PlaceWishHistoryTest {
 
     composeTestRule.onNodeWithText("日本橋さんぽ").performClick()
 
-    assertEquals(42L, openedTrack)
+    assertEquals(uuid(42), openedTrack)
     composeTestRule.onNodeWithText("行きたいで行った").assertDoesNotExist()
   }
 
@@ -70,16 +72,16 @@ class PlaceWishHistoryTest {
   @Test
   fun `名前の無い経路は開始の時刻で出す`() {
     val start = LocalDate.of(2026, 12, 6).atTime(9, 5).atZone(ZoneId.systemDefault()).toInstant()
-    val fulfillment = WishHistoryEntry(1, WishFulfillmentSource.STOP, Date.from(start), 7, null, Date.from(start))
+    val fulfillment = WishHistoryEntry(uuid(1), WishFulfillmentSource.STOP, Date.from(start), uuid(7), null, Date.from(start))
 
     assertEquals("9:05〜の経路", wishHistoryLabel(fulfillment))
     assertEquals("記録なしで行った", wishHistoryLabel(fulfillment.copy(source = WishFulfillmentSource.UNRECORDED, trackId = null)))
   }
 
   private fun history() = listOf(
-    WishHistoryEntry(3, WishFulfillmentSource.STOP, Date(2_000_000), 42, "日本橋さんぽ", Date(1_000_000)),
-    WishHistoryEntry(2, WishFulfillmentSource.UNRECORDED, Date(1_000_000), null, null, null),
-    WishHistoryEntry(1, WishFulfillmentSource.UNRECORDED, null, null, null, null),
+    WishHistoryEntry(uuid(3), WishFulfillmentSource.STOP, Date(2_000_000), uuid(42), "日本橋さんぽ", Date(1_000_000)),
+    WishHistoryEntry(uuid(2), WishFulfillmentSource.UNRECORDED, Date(1_000_000), null, null, null),
+    WishHistoryEntry(uuid(1), WishFulfillmentSource.UNRECORDED, null, null, null, null),
   )
 
   private fun setEditor(history: List<WishHistoryEntry>) {
@@ -106,7 +108,7 @@ class PlaceWishHistoryTest {
   /** 行きたいで [count] 回行った、いま行きたいでない場所。 */
   private fun item(count: Int) = PlaceListItem(
     place = PlaceView(
-      id = 1,
+      id = uuid(1),
       name = null,
       latitude = 35.32,
       longitude = 139.55,

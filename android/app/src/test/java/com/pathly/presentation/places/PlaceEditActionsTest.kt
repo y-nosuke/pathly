@@ -10,6 +10,7 @@ import com.pathly.domain.query.SameFacilityPlace
 import com.pathly.domain.shared.UndoToken
 import com.pathly.domain.usecase.DeletePlaceUseCase
 import com.pathly.domain.usecase.PlaceEditUseCase
+import com.pathly.testing.uuid
 import io.mockk.coEvery
 import io.mockk.coVerify
 import io.mockk.mockk
@@ -24,6 +25,7 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.util.Date
+import kotlin.uuid.Uuid
 
 /** 場所の編集の部品（場所タブ・記録画面・経路詳細で共有）。画面ごとの違いは引数で受ける。 */
 @OptIn(ExperimentalCoroutinesApi::class)
@@ -35,13 +37,13 @@ class PlaceEditActionsTest {
 
   private val messages = mutableListOf<String>()
   private val errors = mutableListOf<String>()
-  private val registered = mutableListOf<Long>()
+  private val registered = mutableListOf<Uuid>()
 
-  private val nearby = RegisteredPlace(placeId = 5L, name = "隣の店", latitude = 35.0, longitude = 139.0)
+  private val nearby = RegisteredPlace(placeId = uuid(5), name = "隣の店", latitude = 35.0, longitude = 139.0)
 
   private fun TestScope.actions(
-    shownOnMap: (Long?) -> (RegisteredPlace) -> Boolean = { { false } },
-    placeNameOf: (Long) -> String? = { null },
+    shownOnMap: (Uuid?) -> (RegisteredPlace) -> Boolean = { { false } },
+    placeNameOf: (Uuid) -> String? = { null },
   ) = PlaceEditActions(
     scope = this,
     placeEditUseCase = useCase,
@@ -60,7 +62,7 @@ class PlaceEditActionsTest {
     } returns result
   }
 
-  private fun PlaceEditActions.registerAtPoint(name: String? = "新しい場所", mainPlaceId: Long? = null) = registerPlaceWithNearbyCheck(35.0, 139.0, name, true, Priority.HIGH, false, "メモ", null, mainPlaceId = mainPlaceId)
+  private fun PlaceEditActions.registerAtPoint(name: String? = "新しい場所", mainPlaceId: Uuid? = null) = registerPlaceWithNearbyCheck(35.0, 139.0, name, true, Priority.HIGH, false, "メモ", null, mainPlaceId = mainPlaceId)
 
   // ---- 登録 ----
 
@@ -84,23 +86,23 @@ class PlaceEditActionsTest {
     val isShown = slot<(RegisteredPlace) -> Boolean>()
     coEvery {
       useCase.registerWithNearbyCheck(any(), any(), any(), any(), any(), any(), any(), any(), capture(isShown), any(), any())
-    } returns PlaceEditUseCase.RegisterResult.Registered(9L, alreadyExisted = false)
-    var askedMain: Long? = null
+    } returns PlaceEditUseCase.RegisterResult.Registered(uuid(9), alreadyExisted = false)
+    var askedMain: Uuid? = null
     val actions = actions(shownOnMap = { main ->
       askedMain = main;
       { it.placeId == main }
     })
 
-    actions.registerAtPoint(mainPlaceId = 5L)
+    actions.registerAtPoint(mainPlaceId = uuid(5))
     advanceUntilIdle()
 
-    assertEquals("場所詳細の主マーカーを画面に渡す", 5L, askedMain)
+    assertEquals("場所詳細の主マーカーを画面に渡す", uuid(5), askedMain)
     assertTrue(isShown.captured(nearby))
   }
 
   @Test
   fun `登録_確認が要らなければ名前つきで知らせる`() = runTest {
-    registerReturns(PlaceEditUseCase.RegisterResult.Registered(9L, alreadyExisted = false))
+    registerReturns(PlaceEditUseCase.RegisterResult.Registered(uuid(9), alreadyExisted = false))
     val actions = actions()
 
     actions.registerAtPoint(name = "カフェ")
@@ -113,7 +115,7 @@ class PlaceEditActionsTest {
 
   @Test
   fun `登録_既存の場所に相乗りしたら登録済みと知らせる`() = runTest {
-    registerReturns(PlaceEditUseCase.RegisterResult.Registered(9L, alreadyExisted = true))
+    registerReturns(PlaceEditUseCase.RegisterResult.Registered(uuid(9), alreadyExisted = true))
     val actions = actions()
 
     actions.registerAtPoint()
@@ -140,7 +142,7 @@ class PlaceEditActionsTest {
     registerReturns(PlaceEditUseCase.RegisterResult.NearbyFound(nearby))
     coEvery {
       useCase.register(any(), any(), any(), any(), any(), any(), any(), any(), any())
-    } returns PlaceEditUseCase.RegisterResult.Registered(9L, alreadyExisted = false)
+    } returns PlaceEditUseCase.RegisterResult.Registered(uuid(9), alreadyExisted = false)
     val actions = actions()
     actions.registerAtPoint()
     advanceUntilIdle()
@@ -164,7 +166,7 @@ class PlaceEditActionsTest {
     advanceUntilIdle()
 
     assertNull("確認は閉じる", actions.nearbyRegisterPrompt.value)
-    coVerify { useCase.linkToExisting(5L, true, Priority.HIGH, false, "メモ") }
+    coVerify { useCase.linkToExisting(uuid(5), true, Priority.HIGH, false, "メモ") }
     assertEquals(listOf("この場所に紐付けました"), messages)
   }
 
@@ -185,7 +187,7 @@ class PlaceEditActionsTest {
 
   @Test
   fun `登録の結果の場所を返す_登録・紐付け・新規のどれでも`() = runTest {
-    registerReturns(PlaceEditUseCase.RegisterResult.Registered(9L, alreadyExisted = true))
+    registerReturns(PlaceEditUseCase.RegisterResult.Registered(uuid(9), alreadyExisted = true))
     val actions = actions()
     actions.registerAtPoint()
     advanceUntilIdle()
@@ -198,13 +200,13 @@ class PlaceEditActionsTest {
 
     coEvery {
       useCase.register(any(), any(), any(), any(), any(), any(), any(), any(), any())
-    } returns PlaceEditUseCase.RegisterResult.Registered(11L, alreadyExisted = false)
+    } returns PlaceEditUseCase.RegisterResult.Registered(uuid(11), alreadyExisted = false)
     actions.registerAtPoint()
     advanceUntilIdle()
     actions.confirmNearbyNew()
     advanceUntilIdle()
 
-    assertEquals(listOf(9L, 5L, 11L), registered)
+    assertEquals(listOf(uuid(9), uuid(5), uuid(11)), registered)
   }
 
   @Test
@@ -224,7 +226,7 @@ class PlaceEditActionsTest {
 
   @Test
   fun `保存_差分を適用して3画面とも保存しましたと知らせる`() = runTest {
-    val item = item(1L)
+    val item = item(uuid(1))
 
     var outcome: PlaceSaveOutcome? = null
 
@@ -241,7 +243,7 @@ class PlaceEditActionsTest {
     coEvery { useCase.saveEdits(any(), any(), any(), any(), any(), any(), any(), any()) } throws IllegalStateException("書けなかった")
     var outcome: PlaceSaveOutcome? = null
 
-    actions().savePlaceEdits(item(1L), PlaceEdits("名前", "", false, Priority.MEDIUM, false)) { outcome = it }
+    actions().savePlaceEdits(item(uuid(1)), PlaceEdits("名前", "", false, Priority.MEDIUM, false)) { outcome = it }
     advanceUntilIdle()
 
     assertTrue(messages.isEmpty())
@@ -254,7 +256,7 @@ class PlaceEditActionsTest {
     coEvery { useCase.saveEdits(any(), any(), any(), any(), any(), any(), any(), any()) } returns PlaceEditUseCase.SaveResult(linkRefused = true)
     var outcome: PlaceSaveOutcome? = null
 
-    actions().savePlaceEdits(item(1L), PlaceEdits("名前", "", false, Priority.MEDIUM, false)) { outcome = it }
+    actions().savePlaceEdits(item(uuid(1)), PlaceEdits("名前", "", false, Priority.MEDIUM, false)) { outcome = it }
     advanceUntilIdle()
 
     assertEquals(PlaceSaveOutcome.LinkRefused, outcome)
@@ -262,10 +264,10 @@ class PlaceEditActionsTest {
 
   @Test
   fun `別の場所として残す`() = runTest {
-    actions().keepAsSeparatePlace(3L)
+    actions().keepAsSeparatePlace(uuid(3))
     advanceUntilIdle()
 
-    coVerify { useCase.keepAsSeparatePlace(3L) }
+    coVerify { useCase.keepAsSeparatePlace(uuid(3)) }
     assertEquals(listOf("別の場所として残しました"), messages)
   }
 
@@ -273,10 +275,10 @@ class PlaceEditActionsTest {
 
   @Test
   fun `削除_名前つきで取り消しを待ち、出し終えたら消化する`() = runTest {
-    coEvery { useCase.deletePlace(1L) } returns DeletePlaceUseCase.Result.Deleted(UndoToken(5))
-    val actions = actions(placeNameOf = { if (it == 1L) "カフェ" else null })
+    coEvery { useCase.deletePlace(uuid(1)) } returns DeletePlaceUseCase.Result.Deleted(UndoToken(5))
+    val actions = actions(placeNameOf = { if (it == uuid(1)) "カフェ" else null })
 
-    actions.deletePlace(1L)
+    actions.deletePlace(uuid(1))
     advanceUntilIdle()
 
     val undo = actions.deleteUndo.value
@@ -291,10 +293,10 @@ class PlaceEditActionsTest {
 
   @Test
   fun `削除_立ち寄りのある場所は消さずに伝える`() = runTest {
-    coEvery { useCase.deletePlace(1L) } returns DeletePlaceUseCase.Result.HasStops
+    coEvery { useCase.deletePlace(uuid(1)) } returns DeletePlaceUseCase.Result.HasStops
     val actions = actions()
 
-    actions.deletePlace(1L)
+    actions.deletePlace(uuid(1))
     advanceUntilIdle()
 
     assertEquals(0, actions.deleteUndo.value.token)
@@ -303,10 +305,10 @@ class PlaceEditActionsTest {
 
   @Test
   fun `削除_失敗したら取り消しは出さない`() = runTest {
-    coEvery { useCase.deletePlace(1L) } throws IllegalStateException("boom")
+    coEvery { useCase.deletePlace(uuid(1)) } throws IllegalStateException("boom")
     val actions = actions()
 
-    actions.deletePlace(1L)
+    actions.deletePlace(uuid(1))
     advanceUntilIdle()
 
     assertEquals(0, actions.deleteUndo.value.token)
@@ -315,10 +317,10 @@ class PlaceEditActionsTest {
 
   @Test
   fun `まとめる_まとめられたら削除と同じく取り消しを待つ`() = runTest {
-    coEvery { useCase.mergeIntoSameFacility(1L, 2L) } returns UndoToken(7)
+    coEvery { useCase.mergeIntoSameFacility(uuid(1), uuid(2)) } returns UndoToken(7)
     val actions = actions()
 
-    actions.mergeIntoSameFacility(item(1L, name = "カフェ"), SameFacilityPlace(2L, "本店"))
+    actions.mergeIntoSameFacility(item(uuid(1), name = "カフェ"), SameFacilityPlace(uuid(2), "本店"))
     advanceUntilIdle()
 
     val undo = actions.deleteUndo.value
@@ -333,7 +335,7 @@ class PlaceEditActionsTest {
     coEvery { useCase.mergeIntoSameFacility(any(), any()) } returns null
     val actions = actions()
 
-    actions.mergeIntoSameFacility(1L, "カフェ", SameFacilityPlace(2L, "本店"))
+    actions.mergeIntoSameFacility(uuid(1), "カフェ", SameFacilityPlace(uuid(2), "本店"))
     advanceUntilIdle()
 
     assertEquals(0, actions.deleteUndo.value.token)
@@ -354,7 +356,7 @@ class PlaceEditActionsTest {
     assertEquals(listOf("元に戻せませんでした（その後に変更がありました）"), errors)
   }
 
-  private fun item(id: Long, name: String? = null) = PlaceListItem(
+  private fun item(id: Uuid, name: String? = null) = PlaceListItem(
     place = PlaceView(
       id = id,
       name = name,

@@ -129,6 +129,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import java.util.Date
 import kotlin.math.roundToInt
+import kotlin.uuid.Uuid
 
 // 記録画面の地図（記録中の経路・立ち寄り・重ねた過去の経路・登録済みの場所・地域の目印）と右下の現在地ボタン。
 
@@ -167,7 +168,7 @@ internal fun TrackingMapView(
   overlayTracks: List<OverlayTrack> = emptyList(),
   // 重ねた計画（日の色の番号と点線の直線）。吹き出しを押すと [onOpenPlan] でその計画の詳細へ。
   planOverlays: List<PlanOverlayDrawing> = emptyList(),
-  onOpenPlan: (planId: Long) -> Unit = {},
+  onOpenPlan: (planId: Uuid) -> Unit = {},
   // 範囲の経路の一覧で「この経路の全体を見る」を押したとき、その範囲が全部入るまで寄せる（[fitNonce] の変化が合図）。
   fitBounds: LatLngBounds? = null,
   fitNonce: Int = 0,

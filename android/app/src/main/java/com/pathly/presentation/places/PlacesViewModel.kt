@@ -39,6 +39,7 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import javax.inject.Inject
+import kotlin.uuid.Uuid
 
 @HiltViewModel
 class PlacesViewModel @Inject constructor(
@@ -270,7 +271,7 @@ class PlacesViewModel @Inject constructor(
   }
 
   /** 場所の名前を手動で編集する（空なら未命名に戻す）。 */
-  fun renamePlace(placeId: Long, name: String) {
+  fun renamePlace(placeId: Uuid, name: String) {
     viewModelScope.launch {
       try {
         placeEditUseCase.rename(placeId, name)
@@ -281,7 +282,7 @@ class PlacesViewModel @Inject constructor(
   }
 
   /** 場所のメモ（places.note）を更新する（行きたい登録と独立）。 */
-  fun updateNote(placeId: Long, note: String?) {
+  fun updateNote(placeId: Uuid, note: String?) {
     viewModelScope.launch {
       try {
         placeEditUseCase.editNote(placeId, note)
@@ -291,7 +292,7 @@ class PlacesViewModel @Inject constructor(
     }
   }
 
-  fun setVisited(id: Long, visited: Boolean) {
+  fun setVisited(id: Uuid, visited: Boolean) {
     viewModelScope.launch {
       try {
         placeEditUseCase.setVisited(id, visited)

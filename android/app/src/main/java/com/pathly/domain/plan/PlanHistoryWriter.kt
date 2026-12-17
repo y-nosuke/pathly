@@ -2,6 +2,7 @@ package com.pathly.domain.plan
 
 import com.pathly.domain.shared.PlanId
 import java.time.Instant
+import kotlin.uuid.Uuid
 
 /**
  * 計画の版（`plan_versions`）と状態の変化（`plan_status_changes`）を書き足すもの（→ adr/0054）。集約の外の記録で、
@@ -13,16 +14,16 @@ interface PlanHistoryWriter {
    * [planId] の計画の今の中身（DB の姿）を版にする。場所はその時の名前と座標も写す。
    * 中身が最新の版と同じなら作らず null。作った版の id を返す。
    */
-  suspend fun addVersion(planId: PlanId, at: Instant, reason: PlanVersionReason?): Long?
+  suspend fun addVersion(planId: PlanId, at: Instant, reason: PlanVersionReason?): Uuid?
 
   /** 状態の変化を 1 行足し、その id を返す。[versionId] は同じ保存でできた版。 */
-  suspend fun addStatusChange(planId: PlanId, transition: PlanStatusTransition, versionId: Long?): Long
+  suspend fun addStatusChange(planId: PlanId, transition: PlanStatusTransition, versionId: Uuid?): Uuid
 
   /** 足した版を消す（取り消し）。 */
-  suspend fun deleteVersions(versionIds: Collection<Long>)
+  suspend fun deleteVersions(versionIds: Collection<Uuid>)
 
   /** 足した状態の変化を消す（取り消し）。 */
-  suspend fun deleteStatusChanges(changeIds: Collection<Long>)
+  suspend fun deleteStatusChanges(changeIds: Collection<Uuid>)
 
   /** [planId] の版と状態の変化の控え（計画を消す前に取り、取り消しで [restore] する。計画を消すと CASCADE で消えるため）。 */
   suspend fun snapshot(planId: PlanId): Snapshot

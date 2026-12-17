@@ -5,6 +5,7 @@ import com.pathly.domain.query.PlanCompletePrompt
 import com.pathly.domain.shared.TrackId
 import com.pathly.domain.usecase.FinishedRecording
 import com.pathly.domain.usecase.PlanCompletionUseCase
+import com.pathly.testing.uuid
 import io.mockk.coVerify
 import io.mockk.every
 import io.mockk.mockk
@@ -31,7 +32,7 @@ class PlanCompletePromptViewModelTest {
   private val finished = MutableSharedFlow<FinishedRecording>(replay = 1)
   private val trackingController = mockk<TrackingController>(relaxed = true).also { every { it.finishedRecordings } returns finished }
   private val completion = mockk<PlanCompletionUseCase>(relaxed = true)
-  private val prompt = PlanCompletePrompt(1L, "鎌倉散歩", placeCount = 2, visitedCount = 1, unvisitedNames = listOf("報国寺"))
+  private val prompt = PlanCompletePrompt(uuid(1), "鎌倉散歩", placeCount = 2, visitedCount = 1, unvisitedNames = listOf("報国寺"))
 
   @Before
   fun setup() {
@@ -47,27 +48,27 @@ class PlanCompletePromptViewModelTest {
   fun asksAfterTheRecordingIsFinished() = runTest(testDispatcher) {
     val vm = PlanCompletePromptViewModel(trackingController, completion)
 
-    vm.onTrackingStopped(40L)
+    vm.onTrackingStopped(uuid(40))
     runCurrent()
     assertNull("記録を終える（確定して経路を閉じる）までは聞かない", vm.prompt.value)
 
-    finished.emit(FinishedRecording(TrackId(40L), prompt))
+    finished.emit(FinishedRecording(TrackId(uuid(40)), prompt))
     advanceUntilIdle()
     assertEquals(prompt, vm.prompt.value)
 
     vm.answer(complete = true, stopAsking = false)
     advanceUntilIdle()
     assertNull(vm.prompt.value)
-    coVerify { completion.answer(1L, complete = true, stopAsking = false) }
+    coVerify { completion.answer(uuid(1), complete = true, stopAsking = false) }
   }
 
   @Test
   fun ignoresAnotherTracksResult() = runTest(testDispatcher) {
     // 前に止めた経路の結果（最後の 1 件を持っている）では聞かない。
-    finished.emit(FinishedRecording(TrackId(39L), prompt))
+    finished.emit(FinishedRecording(TrackId(uuid(39)), prompt))
     val vm = PlanCompletePromptViewModel(trackingController, completion)
 
-    vm.onTrackingStopped(40L)
+    vm.onTrackingStopped(uuid(40))
     advanceUntilIdle()
 
     assertNull(vm.prompt.value)
@@ -76,10 +77,10 @@ class PlanCompletePromptViewModelTest {
   @Test
   fun doesNotAsk_whenNothingToAsk() = runTest(testDispatcher) {
     // 結び付いた計画が無い・聞く条件に当たらないなら、結果に聞く中身が無い。
-    finished.emit(FinishedRecording(TrackId(40L), planCompletePrompt = null))
+    finished.emit(FinishedRecording(TrackId(uuid(40)), planCompletePrompt = null))
     val vm = PlanCompletePromptViewModel(trackingController, completion)
 
-    vm.onTrackingStopped(40L)
+    vm.onTrackingStopped(uuid(40))
     advanceUntilIdle()
 
     assertNull(vm.prompt.value)
@@ -110,6 +111,6 @@ class PlanCompletePromptViewModelTest {
     vm.show(prompt)
     vm.answer(complete = false, stopAsking = true)
     advanceUntilIdle()
-    coVerify { completion.answer(1L, complete = false, stopAsking = true) }
+    coVerify { completion.answer(uuid(1), complete = false, stopAsking = true) }
   }
 }

@@ -5,6 +5,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import com.pathly.domain.query.PlanDetail
 import com.pathly.util.Logger
+import kotlin.uuid.Uuid
 
 /** 並べ替えの記録（開発版だけ。行の id と並びの番号だけを出す）。 */
 internal val reorderLogger = Logger("PlanReorder")
@@ -17,7 +18,7 @@ internal sealed interface PlanSlotKey {
     override val key: String get() = "day:$day"
   }
 
-  data class Row(val itemId: Long) : PlanSlotKey {
+  data class Row(val itemId: Uuid) : PlanSlotKey {
     override val key: String get() = "item:$itemId"
   }
 }
@@ -34,7 +35,7 @@ internal fun slotsOf(detail: PlanDetail): List<PlanSlotKey> = buildList {
 }
 
 /** 並び（見出しと行）から、上から順の（行の id・その行が入った日）。見出しの無い日帰りは 1 日目。 */
-internal fun orderOf(slots: List<PlanSlotKey>): List<Pair<Long, Int>> {
+internal fun orderOf(slots: List<PlanSlotKey>): List<Pair<Uuid, Int>> {
   var day = 1
   return slots.mapNotNull { slot ->
     when (slot) {
@@ -90,7 +91,7 @@ internal class PlanReorderState {
   var slots: List<PlanSlotKey> by mutableStateOf(emptyList())
 
   /** 掴んでいる行（掴んでいなければ null）。 */
-  var dragging: Long? by mutableStateOf(null)
+  var dragging: Uuid? by mutableStateOf(null)
     private set
 
   /** 計画が変わった（保存し終えた・別の端末の操作）。掴んでいない間だけ並びを入れ直す。 */
@@ -98,7 +99,7 @@ internal class PlanReorderState {
     if (dragging == null) slots = newSlots
   }
 
-  fun start(itemId: Long) {
+  fun start(itemId: Uuid) {
     reorderLogger.d("start item=$itemId at=${slots.indexOfFirst { it == PlanSlotKey.Row(itemId) }} held=$dragging")
     if (dragging == null) dragging = itemId
   }
@@ -113,15 +114,15 @@ internal class PlanReorderState {
   }
 
   /** 離した。並びが変わったなら保存の形（[orderOf]）を返す。 */
-  fun drop(original: List<PlanSlotKey>): List<Pair<Long, Int>>? {
-    reorderLogger.d("drop held=$dragging at=${slots.indexOfFirst { it == PlanSlotKey.Row(dragging ?: -1) }} changed=${slots != original}")
+  fun drop(original: List<PlanSlotKey>): List<Pair<Uuid, Int>>? {
+    reorderLogger.d("drop held=$dragging at=${dragging?.let { held -> slots.indexOfFirst { it == PlanSlotKey.Row(held) } }} changed=${slots != original}")
     if (dragging == null) return null
     dragging = null
     return if (slots == original) null else orderOf(slots)
   }
 
   /** 掴んだ行が離す前に消えた（計画から外れた）。保存はせず、計画の並びに戻す。 */
-  fun cancel(itemId: Long, original: List<PlanSlotKey>) {
+  fun cancel(itemId: Uuid, original: List<PlanSlotKey>) {
     if (dragging != itemId) return
     reorderLogger.d("cancel item=$itemId (row left the plan while held)")
     dragging = null

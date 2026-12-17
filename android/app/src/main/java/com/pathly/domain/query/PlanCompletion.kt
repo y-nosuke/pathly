@@ -3,6 +3,7 @@ package com.pathly.domain.query
 import com.pathly.domain.plan.PlanStatus
 import java.time.LocalDate
 import java.time.ZoneId
+import kotlin.uuid.Uuid
 
 /**
  * 完了の条件（→ docs/specs/plans.md の「完了にするか聞く」・adr/0060）。完了は自動では付けず、条件に当たれば聞く。
@@ -44,7 +45,7 @@ object PlanCompletion {
    */
   fun check(
     detail: PlanDetail,
-    linked: Set<Long>,
+    linked: Set<Uuid>,
     starts: List<TrackStart>,
     visits: List<TrackVisit>,
     today: LocalDate,
@@ -65,7 +66,7 @@ object PlanCompletion {
  * 「完了にしますか？」で見せる中身: 計画と、場所の行の数・行った数・行かなかった場所の名前（行の順・重なりなし）。
  */
 data class PlanCompletePrompt(
-  val planId: Long,
+  val planId: Uuid,
   val title: String,
   val placeCount: Int,
   val visitedCount: Int,

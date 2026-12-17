@@ -1,6 +1,7 @@
 package com.pathly.data.local.entity
 
 import com.pathly.domain.place.PlaceCategory
+import kotlin.uuid.Uuid
 /**
  * 表示名の解決に必要な最小限の場所情報（ユーザー名と Google 由来の情報を1行で取る）。
  *
@@ -8,7 +9,7 @@ import com.pathly.domain.place.PlaceCategory
  * N+1 をしていた。近傍だけを1クエリで取れるようにするための行型。
  */
 data class NamedPlaceRow(
-  val id: Long,
+  val id: Uuid,
   val name: String?,
   /** 同定用のアンカー（places の座標）。距離判定はこれで行う（→ adr/0023）。 */
   val latitude: Double,

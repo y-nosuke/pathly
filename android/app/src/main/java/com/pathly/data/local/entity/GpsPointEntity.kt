@@ -5,6 +5,7 @@ import androidx.room.ForeignKey
 import androidx.room.Index
 import androidx.room.PrimaryKey
 import java.util.Date
+import kotlin.uuid.Uuid
 
 @Entity(
   tableName = "gps_points",
@@ -22,7 +23,7 @@ import java.util.Date
 data class GpsPointEntity(
   @PrimaryKey(autoGenerate = true)
   val id: Long = 0,
-  val trackId: Long,
+  val trackId: Uuid,
   val latitude: Double,
   val longitude: Double,
   val altitude: Double? = null,

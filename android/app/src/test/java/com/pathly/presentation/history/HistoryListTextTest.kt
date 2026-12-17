@@ -1,6 +1,7 @@
 package com.pathly.presentation.history
 
 import com.pathly.domain.query.TrackView
+import com.pathly.testing.uuid
 import com.pathly.util.DateFormatters
 import org.junit.Assert.assertEquals
 import org.junit.Test
@@ -11,7 +12,7 @@ class HistoryListTextTest {
   private val start = Date(1_700_000_000_000L)
 
   private fun track(minutes: Long, meters: Double, name: String? = null, stopCount: Int = 0) = TrackView(
-    id = minutes,
+    id = uuid(minutes),
     startTime = start,
     endTime = Date(start.time + minutes * 60_000),
     isActive = false,

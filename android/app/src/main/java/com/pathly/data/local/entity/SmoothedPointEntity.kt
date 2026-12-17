@@ -5,6 +5,7 @@ import androidx.room.ForeignKey
 import androidx.room.Index
 import androidx.room.PrimaryKey
 import java.util.Date
+import kotlin.uuid.Uuid
 
 /**
  * 補正後（スムージング済み）の点列。原データ [GpsPointEntity] は無改変で残し、
@@ -29,7 +30,7 @@ import java.util.Date
 data class SmoothedPointEntity(
   @PrimaryKey(autoGenerate = true)
   val id: Long = 0,
-  val trackId: Long,
+  val trackId: Uuid,
   val seq: Int,
   val latitude: Double,
   val longitude: Double,

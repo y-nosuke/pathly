@@ -26,6 +26,7 @@ import com.pathly.domain.query.PlaceView
 import com.pathly.domain.settings.MapPlaceFilter
 import com.pathly.domain.usecase.UnrecordedVisit
 import com.pathly.presentation.common.MapRegisteredPlaces
+import com.pathly.testing.uuid
 import com.pathly.ui.theme.PathlyAndroidTheme
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flowOf
@@ -37,6 +38,7 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import java.util.Date
+import kotlin.uuid.Uuid
 
 /**
  * 場所の編集で、保存していない変更があるまま閉じると聞く（→ docs/specs/places.md の「編集して保存する」）。
@@ -48,7 +50,7 @@ class PlaceUnsavedChangesTest {
   @get:Rule
   val composeTestRule = createComposeRule()
 
-  private val existing = PlaceSheetTarget.Existing(placeId = 1L)
+  private val existing = PlaceSheetTarget.Existing(placeId = uuid(1))
   private val newPoint = PlaceSheetTarget.NewPoint(LatLng(35.33, 139.56))
 
   private var savedNote: String? = null
@@ -104,7 +106,7 @@ class PlaceUnsavedChangesTest {
     var shownBody by mutableStateOf(true)
     composeTestRule.setContent {
       PathlyAndroidTheme {
-        val state = rememberPlaceEditorState(1L)
+        val state = rememberPlaceEditorState(uuid(1))
         Column(modifier = Modifier.fillMaxSize()) {
           if (shownBody) {
             PlaceEditorBody(
@@ -158,7 +160,7 @@ class PlaceUnsavedChangesTest {
     setHost(target = { target }, setTarget = { target = it })
     composeTestRule.onNodeWithText("メモ（任意）").performTextInput("窓際の席")
 
-    composeTestRule.runOnIdle { target = PlaceSheetTarget.Existing(placeId = 1L, openLinkPicker = true) }
+    composeTestRule.runOnIdle { target = PlaceSheetTarget.Existing(placeId = uuid(1), openLinkPicker = true) }
 
     composeTestRule.onNodeWithText("保存していない変更があります").assertDoesNotExist()
     composeTestRule.onNodeWithText("窓際の席").assertIsDisplayed()
@@ -234,7 +236,7 @@ class PlaceUnsavedChangesTest {
     assertNull(added)
     composeTestRule.onNodeWithTag("unsavedDiscard").performClick()
 
-    assertEquals(1L, added?.place?.id)
+    assertEquals(uuid(1), added?.place?.id)
     assertNull(savedNote)
     composeTestRule.runOnIdle { assertNull(target) }
   }
@@ -308,12 +310,12 @@ class PlaceUnsavedChangesTest {
       googlePlaceId: String?,
       googleName: String?,
       knownDetails: PlaceSearchResult?,
-      mainPlaceId: Long?,
+      mainPlaceId: Uuid?,
     ) {
       registeredMemo = memo
     }
 
-    override fun observePlace(placeId: Long): Flow<PlaceListItem?> = flowOf(item())
+    override fun observePlace(placeId: Uuid): Flow<PlaceListItem?> = flowOf(item())
 
     override fun savePlaceEdits(item: PlaceListItem, edits: PlaceEdits, onDone: (PlaceSaveOutcome) -> Unit) {
       savedNote = edits.note
@@ -364,7 +366,7 @@ class PlaceUnsavedChangesTest {
 
   private fun item() = PlaceListItem(
     place = PlaceView(
-      id = 1,
+      id = uuid(1),
       name = null,
       latitude = 35.32,
       longitude = 139.55,

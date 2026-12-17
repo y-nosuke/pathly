@@ -59,6 +59,7 @@ import com.pathly.presentation.common.rememberMapInfoWindowState
 import com.pathly.presentation.common.requestCurrentLatLng
 import com.pathly.ui.theme.PathlyMapColors
 import kotlinx.coroutines.launch
+import kotlin.uuid.Uuid
 
 // 「場所」タブの地図の画面: 地図で選んで追加（place_add）と場所詳細（place_detail/{placeId}）。
 // どちらも地図の画面の型（docs/designs/ui-direction.md）に載せる。
@@ -100,9 +101,9 @@ fun AddPlaceRoute(
 @Composable
 fun PlaceDetailRoute(
   viewModel: PlacesViewModel,
-  placeId: Long,
+  placeId: Uuid,
   onBack: () -> Unit,
-  onOpenTrack: (trackId: Long) -> Unit,
+  onOpenTrack: (trackId: Uuid) -> Unit,
   modifier: Modifier = Modifier,
 ) {
   val uiState by viewModel.uiState.collectAsStateWithLifecycle()
@@ -296,7 +297,7 @@ internal fun PlaceDetailContent(
   visits: List<PlaceVisit>,
   wishHistory: List<WishHistoryEntry> = emptyList(),
   onBack: () -> Unit,
-  onOpenTrack: (trackId: Long) -> Unit,
+  onOpenTrack: (trackId: Uuid) -> Unit,
   onDeleteRequest: () -> Unit,
   // この場所の保存・Google 施設の紐付け・まとめると、地図タップで開く場所シートの登録・編集。
   placeEdit: PlaceEditUi,

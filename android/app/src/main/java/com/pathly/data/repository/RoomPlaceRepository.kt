@@ -36,6 +36,7 @@ import com.pathly.domain.shared.UnitOfWork
 import java.util.Date
 import javax.inject.Inject
 import javax.inject.Singleton
+import kotlin.uuid.Uuid
 
 /**
  * 場所の集約の Repository の実装（Room の 6 表 → docs/designs/domain-model.md の「場所」）。
@@ -56,15 +57,6 @@ class RoomPlaceRepository @Inject constructor(
 
   override suspend fun loadAll(ids: Collection<PlaceId>, access: UnitOfWork.Access): List<Place> = readRows(ids.map { it.value }.distinct()).map { it.toPlace() }
 
-  /**
-   * まだ使っていない id（いちばん大きい id の次。[issued] とも重ならないもの → adr/0073）。書き込みのロックの中で呼ばれるので、ほかの書き込みと競らない。
-   * その id で入れると、SQLite が `sqlite_sequence` を進める（Room の自動の採番と混ぜても重ならない）。
-   */
-  override suspend fun nextId(issued: Set<PlaceId>, access: UnitOfWork.Access): PlaceId {
-    val last = maxOf(dao.lastPlaceId(), issued.maxOfOrNull { it.value } ?: 0L)
-    return PlaceId(last + 1)
-  }
-
   override fun copyOf(aggregate: Place): Place = with(aggregate) {
     Place(
       id = id,
@@ -83,7 +75,7 @@ class RoomPlaceRepository @Inject constructor(
     )
   }
 
-  override suspend fun save(aggregate: Place, stored: Place?, access: UnitOfWork.Access): PlaceId {
+  override suspend fun save(aggregate: Place, stored: Place?, access: UnitOfWork.Access) {
     val placeId = aggregate.id.value
 
     val place = aggregate.toPlaceEntity()
@@ -115,7 +107,6 @@ class RoomPlaceRepository @Inject constructor(
     }
 
     saveFulfillments(placeId, aggregate.fulfillments, stored?.fulfillments.orEmpty())
-    return aggregate.id
   }
 
   /**
@@ -127,12 +118,12 @@ class RoomPlaceRepository @Inject constructor(
     dao.deletePlace(id.value)
   }
 
-  private suspend fun saveWish(placeId: Long, wish: Wish?, stored: Wish?) {
+  private suspend fun saveWish(placeId: Uuid, wish: Wish?, stored: Wish?) {
     when {
       wish == null -> if (stored != null) dao.deleteWish(placeId)
 
       // 同じ行（優先度を変えた など）。行の id はそのまま。
-      wish.rowId != null && wish.rowId == stored?.rowId -> if (wish != stored) dao.updateWish(wish.toEntity(placeId))
+      wish.rowId == stored?.rowId -> if (wish != stored) dao.updateWish(wish.toEntity(placeId))
 
       // 新しい回（入れた・戻した）か、控えから戻す行。前の回の行は消す（1 つの場所に 1 件 → wishlist.placeId は UNIQUE）。
       else -> {
@@ -142,16 +133,15 @@ class RoomPlaceRepository @Inject constructor(
     }
   }
 
-  private suspend fun saveFulfillments(placeId: Long, now: List<WishFulfillment>, stored: List<WishFulfillment>) {
-    // DB の姿の行には必ず id がある。
-    val storedById = stored.associateBy { checkNotNull(it.rowId) }
-    val kept = now.mapNotNull { it.rowId }.toSet()
+  private suspend fun saveFulfillments(placeId: Uuid, now: List<WishFulfillment>, stored: List<WishFulfillment>) {
+    val storedById = stored.associateBy { it.rowId }
+    val kept = now.mapTo(HashSet()) { it.rowId }
     val removed = storedById.keys.filter { it !in kept }
     if (removed.isNotEmpty()) dao.deleteFulfillments(removed)
-    val changed = now.filter { it.rowId != null && it.rowId in storedById && it != storedById[it.rowId] }.map { it.toEntity(placeId) }
+    val changed = now.filter { it.rowId in storedById && it != storedById[it.rowId] }.map { it.toEntity(placeId) }
     if (changed.isNotEmpty()) dao.updateFulfillments(changed)
-    // 行の id が無い（新しい回）か、DB に無い id（控えから戻す回）なら入れる。
-    val added = now.filter { it.rowId == null || it.rowId !in storedById }.map { it.toEntity(placeId) }
+    // DB に無い id（新しい回・控えから戻す回）なら入れる。
+    val added = now.filter { it.rowId !in storedById }.map { it.toEntity(placeId) }
     if (added.isNotEmpty()) dao.insertFulfillments(added)
   }
 
@@ -167,7 +157,7 @@ class RoomPlaceRepository @Inject constructor(
     val fulfillments: List<WishlistFulfillmentEntity>,
   )
 
-  private suspend fun readRows(placeIds: List<Long>): List<Rows> {
+  private suspend fun readRows(placeIds: List<Uuid>): List<Rows> {
     if (placeIds.isEmpty()) return emptyList()
     val places = placeIds.chunkedQuery { dao.places(it) }
     if (places.isEmpty()) return emptyList()
@@ -178,7 +168,7 @@ class RoomPlaceRepository @Inject constructor(
     val visited = ids.chunkedQuery { dao.visitedMarks(it) }.associateBy { it.placeId }
     val fulfillments = ids.chunkedQuery { dao.fulfillments(it) }.groupBy { it.placeId }
     return places.map { p ->
-      Rows(p, google[p.id], resolutions[p.id], wishes[p.id], visited[p.id], fulfillments[p.id].orEmpty().sortedBy { it.id })
+      Rows(p, google[p.id], resolutions[p.id], wishes[p.id], visited[p.id], fulfillments[p.id].orEmpty().sortedWith(compareBy({ it.wishedAt }, { it.id })))
     }
   }
 
@@ -234,7 +224,7 @@ class RoomPlaceRepository @Inject constructor(
     countryCode = region?.region?.countryCode,
   )
 
-  private fun FacilityLink.toEntity(placeId: Long, categoryId: Long?): GooglePlaceEntity = GooglePlaceEntity(
+  private fun FacilityLink.toEntity(placeId: Uuid, categoryId: Uuid?): GooglePlaceEntity = GooglePlaceEntity(
     placeId = placeId,
     googlePlaceId = googlePlaceId,
     name = name,
@@ -244,18 +234,18 @@ class RoomPlaceRepository @Inject constructor(
     longitude = coordinate?.longitude,
   )
 
-  private fun FacilityResolution.toEntity(placeId: Long): PlaceResolutionEntity = PlaceResolutionEntity(placeId, Date.from(resolvedAt), sameFacilityGooglePlaceId, keptSeparate)
+  private fun FacilityResolution.toEntity(placeId: Uuid): PlaceResolutionEntity = PlaceResolutionEntity(placeId, Date.from(resolvedAt), sameFacilityGooglePlaceId, keptSeparate)
 
-  private fun Wish.toEntity(placeId: Long): WishlistEntity = WishlistEntity(
-    id = rowId ?: 0,
+  private fun Wish.toEntity(placeId: Uuid): WishlistEntity = WishlistEntity(
+    id = rowId,
     placeId = placeId,
     priority = priority.value,
     createdAt = Date.from(wishedAt),
     updatedAt = Date.from(updatedAt),
   )
 
-  private fun WishFulfillment.toEntity(placeId: Long): WishlistFulfillmentEntity = WishlistFulfillmentEntity(
-    id = rowId ?: 0,
+  private fun WishFulfillment.toEntity(placeId: Uuid): WishlistFulfillmentEntity = WishlistFulfillmentEntity(
+    id = rowId,
     placeId = placeId,
     priority = priority.value,
     wishedAt = Date.from(wishedAt),
@@ -295,6 +285,6 @@ class RoomPlaceAllocationQueries @Inject constructor(private val dao: PlaceAggre
 }
 
 /** `IN (...)` に渡す値の数を、SQLite の変数の上限より十分小さく分けて問い合わせる。 */
-private suspend fun <T> List<Long>.chunkedQuery(query: suspend (List<Long>) -> List<T>): List<T> = if (size <= IN_CHUNK) query(this) else chunked(IN_CHUNK).flatMap { query(it) }
+private suspend fun <T> List<Uuid>.chunkedQuery(query: suspend (List<Uuid>) -> List<T>): List<T> = if (size <= IN_CHUNK) query(this) else chunked(IN_CHUNK).flatMap { query(it) }
 
 private const val IN_CHUNK = 500

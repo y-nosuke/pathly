@@ -23,6 +23,7 @@ import com.pathly.domain.shared.GpsPoint
 import com.pathly.presentation.common.ListMapMode
 import com.pathly.presentation.common.formatTotalKm
 import com.pathly.presentation.tracking.OverlayTrack
+import com.pathly.testing.uuid
 import com.pathly.ui.theme.PathlyAndroidTheme
 import io.mockk.mockk
 import io.mockk.verify
@@ -34,6 +35,7 @@ import org.junit.runner.RunWith
 import java.time.LocalDateTime
 import java.time.ZoneId
 import java.util.Date
+import kotlin.uuid.Uuid
 
 @RunWith(AndroidJUnit4::class)
 class HistoryScreenTest {
@@ -148,14 +150,14 @@ class HistoryScreenTest {
 
     val tracks = listOf(
       TrackView(
-        id = 1L,
+        id = uuid(1),
         startTime = startTime,
         endTime = endTime,
         isActive = false,
         points = listOf(
           GpsPoint(
             id = 1L,
-            trackId = 1L,
+            trackId = uuid(1),
             latitude = 35.6762,
             longitude = 139.6503,
             altitude = null,
@@ -167,7 +169,7 @@ class HistoryScreenTest {
           ),
           GpsPoint(
             id = 2L,
-            trackId = 1L,
+            trackId = uuid(1),
             latitude = 35.6896,
             longitude = 139.7006,
             altitude = null,
@@ -208,8 +210,8 @@ class HistoryScreenTest {
   // 統計の帯を押すとその場で統計のカードに広がり、見出しの行で帯に戻る。いちばん長いお出掛けを押すと経路詳細へ。
   @Test
   fun historyScreen_statsBar_expandsToCardAndBack() {
-    val short = createSampleTrack(id = 1L)
-    val long = createSampleTrack(id = 2L, pointsCount = 5).copy(name = "長いお出掛け")
+    val short = createSampleTrack(id = uuid(1))
+    val long = createSampleTrack(id = uuid(2), pointsCount = 5).copy(name = "長いお出掛け")
     uiStateFlow.value = HistoryState(tracks = listOf(short, long), isLoading = false)
     composeTestRule.setContent {
       PathlyAndroidTheme {
@@ -286,9 +288,9 @@ class HistoryScreenTest {
   fun historyScreen_multipleTracks_displaysAllTracks() {
     // Given
     val tracks = listOf(
-      createSampleTrack(id = 1L, pointsCount = 5, stopCount = 5),
-      createSampleTrack(id = 2L, pointsCount = 3, stopCount = 3),
-      createSampleTrack(id = 3L, pointsCount = 0, stopCount = 0),
+      createSampleTrack(id = uuid(1), pointsCount = 5, stopCount = 5),
+      createSampleTrack(id = uuid(2), pointsCount = 3, stopCount = 3),
+      createSampleTrack(id = uuid(3), pointsCount = 0, stopCount = 0),
     )
 
     uiStateFlow.value = HistoryState(
@@ -330,7 +332,7 @@ class HistoryScreenTest {
   fun historyScreen_activeTrack_showsWithoutEndTime() {
     // Given - アクティブなトラック（endTimeがnull）
     val track = TrackView(
-      id = 1L,
+      id = uuid(1),
       startTime = Date(),
       endTime = null, // アクティブなトラック
       isActive = true,
@@ -364,14 +366,14 @@ class HistoryScreenTest {
   fun historyScreen_zeroDistanceTrack_showsZeroDistance() {
     // Given - 距離0のトラック（1点のみまたは同じ場所）
     val track = TrackView(
-      id = 1L,
+      id = uuid(1),
       startTime = Date(),
       endTime = Date(),
       isActive = false,
       points = listOf(
         GpsPoint(
           id = 1L,
-          trackId = 1L,
+          trackId = uuid(1),
           latitude = 35.6762,
           longitude = 139.6503,
           altitude = null,
@@ -450,8 +452,8 @@ class HistoryScreenTest {
   fun historyScreen_nameQuery_showsOnlyMatchingTracks() {
     uiStateFlow.value = HistoryState(
       tracks = listOf(
-        createSampleTrack(id = 1L).copy(name = "秋の鎌倉さんぽ"),
-        createSampleTrack(id = 2L).copy(name = "江ノ島"),
+        createSampleTrack(id = uuid(1)).copy(name = "秋の鎌倉さんぽ"),
+        createSampleTrack(id = uuid(2)).copy(name = "江ノ島"),
       ),
       nameQuery = "鎌倉",
     )
@@ -468,7 +470,7 @@ class HistoryScreenTest {
 
   @Test
   fun historyScreen_nameQuery_typingAndClearingUpdatesQuery() {
-    uiStateFlow.value = HistoryState(tracks = listOf(createSampleTrack(id = 1L).copy(name = "秋の鎌倉さんぽ")))
+    uiStateFlow.value = HistoryState(tracks = listOf(createSampleTrack(id = uuid(1)).copy(name = "秋の鎌倉さんぽ")))
 
     composeTestRule.setContent {
       PathlyAndroidTheme {
@@ -492,7 +494,7 @@ class HistoryScreenTest {
   // 検索語が入っている間は、見出しの位置が窓のまま。← で閉じると語も消して見出しに戻る。
   @Test
   fun historyScreen_search_staysOpenWhileQueryAndClosesWithBack() {
-    uiStateFlow.value = HistoryState(tracks = listOf(createSampleTrack(id = 1L)), nameQuery = "鎌")
+    uiStateFlow.value = HistoryState(tracks = listOf(createSampleTrack(id = uuid(1))), nameQuery = "鎌")
 
     composeTestRule.setContent {
       PathlyAndroidTheme {
@@ -511,7 +513,7 @@ class HistoryScreenTest {
   // 表示のメニュー: 並べ替えの軸と向きを 1 つのメニューで選ぶ。向きは軸に合わせた文言。
   @Test
   fun historyScreen_displayMenu_selectsAxisAndDirection() {
-    uiStateFlow.value = HistoryState(tracks = listOf(createSampleTrack(id = 1L)))
+    uiStateFlow.value = HistoryState(tracks = listOf(createSampleTrack(id = uuid(1))))
 
     composeTestRule.setContent {
       PathlyAndroidTheme {
@@ -533,7 +535,7 @@ class HistoryScreenTest {
   // 表示のメニューの「分け方」で年月を選べ、分けているときはボタンに「・ 年月」が付く。
   @Test
   fun historyScreen_displayMenu_selectsGrouping() {
-    uiStateFlow.value = HistoryState(tracks = listOf(createSampleTrack(id = 1L)))
+    uiStateFlow.value = HistoryState(tracks = listOf(createSampleTrack(id = uuid(1))))
 
     composeTestRule.setContent {
       PathlyAndroidTheme {
@@ -552,8 +554,8 @@ class HistoryScreenTest {
   // 年月で分けると、年 → 月の見出し（件数と距離）が並び、いちばん新しい年と月だけが開いている。見出しを押すと開閉する。
   @Test
   fun historyScreen_groupedByMonth_showsHeadersAndToggles() {
-    val nov = createSampleTrack(id = 1L, start = LocalDateTime.of(2026, 11, 20, 10, 0), name = "秋の鎌倉さんぽ")
-    val oct = createSampleTrack(id = 2L, start = LocalDateTime.of(2026, 10, 3, 10, 0), name = "高尾山")
+    val nov = createSampleTrack(id = uuid(1), start = LocalDateTime.of(2026, 11, 20, 10, 0), name = "秋の鎌倉さんぽ")
+    val oct = createSampleTrack(id = uuid(2), start = LocalDateTime.of(2026, 10, 3, 10, 0), name = "高尾山")
     uiStateFlow.value = HistoryState(tracks = listOf(nov, oct), grouping = TrackGrouping.MONTH)
     io.mockk.every { mockViewModel.toggleGroup(any()) } answers {
       val key = firstArg<String>()
@@ -585,8 +587,8 @@ class HistoryScreenTest {
   // 名前の検索中は、当たった経路のまとまりを開いて見せ、見出しを押しても開閉しない。
   @Test
   fun historyScreen_groupedByMonth_opensMatchesWhileSearching() {
-    val nov = createSampleTrack(id = 1L, start = LocalDateTime.of(2026, 11, 20, 10, 0), name = "秋の鎌倉さんぽ")
-    val oct = createSampleTrack(id = 2L, start = LocalDateTime.of(2026, 10, 3, 10, 0), name = "高尾山")
+    val nov = createSampleTrack(id = uuid(1), start = LocalDateTime.of(2026, 11, 20, 10, 0), name = "秋の鎌倉さんぽ")
+    val oct = createSampleTrack(id = uuid(2), start = LocalDateTime.of(2026, 10, 3, 10, 0), name = "高尾山")
     uiStateFlow.value = HistoryState(tracks = listOf(nov, oct), grouping = TrackGrouping.MONTH, nameQuery = "高尾")
 
     composeTestRule.setContent {
@@ -605,7 +607,7 @@ class HistoryScreenTest {
   @Test
   fun historyScreen_nameQueryWithNoMatch_showsNoMatchMessage() {
     uiStateFlow.value = HistoryState(
-      tracks = listOf(createSampleTrack(id = 1L).copy(name = "秋の鎌倉さんぽ")),
+      tracks = listOf(createSampleTrack(id = uuid(1)).copy(name = "秋の鎌倉さんぽ")),
       nameQuery = "箱根",
     )
 
@@ -625,7 +627,7 @@ class HistoryScreenTest {
   @Test
   fun historyScreen_activeFilterChip_removesThatAxis() {
     uiStateFlow.value = HistoryState(
-      tracks = listOf(createSampleTrack(id = 1L)),
+      tracks = listOf(createSampleTrack(id = uuid(1))),
       favoriteFilter = TrackFavoriteFilter.FAVORITE,
     )
 
@@ -643,7 +645,7 @@ class HistoryScreenTest {
 
   @Test
   fun historyScreen_activeFilterChip_tapFlipsTheChoice() {
-    uiStateFlow.value = HistoryState(tracks = listOf(createSampleTrack(id = 1L)), favoriteFilter = TrackFavoriteFilter.FAVORITE)
+    uiStateFlow.value = HistoryState(tracks = listOf(createSampleTrack(id = uuid(1))), favoriteFilter = TrackFavoriteFilter.FAVORITE)
 
     composeTestRule.setContent {
       PathlyAndroidTheme {
@@ -659,7 +661,7 @@ class HistoryScreenTest {
 
   @Test
   fun historyScreen_filterPanel_selectsAChoiceAndClearsAll() {
-    uiStateFlow.value = HistoryState(tracks = listOf(createSampleTrack(id = 1L)), namedFilter = TrackNamedFilter.NAMED)
+    uiStateFlow.value = HistoryState(tracks = listOf(createSampleTrack(id = uuid(1))), namedFilter = TrackNamedFilter.NAMED)
 
     composeTestRule.setContent {
       PathlyAndroidTheme {
@@ -677,7 +679,7 @@ class HistoryScreenTest {
 
   @Test
   fun historyScreen_resetListOptions_shownOnlyWhenNotInitial() {
-    uiStateFlow.value = HistoryState(tracks = listOf(createSampleTrack(id = 1L)), sortDescending = false)
+    uiStateFlow.value = HistoryState(tracks = listOf(createSampleTrack(id = uuid(1))), sortDescending = false)
 
     composeTestRule.setContent {
       PathlyAndroidTheme {
@@ -688,13 +690,13 @@ class HistoryScreenTest {
     // 並べ替えの向きだけ変えていても出る。押すとまとめて戻す。
     composeTestRule.onNodeWithText("初期状態に戻す").performClick()
     verify { mockViewModel.resetListOptions() }
-    uiStateFlow.value = HistoryState(tracks = listOf(createSampleTrack(id = 1L)))
+    uiStateFlow.value = HistoryState(tracks = listOf(createSampleTrack(id = uuid(1))))
     composeTestRule.onNodeWithText("初期状態に戻す").assertDoesNotExist()
   }
 
   @Test
   fun historyScreen_filterPanel_closesFromBottomButton() {
-    uiStateFlow.value = HistoryState(tracks = listOf(createSampleTrack(id = 1L)))
+    uiStateFlow.value = HistoryState(tracks = listOf(createSampleTrack(id = uuid(1))))
 
     composeTestRule.setContent {
       PathlyAndroidTheme {
@@ -712,7 +714,7 @@ class HistoryScreenTest {
 
   @Test
   fun historyScreen_filterPanelOpen_hidesActiveChipsAndResetsFromHeader() {
-    uiStateFlow.value = HistoryState(tracks = listOf(createSampleTrack(id = 1L)), favoriteFilter = TrackFavoriteFilter.FAVORITE)
+    uiStateFlow.value = HistoryState(tracks = listOf(createSampleTrack(id = uuid(1))), favoriteFilter = TrackFavoriteFilter.FAVORITE)
 
     composeTestRule.setContent {
       PathlyAndroidTheme {
@@ -730,7 +732,7 @@ class HistoryScreenTest {
 
   @Test
   fun historyScreen_mapToggle_switchesViewMode() {
-    uiStateFlow.value = HistoryState(tracks = listOf(createSampleTrack(id = 1L)))
+    uiStateFlow.value = HistoryState(tracks = listOf(createSampleTrack(id = uuid(1))))
     composeTestRule.setContent {
       PathlyAndroidTheme {
         HistoryScreen(viewModel = mockViewModel, onTrackClick = mockOnTrackClick, mapContent = {})
@@ -743,8 +745,8 @@ class HistoryScreenTest {
 
   @Test
   fun historyScreen_mapView_listsFilteredTracks_selectsWithCheck_opensWithRowTap() {
-    val first = createSampleTrack(id = 1L).copy(name = "鎌倉さんぽ")
-    val second = createSampleTrack(id = 2L).copy(name = "横浜みなと")
+    val first = createSampleTrack(id = uuid(1)).copy(name = "鎌倉さんぽ")
+    val second = createSampleTrack(id = uuid(2)).copy(name = "横浜みなと")
     uiStateFlow.value = HistoryState(
       tracks = listOf(first, second),
       viewMode = ListMapMode.MAP,
@@ -765,7 +767,7 @@ class HistoryScreenTest {
     composeTestRule.onNodeWithContentDescription("地図に重ねるもの").assertIsDisplayed()
 
     // チェックで選ぶ（重ねる）。行のタップは経路詳細へ。
-    composeTestRule.onNodeWithTag("historyMapCheck-2").performClick()
+    composeTestRule.onNodeWithTag("historyMapCheck-${uuid(2)}").performClick()
     verify { mockViewModel.toggleOverlay(second) }
     composeTestRule.onNodeWithText("横浜みなと").performClick()
     verify { mockOnTrackClick(second) }
@@ -782,8 +784,8 @@ class HistoryScreenTest {
 
   @Test
   fun historyScreen_mapView_selectedOutsideFilter_isListedSeparately() {
-    val favorite = createSampleTrack(id = 1L).copy(name = "お気に入りの経路", isFavorite = true)
-    val other = createSampleTrack(id = 2L).copy(name = "ほかの経路")
+    val favorite = createSampleTrack(id = uuid(1)).copy(name = "お気に入りの経路", isFavorite = true)
+    val other = createSampleTrack(id = uuid(2)).copy(name = "ほかの経路")
     uiStateFlow.value = HistoryState(
       tracks = listOf(favorite, other),
       favoriteFilter = TrackFavoriteFilter.FAVORITE,
@@ -803,9 +805,9 @@ class HistoryScreenTest {
 
   @Test
   fun historyScreen_mapView_collapsedBar_showsFilterSummary() {
-    val favorite = createSampleTrack(id = 1L).copy(isFavorite = true)
+    val favorite = createSampleTrack(id = uuid(1)).copy(isFavorite = true)
     uiStateFlow.value = HistoryState(
-      tracks = listOf(favorite, createSampleTrack(id = 2L)),
+      tracks = listOf(favorite, createSampleTrack(id = uuid(2))),
       favoriteFilter = TrackFavoriteFilter.FAVORITE,
       viewMode = ListMapMode.MAP,
       controlsCollapsed = true,
@@ -832,7 +834,7 @@ class HistoryScreenTest {
   }
 
   private fun createSampleTrack(
-    id: Long = 1L,
+    id: Uuid = uuid(1),
     pointsCount: Int = 2,
     stopCount: Int = 0,
     start: LocalDateTime? = null,
@@ -849,7 +851,7 @@ class HistoryScreenTest {
     updatedAt = Date(),
   )
 
-  private fun createSamplePoints(count: Int, trackId: Long = 1L): List<GpsPoint> = (1..count).map { index ->
+  private fun createSamplePoints(count: Int, trackId: Uuid = uuid(1)): List<GpsPoint> = (1..count).map { index ->
     GpsPoint(
       id = index.toLong(),
       trackId = trackId,

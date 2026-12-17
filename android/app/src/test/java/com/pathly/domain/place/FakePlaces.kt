@@ -7,30 +7,39 @@ import com.pathly.domain.shared.Geo
 import com.pathly.domain.shared.PlaceId
 import com.pathly.domain.shared.TrackId
 import com.pathly.domain.shared.UnitOfWork
+import com.pathly.testing.uuid
 import java.time.Clock
 import java.time.Instant
+import kotlin.uuid.Uuid
 
 /**
  * テスト用の場所の集約の Repository（メモリ）。保存した姿を写しで持ち、読むたびに新しい写しを返す（DB と同じく、読んだ集約を直しても
- * 保存するまで変わらない）。行の id の無い行きたい・履歴には、保存のときに id を振る。
- *
- * @param firstId 新しい場所に振る最初の id（置いた場所の id より大きければ、その次から振る）。
+ * 保存するまで変わらない）。id は集約を作ったときに振ってある（→ adr/0077）。
  */
-class FakePlaceRepository(firstId: Long = 1L) : PlaceRepository {
+class FakePlaceRepository : PlaceRepository {
   private val stored = linkedMapOf<PlaceId, Place>()
-  private var nextRowId = 1000L
+
+  /** テストが前提として置いた場所（[created] から除く）。 */
+  private val placed = mutableSetOf<PlaceId>()
 
   /** 保存した回数（何も書かない操作を確かめる）。 */
   var saveCount = 0
     private set
 
   /** 今の姿（テストの確かめ用）。 */
-  operator fun get(id: Long): Place? = stored[PlaceId(id)]?.copy()
+  operator fun get(id: Uuid): Place? = stored[PlaceId(id)]?.copy()
 
   /** テストの前提として置く。 */
   fun put(place: Place) {
+    placed += place.id
     stored[place.id] = place.copy()
   }
+
+  /** 操作が新しく作った場所の id（作った順。id は作るときに振るので、テストからは前もって分からない）。 */
+  val createdIds: List<Uuid> get() = stored.keys.filter { it !in placed }.map { it.value }
+
+  /** 操作が [index] 番目に新しく作った場所の id。 */
+  fun created(index: Int = 0): Uuid = createdIds[index]
 
   /** ほかの書き込みが消したことにする（Unit of Work の外の出来事を再現するテスト用）。 */
   fun remove(id: PlaceId) {
@@ -39,23 +48,14 @@ class FakePlaceRepository(firstId: Long = 1L) : PlaceRepository {
 
   override suspend fun load(id: PlaceId, access: UnitOfWork.Access): Place? = stored[id]?.copy()
 
-  /** 振った最後の id（本物の `sqlite_sequence` の代わり。消した id を使い直さない）。 */
-  private var lastId = firstId - 1
-
-  override suspend fun nextId(issued: Set<PlaceId>, access: UnitOfWork.Access): PlaceId {
-    lastId = maxOf(lastId, stored.keys.maxOfOrNull { it.value } ?: 0L, issued.maxOfOrNull { it.value } ?: 0L)
-    return PlaceId(lastId + 1)
-  }
-
   /** 今の場所の一覧（テストの確かめ用）。 */
   val all: List<Place> get() = stored.values.map { it.copy() }
 
   override fun copyOf(aggregate: Place): Place = aggregate.copy()
 
-  override suspend fun save(aggregate: Place, current: Place?, access: UnitOfWork.Access): PlaceId {
+  override suspend fun save(aggregate: Place, current: Place?, access: UnitOfWork.Access) {
     saveCount++
-    stored[aggregate.id] = aggregate.copy(assignRowIds = true)
-    return aggregate.id
+    stored[aggregate.id] = aggregate.copy()
   }
 
   /**
@@ -69,7 +69,7 @@ class FakePlaceRepository(firstId: Long = 1L) : PlaceRepository {
     stored.remove(id)
   }
 
-  private fun Place.copy(assignRowIds: Boolean = false): Place = Place(
+  private fun Place.copy(): Place = Place(
     id = id,
     anchor = anchor,
     source = source,
@@ -78,9 +78,9 @@ class FakePlaceRepository(firstId: Long = 1L) : PlaceRepository {
     region = region,
     facility = facility,
     resolution = resolution,
-    wish = wish?.let { if (assignRowIds && it.rowId == null) it.copy(rowId = nextRowId++) else it },
+    wish = wish,
     visitedMarkedAt = visitedMarkedAt,
-    fulfillments = fulfillments.map { if (assignRowIds && it.rowId == null) it.copy(rowId = nextRowId++) else it },
+    fulfillments = fulfillments,
     createdAt = createdAt,
     updatedAt = updatedAt,
   )
@@ -91,7 +91,8 @@ class FakePlaceAllocationQueries(private val places: FakePlaceRepository) : Plac
 
   override suspend fun loadFirstPlaceWithin(center: Coordinate, radiusMeters: Double): PlaceId? = places.all
     .filter { Geo.distanceMeters(it.anchor.latitude, it.anchor.longitude, center.latitude, center.longitude) <= radiusMeters }
-    .minByOrNull { it.id.value }?.id
+    // 本物と同じく、作った順（同じなら id）で最初のもの。
+    .minWithOrNull(compareBy({ it.createdAt }, { it.id.value }))?.id
 
   override suspend fun loadPlaceHolding(googlePlaceId: String): PlaceId? = places.all.firstOrNull { it.facility?.googlePlaceId == googlePlaceId }?.id
 }
@@ -110,7 +111,7 @@ class FakePlaceStopsQueries : PlaceStopsQueries {
 
 /** テスト用の場所（名前・メモ・行きたいなどは引数で）。 */
 fun testPlace(
-  id: Long = 1L,
+  id: Uuid = uuid(1),
   name: String? = null,
   wish: Wish? = null,
   visitedMarkedAt: Instant? = null,

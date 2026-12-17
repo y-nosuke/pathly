@@ -130,6 +130,7 @@ import com.pathly.ui.theme.PathlyTheme
 import com.pathly.util.DateFormatters
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
+import kotlin.uuid.Uuid
 
 /**
  * 場所タブの地図表示。地図をタブいっぱいに広げ、一覧と同じ見出しとツール行を上に重ねる（たためる）。
@@ -146,7 +147,7 @@ internal fun PlacesMapLayout(
   controls: @Composable () -> Unit,
   onViewModeChange: (ListMapMode) -> Unit,
   onControlsCollapsedChange: (Boolean) -> Unit,
-  onPlaceClick: (Long) -> Unit,
+  onPlaceClick: (Uuid) -> Unit,
   focus: PlacesMapFocus?,
   onFocusConsumed: () -> Unit,
   // 境界を描いている地域（描けないときは null）。地図に境界を描き、重ねたものの下に地名のチップを出す。
@@ -157,13 +158,13 @@ internal fun PlacesMapLayout(
   modifier: Modifier = Modifier,
   mapContent: (@Composable () -> Unit)? = null,
   // 選ぶモードで選んでいる場所（マーカーに印を付ける）。
-  selectedPlaceIds: Set<Long> = emptySet(),
+  selectedPlaceIds: Set<Uuid> = emptySet(),
   // 地図で押したものの場所のシート（登録済み＝編集・施設や空き地点＝登録。記録画面・場所詳細の地図と同じ）。
   // [onSheetTargetChange] が null（選ぶモード・テスト）なら、施設や空き地点を押しても何も出さない。
   sheetTarget: PlaceSheetTarget? = null,
   onSheetTargetChange: ((PlaceSheetTarget?) -> Unit)? = null,
   placeEdit: PlaceEditUi = PlaceEditUi.None,
-  onOpenTrack: (trackId: Long) -> Unit = {},
+  onOpenTrack: (trackId: Uuid) -> Unit = {},
   // 一覧へ切り替える前に聞けるよう、呼び出し側（[PlacesListContent]）が持つ。
   placeUnsaved: PlaceUnsavedChanges = rememberPlaceUnsavedChanges(),
   // 右下の地図の操作を隠す（下の追加のメニューを開いている間。開いた項目と重なるため）。
@@ -330,8 +331,8 @@ internal fun PlacesMapLayout(
 private fun PlacesMapView(
   items: List<PlaceListItem>,
   emptyMessage: String?,
-  onPlaceClick: (Long) -> Unit,
-  selectedPlaceIds: Set<Long>,
+  onPlaceClick: (Uuid) -> Unit,
+  selectedPlaceIds: Set<Uuid>,
   visible: Boolean,
   camera: ListMapCamera,
   showMyLocation: Boolean,

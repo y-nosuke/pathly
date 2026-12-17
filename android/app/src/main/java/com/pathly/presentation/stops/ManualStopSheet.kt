@@ -43,6 +43,7 @@ import com.pathly.presentation.common.rememberFloatingSheetState
 import com.pathly.ui.theme.PathlySpacing
 import com.pathly.util.DateFormatters
 import java.util.Date
+import kotlin.uuid.Uuid
 
 /**
  * 手動で立ち寄りを追加するときの「起点」。**どこから始めたか**で出す内容が変わる。
@@ -62,7 +63,7 @@ sealed interface ManualStopOrigin {
   data object CurrentLocation : ManualStopOrigin
 
   /** 地図の登録済みマーカーから。既存の場所へ紐付ける（新しい場所は作らない）。 */
-  data class ExistingPlace(val placeId: Long, val name: String?) : ManualStopOrigin
+  data class ExistingPlace(val placeId: Uuid, val name: String?) : ManualStopOrigin
 }
 
 /** 手動追加の対象（座標＋起点）。画面側はこれ 1 つを持てばよい。 */

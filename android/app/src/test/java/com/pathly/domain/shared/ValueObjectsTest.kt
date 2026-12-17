@@ -1,5 +1,6 @@
 package com.pathly.domain.shared
 
+import com.pathly.testing.uuid
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertThrows
@@ -99,7 +100,7 @@ class ValueObjectsTest {
   @Test
   fun idsOfDifferentKindsAreDifferentTypes() {
     // 同じ値でも別の型（取り違えはコンパイルで落ちる。ここでは等しさが値で決まることだけを見る）。
-    assertEquals(PlaceId(1), PlaceId(1))
-    assertEquals(1L, StopId(1).value)
+    assertEquals(PlaceId(uuid(1)), PlaceId(uuid(1)))
+    assertEquals(uuid(1), StopId(uuid(1)).value)
   }
 }

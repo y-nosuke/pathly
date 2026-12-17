@@ -17,6 +17,7 @@ import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
 import java.util.Date
+import kotlin.uuid.Uuid
 
 /** 地図の範囲に入る経路の問い合わせ（記録画面の「この範囲の経路」）。 */
 @RunWith(AndroidJUnit4::class)
@@ -41,11 +42,9 @@ class TrackBoundsQueryTest {
     database.close()
   }
 
-  private suspend fun track(active: Boolean = false, vararg points: Pair<Double, Double>): Long {
+  private suspend fun track(active: Boolean = false, vararg points: Pair<Double, Double>): Uuid {
     val now = Date()
-    val id = gpsTrackDao.insertTrack(
-      GpsTrackEntity(startTime = now, endTime = if (active) null else now, isActive = active, createdAt = now, updatedAt = now),
-    )
+    val id = GpsTrackEntity(startTime = now, endTime = if (active) null else now, isActive = active, createdAt = now, updatedAt = now).also { gpsTrackDao.insertTrack(it) }.id
     points.forEach { (lat, lng) ->
       database.gpsPointDao().insertPoint(
         GpsPointEntity(trackId = id, latitude = lat, longitude = lng, accuracy = 5f, timestamp = now, createdAt = now),
@@ -54,8 +53,8 @@ class TrackBoundsQueryTest {
     return id
   }
 
-  private suspend fun stopAt(trackId: Long, latitude: Double, longitude: Double, google: Pair<Double, Double>? = null) {
-    val placeId = database.placeAggregateDao().insertPlace(PlaceEntity(latitude = latitude, longitude = longitude))
+  private suspend fun stopAt(trackId: Uuid, latitude: Double, longitude: Double, google: Pair<Double, Double>? = null) {
+    val placeId = PlaceEntity(latitude = latitude, longitude = longitude).also { database.placeAggregateDao().insertPlace(it) }.id
     google?.let { (lat, lng) ->
       database.googlePlaceDao().upsert(GooglePlaceEntity(placeId = placeId, googlePlaceId = "gp-$placeId", latitude = lat, longitude = lng))
     }
@@ -99,7 +98,7 @@ class TrackBoundsQueryTest {
   fun activeTrack_isExcluded() = runTest {
     track(active = true, points = arrayOf(35.68 to 139.76))
 
-    assertEquals(emptySet<Long>(), inTokyo())
+    assertEquals(emptySet<Uuid>(), inTokyo())
   }
 
   @Test

@@ -1,6 +1,7 @@
 package com.pathly.domain.query
 
 import com.pathly.domain.plan.PlanStatus
+import com.pathly.testing.uuid
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -16,9 +17,9 @@ class PlanStatusRulesTest {
   private val zone = ZoneId.of("Asia/Tokyo")
   private val today = LocalDate.of(2026, 11, 30)
 
-  private fun plan(start: LocalDate?, days: Int = 1, status: PlanStatus = PlanStatus.PLANNING) = PlanView(1, "計画", null, start, days, Date(0), Date(0), status = status)
+  private fun plan(start: LocalDate?, days: Int = 1, status: PlanStatus = PlanStatus.PLANNING) = PlanView(uuid(1), "計画", null, start, days, Date(0), Date(0), status = status)
 
-  private fun track(day: LocalDate, active: Boolean = false) = TrackStart(day.toEpochDay(), Date.from(day.atTime(10, 0).atZone(zone).toInstant()), active)
+  private fun track(day: LocalDate, active: Boolean = false) = TrackStart(uuid(day.toEpochDay()), Date.from(day.atTime(10, 0).atZone(zone).toInstant()), active)
 
   @Test
   fun lastDay_ofAnUndatedPlan_isTheLastDayALinkedTrackStarted() {

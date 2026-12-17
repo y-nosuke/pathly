@@ -3,6 +3,7 @@ package com.pathly.domain.query
 import com.pathly.domain.plan.PlanStatus
 import java.time.LocalDate
 import java.util.Date
+import kotlin.uuid.Uuid
 
 /**
  * 計画（→ docs/specs/plans.md・adr/0050）。
@@ -10,7 +11,8 @@ import java.util.Date
  * 日は「1日目・2日目…」で持ち、[startDate] があれば日付はそこから求める。[startDate] が null なら「日付なし」。
  */
 data class PlanView(
-  val id: Long,
+  /** 計画の id。一度も保存していない（画面で作り始めた）計画は [Uuid.NIL]（→ [isSaved]）。 */
+  val id: Uuid,
   val title: String,
   val note: String?,
   val startDate: LocalDate?,
@@ -26,6 +28,9 @@ data class PlanView(
   val completionPromptOff: Boolean = false,
 ) {
   val isDayTrip: Boolean get() = dayCount <= 1
+
+  /** 保存したことがある計画か（一度も保存していない計画の id は [Uuid.NIL]）。 */
+  val isSaved: Boolean get() = id != Uuid.NIL
 
   /** [day] 日目（1 から）の日付。日付なしなら null。 */
   fun dateOf(day: Int): LocalDate? = startDate?.plusDays((day - 1).toLong())
@@ -78,7 +83,7 @@ data class PlanSummary(
   /** 場所の行の数。 */
   val placeCount: Int,
   /** 下書きの id（下書きが無ければ null）。 */
-  val draftId: Long? = null,
+  val draftId: Uuid? = null,
   /** 結び付いた経路の数（日付で自動 ＋ 手で結び付け → [PlanActuals]）。 */
   val linkedTrackCount: Int = 0,
   /** 場所の行のうち「行った」の数。 */
@@ -99,18 +104,18 @@ data class PlanSummary(
   fun groupOn(today: LocalDate): PlanGroup = plan.groupOn(today, tripLastDay)
 
   /** 一覧の中で見分ける鍵（保存済みは計画の id、新しい計画の下書きは下書きの id）。 */
-  val key: String get() = if (plan.id != 0L) "plan:${plan.id}" else "draft:$draftId"
+  val key: String get() = if (plan.isSaved) "plan:${plan.id}" else "draft:$draftId"
 }
 
 /** 保存した下書き（[detail] の計画の id は、一度も保存していなければ 0）。 */
 data class StoredPlanDraft(
-  val draftId: Long,
+  val draftId: Uuid,
   val detail: PlanDetail,
   val updatedAt: Date,
   /** 外す予定の経路（下書きから保存したときに外す）。 */
-  val unlinkTrackIds: Set<Long> = emptySet(),
+  val unlinkTrackIds: Set<Uuid> = emptySet(),
   /** 結び付ける予定の経路（下書きから保存したときに結び付ける）。 */
-  val linkTrackIds: Set<Long> = emptySet(),
+  val linkTrackIds: Set<Uuid> = emptySet(),
 )
 
 /**
@@ -118,8 +123,8 @@ data class StoredPlanDraft(
  * [plannedTime] は着く時刻（0 時からの分）、[stayMinutes] は滞在の目安（分）。どちらも任意。
  */
 data class PlanItemView(
-  val id: Long,
-  val planId: Long,
+  val id: Uuid,
+  val planId: Uuid,
   val dayIndex: Int,
   val position: Int,
   val place: PlanPlace?,
@@ -139,7 +144,7 @@ data class PlanItemView(
 
 /** 場所の行が指す場所（名前は場所のもの。座標はアンカー → adr/0050）。 */
 data class PlanPlace(
-  val placeId: Long,
+  val placeId: Uuid,
   val name: String,
   val latitude: Double,
   val longitude: Double,
@@ -154,7 +159,7 @@ data class PlanDetail(
   fun itemsOn(day: Int): List<PlanItemView> = items.filter { it.dayIndex == day }
 
   /** 場所の行の日ごとの番号（1 から。予定の行は数えない）。行の id → 番号。 */
-  val placeNumbers: Map<Long, Int> by lazy {
+  val placeNumbers: Map<Uuid, Int> by lazy {
     buildMap {
       items.filter { it.isPlace }.groupBy { it.dayIndex }.values.forEach { dayItems ->
         dayItems.forEachIndexed { index, item -> put(item.id, index + 1) }

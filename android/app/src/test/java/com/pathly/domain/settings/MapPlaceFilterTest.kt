@@ -2,6 +2,7 @@ package com.pathly.domain.settings
 
 import com.pathly.domain.place.PlaceCategoryFacet
 import com.pathly.domain.query.RegisteredPlace
+import com.pathly.testing.uuid
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -10,10 +11,10 @@ import org.junit.Test
 
 class MapPlaceFilterTest {
 
-  private val wishedCafe = RegisteredPlace(1L, "カフェ", 35.0, 139.0, isWishlisted = true, isVisited = false, categoryCode = "cafe", hasGoogleInfo = true)
-  private val visitedPark = RegisteredPlace(2L, "公園", 35.0, 139.0, isWishlisted = false, isVisited = true, categoryCode = "park", hasGoogleInfo = true)
-  private val pinOnly = RegisteredPlace(3L, null, 35.0, 139.0, hasGoogleInfo = false)
-  private val unknownKind = RegisteredPlace(4L, "何か", 35.0, 139.0, categoryCode = null, hasGoogleInfo = true)
+  private val wishedCafe = RegisteredPlace(uuid(1), "カフェ", 35.0, 139.0, isWishlisted = true, isVisited = false, categoryCode = "cafe", hasGoogleInfo = true)
+  private val visitedPark = RegisteredPlace(uuid(2), "公園", 35.0, 139.0, isWishlisted = false, isVisited = true, categoryCode = "park", hasGoogleInfo = true)
+  private val pinOnly = RegisteredPlace(uuid(3), null, 35.0, 139.0, hasGoogleInfo = false)
+  private val unknownKind = RegisteredPlace(uuid(4), "何か", 35.0, 139.0, categoryCode = null, hasGoogleInfo = true)
   private val places = listOf(wishedCafe, visitedPark, pinOnly, unknownKind)
 
   @Test

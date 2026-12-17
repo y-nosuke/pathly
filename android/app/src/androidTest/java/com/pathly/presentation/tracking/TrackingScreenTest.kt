@@ -58,6 +58,8 @@ import com.pathly.presentation.places.PlaceDeleteUndo
 import com.pathly.presentation.places.PlaceEditActions
 import com.pathly.presentation.stops.ManualStopActions
 import com.pathly.presentation.stops.StopEditActions
+import com.pathly.testing.n
+import com.pathly.testing.uuid
 import com.pathly.ui.theme.PathlyAndroidTheme
 import io.mockk.coEvery
 import io.mockk.coVerify
@@ -72,6 +74,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import java.time.LocalDate
 import java.util.Date
+import kotlin.uuid.Uuid
 
 @RunWith(AndroidJUnit4::class)
 class TrackingScreenTest {
@@ -86,7 +89,7 @@ class TrackingScreenTest {
   private lateinit var planCompletePromptViewModel: PlanCompletePromptViewModel
   private lateinit var planOverlayViewModel: PlanOverlayViewModel
   private lateinit var plansFlow: MutableStateFlow<List<PlanSummary>>
-  private lateinit var planDetails: MutableMap<Long, PlanDetail>
+  private lateinit var planDetails: MutableMap<Uuid, PlanDetail>
   private lateinit var uiStateFlow: MutableStateFlow<TrackingState>
   private lateinit var recordingFlow: MutableStateFlow<RecordingControlState>
   private lateinit var recordingControl: RecordingControl
@@ -864,8 +867,8 @@ class TrackingScreenTest {
   fun trackingScreen_recordSheet_listsStopsNewestFirst() {
     recordingFlow.value = RecordingControlState(hasLocationPermission = true, isTracking = true)
     uiStateFlow.value = TrackingState(
-      stops = listOf(stop(id = 1L, name = "動物園", minutesFromStart = 0), stop(id = 2L, name = "売店", minutesFromStart = 60)),
-      currentStop = stop(id = 0L, name = "カフェ", minutesFromStart = 120),
+      stops = listOf(stop(id = uuid(1), name = "動物園", minutesFromStart = 0), stop(id = uuid(2), name = "売店", minutesFromStart = 60)),
+      currentStop = stop(id = Uuid.NIL, name = "カフェ", minutesFromStart = 120),
     )
     composeTestRule.setContent {
       PathlyAndroidTheme {
@@ -918,7 +921,7 @@ class TrackingScreenTest {
     // 畳んだあとに最初の立ち寄りが来て、シートの高さが変わっても、勝手に開かない。
     composeTestRule.onNodeWithContentDescription("シートを畳む").performClick()
     composeTestRule.waitForIdle()
-    uiStateFlow.value = uiStateFlow.value.copy(stops = listOf(stop(id = 1L, name = "動物園", minutesFromStart = 0)))
+    uiStateFlow.value = uiStateFlow.value.copy(stops = listOf(stop(id = uuid(1), name = "動物園", minutesFromStart = 0)))
     composeTestRule.waitForIdle()
     composeTestRule.onNodeWithContentDescription("記録停止").assertIsNotDisplayed()
     composeTestRule.onNodeWithText("▲ 記録中", substring = true).assertIsDisplayed()
@@ -951,7 +954,7 @@ class TrackingScreenTest {
       isTracking = true,
       currentLocation = LocationInfo(latitude = 35.0, longitude = 139.0, accuracy = 5f, timestamp = "10:00"),
       currentTrack = TrackView(
-        id = 1L,
+        id = uuid(1),
         startTime = Date(1_700_000_000_000L),
         endTime = null,
         isActive = true,
@@ -960,8 +963,8 @@ class TrackingScreenTest {
       ),
     )
     uiStateFlow.value = TrackingState(
-      stops = listOf(stop(id = 1L, name = "動物園", minutesFromStart = 0)),
-      currentStop = stop(id = 0L, name = "カフェ", minutesFromStart = 60),
+      stops = listOf(stop(id = uuid(1), name = "動物園", minutesFromStart = 0)),
+      currentStop = stop(id = Uuid.NIL, name = "カフェ", minutesFromStart = 60),
     )
     unresolvedCountFlow.value = 2
     composeTestRule.setContent {
@@ -999,7 +1002,7 @@ class TrackingScreenTest {
     // 確定した立ち寄りの行は経路詳細と同じ。削除はスナックバーの「取り消す」つき。
     composeTestRule.onAllNodesWithContentDescription("操作")[1].performClick()
     composeTestRule.onNodeWithText("削除").performClick()
-    verify { stopEdit.deleteStops(listOf(1L)) }
+    verify { stopEdit.deleteStops(listOf(uuid(1))) }
     composeTestRule.onNodeWithText("取り消す").assertIsDisplayed()
   }
 
@@ -1034,12 +1037,12 @@ class TrackingScreenTest {
   }
 
   /** 記録中の経路の立ち寄り（[minutesFromStart] 分後に着いて 30 分いた）。 */
-  private fun stop(id: Long, name: String, minutesFromStart: Int): StopView {
+  private fun stop(id: Uuid, name: String, minutesFromStart: Int): StopView {
     val arrival = Date(1_700_000_000_000L + minutesFromStart * 60_000L)
     return StopView(
       id = id,
       place = PlaceView(
-        id = id + 100L,
+        id = uuid(id.n + 100),
         name = name,
         latitude = 35.0,
         longitude = 139.0,
@@ -1051,7 +1054,7 @@ class TrackingScreenTest {
         createdAt = Date(0L),
         updatedAt = Date(0L),
       ),
-      trackId = 1L,
+      trackId = uuid(1),
       arrivalTime = arrival,
       departureTime = Date(arrival.time + 30 * 60_000L),
     )
@@ -1175,10 +1178,10 @@ class TrackingScreenTest {
   }
 
   /** 計画を一覧に足す（中身は場所の行 1 つ）。 */
-  private fun addPlan(id: Long, title: String, start: LocalDate?, days: Int = 1) {
+  private fun addPlan(id: Uuid, title: String, start: LocalDate?, days: Int = 1) {
     val plan = PlanView(id = id, title = title, note = null, startDate = start, dayCount = days, createdAt = Date(0), updatedAt = Date(0))
     val item = PlanItemView(
-      id = id * 10,
+      id = uuid(id.n * 10),
       planId = id,
       dayIndex = 1,
       position = 0,
@@ -1213,30 +1216,30 @@ class TrackingScreenTest {
 
   @Test
   fun trackingScreen_planTab_todaysPlanIsShownAndStaysOffAfterHiding() {
-    addPlan(1, "鎌倉散歩", LocalDate.now())
+    addPlan(uuid(1), "鎌倉散歩", LocalDate.now())
     setTrackingScreen()
 
     composeTestRule.waitUntil(5_000) { planOverlayViewModel.uiState.value.shownCount > 0 }
     // 重ねている数はタブに添える。
     composeTestRule.onNodeWithText("計画 1").assertIsDisplayed().performClick()
     composeTestRule.onNodeWithText("今日・結び付き").assertIsDisplayed()
-    composeTestRule.onNodeWithTag("planOverlayChoice:1").assertIsOn()
+    composeTestRule.onNodeWithTag("planOverlayChoice:${uuid(1)}").assertIsOn()
     composeTestRule.onNodeWithText("今日 ・ 日帰り").assertIsDisplayed()
 
     // 外しても行は残り、自動で戻らない（計画の一覧が流れ直しても）。下の区分に二度は出さない。
-    composeTestRule.onNodeWithTag("planOverlayChoice:1").performClick()
-    composeTestRule.onNodeWithTag("planOverlayChoice:1").assertIsOff()
+    composeTestRule.onNodeWithTag("planOverlayChoice:${uuid(1)}").performClick()
+    composeTestRule.onNodeWithTag("planOverlayChoice:${uuid(1)}").assertIsOff()
     plansFlow.value = plansFlow.value.toList()
     composeTestRule.waitForIdle()
-    composeTestRule.onNodeWithTag("planOverlayChoice:1").assertIsOff()
+    composeTestRule.onNodeWithTag("planOverlayChoice:${uuid(1)}").assertIsOff()
     composeTestRule.onNodeWithTag(TAB_PLANS).assert(hasText("計画"))
     composeTestRule.onNodeWithText("計画 1").assertDoesNotExist()
   }
 
   @Test
   fun trackingScreen_planTab_chooseAnotherPlanInTheSheet() {
-    addPlan(2, "いつか鎌倉", null)
-    addPlan(3, "紅葉の高尾山", LocalDate.now().plusDays(7))
+    addPlan(uuid(2), "いつか鎌倉", null)
+    addPlan(uuid(3), "紅葉の高尾山", LocalDate.now().plusDays(7))
     setTrackingScreen()
 
     composeTestRule.waitUntil(5_000) { planOverlayViewModel.uiState.value.choices.isNotEmpty() }
@@ -1245,9 +1248,9 @@ class TrackingScreenTest {
     composeTestRule.onNodeWithText("今日・結び付き").assertDoesNotExist()
     composeTestRule.onNodeWithText("これから").assertIsDisplayed()
     composeTestRule.onNodeWithText("日付なし").assertIsDisplayed()
-    composeTestRule.onNodeWithTag("planOverlayChoice:2").assertIsOff().performClick()
-    composeTestRule.onNodeWithTag("planOverlayChoice:2").assertIsOn()
-    composeTestRule.onNodeWithTag("planOverlayChoice:3").assertIsOff()
+    composeTestRule.onNodeWithTag("planOverlayChoice:${uuid(2)}").assertIsOff().performClick()
+    composeTestRule.onNodeWithTag("planOverlayChoice:${uuid(2)}").assertIsOn()
+    composeTestRule.onNodeWithTag("planOverlayChoice:${uuid(3)}").assertIsOff()
 
     // 手で重ねた数がタブに出る。レイヤーは塗らない（登録済みの場所だけ）。
     composeTestRule.onNodeWithText("計画 1").assertIsDisplayed()

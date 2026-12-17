@@ -22,6 +22,7 @@ import com.pathly.presentation.stops.ManualStopTarget
 import com.pathly.presentation.stops.StopDurationSheet
 import com.pathly.presentation.stops.StopEditActions
 import com.pathly.presentation.stops.isLive
+import kotlin.uuid.Uuid
 
 /**
  * 記録のタブの操作（開始・停止・立ち寄りを足す・やることの帯・立ち寄りの行）を組み立てる。シートや地図を開く操作は [screen] に書く。
@@ -92,7 +93,7 @@ internal fun BoxScope.TrackingScreenRecordSheet(
   overlayState: TrackOverlayState,
   trackActions: TrackTabActions,
   planOverlay: PlanOverlayUiState,
-  onTogglePlan: (planId: Long, on: Boolean) -> Unit,
+  onTogglePlan: (planId: Uuid, on: Boolean) -> Unit,
   onSelectTab: (TrackingSheetTab) -> Unit,
 ) {
   TrackingSheet(
@@ -121,7 +122,7 @@ internal fun BoxScope.TrackingScreenPlaceSheet(
   placeEdit: PlaceEditActions,
   isTracking: Boolean,
   snackbarHostState: SnackbarHostState,
-  onOpenTrack: (trackId: Long) -> Unit,
+  onOpenTrack: (trackId: Uuid) -> Unit,
 ) {
   PlaceEditHost(
     placeEdit = placeEdit,

@@ -29,6 +29,7 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import java.util.Date
+import kotlin.uuid.Uuid
 
 /**
  * 経路の立ち寄りを直す（経路詳細と記録画面のシートで共有する）。名前・メモ・行きたい・滞在時間・削除と取り消し・
@@ -47,17 +48,17 @@ class StopEditActions internal constructor(
   private val liveStopUseCase: LiveStopUseCase,
   private val placeEditUseCase: PlaceEditUseCase,
   private val resolvePlaceName: ResolvePlaceNameUseCase,
-  trackId: Flow<Long?>,
+  trackId: Flow<Uuid?>,
   private val placeEdit: PlaceEditActions,
   private val onError: (String) -> Unit,
 ) {
-  private val trackId: StateFlow<Long?> = trackId.distinctUntilChanged().stateIn(scope, SharingStarted.Eagerly, null)
+  private val trackId: StateFlow<Uuid?> = trackId.distinctUntilChanged().stateIn(scope, SharingStarted.Eagerly, null)
 
   /**
    * 立ち寄りを直す先の経路（最後に出していた経路）。記録を止めて [trackId] が null になった後も、開いたままの行の操作を
    * その経路へ向ける（立ち寄りの id はその経路のもの）。
    */
-  private val editTrackId: StateFlow<Long?> = trackId.filterNotNull().stateIn(scope, SharingStarted.Eagerly, null)
+  private val editTrackId: StateFlow<Uuid?> = trackId.filterNotNull().stateIn(scope, SharingStarted.Eagerly, null)
 
   /** 未取得（googlePlaceId 無し）の place 件数。「場所を取得」の帯を出すのに使う。 */
   val unresolvedCount: StateFlow<Int> = this.trackId
@@ -114,7 +115,7 @@ class StopEditActions internal constructor(
   )
 
   /** 場所の名前を変える（その場所の全ての訪問に効く）。 */
-  fun updatePlaceName(placeId: Long, name: String) {
+  fun updatePlaceName(placeId: Uuid, name: String) {
     scope.launch {
       try {
         placeEditUseCase.rename(placeId, name)
@@ -125,7 +126,7 @@ class StopEditActions internal constructor(
   }
 
   /** 立ち寄り（訪問）のメモを更新する（stop 単位。空文字なら消す）。 */
-  fun updateStopNote(stopId: Long, note: String?) {
+  fun updateStopNote(stopId: Uuid, note: String?) {
     val id = editTrackId.value ?: return
     scope.launch { stopEditUseCase.editNote(id, stopId, note) }
   }
@@ -135,7 +136,7 @@ class StopEditActions internal constructor(
    * 付け外しの判断は DB の今の状態で行う（[PlaceEditUseCase.toggleWishlist]）。
    * 旗の見た目は登録済みの場所の一覧の更新で変わるので、成功時のメッセージは出さない（場所タブと同じ）。
    */
-  fun toggleWishlist(placeId: Long) {
+  fun toggleWishlist(placeId: Uuid) {
     scope.launch {
       try {
         placeEditUseCase.toggleWishlist(placeId)
@@ -149,7 +150,7 @@ class StopEditActions internal constructor(
    * 立ち寄り（訪問）の滞在期間を手で直す。GPS 点・補正後の点は触らない（→ adr/0024）。
    * 他の立ち寄りと期間が重なっても（入れ子でも）そのまま保存する。
    */
-  fun updateStopDuration(stopId: Long, arrivalTime: Date, departureTime: Date) {
+  fun updateStopDuration(stopId: Uuid, arrivalTime: Date, departureTime: Date) {
     val id = editTrackId.value ?: return
     scope.launch { stopEditUseCase.changePeriod(id, stopId, arrivalTime, departureTime) }
   }
@@ -159,7 +160,7 @@ class StopEditActions internal constructor(
    * 他の履歴で使われている／行きたい登録がある場所は「この訪問だけ」消して保持する。
    * 確認ダイアログは出さず即時削除し、画面側のスナックバーから [undoStopChange] で取り消せる。
    */
-  fun deleteStops(stopIds: List<Long>) {
+  fun deleteStops(stopIds: List<Uuid>) {
     if (stopIds.isEmpty()) return
     val id = editTrackId.value ?: return
     lastUndoToken = null
@@ -171,7 +172,7 @@ class StopEditActions internal constructor(
    * 混ざっていれば何もしない。確認ダイアログは出さず即時実行し、画面側のスナックバーから
    * [undoStopChange] で取り消せる（削除と同じ流儀）。
    */
-  fun mergeStops(stopIds: List<Long>) {
+  fun mergeStops(stopIds: List<Uuid>) {
     if (stopIds.size < 2) return
     val id = editTrackId.value ?: return
     lastUndoToken = null
@@ -274,7 +275,7 @@ class StopEditActions internal constructor(
 }
 
 /** 立ち寄り中（まだ保存していない）の行か。保存していない立ち寄りは id が 0（→ RecordingQueries.observeCurrentStop）。 */
-internal val StopView.isLive: Boolean get() = id == 0L
+internal val StopView.isLive: Boolean get() = id == Uuid.NIL
 
 /**
  * 立ち寄り中の行の ⋮ の操作（記録画面と経路詳細で共通）。保存前でもできることだけ: メモ・場所の名前・到着時刻・

@@ -26,6 +26,7 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
 import javax.inject.Inject
 import javax.inject.Singleton
+import kotlin.uuid.Uuid
 
 /** [PlaceQueries] の実装（Room）。場所は書かない（書くのは場所の集約の Repository → [RoomPlaceRepository]）。 */
 @Singleton
@@ -40,9 +41,9 @@ class RoomPlaceQueries @Inject constructor(
 
   // 一覧の Flow から絞る。場所は数百件の規模なので専用クエリを増やさず、
   // 一覧と同じ1本の購読に相乗りさせる（更新の取りこぼしも起きない）。
-  override fun observePlace(placeId: Long): Flow<PlaceListItem?> = observePlaces().map { list -> list.firstOrNull { it.place.id == placeId } }
+  override fun observePlace(placeId: Uuid): Flow<PlaceListItem?> = observePlaces().map { list -> list.firstOrNull { it.place.id == placeId } }
 
-  override fun observeVisits(placeId: Long): Flow<List<PlaceVisit>> = stopDao.getVisitsForPlace(placeId).map { list ->
+  override fun observeVisits(placeId: Uuid): Flow<List<PlaceVisit>> = stopDao.getVisitsForPlace(placeId).map { list ->
     list.map {
       PlaceVisit(
         trackId = it.trackId,
@@ -54,7 +55,7 @@ class RoomPlaceQueries @Inject constructor(
     }
   }
 
-  override fun observeWishHistory(placeId: Long): Flow<List<WishHistoryEntry>> = wishlistFulfillmentDao.observeHistory(placeId).map { list ->
+  override fun observeWishHistory(placeId: Uuid): Flow<List<WishHistoryEntry>> = wishlistFulfillmentDao.observeHistory(placeId).map { list ->
     list.map {
       WishHistoryEntry(
         id = it.id,
@@ -71,9 +72,9 @@ class RoomPlaceQueries @Inject constructor(
     rows.map { it.toRegisteredPlace() }
   }
 
-  override fun observeUnresolvedCountForTrack(trackId: Long): Flow<Int> = placeDao.countPlacesWithoutGoogleIdForTrack(trackId)
+  override fun observeUnresolvedCountForTrack(trackId: Uuid): Flow<Int> = placeDao.countPlacesWithoutGoogleIdForTrack(trackId)
 
-  override fun observeSameFacilityPending(trackId: Long): Flow<List<SameFacilityPending>> = placeDao.observeSameFacilityPendingForTrack(trackId).map { rows ->
+  override fun observeSameFacilityPending(trackId: Uuid): Flow<List<SameFacilityPending>> = placeDao.observeSameFacilityPendingForTrack(trackId).map { rows ->
     rows.map { SameFacilityPending(it.placeId, it.placeName, SameFacilityPlace(it.otherPlaceId, it.otherName)) }
   }
 
@@ -98,7 +99,7 @@ class RoomPlaceQueries @Inject constructor(
     return googlePlaceDao.getByPlace(holder)?.name != null
   }
 
-  override suspend fun loadPlaceHoldingFacility(googlePlaceId: String, exceptPlaceId: Long): SameFacilityPlace? {
+  override suspend fun loadPlaceHoldingFacility(googlePlaceId: String, exceptPlaceId: Uuid): SameFacilityPlace? {
     val holder = googlePlaceDao.getPlaceIdByGoogleId(googlePlaceId)?.takeIf { it != exceptPlaceId } ?: return null
     return SameFacilityPlace(holder, placeDao.getPlaceWithWishlist(holder)?.toPlaceListItem()?.displayName)
   }

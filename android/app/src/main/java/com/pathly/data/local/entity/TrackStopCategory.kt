@@ -1,5 +1,7 @@
 package com.pathly.data.local.entity
 
+import kotlin.uuid.Uuid
+
 /**
  * 経路（trackId）に立ち寄った場所の業種。経路一覧を業種で絞り込むための集計結果。
  *
@@ -7,7 +9,7 @@ package com.pathly.data.local.entity
  * @property categoryCode Google の業種（`cafe` など）。施設情報が無い・業種が無ければ null。
  */
 data class TrackStopCategory(
-  val trackId: Long,
+  val trackId: Uuid,
   val hasGoogleInfo: Boolean,
   val categoryCode: String?,
 )

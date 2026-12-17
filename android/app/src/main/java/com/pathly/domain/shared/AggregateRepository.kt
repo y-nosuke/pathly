@@ -25,15 +25,15 @@ interface AggregateRepository<ID : Any, A : AggregateRoot<ID>> {
   fun copyOf(aggregate: A): A
 
   /**
-   * [aggregate] を丸ごと書き、その id を返す。
+   * [aggregate] を丸ごと書く。id は作ったときに振ってある（→ adr/0077）。
    *
-   * - id が null（新しい集約）なら入れて、振った id を返す。保存した後で続けて直すときは、返った id で読み直す。
-   * - id があれば丸ごと書き直す。**その id の行が無ければ同じ id で入れ直す**（取り消しで消した集約を戻すため）。
+   * - [stored] が null（その id の行が無い）なら、同じ id で入れる（新しい集約・取り消しで消した集約を戻すとき）。
+   * - 行があれば丸ごと書き直す。
    *
    * [stored] は DB の今の姿（行が無ければ null）。[UnitOfWork] が読んだときの写しか、読み直した姿を渡す。
    * 実装は [stored] と比べて変わった行だけ書けばよく、**DB を読み直さない**。
    */
-  suspend fun save(aggregate: A, stored: A?, access: UnitOfWork.Access): ID
+  suspend fun save(aggregate: A, stored: A?, access: UnitOfWork.Access)
 
   /** [id] の集約を消す（集約の中の行も）。[UnitOfWork] がポリシーを回し終えた後・コミットの前に呼ぶ。 */
   suspend fun delete(id: ID, access: UnitOfWork.Access)

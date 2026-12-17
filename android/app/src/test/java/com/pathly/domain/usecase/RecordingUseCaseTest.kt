@@ -25,6 +25,7 @@ import com.pathly.domain.track.T0
 import com.pathly.domain.track.TrackBackedPlaceStopsQueries
 import com.pathly.domain.track.testStop
 import com.pathly.domain.track.testTrack
+import com.pathly.testing.uuid
 import io.mockk.coEvery
 import io.mockk.mockk
 import kotlinx.coroutines.test.runTest
@@ -51,7 +52,7 @@ class RecordingUseCaseTest {
   private val clock: Clock = Clock.fixed(Instant.parse("2026-05-01T12:00:00Z"), ZoneOffset.UTC)
 
   /** 検出で作る場所には 100 から id を振る。 */
-  private val places = FakePlaceRepository(firstId = 100L)
+  private val places = FakePlaceRepository()
   private val allocation = testPlaceAllocation(places, clock)
   private val outbox = FakeOutbox()
   private val planLinks = mockk<PlanLinkQueries>().also { coEvery { it.loadPlanOfTrack(any()) } returns null }
@@ -70,7 +71,7 @@ class RecordingUseCaseTest {
 
   private fun point(lat: Double, lon: Double, timeSec: Long) = GpsPoint(
     id = 0L,
-    trackId = 1L,
+    trackId = uuid(1),
     latitude = lat,
     longitude = lon,
     altitude = null,
@@ -88,7 +89,7 @@ class RecordingUseCaseTest {
   private fun visitThenLeave() = (0..8).map { i -> point(35.0 + (i % 2) * 0.0001, 139.0, i * 30L) } +
     (1..6).map { i -> point(35.0 + i * 0.0005, 139.0, 240 + i * 20L) }
 
-  private val id = TrackId(1)
+  private val id = TrackId(uuid(1))
 
   @Test
   fun start_createsTrackAndRecordingTogether() = runTest {
@@ -118,9 +119,9 @@ class RecordingUseCaseTest {
     useCase.record(trackId, visitThenLeave())
 
     val stop = tracks.loadStopsOf(trackId.value).single()
-    assertEquals(PlaceId(100), stop.placeId)
+    assertEquals(PlaceId(places.created()), stop.placeId)
     // 名前・地域は通信しないで、アウトボックスに積む（→ adr/0074）。
-    assertEquals(setOf(ResolvePlaceRegion(PlaceId(100)), ResolvePlaceName(PlaceId(100))), outbox.pending)
+    assertEquals(setOf(ResolvePlaceRegion(PlaceId(places.created())), ResolvePlaceName(PlaceId(places.created()))), outbox.pending)
   }
 
   @Test
@@ -132,9 +133,9 @@ class RecordingUseCaseTest {
     useCase.record(trackId, dwell.drop(10))
 
     assertTrue("滞在中は立ち寄りを保存しない", tracks.loadStopsOf(trackId.value).isEmpty())
-    assertEquals(PlaceId(100), recordings[trackId.value]?.currentStay?.placeId)
-    assertEquals("1 つの滞在に 1 回だけ確保する", listOf(PlaceId(100)), places.all.map { it.id })
-    assertTrue("立ち寄り中の場所の名前も、確保したときに積む", ResolvePlaceName(PlaceId(100)) in outbox.pending)
+    assertEquals(PlaceId(places.created()), recordings[trackId.value]?.currentStay?.placeId)
+    assertEquals("1 つの滞在に 1 回だけ確保する", listOf(PlaceId(places.created())), places.all.map { it.id })
+    assertTrue("立ち寄り中の場所の名前も、確保したときに積む", ResolvePlaceName(PlaceId(places.created())) in outbox.pending)
   }
 
   @Test
@@ -169,8 +170,8 @@ class RecordingUseCaseTest {
   fun finish_whenLinkedPlanAsks_returnsPrompt() = runTest {
     val trackId = useCase.start()
     val prompt = mockk<PlanCompletePrompt>()
-    coEvery { planLinks.loadPlanOfTrack(trackId) } returns PlanId(7)
-    coEvery { completion.checkOnStop(7L, any()) } returns prompt
+    coEvery { planLinks.loadPlanOfTrack(trackId) } returns PlanId(uuid(7))
+    coEvery { completion.checkOnStop(uuid(7), any()) } returns prompt
 
     val finished = useCase.finish(trackId, T0.plusSeconds(60))
 
@@ -179,7 +180,7 @@ class RecordingUseCaseTest {
 
   @Test
   fun finish_whenNotRecording_returnsNull_andWritesNothing() = runTest {
-    tracks.put(testTrack(id = 1L, recording = false))
+    tracks.put(testTrack(id = uuid(1), recording = false))
 
     assertNull(useCase.finish(id, T0.plusSeconds(60)))
     assertEquals(0, tracks.saveCount)
@@ -188,10 +189,10 @@ class RecordingUseCaseTest {
   @Test
   fun recordingTrackWithoutAggregate_startsDetectionAfterLastStop() = runTest {
     // 記録の集約ができる前から記録中だった経路: 到達点は確定した立ち寄りの最後の出発。
-    tracks.put(testTrack(id = 1L, recording = true, stops = listOf(testStop(id = 1L, placeId = 5L, arrivalMin = 0, departureMin = 10))))
+    tracks.put(testTrack(id = uuid(1), recording = true, stops = listOf(testStop(id = uuid(1), placeId = uuid(5), arrivalMin = 0, departureMin = 10))))
 
     useCase.resume(id)
 
-    assertEquals(T0.plusSeconds(600), recordings[1L]?.detectionBoundary)
+    assertEquals(T0.plusSeconds(600), recordings[uuid(1)]?.detectionBoundary)
   }
 }

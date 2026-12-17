@@ -1,13 +1,14 @@
 package com.pathly.domain.query
 
 import java.util.Date
+import kotlin.uuid.Uuid
 
 /**
  * ある場所への訪問1件。「場所→関連経路の一覧」の1行。
  * その場所に立ち寄ったお出掛け（[trackId]）と、その場所での滞在時刻を持つ。
  */
 data class PlaceVisit(
-  val trackId: Long,
+  val trackId: Uuid,
   /** お出掛け（経路）の開始日時＝一覧に出す「日付」。 */
   val outingDate: Date,
   val arrivalTime: Date,

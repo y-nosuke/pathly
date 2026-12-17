@@ -1,6 +1,7 @@
 package com.pathly.domain.place
 
 import com.pathly.domain.query.PlaceView
+import com.pathly.testing.uuid
 import org.junit.Assert.assertEquals
 import org.junit.Test
 import java.util.Date
@@ -33,7 +34,7 @@ class PlaceCategoryFacetTest {
   }
 
   private fun place(googlePlaceId: String?, category: PlaceCategory?) = PlaceView(
-    id = 1,
+    id = uuid(1),
     name = null,
     latitude = 35.0,
     longitude = 139.0,

@@ -6,23 +6,25 @@ import com.pathly.domain.shared.GpsPoint
 import com.pathly.domain.shared.Note
 import com.pathly.domain.shared.PlaceId
 import com.pathly.domain.shared.TrackId
+import com.pathly.testing.uuid
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.time.Instant
 import java.util.Date
+import kotlin.uuid.Uuid
 
 /** 記録中の集約（[Recording]）の判断: 点を受けて記録中の立ち寄りを決め、イベントを出す（→ docs/specs/recording.md・docs/specs/stops.md）。 */
 class RecordingTest {
 
-  private val trackId = TrackId(1)
+  private val trackId = TrackId(uuid(1))
 
   private fun sec(s: Long): Instant = Instant.ofEpochSecond(s)
 
   private fun point(lat: Double, lon: Double, timeSec: Long) = GpsPoint(
     id = 0L,
-    trackId = 1L,
+    trackId = uuid(1),
     latitude = lat,
     longitude = lon,
     altitude = null,
@@ -56,7 +58,7 @@ class RecordingTest {
     return pullEvents()
   }
 
-  private fun Recording.startHere(placeId: Long, pressedSec: Long, created: Boolean = false) {
+  private fun Recording.startHere(placeId: Uuid, pressedSec: Long, created: Boolean = false) {
     startStay(PlaceId(placeId), created, Coordinate(35.0, 139.0), sec(pressedSec))
   }
 
@@ -125,24 +127,24 @@ class RecordingTest {
     assertTrue("滞在中は保存しない", first.stopsEnded().isEmpty())
     assertNull("場所がまだ無いので見せない", recording.currentStay)
 
-    recording.assignStayPlace(started.arrival, PlaceId(20))
-    assertEquals(PlaceId(20), recording.currentStay?.placeId)
+    recording.assignStayPlace(started.arrival, PlaceId(uuid(20)))
+    assertEquals(PlaceId(uuid(20)), recording.currentStay?.placeId)
 
     // 次の点でも同じ滞在なら、場所を確保し直さない（→ adr/0023。1 つの滞在に 1 回）。
     val second = recording.feed(dwelling(), latest = inside)
     assertTrue(second.filterIsInstance<StopStarted>().isEmpty())
-    assertEquals(PlaceId(20), recording.currentStay?.placeId)
+    assertEquals(PlaceId(uuid(20)), recording.currentStay?.placeId)
   }
 
   @Test
   fun dwellThenFinalize_reusesPlaceAssignedForThatStay() {
     val recording = Recording.start(trackId)
     recording.feed(dwelling(), latest = inside)
-    recording.assignStayPlace(sec(0), PlaceId(7))
+    recording.assignStayPlace(sec(0), PlaceId(uuid(7)))
 
     val events = recording.feed(finishedVisit(), latest = outside)
 
-    assertEquals("確定した立ち寄りは滞在中に確保した場所を使う", PlaceId(7), events.stopsEnded().single().placeId)
+    assertEquals("確定した立ち寄りは滞在中に確保した場所を使う", PlaceId(uuid(7)), events.stopsEnded().single().placeId)
     assertNull(recording.detectedStay)
   }
 
@@ -185,30 +187,30 @@ class RecordingTest {
   fun startStay_showsAtOnce_withoutEndingAStop() {
     val recording = Recording.start(trackId)
 
-    recording.startHere(placeId = 1, pressedSec = 30)
+    recording.startHere(placeId = uuid(1), pressedSec = 30)
 
     val current = checkNotNull(recording.currentStay)
-    assertEquals(PlaceId(1), current.placeId)
+    assertEquals(PlaceId(uuid(1)), current.placeId)
     assertEquals(sec(30), current.period.arrival)
     // 場所が決まったことだけを出す（名前を後で引くため → adr/0074）。立ち寄りはまだ確定しない。
-    assertEquals(listOf(StayPlaceAssigned(trackId, PlaceId(1))), recording.pullEvents())
+    assertEquals(listOf(StayPlaceAssigned(trackId, PlaceId(uuid(1)))), recording.pullEvents())
   }
 
   @Test
   fun startStay_thenLeave_endsOnceFromPressTime_andSkipsDetectedDuplicate() {
     val recording = Recording.start(trackId)
-    recording.startHere(placeId = 1, pressedSec = 30)
+    recording.startHere(placeId = uuid(1), pressedSec = 30)
 
     val stillInside = recording.feed(dwelling(), latest = inside)
     assertTrue("手で始めたあいだは検出の場所を確保しない", stillInside.filterIsInstance<StopStarted>().isEmpty())
-    assertEquals(PlaceId(1), recording.currentStay?.placeId)
+    assertEquals(PlaceId(uuid(1)), recording.currentStay?.placeId)
 
     val leftJustNow = recording.feed(finishedVisit(), latest = outside)
     assertTrue("外に出ただけでは確定しない", leftJustNow.stopsEnded().isEmpty())
 
     val leftAMinute = recording.feed(finishedVisit(), latest = point(35.01, 139.01, 360))
     val ended = leftAMinute.stopsEnded().single()
-    assertEquals(PlaceId(1), ended.placeId)
+    assertEquals(PlaceId(uuid(1)), ended.placeId)
     assertEquals("押した時刻〜最後に中にいた時刻", periodOfSeconds(30, 240), ended.period)
     assertNull(recording.currentStay)
   }
@@ -217,7 +219,7 @@ class RecordingTest {
   fun startStay_leftWithinMinutes_isStillKept() {
     // 押してすぐ（3 分未満）離れても、自分で押したので立ち寄りとして残す。
     val recording = Recording.start(trackId)
-    recording.startHere(placeId = 1, pressedSec = 30)
+    recording.startHere(placeId = uuid(1), pressedSec = 30)
 
     recording.feed(emptyList(), latest = point(35.01, 139.01, 60))
     val events = recording.feed(emptyList(), latest = point(35.01, 139.01, 120))
@@ -229,7 +231,7 @@ class RecordingTest {
   fun startStay_singleJumpOutside_doesNotEnd() {
     // 屋内の GPS の飛びで 1 点だけ外に出ても、すぐ中に戻れば確定しない。
     val recording = Recording.start(trackId)
-    recording.startHere(placeId = 1, pressedSec = 30)
+    recording.startHere(placeId = uuid(1), pressedSec = 30)
 
     val events = listOf(point(35.01, 139.01, 60), point(35.0, 139.0, 90), point(35.01, 139.01, 130))
       .flatMap { recording.feed(emptyList(), latest = it) }
@@ -241,15 +243,15 @@ class RecordingTest {
   @Test
   fun startStay_repick_releasesPlaceMadeForIt_andKeepsArrival() {
     val recording = Recording.start(trackId)
-    recording.startHere(placeId = 1, pressedSec = 30, created = true)
+    recording.startHere(placeId = uuid(1), pressedSec = 30, created = true)
 
-    recording.startHere(placeId = 2, pressedSec = 200, created = true)
+    recording.startHere(placeId = uuid(2), pressedSec = 200, created = true)
 
     assertEquals(
-      listOf(StayPlaceAssigned(trackId, PlaceId(1)), StayPlaceReleased(trackId, PlaceId(1), createdForStay = true), StayPlaceAssigned(trackId, PlaceId(2))),
+      listOf(StayPlaceAssigned(trackId, PlaceId(uuid(1))), StayPlaceReleased(trackId, PlaceId(uuid(1)), createdForStay = true), StayPlaceAssigned(trackId, PlaceId(uuid(2)))),
       recording.pullEvents(),
     )
-    assertEquals(PlaceId(2), recording.currentStay?.placeId)
+    assertEquals(PlaceId(uuid(2)), recording.currentStay?.placeId)
     assertEquals(sec(30), recording.currentStay?.period?.arrival)
   }
 
@@ -257,12 +259,12 @@ class RecordingTest {
   fun startStay_whileDetectedStayShown_keepsArrival_andReleasesDetectedPlace() {
     val recording = Recording.start(trackId)
     recording.feed(dwelling(), latest = inside)
-    recording.assignStayPlace(sec(0), PlaceId(5))
+    recording.assignStayPlace(sec(0), PlaceId(uuid(5)))
 
-    recording.startHere(placeId = 6, pressedSec = 200)
+    recording.startHere(placeId = uuid(6), pressedSec = 200)
 
     assertEquals(
-      listOf(StayPlaceAssigned(trackId, PlaceId(5)), StayPlaceReleased(trackId, PlaceId(5), createdForStay = false), StayPlaceAssigned(trackId, PlaceId(6))),
+      listOf(StayPlaceAssigned(trackId, PlaceId(uuid(5))), StayPlaceReleased(trackId, PlaceId(uuid(5)), createdForStay = false), StayPlaceAssigned(trackId, PlaceId(uuid(6)))),
       recording.pullEvents(),
     )
     assertEquals(sec(0), recording.currentStay?.period?.arrival)
@@ -272,7 +274,7 @@ class RecordingTest {
   @Test
   fun noteAndArrival_goIntoEndedStop() {
     val recording = Recording.start(trackId)
-    recording.startHere(placeId = 1, pressedSec = 30)
+    recording.startHere(placeId = uuid(1), pressedSec = 30)
 
     recording.editStayNote(Note.of("ケーキがおいしい"))
     recording.editStayArrival(sec(10))
@@ -289,12 +291,12 @@ class RecordingTest {
   fun editingDetectedStay_takesItOverAsManual_anchoredAtStayCenter() {
     val recording = Recording.start(trackId)
     recording.feed(dwelling(), latest = inside)
-    recording.assignStayPlace(sec(0), PlaceId(5))
+    recording.assignStayPlace(sec(0), PlaceId(uuid(5)))
 
     recording.editStayNote(Note.of("メモ"))
 
     val manual = checkNotNull(recording.manualStay)
-    assertEquals(PlaceId(5), manual.placeId)
+    assertEquals(PlaceId(uuid(5)), manual.placeId)
     assertEquals(sec(0), manual.arrival)
     assertEquals(35.00004, manual.anchor.latitude, 1e-5)
     assertNull(recording.detectedStay)
@@ -304,11 +306,11 @@ class RecordingTest {
   fun dismissDetectedStay_hides_andNeverEndsIt() {
     val recording = Recording.start(trackId)
     recording.feed(dwelling(), latest = inside)
-    recording.assignStayPlace(sec(0), PlaceId(5))
+    recording.assignStayPlace(sec(0), PlaceId(uuid(5)))
 
     recording.dismissStay()
 
-    assertEquals(listOf(StayPlaceAssigned(trackId, PlaceId(5)), StayPlaceReleased(trackId, PlaceId(5), createdForStay = false)), recording.pullEvents())
+    assertEquals(listOf(StayPlaceAssigned(trackId, PlaceId(uuid(5))), StayPlaceReleased(trackId, PlaceId(uuid(5)), createdForStay = false)), recording.pullEvents())
     assertNull(recording.currentStay)
     val again = recording.feed(dwelling(), latest = inside)
     assertTrue("やめたあとは出し直さない", again.filterIsInstance<StopStarted>().isEmpty())
@@ -322,11 +324,11 @@ class RecordingTest {
   @Test
   fun repointPlace_replacesHeldPlace() {
     val recording = Recording.start(trackId)
-    recording.startHere(placeId = 2, pressedSec = 30)
+    recording.startHere(placeId = uuid(2), pressedSec = 30)
 
-    assertTrue(recording.repointPlace(PlaceId(2), PlaceId(1)))
-    assertEquals(setOf(PlaceId(1)), recording.heldPlaces)
-    assertEquals(false, recording.repointPlace(PlaceId(9), PlaceId(1)))
+    assertTrue(recording.repointPlace(PlaceId(uuid(2)), PlaceId(uuid(1))))
+    assertEquals(setOf(PlaceId(uuid(1))), recording.heldPlaces)
+    assertEquals(false, recording.repointPlace(PlaceId(uuid(9)), PlaceId(uuid(1))))
   }
 
   @Test

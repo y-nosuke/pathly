@@ -31,6 +31,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.time.LocalDate
 import java.time.ZoneId
+import kotlin.uuid.Uuid
 
 /** 計画に結び付いた経路の 1 本（詳細のシートの「実際のお出掛け」の行）。 */
 data class LinkedTrack(
@@ -56,19 +57,19 @@ data class PlanActualsState(
   /** 結び付いた経路（新しい順）。 */
   val linked: List<LinkedTrack> = emptyList(),
   /** 結び付いた経路の id（結び付ける画面のチェック）。 */
-  val linkedTrackIds: Set<Long> = emptySet(),
+  val linkedTrackIds: Set<Uuid> = emptySet(),
   /** 行った場所（結び付いた経路のどれかで立ち寄った場所）。 */
-  val visitedPlaceIds: Set<Long> = emptySet(),
+  val visitedPlaceIds: Set<Uuid> = emptySet(),
   /** 結び付いた経路のうち記録中のもの。 */
-  val recordingTrackId: Long? = null,
+  val recordingTrackId: Uuid? = null,
 )
 
 /** 保存までの結び付きの予定（→ docs/specs/plans.md の「結び付いた経路」）。見た目には保存の前から入れる。 */
 data class PendingLinks(
   /** 結び付ける予定の経路（手で結び付けた）。 */
-  val link: Set<Long> = emptySet(),
+  val link: Set<Uuid> = emptySet(),
   /** 外す予定の経路（手で外した・日付の変更で「外す」を選んだ）。 */
-  val unlink: Set<Long> = emptySet(),
+  val unlink: Set<Uuid> = emptySet(),
 )
 
 /**
@@ -77,7 +78,7 @@ data class PendingLinks(
 @OptIn(ExperimentalCoroutinesApi::class)
 internal class PlanDetailActuals(
   /** 保存済みの計画の id（一度も保存していなければ 0）。 */
-  savedPlanId: Flow<Long>,
+  savedPlanId: Flow<Uuid>,
   /** 保存までの結び付きの予定（実際に結び付ける・外すのは保存のとき）。 */
   pendingLinks: Flow<PendingLinks>,
   private val planQueries: PlanQueries,
@@ -91,11 +92,11 @@ internal class PlanDetailActuals(
   private val logger = Logger("PlanDetailActuals")
 
   private val links: Flow<List<PlanTrackLink>> = savedPlanId.distinctUntilChanged().flatMapLatest { id ->
-    if (id == 0L) flowOf(emptyList()) else planQueries.observePlanTracks(id)
+    if (id == Uuid.NIL) flowOf(emptyList()) else planQueries.observePlanTracks(id)
   }
 
   /** 経路が結び付いている計画（経路の id → 計画の id と名前）。結び付ける画面で、ほかの計画からの付け替えを添える。 */
-  val trackPlans: StateFlow<Map<Long, Pair<Long, String>>> = planQueries.observeTrackPlans()
+  val trackPlans: StateFlow<Map<Uuid, Pair<Uuid, String>>> = planQueries.observeTrackPlans()
     .stateIn(scope, SharingStarted.WhileSubscribed(5_000), emptyMap())
 
   /** すべての経路（結び付ける画面の一覧と、結び付いた経路の名前・距離）。 */
@@ -113,7 +114,7 @@ internal class PlanDetailActuals(
     // 予定は保存の前から見た目に入れる（シートの一覧・線・立ち寄りの印・「行った」）。結び付ける予定は手の結び付き。
     val savedIds = links.mapTo(HashSet()) { it.trackId }
     val shownLinks = links.filter { it.trackId !in pending.unlink } +
-      (pending.link - savedIds).map { PlanTrackLink(trackId = it, planId = 0L, source = PlanTrackSource.MANUAL) }
+      (pending.link - savedIds).map { PlanTrackLink(trackId = it, planId = Uuid.NIL, source = PlanTrackSource.MANUAL) }
     val shown = shownLinks.mapNotNull { link -> byId[link.trackId]?.let { LinkedTrack(it, link.source) } }
       .sortedByDescending { it.track.startTime }
     val linked = shownLinks.mapTo(LinkedHashSet()) { it.trackId }
@@ -154,10 +155,10 @@ internal class PlanDetailActuals(
   /** レイヤー［≋］の「結び付いた経路」を重ねているか（この画面の間だけ）。 */
   val showTracks: StateFlow<Boolean> = _showTracks.asStateFlow()
 
-  private val _lines = MutableStateFlow<Map<Long, List<List<GpsPoint>>>>(emptyMap())
+  private val _lines = MutableStateFlow<Map<Uuid, List<List<GpsPoint>>>>(emptyMap())
 
   /** 重ねる過去の経路の線（経路の id → 途切れていない区間）。記録中の経路は [liveTrack] で描く。 */
-  val lines: StateFlow<Map<Long, List<List<GpsPoint>>>> = _lines.asStateFlow()
+  val lines: StateFlow<Map<Uuid, List<List<GpsPoint>>>> = _lines.asStateFlow()
 
   init {
     // 重ねている間は、結び付いた経路の線を読んでおく（読んだものは取っておく）。
@@ -168,7 +169,7 @@ internal class PlanDetailActuals(
     }
     // 記録が終わった経路は、確定した形で読み直す（記録中に読んだ形を取っておかない）。
     scope.launch {
-      var previous: Long? = null
+      var previous: Uuid? = null
       state.map { it.recordingTrackId }.distinctUntilChanged().collect { recording ->
         previous?.takeIf { it != recording }?.let { ended -> _lines.update { it - ended } }
         previous = recording
@@ -176,7 +177,7 @@ internal class PlanDetailActuals(
     }
   }
 
-  private suspend fun loadLine(trackId: Long) {
+  private suspend fun loadLine(trackId: Uuid) {
     try {
       val segments = withContext(computeDispatcher()) { trackQueries.loadDisplaySegments(trackId) } ?: return
       _lines.update { it + (trackId to segments) }

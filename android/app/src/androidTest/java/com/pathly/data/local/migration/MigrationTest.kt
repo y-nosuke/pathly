@@ -4,6 +4,7 @@ import androidx.room.testing.MigrationTestHelper
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import com.pathly.data.local.PathlyDatabase
+import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertThrows
@@ -1158,6 +1159,96 @@ class MigrationTest {
     }
     db.close()
   }
+
+  @Test
+  fun migrate31To32_turnsIdsIntoUuids_keepingReferencesAndJson() {
+    helper.createDatabase(TEST_DB, 31).apply {
+      execSQL("INSERT INTO google_place_categories (id, code, displayName) VALUES (3, 'cafe', 'カフェ')")
+      execSQL("INSERT INTO places (id, name, latitude, longitude, note, source, createdAt, updatedAt) VALUES (1, '店', 35.0, 135.0, NULL, 'USER', 0, 0)")
+      execSQL("INSERT INTO places (id, name, latitude, longitude, note, source, createdAt, updatedAt) VALUES (2, NULL, 35.1, 135.1, NULL, 'DETECTED', 0, 0)")
+      execSQL("INSERT INTO google_places (placeId, googlePlaceId, name, address, categoryId) VALUES (1, 'gp-1', '店', NULL, 3)")
+      execSQL("INSERT INTO place_resolutions (placeId, resolvedAt, sameFacilityGooglePlaceId, keptSeparate) VALUES (2, 0, NULL, 0)")
+      execSQL("INSERT INTO gps_tracks (id, startTime, endTime, isActive, isFavorite, createdAt, updatedAt) VALUES (10, 0, NULL, 1, 0, 0, 0)")
+      execSQL("INSERT INTO gps_points (id, trackId, latitude, longitude, accuracy, elapsedRealtimeNanos, isMock, timestamp, createdAt) VALUES (500, 10, 35.0, 135.0, 5.0, 0, 0, 0, 0)")
+      execSQL("INSERT INTO smoothed_points (id, trackId, seq, latitude, longitude, timestamp, sourcePointId, createdAt) VALUES (600, 10, 0, 35.0, 135.0, 0, 500, 0)")
+      execSQL("INSERT INTO stops (id, placeId, trackId, arrivalTime, departureTime, note, createdAt) VALUES (21, 1, 10, 0, 10, NULL, 0)")
+      execSQL("INSERT INTO wishlist (id, placeId, priority, createdAt, updatedAt) VALUES (31, 2, 1, 0, 0)")
+      execSQL("INSERT INTO visited_places (id, placeId, markedAt) VALUES (41, 1, 0)")
+      execSQL("INSERT INTO wishlist_fulfillments (id, placeId, priority, wishedAt, fulfilledAt, source, stopId) VALUES (51, 1, 1, 0, 10, 'STOP', 21)")
+      execSQL("INSERT INTO plans (id, title, note, startDate, dayCount, createdAt, updatedAt) VALUES (60, '鎌倉', NULL, NULL, 1, 0, 0)")
+      execSQL("INSERT INTO plan_items (id, planId, dayIndex, position, placeId, title) VALUES (61, 60, 1, 0, 1, NULL)")
+      execSQL("INSERT INTO plan_items (id, planId, dayIndex, position, placeId, title) VALUES (62, 60, 1, 1, NULL, '昼食')")
+      execSQL(
+        "INSERT INTO plan_drafts (id, planId, json, updatedAt) VALUES " +
+          "(70, 60, '{\"v\":1,\"title\":\"鎌倉\",\"dayCount\":1,\"items\":[{\"day\":1,\"placeId\":2},{\"day\":1,\"title\":\"昼食\"}],\"unlink\":[10],\"link\":[11]}', 0)",
+      )
+      execSQL("INSERT INTO plan_tracks (trackId, planId, source) VALUES (10, 60, 'START')")
+      execSQL("INSERT INTO plan_versions (id, planId, createdAt, reason, json) VALUES (80, 60, 0, NULL, '{\"v\":1,\"title\":\"鎌倉\",\"dayCount\":1,\"items\":[{\"day\":1,\"placeId\":1}]}')")
+      execSQL("INSERT INTO plan_status_changes (id, planId, changedAt, status, reason, versionId) VALUES (90, 60, 0, 'TRAVELING', 'MANUAL', 80)")
+      execSQL(
+        "INSERT INTO recordings (trackId, detectionBoundary, detectedPlaceId, detectedVisible, manualPlaceId, manualArrival, manualCreatedPlace, manualDismissed) " +
+          "VALUES (10, NULL, 1, 0, 2, 40, 1, 0)",
+      )
+      execSQL("INSERT INTO outbox_events (id, type, placeId, createdAt) VALUES (7, 'RESOLVE_PLACE_NAME', 2, 0)")
+      close()
+    }
+
+    // 表・索引・外部キーの DDL が Room の生成物とずれていればここで失敗する（外部キーが _new の表を指したままでも落ちる）。
+    val db = helper.runMigrationsAndValidate(TEST_DB, 32, true, DatabaseMigrations.MIGRATION_31_32)
+
+    fun rows(sql: String): List<List<String?>> {
+      val out = mutableListOf<List<String?>>()
+      db.query(sql).use { c ->
+        while (c.moveToNext()) out += (0 until c.columnCount).map { c.getString(it) }
+      }
+      return out
+    }
+    assertEquals("場所", listOf(listOf(u(1)), listOf(u(2))), rows("SELECT id FROM places ORDER BY name IS NULL"))
+    assertEquals(listOf(listOf(u(3), "cafe")), rows("SELECT id, code FROM google_place_categories"))
+    assertEquals(listOf(listOf(u(1), "gp-1", u(3))), rows("SELECT placeId, googlePlaceId, categoryId FROM google_places"))
+    assertEquals(listOf(listOf(u(2))), rows("SELECT placeId FROM place_resolutions"))
+    assertEquals(listOf(listOf(u(10))), rows("SELECT id FROM gps_tracks"))
+    assertEquals("点の id は数のまま", listOf(listOf("500", u(10))), rows("SELECT id, trackId FROM gps_points"))
+    assertEquals(listOf(listOf("600", u(10), "500")), rows("SELECT id, trackId, sourcePointId FROM smoothed_points"))
+    assertEquals(listOf(listOf(u(21), u(1), u(10))), rows("SELECT id, placeId, trackId FROM stops"))
+    assertEquals(listOf(listOf(u(31), u(2))), rows("SELECT id, placeId FROM wishlist"))
+    assertEquals(listOf(listOf(u(41), u(1))), rows("SELECT id, placeId FROM visited_places"))
+    assertEquals(listOf(listOf(u(51), u(1), u(21))), rows("SELECT id, placeId, stopId FROM wishlist_fulfillments"))
+    assertEquals(listOf(listOf(u(60), "鎌倉")), rows("SELECT id, title FROM plans"))
+    assertEquals("予定の行の場所は NULL のまま", listOf(listOf(u(61), u(60), u(1)), listOf(u(62), u(60), null)), rows("SELECT id, planId, placeId FROM plan_items ORDER BY position"))
+    assertEquals(listOf(listOf(u(10), u(60))), rows("SELECT trackId, planId FROM plan_tracks"))
+    assertEquals(listOf(listOf(u(90), u(60), u(80))), rows("SELECT id, planId, versionId FROM plan_status_changes"))
+    assertEquals(listOf(listOf(u(10), u(1), u(2))), rows("SELECT trackId, detectedPlaceId, manualPlaceId FROM recordings"))
+    assertEquals("アウトボックスの id は数のまま", listOf(listOf("7", u(2))), rows("SELECT id, placeId FROM outbox_events"))
+
+    // 下書き・版の JSON の中の id も同じ式で写る（それ以外はそのまま）。
+    val (draftId, draftPlan, draftJson) = rows("SELECT id, planId, json FROM plan_drafts").single()
+    assertEquals(u(70), draftId)
+    assertEquals(u(60), draftPlan)
+    val draft = JSONObject(draftJson!!)
+    assertEquals(u(2), draft.getJSONArray("items").getJSONObject(0).getString("placeId"))
+    assertFalse(draft.getJSONArray("items").getJSONObject(1).has("placeId"))
+    assertEquals("昼食", draft.getJSONArray("items").getJSONObject(1).getString("title"))
+    assertEquals(u(10), draft.getJSONArray("unlink").getString(0))
+    assertEquals(u(11), draft.getJSONArray("link").getString(0))
+    val (versionId, versionPlan, versionJson) = rows("SELECT id, planId, json FROM plan_versions").single()
+    assertEquals(u(80), versionId)
+    assertEquals(u(60), versionPlan)
+    assertEquals(u(1), JSONObject(versionJson!!).getJSONArray("items").getJSONObject(0).getString("placeId"))
+
+    assertEquals("外部キーの違反が無い", emptyList<List<String?>>(), rows("PRAGMA foreign_key_check"))
+    // 名前を戻した表の外部キーが効く（計画を消すと行・版・状態の変化も消える）。
+    db.execSQL("PRAGMA foreign_keys = ON")
+    db.execSQL("DELETE FROM plan_drafts")
+    db.execSQL("DELETE FROM plans WHERE id = '${u(60)}'")
+    assertEquals(listOf(listOf("0", "0", "0")), rows("SELECT (SELECT COUNT(*) FROM plan_items), (SELECT COUNT(*) FROM plan_versions), (SELECT COUNT(*) FROM plan_status_changes)"))
+    db.close()
+  }
+
+  /** 版 31 の id [n] が写る先（→ adr/0077）。 */
+  private fun u(n: Long): String = "00000000-0000-7000-8000-%012x".format(n)
+
+  private fun u(n: Int): String = u(n.toLong())
 
   companion object {
     private const val TEST_DB = "migration-test"

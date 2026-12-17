@@ -1,6 +1,7 @@
 package com.pathly.data.local.entity
 
 import java.util.Date
+import kotlin.uuid.Uuid
 
 /**
  * [com.pathly.data.local.dao.PlaceDao.observeRegisteredPlaces] の射影（地図マーカー用）。
@@ -9,7 +10,7 @@ import java.util.Date
  * 業種の code も持つ。
  */
 data class RegisteredPlaceRow(
-  val placeId: Long,
+  val placeId: Uuid,
   val name: String?,
   val latitude: Double,
   val longitude: Double,

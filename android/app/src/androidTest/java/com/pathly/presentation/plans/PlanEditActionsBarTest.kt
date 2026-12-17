@@ -14,6 +14,7 @@ import androidx.compose.ui.test.performClick
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.pathly.domain.query.newPlanDetail
 import com.pathly.domain.query.withTitleAndNote
+import com.pathly.testing.uuid
 import com.pathly.ui.theme.PathlyAndroidTheme
 import org.junit.Assert.assertEquals
 import org.junit.Rule
@@ -70,11 +71,11 @@ class PlanEditActionsBarTest {
 
   @Test
   fun linkingATrack_showsSave() {
-    edit = PlanEditState(base, saved = base, persisted = base, linkTrackIds = setOf(3L))
+    edit = PlanEditState(base, saved = base, persisted = base, linkTrackIds = setOf(uuid(3)))
     setBar()
     composeTestRule.onNodeWithTag("planSave").assertIsDisplayed().assertIsEnabled()
 
-    edit = PlanEditState(base, saved = base, persisted = base, unlinkTrackIds = setOf(3L))
+    edit = PlanEditState(base, saved = base, persisted = base, unlinkTrackIds = setOf(uuid(3)))
     composeTestRule.onNodeWithTag("planSave").assertIsDisplayed().assertIsEnabled()
   }
 
@@ -89,7 +90,7 @@ class PlanEditActionsBarTest {
 
   @Test
   fun newPlanOpenedFromItsDraft_canBeSaved_butNotDraftedAgain() {
-    edit = PlanEditState(changed, saved = null, persisted = changed, draftId = 1)
+    edit = PlanEditState(changed, saved = null, persisted = changed, draftId = uuid(1))
     setBar()
     composeTestRule.onNodeWithTag("planSave").assertIsEnabled()
     composeTestRule.onNodeWithTag("planSaveDraft").assertIsNotEnabled()

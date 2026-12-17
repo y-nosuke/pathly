@@ -3,6 +3,7 @@ package com.pathly.presentation.common
 import com.pathly.R
 import com.pathly.domain.place.PlaceCategory
 import com.pathly.domain.query.PlaceView
+import com.pathly.testing.uuid
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Test
@@ -10,7 +11,7 @@ import java.util.Date
 
 class StopLabelGlyphTest {
   private fun place(code: String?) = PlaceView(
-    id = 1,
+    id = uuid(1),
     name = null,
     latitude = 35.0,
     longitude = 139.0,

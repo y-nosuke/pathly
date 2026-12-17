@@ -4,6 +4,7 @@ import com.pathly.domain.place.PlaceCategory
 import com.pathly.domain.place.PlaceCategoryFacet
 import java.util.Date
 import java.util.Locale
+import kotlin.uuid.Uuid
 
 /**
  * 場所そのもの（経路とは独立）。立ち寄りで検出した場所・手動追加・行きたい場所、
@@ -18,7 +19,7 @@ import java.util.Locale
  * @property category Google のカテゴリ（業種）。未解決・業種なしは null。
  */
 data class PlaceView(
-  val id: Long,
+  val id: Uuid,
   val name: String?,
   val latitude: Double,
   val longitude: Double,

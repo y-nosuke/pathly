@@ -20,6 +20,7 @@ import com.pathly.domain.query.PlaceListItem
 import com.pathly.domain.query.PlaceView
 import com.pathly.domain.query.SameFacilityPlace
 import com.pathly.presentation.common.rememberFloatingSheetState
+import com.pathly.testing.uuid
 import com.pathly.ui.theme.PathlyAndroidTheme
 import kotlinx.coroutines.flow.flowOf
 import org.junit.Assert.assertEquals
@@ -27,6 +28,7 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import java.util.Date
+import kotlin.uuid.Uuid
 
 /** 登録済みの施設を選んだときの場所のシート（→ docs/specs/places.md の「登録済みの施設を選んだらその場所を開く」）。 */
 @RunWith(AndroidJUnit4::class)
@@ -83,7 +85,7 @@ class PlaceRegisterAlreadyRegisteredTest {
   fun registeredFacility_opensExistingPlace_saveEnabledAfterEditing() {
     setSheet(
       target = PlaceSheetTarget.NewSearchResult(searchResult),
-      registered = mapOf("g-cafe" to SameFacilityPlace(placeId = 7, name = "いつもの喫茶店")),
+      registered = mapOf("g-cafe" to SameFacilityPlace(placeId = uuid(7), name = "いつもの喫茶店")),
     )
 
     // 登録のシートではなく、その場所の編集（保存は直すまで押せない）。
@@ -105,7 +107,7 @@ class PlaceRegisterAlreadyRegisteredTest {
       target = PlaceSheetTarget.NewPoi(
         PointOfInterest(LatLng(35.68, 139.76), "g-cafe", "喫茶店"),
       ),
-      registered = mapOf("g-cafe" to SameFacilityPlace(placeId = 7, name = "いつもの喫茶店")),
+      registered = mapOf("g-cafe" to SameFacilityPlace(placeId = uuid(7), name = "いつもの喫茶店")),
     )
 
     composeTestRule.onNodeWithTag("placeRegister").assertDoesNotExist()
@@ -116,7 +118,7 @@ class PlaceRegisterAlreadyRegisteredTest {
   fun unregisteredFacility_canRegister() {
     setSheet(
       target = PlaceSheetTarget.NewSearchResult(searchResult),
-      registered = mapOf("g-other" to SameFacilityPlace(placeId = 7, name = "別の店")),
+      registered = mapOf("g-other" to SameFacilityPlace(placeId = uuid(7), name = "別の店")),
     )
 
     composeTestRule.onNodeWithTag("placeUnregisteredChip", useUnmergedTree = true).assertIsDisplayed()
@@ -137,7 +139,7 @@ class PlaceRegisterAlreadyRegisteredTest {
   fun fromPlan_registeredFacility_addsExisting() {
     setSheet(
       target = PlaceSheetTarget.NewSearchResult(searchResult),
-      registered = mapOf("g-cafe" to SameFacilityPlace(placeId = 7, name = "いつもの喫茶店")),
+      registered = mapOf("g-cafe" to SameFacilityPlace(placeId = uuid(7), name = "いつもの喫茶店")),
       options = fromPlan,
     )
 
@@ -155,7 +157,7 @@ class PlaceRegisterAlreadyRegisteredTest {
     composeTestRule.onNodeWithTag("placeUnregisteredChip", useUnmergedTree = true).assertIsDisplayed()
   }
 
-  private fun item(id: Long) = PlaceListItem(
+  private fun item(id: Uuid) = PlaceListItem(
     place = PlaceView(
       id = id,
       name = "いつもの喫茶店",

@@ -18,6 +18,7 @@ import com.pathly.presentation.places.PlacePickerRoute
 import com.pathly.presentation.places.PlacesViewModel
 import java.time.LocalDate
 import java.time.ZoneId
+import kotlin.uuid.Uuid
 
 /** 足す先の文言（「この計画に足す」「1日目 5/3に足す」）。 */
 internal fun destinationLabel(detail: PlanDetail, day: Int): String = if (detail.plan.isDayTrip) "この計画に足す" else "${dayLabel(detail.plan, day)}に足す"
@@ -30,7 +31,7 @@ internal fun destinationLabel(detail: PlanDetail, day: Int): String = if (detail
 internal fun PlanDetailPickers(
   screen: PlanDetailScreenState,
   edit: PlanEditState,
-  linkedTrackIds: Set<Long>,
+  linkedTrackIds: Set<Uuid>,
   viewModel: PlanDetailViewModel,
   placesViewModel: PlacesViewModel,
 ) {
@@ -39,7 +40,7 @@ internal fun PlanDetailPickers(
       tracks = viewModel.actuals.allTracks,
       linkedTrackIds = linkedTrackIds,
       trackPlans = viewModel.actuals.trackPlans,
-      planId = edit.saved?.plan?.id ?: 0L,
+      planId = edit.saved?.plan?.id ?: Uuid.NIL,
       onToggle = { track, linked -> viewModel.setTrackLinked(track.id, linked) },
       onClose = { screen.dialog = null },
     )
@@ -176,7 +177,7 @@ private fun LeaveDialog(isNew: Boolean, onSave: () -> Unit, onSaveDraft: () -> U
 
 /** [itemId] の行があれば [content] を出し、無ければ（外した・消えた）ダイアログを閉じる。 */
 @Composable
-private fun ItemOrClose(detail: PlanDetail, itemId: Long, onMissing: () -> Unit, content: @Composable (PlanItemView) -> Unit) {
+private fun ItemOrClose(detail: PlanDetail, itemId: Uuid, onMissing: () -> Unit, content: @Composable (PlanItemView) -> Unit) {
   val item = detail.items.firstOrNull { it.id == itemId }
   if (item == null) LaunchedEffect(itemId) { onMissing() } else content(item)
 }

@@ -13,6 +13,7 @@ import com.pathly.domain.query.StopView
 import com.pathly.domain.shared.GpsPoint
 import javax.inject.Inject
 import javax.inject.Singleton
+import kotlin.uuid.Uuid
 
 /**
  * 場所の行から表示用の [PlaceView] を組み立てる（記録中の立ち寄り中を出す [RoomRecordingQueries] が使う）。ロックを取らない。
@@ -25,7 +26,7 @@ class PlaceOperations @Inject constructor(
 ) {
 
   /** 表示用の [PlaceView]（Google 情報つき）。場所が無ければ null。 */
-  suspend fun placeOf(placeId: Long): PlaceView? = placeDao.getById(placeId)?.toPlace(googlePlaceDao.getWithCategoryByPlace(placeId))
+  suspend fun placeOf(placeId: Uuid): PlaceView? = placeDao.getById(placeId)?.toPlace(googlePlaceDao.getWithCategoryByPlace(placeId))
 }
 
 internal fun StopWithPlace.toStop(): StopView = StopView(

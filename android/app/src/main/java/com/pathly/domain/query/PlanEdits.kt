@@ -2,13 +2,15 @@ package com.pathly.domain.query
 
 import com.pathly.domain.plan.PlanArrangement
 import com.pathly.domain.plan.PlanSlot
+import com.pathly.domain.shared.newUuid
 import java.time.LocalDate
+import kotlin.uuid.Uuid
 
 // 計画の編集（保存する前の下書きの上で行う → docs/specs/plans.md の「保存と下書き」）。
 // どれも新しい PlanDetail を返す。行の並び（日・順番）はいつも振り直してそろえる。
 
 /** 新しい計画（名前だけ・日付なし・日帰り・行なし）。 */
-fun newPlanDetail(title: String, now: java.util.Date = java.util.Date()): PlanDetail = PlanDetail(PlanView(0, title, null, null, 1, now, now), emptyList())
+fun newPlanDetail(title: String, now: java.util.Date = java.util.Date()): PlanDetail = PlanDetail(PlanView(Uuid.NIL, title, null, null, 1, now, now), emptyList())
 
 /** 名前とメモを変える。 */
 fun PlanDetail.withTitleAndNote(title: String, note: String?): PlanDetail = copy(plan = plan.copy(title = title, note = note?.ifBlank { null }))
@@ -23,17 +25,17 @@ fun PlanDetail.withDates(startDate: LocalDate?, dayCount: Int): PlanDetail {
   return copy(plan = plan.copy(startDate = startDate, dayCount = days), items = newItems).normalized()
 }
 
-/** 場所の行を [day] 日目の末尾に足す。[newId] は足す行に振る仮の id を返す（保存するまで使う）。 */
-fun PlanDetail.withPlacesAdded(day: Int, places: List<PlanPlace>, newId: () -> Long): PlanDetail {
+/** 場所の行を [day] 日目の末尾に足す。[newId] は足す行に振る id を返す（保存してもそのまま使う → adr/0077）。 */
+fun PlanDetail.withPlacesAdded(day: Int, places: List<PlanPlace>, newId: () -> Uuid = ::newUuid): PlanDetail {
   val added = places.map { PlanItemView(newId(), plan.id, day, Int.MAX_VALUE, it, null, null, null, null) }
   return copy(items = items + added).normalized()
 }
 
 /** 予定の行を [day] 日目の末尾に足す。 */
-fun PlanDetail.withMemoAdded(day: Int, title: String, plannedTime: Int?, note: String?, id: Long): PlanDetail = copy(items = items + PlanItemView(id, plan.id, day, Int.MAX_VALUE, null, title, note?.ifBlank { null }, plannedTime, null)).normalized()
+fun PlanDetail.withMemoAdded(day: Int, title: String, plannedTime: Int?, note: String?, id: Uuid): PlanDetail = copy(items = items + PlanItemView(id, plan.id, day, Int.MAX_VALUE, null, title, note?.ifBlank { null }, plannedTime, null)).normalized()
 
 /** 行の予定時刻・滞在の目安・メモ（予定の行は内容も）を変える。場所の行の名前は場所のもの。 */
-fun PlanDetail.withItemUpdated(itemId: Long, title: String?, plannedTime: Int?, stayMinutes: Int?, note: String?): PlanDetail = copy(
+fun PlanDetail.withItemUpdated(itemId: Uuid, title: String?, plannedTime: Int?, stayMinutes: Int?, note: String?): PlanDetail = copy(
   items = items.map { item ->
     if (item.id != itemId) {
       item
@@ -49,20 +51,20 @@ fun PlanDetail.withItemUpdated(itemId: Long, title: String?, plannedTime: Int?, 
 )
 
 /** 行を [day] 日目の末尾へ移す。 */
-fun PlanDetail.withItemMovedToDay(itemId: Long, day: Int): PlanDetail {
+fun PlanDetail.withItemMovedToDay(itemId: Uuid, day: Int): PlanDetail {
   val item = items.firstOrNull { it.id == itemId } ?: return this
   if (item.dayIndex == day) return this
   return copy(items = items.map { if (it.id == itemId) it.copy(dayIndex = day, position = Int.MAX_VALUE) else it }).normalized()
 }
 
 /** 並べ替えた結果（上から順の行の id と、その行が入った日）にする。並びに無い行はそのまま後ろに残す。 */
-fun PlanDetail.withOrder(order: List<Pair<Long, Int>>): PlanDetail {
+fun PlanDetail.withOrder(order: List<Pair<Uuid, Int>>): PlanDetail {
   val slots = PlanArrangement.renumber(order).associateBy { it.itemId }
   return copy(items = items.map { item -> slots[item.id]?.let { item.copy(dayIndex = it.dayIndex, position = it.position) } ?: item }).normalized()
 }
 
 /** 行を外す（無ければそのまま）。 */
-fun PlanDetail.withItemRemoved(itemId: Long): PlanDetail = if (items.none { it.id == itemId }) this else copy(items = items.filterNot { it.id == itemId }).normalized()
+fun PlanDetail.withItemRemoved(itemId: Uuid): PlanDetail = if (items.none { it.id == itemId }) this else copy(items = items.filterNot { it.id == itemId }).normalized()
 
 /**
  * [day] 日目を消す（日の見出しの ×）。その日の行は前の日の末尾へ移し（1 日目なら次の日の先頭）、後ろの日を 1 日ずつ詰める。

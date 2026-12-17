@@ -24,6 +24,7 @@ import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import java.time.LocalDate
+import kotlin.uuid.Uuid
 
 /**
  * 計画の詳細の「計画の状態」（→ docs/specs/plans.md の「計画の状態」「手で完了・中止にする」「完了にするか聞く」「計画の日付の重なり」）。
@@ -55,9 +56,9 @@ internal class PlanStatusActions(
    * 保存済みの計画の今の状態。結び付け・完了・中止で変わるので、保存済みの中身とは別に DB から見続ける。
    * 一度も保存していない計画は null。
    */
-  val savedPlan: StateFlow<PlanView?> = savedDetail.map { it?.plan?.id ?: 0L }
+  val savedPlan: StateFlow<PlanView?> = savedDetail.map { it?.plan?.id ?: Uuid.NIL }
     .distinctUntilChanged()
-    .flatMapLatest { id -> if (id == 0L) flowOf(null) else planQueries.observePlan(id) }
+    .flatMapLatest { id -> if (id == Uuid.NIL) flowOf(null) else planQueries.observePlan(id) }
     .stateIn(scope, SharingStarted.Eagerly, null)
 
   /**
@@ -68,8 +69,8 @@ internal class PlanStatusActions(
   val completionBanner: StateFlow<String?> = combine(
     savedPlan,
     savedDetail.map { it?.items }.distinctUntilChanged(),
-    savedPlan.map { it?.id ?: 0L }.distinctUntilChanged().flatMapLatest { id ->
-      if (id == 0L) flowOf(emptySet()) else planQueries.observePlanTracks(id).map { links -> links.mapTo(HashSet()) { it.trackId } }
+    savedPlan.map { it?.id ?: Uuid.NIL }.distinctUntilChanged().flatMapLatest { id ->
+      if (id == Uuid.NIL) flowOf(emptySet()) else planQueries.observePlanTracks(id).map { links -> links.mapTo(HashSet()) { it.trackId } }
     },
     planQueries.observeTrackStarts(),
     planQueries.observeTrackVisits(),
@@ -108,10 +109,10 @@ internal class PlanStatusActions(
   val completionPrompt: StateFlow<PlanCompletePrompt?> = _completionPrompt.asStateFlow()
 
   /** 保存の前の完了の条件（保存の後と比べて、新しく当たったものがあれば聞く）。 */
-  suspend fun checkBeforeSave(planId: Long, today: LocalDate): PlanCompletionCheck? = completion.before(planId, today)
+  suspend fun checkBeforeSave(planId: Uuid, today: LocalDate): PlanCompletionCheck? = completion.before(planId, today)
 
   /** 保存の後に条件を一つずつ比べ、この保存で新しく当たったものがあれば聞く（「もう聞かない」にした計画は聞かない）。 */
-  suspend fun askAfterSave(planId: Long, before: PlanCompletionCheck?, today: LocalDate) {
+  suspend fun askAfterSave(planId: Uuid, before: PlanCompletionCheck?, today: LocalDate) {
     _completionPrompt.value = completion.checkOnSave(planId, before, today)
   }
 

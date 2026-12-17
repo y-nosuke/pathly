@@ -23,6 +23,7 @@ import com.pathly.domain.query.withMemoAdded
 import com.pathly.domain.query.withPlacesAdded
 import com.pathly.domain.query.withTitleAndNote
 import com.pathly.domain.usecase.TrackEditUseCase
+import com.pathly.testing.uuid
 import io.mockk.every
 import io.mockk.mockk
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -41,6 +42,7 @@ import org.junit.runner.RunWith
 import java.time.LocalDate
 import java.time.ZoneId
 import java.util.Date
+import kotlin.uuid.Uuid
 
 /** 計画の窓口を Room の実 DB で通す（保存・下書き・外部キー・CASCADE・元の id のままの戻し → adr/0050）。 */
 @RunWith(AndroidJUnit4::class)
@@ -79,9 +81,9 @@ class PlanRepositoryIntegrationTest {
     val temple = insertPlace(name = "長谷寺", latitude = 35.1)
     val draft = newPlanDetail("鎌倉")
       .withDates(null, 2)
-      .withPlacesAdded(1, listOf(place(shrine), place(temple))) { nextId-- }
-      .withMemoAdded(1, "昼食", 12 * 60, null, nextId--)
-      .withPlacesAdded(2, listOf(place(shrine))) { nextId-- }
+      .withPlacesAdded(1, listOf(place(shrine), place(temple))) { uuid(nextId--) }
+      .withMemoAdded(1, "昼食", 12 * 60, null, uuid(nextId--))
+      .withPlacesAdded(2, listOf(place(shrine))) { uuid(nextId--) }
 
     val planId = repository.savePlan(draft, draftId = null)
 
@@ -103,16 +105,16 @@ class PlanRepositoryIntegrationTest {
   @Test
   fun draftOfNewPlan_isListedAsDraft_andSavingRemovesTheDraft() = runTest {
     val a = insertPlace(name = "A")
-    val draft = newPlanDetail("下書きの計画").withPlacesAdded(1, listOf(place(a))) { nextId-- }
+    val draft = newPlanDetail("下書きの計画").withPlacesAdded(1, listOf(place(a))) { uuid(nextId--) }
 
     val draftId = repository.saveDraft(null, draft)
 
     val listed = repository.observePlans().first().single()
-    assertEquals(0L, listed.plan.id)
+    assertEquals(Uuid.NIL, listed.plan.id)
     assertEquals(draftId, listed.draftId)
     assertEquals("下書きの計画", listed.plan.title)
     assertEquals(1, listed.placeCount)
-    val loaded = repository.loadDraft(0, draftId)!!
+    val loaded = repository.loadDraft(uuid(0), draftId)!!
     assertTrue(loaded.detail.sameContentAs(draft))
 
     val planId = repository.savePlan(loaded.detail, draftId)
@@ -145,17 +147,17 @@ class PlanRepositoryIntegrationTest {
   fun draftRowsOfDeletedPlaces_areDropped() = runTest {
     val a = insertPlace(name = "A")
     val b = insertPlace(name = "B", latitude = 35.1)
-    val draftId = repository.saveDraft(null, newPlanDetail("計画").withPlacesAdded(1, listOf(place(a), place(b))) { nextId-- })
+    val draftId = repository.saveDraft(null, newPlanDetail("計画").withPlacesAdded(1, listOf(place(a), place(b))) { uuid(nextId--) })
 
     database.placeDao().deleteById(a)
 
-    assertEquals(listOf("B"), repository.loadDraft(0, draftId)!!.detail.items.map { it.label })
+    assertEquals(listOf("B"), repository.loadDraft(uuid(0), draftId)!!.detail.items.map { it.label })
   }
 
   @Test
   fun deletePlan_cascadesRowsAndDraft_andUndoRestoresThem() = runTest {
     val a = insertPlace(name = "A")
-    val planId = repository.savePlan(newPlanDetail("旅行").withPlacesAdded(1, listOf(place(a))) { nextId-- }, null)
+    val planId = repository.savePlan(newPlanDetail("旅行").withPlacesAdded(1, listOf(place(a))) { uuid(nextId--) }, null)
     val before = repository.loadPlan(planId)!!
     val draftId = repository.saveDraft(null, before.withTitleAndNote("下書き", null))
 
@@ -177,7 +179,7 @@ class PlanRepositoryIntegrationTest {
     val a = insertPlace(name = "A")
     val b = insertPlace(name = "B")
     val day = LocalDate.of(2026, 11, 30)
-    val kamakura = repository.savePlan(newPlanDetail("鎌倉").withDates(day, 1).withPlacesAdded(1, listOf(place(a), place(b))) { nextId-- }, null)
+    val kamakura = repository.savePlan(newPlanDetail("鎌倉").withDates(day, 1).withPlacesAdded(1, listOf(place(a), place(b))) { uuid(nextId--) }, null)
     val enoshima = repository.savePlan(newPlanDetail("江ノ島").withDates(day, 1), null)
     val morning = insertTrack(day)
     val other = insertTrack(day.minusDays(10))
@@ -218,11 +220,11 @@ class PlanRepositoryIntegrationTest {
     val planId = repository.savePlan(newPlanDetail("鎌倉"), null)
     val detail = repository.loadPlan(planId)!!
 
-    val draftId = repository.saveDraft(null, detail.withTitleAndNote("下書き", null), setOf(3L, 1L))
+    val draftId = repository.saveDraft(null, detail.withTitleAndNote("下書き", null), setOf(uuid(3), uuid(1)))
 
-    assertEquals(setOf(1L, 3L), repository.loadDraft(planId, draftId)!!.unlinkTrackIds)
+    assertEquals(setOf(uuid(1), uuid(3)), repository.loadDraft(planId, draftId)!!.unlinkTrackIds)
     val plain = repository.saveDraft(draftId, detail)
-    assertEquals("選んでいなければ空", emptySet<Long>(), repository.loadDraft(planId, plain)!!.unlinkTrackIds)
+    assertEquals("選んでいなければ空", emptySet<Uuid>(), repository.loadDraft(planId, plain)!!.unlinkTrackIds)
   }
 
   @Test
@@ -238,11 +240,11 @@ class PlanRepositoryIntegrationTest {
 
   @Test
   fun draft_keepsTheTracksToLink() = runTest {
-    val draftId = repository.saveDraft(null, newPlanDetail("鎌倉"), linkTrackIds = setOf(5L, 2L))
+    val draftId = repository.saveDraft(null, newPlanDetail("鎌倉"), linkTrackIds = setOf(uuid(5), uuid(2)))
 
-    val loaded = repository.loadDraft(0L, draftId)!!
-    assertEquals(setOf(2L, 5L), loaded.linkTrackIds)
-    assertEquals(emptySet<Long>(), loaded.unlinkTrackIds)
+    val loaded = repository.loadDraft(uuid(0), draftId)!!
+    assertEquals(setOf(uuid(2), uuid(5)), loaded.linkTrackIds)
+    assertEquals(emptySet<Uuid>(), loaded.unlinkTrackIds)
   }
 
   @Test
@@ -272,7 +274,7 @@ class PlanRepositoryIntegrationTest {
     repository.linkTrack(planId, started, PlanTrackSource.START)
 
     // 下書きの後で消された経路（無い id）と、もう記録の開始で結び付いた経路を結び付ける。
-    repository.savePlan(repository.loadPlan(planId)!!, null, linkTrackIds = setOf(started, 9_999L))
+    repository.savePlan(repository.loadPlan(planId)!!, null, linkTrackIds = setOf(started, uuid(9_999)))
 
     assertEquals(listOf(PlanTrackLink(started, planId, PlanTrackSource.START)), repository.observePlanTracks(planId).first())
   }
@@ -281,13 +283,13 @@ class PlanRepositoryIntegrationTest {
   fun stayingAtAPlace_onTheRecordingTrack_alreadyCountsAsVisited() = runTest {
     val a = insertPlace(name = "A")
     val day = LocalDate.now()
-    val planId = repository.savePlan(newPlanDetail("今日").withDates(day, 1).withPlacesAdded(1, listOf(place(a))) { nextId-- }, null)
+    val planId = repository.savePlan(newPlanDetail("今日").withDates(day, 1).withPlacesAdded(1, listOf(place(a))) { uuid(nextId--) }, null)
     val track = insertTrack(day, active = true)
     repository.linkTrack(planId, track, PlanTrackSource.START)
     assertEquals(0, repository.observePlans().first().single().visitedCount)
 
     // 立ち寄り中（まだ確定していない）でも「行った」。
-    liveStop.value = StopView(1L, PlaceView(a, "A", 35.0, 135.0, null, null, null, null, null, Date(0), Date(0)), track, Date(0), Date(1))
+    liveStop.value = StopView(uuid(1), PlaceView(a, "A", 35.0, 135.0, null, null, null, null, null, Date(0), Date(0)), track, Date(0), Date(1))
     assertEquals(1, repository.observePlans().first().single().visitedCount)
 
     // 立ち寄り中をやめれば外れる。
@@ -366,7 +368,7 @@ class PlanRepositoryIntegrationTest {
     repository.linkTrack(planId, track, PlanTrackSource.START)
     database.openHelper.writableDatabase.apply {
       execSQL("PRAGMA foreign_keys = OFF")
-      execSQL("DELETE FROM gps_tracks WHERE id = $track")
+      execSQL("DELETE FROM gps_tracks WHERE id = '$track'")
       execSQL("PRAGMA foreign_keys = ON")
     }
 
@@ -403,27 +405,23 @@ class PlanRepositoryIntegrationTest {
 
   private suspend fun summaryOf(title: String) = repository.observePlans().first().single { it.plan.title == title }
 
-  private suspend fun insertTrack(day: LocalDate, active: Boolean = false): Long {
+  private suspend fun insertTrack(day: LocalDate, active: Boolean = false): Uuid {
     val start = Date.from(day.atTime(10, 0).atZone(ZoneId.systemDefault()).toInstant())
-    return database.gpsTrackDao().insertTrack(
-      GpsTrackEntity(startTime = start, endTime = if (active) null else Date(start.time + 3_600_000), isActive = active, createdAt = start, updatedAt = start),
-    )
+    return GpsTrackEntity(startTime = start, endTime = if (active) null else Date(start.time + 3_600_000), isActive = active, createdAt = start, updatedAt = start).also { database.gpsTrackDao().insertTrack(it) }.id
   }
 
-  private suspend fun insertStop(placeId: Long, trackId: Long) {
+  private suspend fun insertStop(placeId: Uuid, trackId: Uuid) {
     database.stopDao().insert(StopEntity(placeId = placeId, trackId = trackId, arrivalTime = Date(0), departureTime = Date(1)))
   }
 
-  private suspend fun place(placeId: Long) = repository.observePlanPlaces().first()[placeId]!!
+  private suspend fun place(placeId: Uuid) = repository.observePlanPlaces().first()[placeId]!!
 
-  private suspend fun insertPlace(name: String?, latitude: Double = 35.0): Long = database.placeAggregateDao().insertPlace(
-    PlaceEntity(
-      name = name,
-      latitude = latitude,
-      longitude = 135.0,
-      source = PlaceSource.USER.name,
-      createdAt = Date(0),
-      updatedAt = Date(0),
-    ),
-  )
+  private suspend fun insertPlace(name: String?, latitude: Double = 35.0): Uuid = PlaceEntity(
+    name = name,
+    latitude = latitude,
+    longitude = 135.0,
+    source = PlaceSource.USER.name,
+    createdAt = Date(0),
+    updatedAt = Date(0),
+  ).also { database.placeAggregateDao().insertPlace(it) }.id
 }

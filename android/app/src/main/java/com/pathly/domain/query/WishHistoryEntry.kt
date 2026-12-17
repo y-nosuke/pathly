@@ -2,6 +2,7 @@ package com.pathly.domain.query
 
 import com.pathly.domain.place.WishFulfillmentSource
 import java.util.Date
+import kotlin.uuid.Uuid
 
 /**
  * 行きたいで行った 1 回（行きたいの履歴の 1 行 → adr/0036・adr/0065）。場所の編集の「行きたいで N 回行った」から開く一覧に出す。
@@ -12,10 +13,10 @@ import java.util.Date
  * @property trackStartTime その経路の開始日時。
  */
 data class WishHistoryEntry(
-  val id: Long,
+  val id: Uuid,
   val source: WishFulfillmentSource,
   val fulfilledAt: Date?,
-  val trackId: Long?,
+  val trackId: Uuid?,
   val trackName: String?,
   val trackStartTime: Date?,
 )

@@ -29,6 +29,7 @@ import com.pathly.presentation.stops.CurrentStopListBadge
 import com.pathly.presentation.stops.LiveStopActions
 import com.pathly.ui.theme.PathlySpacing
 import com.pathly.util.DateFormatters
+import kotlin.uuid.Uuid
 
 /**
  * 記録中のお出掛けの立ち寄りの一覧（記録のシートの下の段）。記録しながら取りこぼしに気付けるよう、新しい順に並べる
@@ -44,7 +45,7 @@ internal fun RecordingStopList(
   currentStop: StopView?,
   rowActions: RecordingStopRowActions,
   modifier: Modifier = Modifier,
-  wishlistFlags: Map<Long, WishlistFlag> = emptyMap(),
+  wishlistFlags: Map<Uuid, WishlistFlag> = emptyMap(),
 ) {
   val count = stops.size + if (currentStop != null) 1 else 0
   val listState = rememberLazyListState()

@@ -896,6 +896,9 @@ object DatabaseMigrations {
     )
   }
 
+  /** v31 → v32（→ adr/0077・#415）: id を UUID の文字列にする（→ [UuidIdsMigration]）。 */
+  val MIGRATION_31_32 = loggedMigration(31, 32) { db -> UuidIdsMigration.migrate(db) }
+
   val ALL_MIGRATIONS = arrayOf(
     MIGRATION_1_2,
     MIGRATION_2_3,
@@ -927,6 +930,7 @@ object DatabaseMigrations {
     MIGRATION_28_29,
     MIGRATION_29_30,
     MIGRATION_30_31,
+    MIGRATION_31_32,
     // 将来のマイグレーションをここに追加
   )
 }

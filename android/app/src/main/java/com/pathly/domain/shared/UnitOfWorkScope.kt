@@ -19,21 +19,14 @@ interface UnitOfWorkScope {
   suspend fun <ID : Any, A : AggregateRoot<ID>> loadAll(repository: AggregateRepository<ID, A>, ids: Collection<ID>): List<A>
 
   /**
-   * 新しい集約の id を、保存の前に振る（→ [IdIssuingRepository]・adr/0073）。同じ Unit of Work で何度呼んでも重ならない。
-   * 振った id で作った集約は、まだ行が無いものとして保存する（DB を読み直さない）。
-   */
-  suspend fun <ID : Any, A : AggregateRoot<ID>> newId(repository: IdIssuingRepository<ID, A>): ID
-
-  /**
-   * [aggregate] を保存し、溜まったイベントをポリシーへ回す列に入れる。保存した集約の id を返す。
-   * 新しい集約（id が null）を保存した後で続けて直すときは、返った id で読み直す。
+   * [aggregate] を保存し、溜まったイベントをポリシーへ回す列に入れる。保存した集約の id（[AggregateRoot.id]）を返す。
+   * 新しい集約も作ったときに id を持っている（→ adr/0077）ので、保存した後もそのまま使い続けられる。
    */
   suspend fun <ID : Any, A : AggregateRoot<ID>> save(repository: AggregateRepository<ID, A>, aggregate: A): ID
 
   /**
    * [aggregate] を消すと登録し、溜まったイベント（`PlaceDeleted` など）をポリシーへ回す列に入れる。
    * **行を消すのはポリシーを回し終えた後・コミットの前**なので、ポリシーは消える集約とそれへの参照をまだ読める。
-   * [aggregate] は保存済み（id がある）でなければならない。
    */
   suspend fun <ID : Any, A : AggregateRoot<ID>> delete(repository: AggregateRepository<ID, A>, aggregate: A)
 

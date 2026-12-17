@@ -38,6 +38,7 @@ import com.pathly.presentation.common.MapRegisteredPlaces
 import com.pathly.presentation.places.PlaceEditUi
 import com.pathly.presentation.stops.ManualStopOrigin
 import com.pathly.presentation.stops.ManualStopTarget
+import com.pathly.testing.uuid
 import com.pathly.ui.theme.PathlyAndroidTheme
 import com.pathly.util.DateFormatters
 import io.mockk.mockk
@@ -50,6 +51,7 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import java.util.Date
+import kotlin.uuid.Uuid
 
 @RunWith(AndroidJUnit4::class)
 class TrackDetailScreenTest {
@@ -165,7 +167,7 @@ class TrackDetailScreenTest {
   @Test
   fun trackDetailScreen_fitWholeTrackButton_hiddenWithoutPoints() {
     val track = TrackView(
-      id = 1L,
+      id = uuid(1),
       startTime = Date(),
       endTime = Date(),
       isActive = false,
@@ -236,7 +238,7 @@ class TrackDetailScreenTest {
   @Test
   fun trackDetailScreen_bottomSheet_showsPointCountAndDistance() {
     val track = TrackView(
-      id = 1L,
+      id = uuid(1),
       startTime = Date(),
       endTime = Date(),
       isActive = false,
@@ -269,7 +271,7 @@ class TrackDetailScreenTest {
   @Test
   fun trackDetailScreen_activeTrack_showsRecordingBadge() {
     val track = TrackView(
-      id = 456L,
+      id = uuid(456),
       startTime = Date(),
       endTime = null,
       isActive = true,
@@ -301,7 +303,7 @@ class TrackDetailScreenTest {
   @Test
   fun trackDetailScreen_activeTrack_showsAddStopHereLikeRecordingScreen() {
     val track = TrackView(
-      id = 456L,
+      id = uuid(456),
       startTime = Date(),
       endTime = null,
       isActive = true,
@@ -370,7 +372,7 @@ class TrackDetailScreenTest {
   @Test
   fun trackDetailScreen_emptyTrack_showsNoDataMessage() {
     val track = TrackView(
-      id = 1L,
+      id = uuid(1),
       startTime = Date(),
       endTime = Date(),
       isActive = false,
@@ -405,7 +407,7 @@ class TrackDetailScreenTest {
     val endTime = Date(1640995200000L + 3661000L) // 1時間1分後
 
     val track = TrackView(
-      id = 1L,
+      id = uuid(1),
       startTime = startTime,
       endTime = endTime,
       isActive = false,
@@ -436,7 +438,7 @@ class TrackDetailScreenTest {
     val endTime = Date(1640995200000L + 1800000L) // 30分後
 
     val track = TrackView(
-      id = 1L,
+      id = uuid(1),
       startTime = startTime,
       endTime = endTime,
       isActive = false,
@@ -484,9 +486,9 @@ class TrackDetailScreenTest {
 
   @Test
   fun trackDetailScreen_editButton_opensDialogAndSaveTriggersCallback() {
-    val onEdit = mockk<(Long, String) -> Unit>(relaxed = true)
+    val onEdit = mockk<(Uuid, String) -> Unit>(relaxed = true)
     val track = createSampleTrack()
-    val stops = listOf(sampleStop(placeId = 9L, name = "旧名"))
+    val stops = listOf(sampleStop(placeId = uuid(9), name = "旧名"))
 
     composeTestRule.setContent {
       PathlyAndroidTheme {
@@ -509,14 +511,14 @@ class TrackDetailScreenTest {
     composeTestRule.onNodeWithTag("placeNameField").performTextReplacement("新名")
     composeTestRule.onNodeWithText("保存").performClick()
 
-    verify { onEdit(9L, "新名") }
+    verify { onEdit(uuid(9), "新名") }
   }
 
   @Test
   fun trackDetailScreen_deleteButton_immediatelyTriggersDeleteStops() {
-    val onDeleteStops = mockk<(List<Long>) -> Unit>(relaxed = true)
+    val onDeleteStops = mockk<(List<Uuid>) -> Unit>(relaxed = true)
     val track = createSampleTrack()
-    val stops = listOf(sampleStop(placeId = 9L, name = "テストカフェ"))
+    val stops = listOf(sampleStop(placeId = uuid(9), name = "テストカフェ"))
 
     composeTestRule.setContent {
       PathlyAndroidTheme {
@@ -534,7 +536,7 @@ class TrackDetailScreenTest {
     composeTestRule.onNodeWithContentDescription("操作").performClick()
     composeTestRule.onNodeWithText("削除").performClick()
 
-    verify { onDeleteStops(listOf(1L)) }
+    verify { onDeleteStops(listOf(uuid(1))) }
   }
 
   @Test
@@ -562,9 +564,9 @@ class TrackDetailScreenTest {
 
   @Test
   fun trackDetailScreen_longPressStop_entersSelectionAndBatchDeleteTriggersCallback() {
-    val onDeleteStops = mockk<(List<Long>) -> Unit>(relaxed = true)
+    val onDeleteStops = mockk<(List<Uuid>) -> Unit>(relaxed = true)
     val track = createSampleTrack()
-    val stops = listOf(sampleStop(placeId = 9L, name = "テストカフェ"))
+    val stops = listOf(sampleStop(placeId = uuid(9), name = "テストカフェ"))
 
     composeTestRule.setContent {
       PathlyAndroidTheme {
@@ -585,23 +587,23 @@ class TrackDetailScreenTest {
     // 選択バーの「削除」で即座に一括削除コールバック（確認ダイアログなし）。
     composeTestRule.onNodeWithText("削除").performClick()
 
-    verify { onDeleteStops(listOf(1L)) }
+    verify { onDeleteStops(listOf(uuid(1))) }
   }
 
   @Test
   fun trackDetailScreen_stopWishlistFlag_showsStateByPlaceAndTogglesByPlaceId() {
-    val onToggle = mockk<(Long) -> Unit>(relaxed = true)
+    val onToggle = mockk<(Uuid) -> Unit>(relaxed = true)
     val track = createSampleTrack()
     // 動物園（place 9）に 2 回、売店（place 10）に 1 回。行きたいに入っているのは動物園だけ。
     val stops = listOf(
-      sampleStop(id = 1L, placeId = 9L, name = "動物園"),
-      sampleStop(id = 2L, placeId = 10L, name = "売店"),
-      sampleStop(id = 3L, placeId = 9L, name = "動物園"),
+      sampleStop(id = uuid(1), placeId = uuid(9), name = "動物園"),
+      sampleStop(id = uuid(2), placeId = uuid(10), name = "売店"),
+      sampleStop(id = uuid(3), placeId = uuid(9), name = "動物園"),
     )
     var registered by mutableStateOf(
       listOf(
-        RegisteredPlace(placeId = 9L, name = "動物園", latitude = 35.0, longitude = 139.0, isWishlisted = true),
-        RegisteredPlace(placeId = 10L, name = "売店", latitude = 35.0, longitude = 139.0),
+        RegisteredPlace(placeId = uuid(9), name = "動物園", latitude = 35.0, longitude = 139.0, isWishlisted = true),
+        RegisteredPlace(placeId = uuid(10), name = "売店", latitude = 35.0, longitude = 139.0),
       ),
     )
 
@@ -624,7 +626,7 @@ class TrackDetailScreenTest {
 
     // ワンタップで、その立ち寄りの場所の id を渡す。
     composeTestRule.onNodeWithContentDescription("行きたいに入れる").performClick()
-    verify { onToggle(10L) }
+    verify { onToggle(uuid(10)) }
 
     // DB の変化（登録済みの場所の一覧が流れ直す）で、旗の見た目が変わる。
     registered = registered.map { it.copy(isWishlisted = true) }
@@ -635,7 +637,7 @@ class TrackDetailScreenTest {
   @Test
   fun trackDetailScreen_stopWishlistFlag_hiddenInSelectionMode() {
     val track = createSampleTrack()
-    val stops = listOf(sampleStop(id = 1L, placeId = 9L, name = "動物園"))
+    val stops = listOf(sampleStop(id = uuid(1), placeId = uuid(9), name = "動物園"))
 
     composeTestRule.setContent {
       PathlyAndroidTheme {
@@ -650,12 +652,12 @@ class TrackDetailScreenTest {
 
   @Test
   fun trackDetailScreen_selectSamePlaceStops_mergeTriggersCallback() {
-    val onMergeStops = mockk<(List<Long>) -> Unit>(relaxed = true)
+    val onMergeStops = mockk<(List<Uuid>) -> Unit>(relaxed = true)
     val track = createSampleTrack()
     // 同じ場所（place 9）への2件。広い敷地で1回の外出に複数付いたのを想定。
     val stops = listOf(
-      sampleStop(id = 1L, placeId = 9L, name = "動物園"),
-      sampleStop(id = 2L, placeId = 9L, name = "動物園"),
+      sampleStop(id = uuid(1), placeId = uuid(9), name = "動物園"),
+      sampleStop(id = uuid(2), placeId = uuid(9), name = "動物園"),
     )
 
     composeTestRule.setContent {
@@ -676,7 +678,7 @@ class TrackDetailScreenTest {
     composeTestRule.onNodeWithText("2件選択中").assertIsDisplayed()
     composeTestRule.onNodeWithText("まとめる").performClick()
 
-    verify { onMergeStops(listOf(1L, 2L)) }
+    verify { onMergeStops(listOf(uuid(1), uuid(2))) }
   }
 
   @Test
@@ -684,8 +686,8 @@ class TrackDetailScreenTest {
     val track = createSampleTrack()
     // 場所が違う2件は、どれが正か決められないのでまとめさせない（→ adr/0024）。
     val stops = listOf(
-      sampleStop(id = 1L, placeId = 9L, name = "動物園"),
-      sampleStop(id = 2L, placeId = 10L, name = "売店"),
+      sampleStop(id = uuid(1), placeId = uuid(9), name = "動物園"),
+      sampleStop(id = uuid(2), placeId = uuid(10), name = "売店"),
     )
 
     composeTestRule.setContent {
@@ -706,9 +708,9 @@ class TrackDetailScreenTest {
 
   @Test
   fun trackDetailScreen_editStopDuration_savesRangeFromTrackPoints() {
-    val onUpdateStopDuration = mockk<(Long, Date, Date) -> Unit>(relaxed = true)
+    val onUpdateStopDuration = mockk<(Uuid, Date, Date) -> Unit>(relaxed = true)
     val track = createSampleTrack()
-    val stops = listOf(sampleStop(placeId = 9L, name = "テストカフェ"))
+    val stops = listOf(sampleStop(placeId = uuid(9), name = "テストカフェ"))
 
     composeTestRule.setContent {
       PathlyAndroidTheme {
@@ -728,7 +730,7 @@ class TrackDetailScreenTest {
 
     // 触らずに保存すれば、保存済みの時刻に最も近い軌跡点の時刻がそのまま渡る。
     val points = track.smoothedPoints
-    verify { onUpdateStopDuration(1L, points.first().timestamp, points.last().timestamp) }
+    verify { onUpdateStopDuration(uuid(1), points.first().timestamp, points.last().timestamp) }
   }
 
   @Test
@@ -1028,7 +1030,7 @@ class TrackDetailScreenTest {
           track = track,
           onBackClick = mockOnBackClick,
           mapContent = {},
-          sameFacility = SameFacilityReview(pending = listOf(SameFacilityPending(placeId = 9L, placeName = "動物園", other = SameFacilityPlace(placeId = 10L, name = "動物園"))), onOpen = onOpen),
+          sameFacility = SameFacilityReview(pending = listOf(SameFacilityPending(placeId = uuid(9), placeName = "動物園", other = SameFacilityPlace(placeId = uuid(10), name = "動物園"))), onOpen = onOpen),
         )
       }
     }
@@ -1039,9 +1041,9 @@ class TrackDetailScreenTest {
   }
 
   private fun sampleStop(
-    placeId: Long = 1L,
+    placeId: Uuid = uuid(1),
     name: String? = null,
-    id: Long = 1L,
+    id: Uuid = uuid(1),
   ): StopView {
     val place = PlaceView(
       id = placeId,
@@ -1059,14 +1061,14 @@ class TrackDetailScreenTest {
     return StopView(
       id = id,
       place = place,
-      trackId = 123L,
+      trackId = uuid(123),
       arrivalTime = Date(1640995200000L),
       departureTime = Date(1640995200000L + 300000L),
     )
   }
 
   private fun createSampleTrack(
-    id: Long = 123L,
+    id: Uuid = uuid(123),
     isActive: Boolean = false,
   ): TrackView {
     val startTime = Date(1640995200000L)
@@ -1084,7 +1086,7 @@ class TrackDetailScreenTest {
   private fun createSamplePoints(count: Int): List<GpsPoint> = (1..count).map { index ->
     GpsPoint(
       id = index.toLong(),
-      trackId = 1L,
+      trackId = uuid(1),
       latitude = 35.6762 + (index * 0.001),
       longitude = 139.6503 + (index * 0.001),
       altitude = null,

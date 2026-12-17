@@ -11,6 +11,7 @@ import com.pathly.domain.shared.UnitOfWork
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.emptyFlow
 import java.time.Instant
+import kotlin.uuid.Uuid
 
 /**
  * テスト用の記録中の集約の Repository（メモリ）。保存した姿を写しで持ち、読むたびに新しい写しを返す（読んだ集約を直しても保存するまで変わらない）。
@@ -23,7 +24,7 @@ class FakeRecordingRepository : RecordingRepository {
     private set
 
   /** 今の姿（テストの確かめ用）。 */
-  operator fun get(id: Long): Recording? = stored[TrackId(id)]?.copy()
+  operator fun get(id: Uuid): Recording? = stored[TrackId(id)]?.copy()
 
   /** 全部の記録中の集約。 */
   val all: List<Recording> get() = stored.values.map { it.copy() }
@@ -34,7 +35,7 @@ class FakeRecordingRepository : RecordingRepository {
   }
 
   /** [trackId] の記録中の滞在が [placeId] の場所を使っている形で置く（場所を消す・まとめるテストの前提）。 */
-  fun holding(trackId: Long, placeId: Long) {
+  fun holding(trackId: Uuid, placeId: Uuid) {
     put(
       Recording(
         TrackId(trackId),
@@ -60,10 +61,9 @@ class FakeRecordingRepository : RecordingRepository {
 
   override fun copyOf(aggregate: Recording): Recording = aggregate.copy()
 
-  override suspend fun save(aggregate: Recording, stored: Recording?, access: UnitOfWork.Access): TrackId {
+  override suspend fun save(aggregate: Recording, stored: Recording?, access: UnitOfWork.Access) {
     saveCount++
     this.stored[aggregate.id] = aggregate.copy()
-    return aggregate.id
   }
 
   override suspend fun delete(id: TrackId, access: UnitOfWork.Access) {

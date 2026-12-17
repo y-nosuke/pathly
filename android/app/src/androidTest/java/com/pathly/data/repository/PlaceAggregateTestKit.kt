@@ -44,6 +44,7 @@ import java.time.Clock
 import java.time.Instant
 import java.time.ZoneId
 import java.time.ZoneOffset
+import kotlin.uuid.Uuid
 
 /**
  * 本物の Room で場所・経路・計画・記録中の集約の道（Unit of Work・集約の Repository・ポリシー）を組むためのテストの道具。
@@ -141,30 +142,30 @@ class PlaceAggregateTestKit(
 class PlanTestWindow(private val queries: PlanQueries, val edit: PlanEditUseCase) : PlanQueries by queries {
   private var lastDeletion: UndoToken? = null
 
-  suspend fun savePlan(detail: PlanDetail, draftId: Long?, unlinkTrackIds: Set<Long> = emptySet(), linkTrackIds: Set<Long> = emptySet()): Long = edit.savePlan(detail, draftId, unlinkTrackIds, linkTrackIds)
+  suspend fun savePlan(detail: PlanDetail, draftId: Uuid?, unlinkTrackIds: Set<Uuid> = emptySet(), linkTrackIds: Set<Uuid> = emptySet()): Uuid = edit.savePlan(detail, draftId, unlinkTrackIds, linkTrackIds)
 
-  suspend fun saveDraft(draftId: Long?, detail: PlanDetail, unlinkTrackIds: Set<Long> = emptySet(), linkTrackIds: Set<Long> = emptySet()): Long = edit.saveDraft(draftId, detail, unlinkTrackIds, linkTrackIds)
+  suspend fun saveDraft(draftId: Uuid?, detail: PlanDetail, unlinkTrackIds: Set<Uuid> = emptySet(), linkTrackIds: Set<Uuid> = emptySet()): Uuid = edit.saveDraft(draftId, detail, unlinkTrackIds, linkTrackIds)
 
-  suspend fun deleteDraft(draftId: Long) = edit.deleteDraft(draftId)
+  suspend fun deleteDraft(draftId: Uuid) = edit.deleteDraft(draftId)
 
-  suspend fun deletePlan(planId: Long) {
+  suspend fun deletePlan(planId: Uuid) {
     lastDeletion = edit.deletePlan(planId)
   }
 
   suspend fun undoDeletePlan(): Boolean = lastDeletion?.let { edit.undoDeletePlan(it) } ?: false
 
-  suspend fun linkTrack(planId: Long, trackId: Long, source: PlanTrackSource) = edit.linkTrack(planId, trackId, source)
+  suspend fun linkTrack(planId: Uuid, trackId: Uuid, source: PlanTrackSource) = edit.linkTrack(planId, trackId, source)
 
   /** 計画の詳細で外して保存する（外すのは保存で入る）。 */
-  suspend fun unlinkTrack(planId: Long, trackId: Long) {
+  suspend fun unlinkTrack(planId: Uuid, trackId: Uuid) {
     edit.savePlan(checkNotNull(queries.loadPlan(planId)), null, unlinkTrackIds = setOf(trackId))
   }
 
-  suspend fun setPlanStatus(planId: Long, status: PlanStatus) = edit.setStatus(planId, status)
+  suspend fun setPlanStatus(planId: Uuid, status: PlanStatus) = edit.setStatus(planId, status)
 
-  suspend fun undoPlanStatus(planId: Long) = edit.undoStatus(planId)
+  suspend fun undoPlanStatus(planId: Uuid) = edit.undoStatus(planId)
 
-  suspend fun turnOffCompletionPrompt(planId: Long) = edit.answerCompletion(planId, complete = false, stopAsking = true)
+  suspend fun turnOffCompletionPrompt(planId: Uuid) = edit.answerCompletion(planId, complete = false, stopAsking = true)
 }
 
 /** テストで時刻を進められる時計。 */

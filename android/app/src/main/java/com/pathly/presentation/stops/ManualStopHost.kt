@@ -18,6 +18,7 @@ import com.pathly.presentation.places.PlaceEditUi
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import java.util.Date
+import kotlin.uuid.Uuid
 
 /**
  * 立ち寄りを手で足す・付け直す UI が使う操作と状態。実体は [ManualStopActions]（各画面の ViewModel が持つ）。
@@ -48,10 +49,10 @@ interface ManualStopUi {
   fun dismissNearbyStopPrompt()
 
   /** 既存の場所にこの訪問を紐付ける（新規の場所を作らない）。 */
-  fun addManualStopForPlace(placeId: Long, arrivalTime: Date, departureTime: Date)
+  fun addManualStopForPlace(placeId: Uuid, arrivalTime: Date, departureTime: Date)
 
   /** 誤検知の訂正: この訪問だけを、選んだ候補／手入力名の場所へ付け替える。 */
-  fun reassignStop(stopId: Long, chosen: PlaceSearchResult?, customName: String?)
+  fun reassignStop(stopId: Uuid, chosen: PlaceSearchResult?, customName: String?)
 
   /** 「今ここを立ち寄り」: その場で立ち寄り中にする（すでに立ち寄り中なら場所だけ選び直す → ManualStopActions.startStopHere）。 */
   fun startStopHere(anchorLatitude: Double, anchorLongitude: Double, input: ManualStopInput)
@@ -74,8 +75,8 @@ interface ManualStopUi {
     override fun confirmNearbyStopLink() = Unit
     override fun confirmNearbyStopNew() = Unit
     override fun dismissNearbyStopPrompt() = Unit
-    override fun addManualStopForPlace(placeId: Long, arrivalTime: Date, departureTime: Date) = Unit
-    override fun reassignStop(stopId: Long, chosen: PlaceSearchResult?, customName: String?) = Unit
+    override fun addManualStopForPlace(placeId: Uuid, arrivalTime: Date, departureTime: Date) = Unit
+    override fun reassignStop(stopId: Uuid, chosen: PlaceSearchResult?, customName: String?) = Unit
     override fun startStopHere(anchorLatitude: Double, anchorLongitude: Double, input: ManualStopInput) = Unit
   }
 }

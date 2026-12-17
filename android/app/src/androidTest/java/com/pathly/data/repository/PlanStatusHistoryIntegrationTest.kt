@@ -17,8 +17,10 @@ import com.pathly.domain.query.withDates
 import com.pathly.domain.query.withPlacesAdded
 import com.pathly.domain.query.withTitleAndNote
 import com.pathly.domain.shared.TrackId
+import com.pathly.domain.shared.newUuid
 import com.pathly.domain.usecase.RecordingUseCase
 import com.pathly.domain.usecase.TrackEditUseCase
+import com.pathly.testing.uuid
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.runTest
@@ -32,6 +34,7 @@ import org.junit.runner.RunWith
 import java.time.LocalDate
 import java.time.ZoneId
 import java.util.Date
+import kotlin.uuid.Uuid
 
 /** 計画の状態の求め直しと変更の履歴を Room の実 DB で通す（→ docs/specs/plans.md の「計画の状態」「変更の履歴」・adr/0054）。 */
 @RunWith(AndroidJUnit4::class)
@@ -172,7 +175,7 @@ class PlanStatusHistoryIntegrationTest {
   @Test
   fun everySave_withChangedContent_addsAVersion_withPlaceNamesAndCoordinates() = runTest {
     val a = insertPlace("鶴岡八幡宮")
-    val planId = plans.savePlan(newPlanDetail("鎌倉").withPlacesAdded(1, listOf(place(a))) { nextId-- }, null)
+    val planId = plans.savePlan(newPlanDetail("鎌倉").withPlacesAdded(1, listOf(place(a))) { uuid(nextId--) }, null)
     var versions = database.planDao().getVersions(planId)
     assertEquals("最初の保存で最初の版", 1, versions.size)
     assertNull("保存の版は理由なし", versions.single().reason)
@@ -198,7 +201,7 @@ class PlanStatusHistoryIntegrationTest {
   @Test
   fun loadHistory_readsVersionsWithTheirPlaceNames_andStatusChanges() = runTest {
     val a = insertPlace("鶴岡八幡宮")
-    val planId = plans.savePlan(newPlanDetail("鎌倉").withPlacesAdded(1, listOf(place(a))) { nextId-- }, null)
+    val planId = plans.savePlan(newPlanDetail("鎌倉").withPlacesAdded(1, listOf(place(a))) { uuid(nextId--) }, null)
     // 後で場所の名前を直しても、版はその時の名前で読む（→ docs/specs/plans.md の「版を見る」）。
     database.placeDao().update(database.placeDao().getById(a)!!.copy(name = "八幡宮"))
     plans.savePlan(plans.loadPlan(planId)!!.withTitleAndNote("鎌倉散歩", null), null)
@@ -211,7 +214,7 @@ class PlanStatusHistoryIntegrationTest {
     assertEquals("八幡宮", log.versions.last().detail!!.items.single().place!!.name)
     assertEquals(PlanStatus.CANCELLED, log.statusChanges.single().status)
     assertEquals(PlanStatusReason.MANUAL, log.statusChanges.single().reason)
-    assertTrue("無い計画は空", plans.loadHistory(planId + 100).versions.isEmpty())
+    assertTrue("無い計画は空", plans.loadHistory(newUuid()).versions.isEmpty())
   }
 
   @Test
@@ -261,22 +264,18 @@ class PlanStatusHistoryIntegrationTest {
     clock.now = instant
   }
 
-  private suspend fun statusOf(planId: Long): PlanStatus = PlanStatus.of(database.planDao().getPlan(planId)!!.status)
+  private suspend fun statusOf(planId: Uuid): PlanStatus = PlanStatus.of(database.planDao().getPlan(planId)!!.status)
 
-  private suspend fun changes(planId: Long) = database.planDao().getStatusChanges(planId).map { it.status to it.reason }
+  private suspend fun changes(planId: Uuid) = database.planDao().getStatusChanges(planId).map { it.status to it.reason }
 
-  private suspend fun summaryOf(planId: Long) = plans.observePlans().first().single { it.plan.id == planId }
+  private suspend fun summaryOf(planId: Uuid) = plans.observePlans().first().single { it.plan.id == planId }
 
-  private suspend fun insertTrack(day: LocalDate, active: Boolean = false): Long {
+  private suspend fun insertTrack(day: LocalDate, active: Boolean = false): Uuid {
     val start = Date.from(day.atTime(10, 0).atZone(zone).toInstant())
-    return database.gpsTrackDao().insertTrack(
-      GpsTrackEntity(startTime = start, endTime = if (active) null else Date(start.time + 3_600_000), isActive = active, createdAt = start, updatedAt = start),
-    )
+    return GpsTrackEntity(startTime = start, endTime = if (active) null else Date(start.time + 3_600_000), isActive = active, createdAt = start, updatedAt = start).also { database.gpsTrackDao().insertTrack(it) }.id
   }
 
-  private suspend fun place(placeId: Long) = plans.observePlanPlaces().first()[placeId]!!
+  private suspend fun place(placeId: Uuid) = plans.observePlanPlaces().first()[placeId]!!
 
-  private suspend fun insertPlace(name: String): Long = database.placeAggregateDao().insertPlace(
-    PlaceEntity(name = name, latitude = 35.0, longitude = 135.0, source = PlaceSource.USER.name, createdAt = Date(0), updatedAt = Date(0)),
-  )
+  private suspend fun insertPlace(name: String): Uuid = PlaceEntity(name = name, latitude = 35.0, longitude = 135.0, source = PlaceSource.USER.name, createdAt = Date(0), updatedAt = Date(0)).also { database.placeAggregateDao().insertPlace(it) }.id
 }

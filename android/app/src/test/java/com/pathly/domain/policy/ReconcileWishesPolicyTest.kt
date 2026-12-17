@@ -13,6 +13,7 @@ import com.pathly.domain.shared.PlaceId
 import com.pathly.domain.shared.StopId
 import com.pathly.domain.shared.testUnitOfWork
 import com.pathly.domain.track.StopsChanged
+import com.pathly.testing.uuid
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
@@ -39,41 +40,41 @@ class ReconcileWishesPolicyTest {
 
   @Test
   fun `立ち寄りが変わったイベントを受け持つ`() {
-    assertTrue(policy.handles(StopsChanged(setOf(PlaceId(1L)))))
+    assertTrue(policy.handles(StopsChanged(setOf(PlaceId(uuid(1))))))
   }
 
   @Test
   fun `変わった場所の立ち寄りの事実で行きたいを終え_変わった場所だけ保存する`() = runTest {
-    places.put(testPlace(1L, wish = Wish(5L, Priority.HIGH, wishedAt, wishedAt)))
-    places.put(testPlace(2L, wish = Wish(6L, Priority.LOW, wishedAt, wishedAt)))
-    stops.stops[PlaceId(1L)] = PlaceStops(listOf(StopFact(StopId(10L), afterWish)))
+    places.put(testPlace(uuid(1), wish = Wish(uuid(5), Priority.HIGH, wishedAt, wishedAt)))
+    places.put(testPlace(uuid(2), wish = Wish(uuid(6), Priority.LOW, wishedAt, wishedAt)))
+    stops.stops[PlaceId(uuid(1))] = PlaceStops(listOf(StopFact(StopId(uuid(10)), afterWish)))
 
-    val changed = unitOfWork.run { policy.reconcile(listOf(PlaceId(1L), PlaceId(2L)), this) }
+    val changed = unitOfWork.run { policy.reconcile(listOf(PlaceId(uuid(1)), PlaceId(uuid(2))), this) }
 
     assertEquals(1, changed)
-    assertNull(places[1L]?.wish)
-    assertEquals(StopId(10L), places[1L]?.fulfillments?.single()?.stopId)
+    assertNull(places[uuid(1)]?.wish)
+    assertEquals(StopId(uuid(10)), places[uuid(1)]?.fulfillments?.single()?.stopId)
     // 立ち寄りの無い場所 2 は変わらないので保存しない。
-    assertEquals(6L, places[2L]?.wish?.rowId)
+    assertEquals(uuid(6), places[uuid(2)]?.wish?.rowId)
     assertEquals(1, places.saveCount)
   }
 
   @Test
   fun `イベントで受けても同じく見直す`() = runTest {
     places.put(
-      testPlace(1L, fulfillments = listOf(WishFulfillment(3L, Priority.LOW, wishedAt, afterWish, WishFulfillmentSource.STOP, StopId(10L)))),
+      testPlace(uuid(1), fulfillments = listOf(WishFulfillment(uuid(3), Priority.LOW, wishedAt, afterWish, WishFulfillmentSource.STOP, StopId(uuid(10))))),
     )
 
-    unitOfWork.run { policy.on(StopsChanged(setOf(PlaceId(1L))), this) }
+    unitOfWork.run { policy.on(StopsChanged(setOf(PlaceId(uuid(1)))), this) }
 
     // 終わらせた立ち寄りが無くなったので行きたいに戻る（→ adr/0065）。
-    assertEquals(wishedAt, places[1L]?.wish?.wishedAt)
-    assertTrue(places[1L]!!.fulfillments.isEmpty())
+    assertEquals(wishedAt, places[uuid(1)]?.wish?.wishedAt)
+    assertTrue(places[uuid(1)]!!.fulfillments.isEmpty())
   }
 
   @Test
   fun `場所が無い・空なら何もしない`() = runTest {
-    assertEquals(0, unitOfWork.run { policy.reconcile(listOf(PlaceId(9L)), this) })
+    assertEquals(0, unitOfWork.run { policy.reconcile(listOf(PlaceId(uuid(9))), this) })
     assertEquals(0, unitOfWork.run { policy.reconcile(emptyList(), this) })
     assertEquals(0, places.saveCount)
   }

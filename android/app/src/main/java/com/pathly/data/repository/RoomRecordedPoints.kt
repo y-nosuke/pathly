@@ -10,6 +10,7 @@ import com.pathly.domain.shared.TrackId
 import java.time.Instant
 import javax.inject.Inject
 import javax.inject.Singleton
+import kotlin.uuid.Uuid
 
 /** [RecordedPoints] の実装（Room の `gps_points`・`smoothed_points`。どちらも書き足すだけ）。 */
 @Singleton
@@ -52,7 +53,7 @@ private fun List<GpsPoint>.toSmoothedRows(trackId: TrackId, firstSeq: Int): List
   )
 }
 
-private fun GpsPoint.toEntity(trackId: Long): GpsPointEntity = GpsPointEntity(
+private fun GpsPoint.toEntity(trackId: Uuid): GpsPointEntity = GpsPointEntity(
   trackId = trackId,
   latitude = latitude,
   longitude = longitude,

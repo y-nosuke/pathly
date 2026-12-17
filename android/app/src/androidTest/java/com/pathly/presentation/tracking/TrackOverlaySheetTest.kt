@@ -14,12 +14,15 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollToNode
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.pathly.domain.query.TrackView
+import com.pathly.testing.n
+import com.pathly.testing.uuid
 import com.pathly.ui.theme.PathlyAndroidTheme
 import org.junit.Assert.assertEquals
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import java.util.Date
+import kotlin.uuid.Uuid
 
 /** 記録画面の下のシートの「履歴」のタブ（この範囲の経路の一覧。選ぶ・上限・範囲の外の経路・探し直す）。 */
 @RunWith(AndroidJUnit4::class)
@@ -28,10 +31,10 @@ class TrackOverlaySheetTest {
   @get:Rule
   val composeTestRule = createComposeRule()
 
-  private fun track(id: Long, name: String) = TrackView(
+  private fun track(id: Uuid, name: String) = TrackView(
     id = id,
-    startTime = Date(1_700_000_000_000L + id * 86_400_000L),
-    endTime = Date(1_700_000_000_000L + id * 86_400_000L + 3_600_000L),
+    startTime = Date(1_700_000_000_000L + id.n * 86_400_000L),
+    endTime = Date(1_700_000_000_000L + id.n * 86_400_000L + 3_600_000L),
     isActive = false,
     name = name,
     storedDistanceMeters = 1234.0,
@@ -57,7 +60,7 @@ class TrackOverlaySheetTest {
 
   @Test
   fun listsTracksInRange_andTogglesOnTap() {
-    val a = track(1, "海沿いの散歩")
+    val a = track(uuid(1), "海沿いの散歩")
     var toggled: TrackView? = null
     show(TrackOverlayState(hasSearched = true, inRange = listOf(a)), onToggle = { toggled = it })
 
@@ -75,20 +78,20 @@ class TrackOverlaySheetTest {
 
   @Test
   fun atLimit_unselectedRowsAreDisabled_butSelectedCanBeRemoved() {
-    val tracks = (1L..9L).map { track(it, "経路$it") }
+    val tracks = (1L..9L).map { track(uuid(it), "経路$it") }
     val selected = tracks.take(TRACK_OVERLAY_MAX).mapIndexed { i, t -> OverlayTrack(t, i) }
     show(TrackOverlayState(hasSearched = true, inRange = tracks, selected = selected))
 
     composeTestRule.onNodeWithText("地図に重ねる経路を選ぶ（8 / 8 本）").assertIsDisplayed()
-    composeTestRule.onNodeWithTag("trackOverlayRow-1").assertIsEnabled()
-    composeTestRule.onNodeWithTag("trackOverlayList").performScrollToNode(hasTestTag("trackOverlayRow-9"))
-    composeTestRule.onNodeWithTag("trackOverlayRow-9").assertIsNotEnabled()
+    composeTestRule.onNodeWithTag("trackOverlayRow-${uuid(1)}").assertIsEnabled()
+    composeTestRule.onNodeWithTag("trackOverlayList").performScrollToNode(hasTestTag("trackOverlayRow-${uuid(9)}"))
+    composeTestRule.onNodeWithTag("trackOverlayRow-${uuid(9)}").assertIsNotEnabled()
   }
 
   @Test
   fun selectedOutsideRange_isListedSeparately() {
-    val inside = track(1, "範囲の中の経路")
-    val outside = track(2, "前に重ねた経路")
+    val inside = track(uuid(1), "範囲の中の経路")
+    val outside = track(uuid(2), "前に重ねた経路")
     show(
       TrackOverlayState(
         hasSearched = true,

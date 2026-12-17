@@ -16,6 +16,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
 import javax.inject.Inject
+import kotlin.uuid.Uuid
 
 /**
  * 結び付いた経路の記録を止めたとき、計画を完了にするか聞く（→ docs/specs/plans.md の「完了にするか聞く」）。
@@ -36,7 +37,7 @@ class PlanCompletePromptViewModel @Inject constructor(
    * 記録サービスで [trackId] の記録を止めた。記録を終える操作の結果（確定して経路を閉じた後に返る）を待ち、
    * 結び付いた計画が聞く条件に当たっていれば聞く（完了は自動では付かないので、最後の日の後に止めても聞く → adr/0060）。
    */
-  fun onTrackingStopped(trackId: Long) {
+  fun onTrackingStopped(trackId: Uuid) {
     viewModelScope.launch {
       try {
         val finished = withTimeoutOrNull(FINISH_WAIT_MILLIS) {

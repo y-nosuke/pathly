@@ -19,10 +19,12 @@ import com.pathly.domain.shared.PlanDraftId
 import com.pathly.domain.shared.PlanId
 import com.pathly.domain.shared.TrackId
 import com.pathly.domain.shared.UnitOfWork
+import com.pathly.domain.shared.newUuid
 import java.time.LocalDate
 import java.util.Date
 import javax.inject.Inject
 import javax.inject.Singleton
+import kotlin.uuid.Uuid
 
 /**
  * 計画の集約の Repository の実装（Room の `plans`・`plan_items`・`plan_tracks` → docs/designs/domain-model.md の「計画」）。
@@ -54,22 +56,17 @@ class RoomPlanRepository @Inject constructor(
     Plan(id, content, status, statusChangedAt, completionPromptOff, tracks, createdAt, updatedAt)
   }
 
-  override suspend fun save(aggregate: Plan, stored: Plan?, access: UnitOfWork.Access): PlanId {
-    val planId = when {
-      // 新しい計画。
-      aggregate.id == null -> dao.insertPlan(aggregate.toEntity(id = 0))
+  override suspend fun save(aggregate: Plan, stored: Plan?, access: UnitOfWork.Access) {
+    val planId = aggregate.id.value
+    val entity = aggregate.toEntity(planId)
+    when {
+      // 新しい計画か、取り消しで消した計画を戻す（元の id のまま）。
+      stored == null -> dao.insertPlan(entity)
 
-      // 取り消しで消した計画を戻す（元の id のまま）。
-      stored == null -> dao.insertPlan(aggregate.toEntity(aggregate.id.value))
-
-      else -> aggregate.id.value.also { id ->
-        val entity = aggregate.toEntity(id)
-        if (stored.toEntity(id) != entity) dao.updatePlan(entity)
-      }
+      stored.toEntity(planId) != entity -> dao.updatePlan(entity)
     }
     saveItems(planId, aggregate.content.items, stored?.content?.items.orEmpty())
     saveTracks(planId, aggregate.tracks, stored?.tracks.orEmpty())
-    return PlanId(planId)
   }
 
   override suspend fun delete(id: PlanId, access: UnitOfWork.Access) {
@@ -77,20 +74,19 @@ class RoomPlanRepository @Inject constructor(
     dao.deletePlan(id.value)
   }
 
-  private suspend fun saveItems(planId: Long, now: List<PlanItem>, stored: List<PlanItem>) {
-    // DB の姿の行には必ず id がある。
-    val storedById = stored.associateBy { checkNotNull(it.id) }
-    val kept = now.mapNotNull { it.id }.toSet()
+  private suspend fun saveItems(planId: Uuid, now: List<PlanItem>, stored: List<PlanItem>) {
+    val storedById = stored.associateBy { it.id }
+    val kept = now.mapTo(HashSet()) { it.id }
     val removed = storedById.keys.filter { it !in kept }
     if (removed.isNotEmpty()) dao.deleteItems(removed)
-    val changed = now.filter { it.id != null && it.id in storedById && it != storedById[it.id] }
+    val changed = now.filter { it.id in storedById && it != storedById[it.id] }
     if (changed.isNotEmpty()) dao.updateItems(changed.map { it.toEntity(planId) })
-    // 行の id が無い（足した行）か、DB に無い id（取り消しで戻す行）なら入れる。
-    val added = now.filter { it.id == null || it.id !in storedById }
+    // DB に無い id（足した行・取り消しで戻す行）なら入れる。
+    val added = now.filter { it.id !in storedById }
     if (added.isNotEmpty()) dao.insertItems(added.map { it.toEntity(planId) })
   }
 
-  private suspend fun saveTracks(planId: Long, now: List<PlanTrack>, stored: List<PlanTrack>) {
+  private suspend fun saveTracks(planId: Uuid, now: List<PlanTrack>, stored: List<PlanTrack>) {
     val storedById = stored.associateBy { it.trackId }
     val nowById = now.associateBy { it.trackId }
     val removed = storedById.keys.filter { it !in nowById }
@@ -120,7 +116,7 @@ class RoomPlanRepository @Inject constructor(
 
   private fun PlanItemEntity.toItem(): PlanItem = PlanItem(id, dayIndex, position, placeId?.let(::PlaceId), title, note, plannedTime, stayMinutes)
 
-  private fun Plan.toEntity(id: Long): PlanEntity = PlanEntity(
+  private fun Plan.toEntity(id: Uuid): PlanEntity = PlanEntity(
     id = id,
     title = content.title,
     note = content.note,
@@ -133,8 +129,8 @@ class RoomPlanRepository @Inject constructor(
     completionPromptOff = completionPromptOff,
   )
 
-  private fun PlanItem.toEntity(planId: Long): PlanItemEntity = PlanItemEntity(
-    id = id ?: 0,
+  private fun PlanItem.toEntity(planId: Uuid): PlanItemEntity = PlanItemEntity(
+    id = id,
     planId = planId,
     dayIndex = dayIndex,
     position = position,
@@ -145,7 +141,7 @@ class RoomPlanRepository @Inject constructor(
     stayMinutes = stayMinutes,
   )
 
-  private fun PlanTrack.toEntity(planId: Long): PlanTrackEntity = PlanTrackEntity(trackId = trackId.value, planId = planId, source = source.name)
+  private fun PlanTrack.toEntity(planId: Uuid): PlanTrackEntity = PlanTrackEntity(trackId = trackId.value, planId = planId, source = source.name)
 }
 
 /** 知らない値（先の版の書き出しなど）は手の結び付きとして扱う（日付を変えても外さない）。 */
@@ -173,15 +169,9 @@ class RoomPlanDraftRepository @Inject constructor(
     PlanDraft(id, planId, content, unlinkTrackIds, linkTrackIds, updatedAt)
   }
 
-  override suspend fun save(aggregate: PlanDraft, stored: PlanDraft?, access: UnitOfWork.Access): PlanDraftId {
-    val id = aggregate.id
-    return PlanDraftId(
-      when {
-        id == null -> dao.insertDraft(aggregate.toEntity(0))
-        stored == null -> dao.insertDraft(aggregate.toEntity(id.value))
-        else -> id.value.also { dao.updateDraft(aggregate.toEntity(it)) }
-      },
-    )
+  override suspend fun save(aggregate: PlanDraft, stored: PlanDraft?, access: UnitOfWork.Access) {
+    val entity = aggregate.toEntity(aggregate.id.value)
+    if (stored == null) dao.insertDraft(entity) else dao.updateDraft(entity)
   }
 
   override suspend fun delete(id: PlanDraftId, access: UnitOfWork.Access) {
@@ -198,8 +188,9 @@ class RoomPlanDraftRepository @Inject constructor(
         note = content.note,
         startDate = content.startDate?.let { LocalDate.ofEpochDay(it) },
         dayCount = content.dayCount,
+        // 下書きは行の id を持たないので、読むたびに振る（保存すると計画の行は入れ直しになる。今までと同じ）。
         items = content.items.mapIndexed { index, item ->
-          PlanItem(null, item.dayIndex, index, item.placeId?.let(::PlaceId), item.title, item.note, item.plannedTime, item.stayMinutes)
+          PlanItem(newUuid(), item.dayIndex, index, item.placeId?.let(::PlaceId), item.title, item.note, item.plannedTime, item.stayMinutes)
         },
       ),
       unlinkTrackIds = content.unlinkTrackIds.mapTo(LinkedHashSet(), ::TrackId),
@@ -208,7 +199,7 @@ class RoomPlanDraftRepository @Inject constructor(
     )
   }
 
-  private fun PlanDraft.toEntity(id: Long): PlanDraftEntity = PlanDraftEntity(
+  private fun PlanDraft.toEntity(id: Uuid): PlanDraftEntity = PlanDraftEntity(
     id = id,
     planId = planId?.value,
     json = PlanDraftCodec.encode(

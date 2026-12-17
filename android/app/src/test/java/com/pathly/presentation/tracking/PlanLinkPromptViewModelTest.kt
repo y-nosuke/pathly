@@ -6,6 +6,8 @@ import com.pathly.domain.query.PlanView
 import com.pathly.domain.query.TrackQueries
 import com.pathly.domain.query.TrackView
 import com.pathly.domain.usecase.PlanEditUseCase
+import com.pathly.testing.n
+import com.pathly.testing.uuid
 import io.mockk.coEvery
 import io.mockk.coVerify
 import io.mockk.every
@@ -27,6 +29,7 @@ import org.junit.Before
 import org.junit.Test
 import java.time.LocalDate
 import java.util.Date
+import kotlin.uuid.Uuid
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class PlanLinkPromptViewModelTest {
@@ -49,11 +52,11 @@ class PlanLinkPromptViewModelTest {
     Dispatchers.resetMain()
   }
 
-  private fun plan(id: Long, start: LocalDate, days: Int = 1) = PlanView(id, "計画$id", null, start, days, Date(0), Date(0))
+  private fun plan(id: Uuid, start: LocalDate, days: Int = 1) = PlanView(id, "計画${id.n}", null, start, days, Date(0), Date(0))
 
   @Test
   fun asksAfterTheTrackIsCreated_andLinksOnlyTheChosenPlan() = runTest(testDispatcher) {
-    coEvery { planRepository.loadPlansOn(today) } returns listOf(plan(2, today), plan(1, today.minusDays(1), days = 3))
+    coEvery { planRepository.loadPlansOn(today) } returns listOf(plan(uuid(2), today), plan(uuid(1), today.minusDays(1), days = 3))
     val vm = PlanLinkPromptViewModel(planRepository, planEdit, trackQueries)
 
     vm.onTrackingStarted(today, startedAtMillis = 0L)
@@ -61,35 +64,35 @@ class PlanLinkPromptViewModelTest {
     runCurrent()
     assertNull("経路ができるまでは聞かない", vm.prompt.value)
 
-    activeTrack.value = TrackView(id = 40L, startTime = Date(0), endTime = null, isActive = true, createdAt = Date(0), updatedAt = Date(0))
+    activeTrack.value = TrackView(id = uuid(40), startTime = Date(0), endTime = null, isActive = true, createdAt = Date(0), updatedAt = Date(0))
     advanceUntilIdle()
     val prompt = vm.prompt.value!!
-    assertEquals(40L, prompt.trackId)
-    assertEquals("開始日の早い順", listOf(1L, 2L), prompt.plans.map { it.id })
-    assertEquals("最初の計画を選んだ状態", 1L, prompt.initialPlanId)
+    assertEquals(uuid(40), prompt.trackId)
+    assertEquals("開始日の早い順", listOf(uuid(1), uuid(2)), prompt.plans.map { it.id })
+    assertEquals("最初の計画を選んだ状態", uuid(1), prompt.initialPlanId)
     // 聞いている間はまだ結び付けない。
     coVerify(exactly = 0) { planEdit.linkTrack(any(), any(), any()) }
 
     // 選び直して「結び付ける」と、選んだ計画にだけ結び付く。
-    vm.choose(2L)
+    vm.choose(uuid(2))
     advanceUntilIdle()
     assertNull(vm.prompt.value)
-    coVerify(exactly = 1) { planEdit.linkTrack(2L, 40L, PlanTrackSource.START) }
-    coVerify(exactly = 0) { planEdit.linkTrack(1L, any(), any()) }
+    coVerify(exactly = 1) { planEdit.linkTrack(uuid(2), uuid(40), PlanTrackSource.START) }
+    coVerify(exactly = 0) { planEdit.linkTrack(uuid(1), any(), any()) }
   }
 
   @Test
   fun doesNotAsk_withoutTodaysPlans_orWhenTheTrackNeverStarts() = runTest(testDispatcher) {
     coEvery { planRepository.loadPlansOn(today) } returns emptyList()
     val vm = PlanLinkPromptViewModel(planRepository, planEdit, trackQueries)
-    activeTrack.value = TrackView(id = 40L, startTime = Date(0), endTime = null, isActive = true, createdAt = Date(0), updatedAt = Date(0))
+    activeTrack.value = TrackView(id = uuid(40), startTime = Date(0), endTime = null, isActive = true, createdAt = Date(0), updatedAt = Date(0))
     vm.onTrackingStarted(today, startedAtMillis = 0L)
     advanceUntilIdle()
     assertNull(vm.prompt.value)
 
     // 開始できなかった（経路ができない）ときは、待つのをやめて聞かない。
     activeTrack.value = null
-    coEvery { planRepository.loadPlansOn(today) } returns listOf(plan(1, today))
+    coEvery { planRepository.loadPlansOn(today) } returns listOf(plan(uuid(1), today))
     vm.onTrackingStarted(today, startedAtMillis = 0L)
     advanceTimeBy(20_000)
     advanceUntilIdle()
@@ -98,8 +101,8 @@ class PlanLinkPromptViewModelTest {
 
   @Test
   fun closing_doesNotLink() = runTest(testDispatcher) {
-    coEvery { planRepository.loadPlansOn(today) } returns listOf(plan(1, today))
-    activeTrack.value = TrackView(id = 40L, startTime = Date(0), endTime = null, isActive = true, createdAt = Date(0), updatedAt = Date(0))
+    coEvery { planRepository.loadPlansOn(today) } returns listOf(plan(uuid(1), today))
+    activeTrack.value = TrackView(id = uuid(40), startTime = Date(0), endTime = null, isActive = true, createdAt = Date(0), updatedAt = Date(0))
     val vm = PlanLinkPromptViewModel(planRepository, planEdit, trackQueries)
     vm.onTrackingStarted(today, startedAtMillis = 0L)
     advanceUntilIdle()
@@ -113,29 +116,29 @@ class PlanLinkPromptViewModelTest {
 
   @Test
   fun anActiveTrackFromBeforeTheStart_isNotLinked() = runTest(testDispatcher) {
-    coEvery { planRepository.loadPlansOn(today) } returns listOf(plan(1, today))
+    coEvery { planRepository.loadPlansOn(today) } returns listOf(plan(uuid(1), today))
     // 押す前から残っていた記録中の経路（開始が押した時刻より前）。
-    activeTrack.value = TrackView(id = 30L, startTime = Date(1_000L), endTime = null, isActive = true, createdAt = Date(0), updatedAt = Date(0))
+    activeTrack.value = TrackView(id = uuid(30), startTime = Date(1_000L), endTime = null, isActive = true, createdAt = Date(0), updatedAt = Date(0))
     val vm = PlanLinkPromptViewModel(planRepository, planEdit, trackQueries)
 
     vm.onTrackingStarted(today, startedAtMillis = 100_000L)
     runCurrent()
     assertNull(vm.prompt.value)
 
-    activeTrack.value = TrackView(id = 40L, startTime = Date(100_500L), endTime = null, isActive = true, createdAt = Date(0), updatedAt = Date(0))
+    activeTrack.value = TrackView(id = uuid(40), startTime = Date(100_500L), endTime = null, isActive = true, createdAt = Date(0), updatedAt = Date(0))
     advanceUntilIdle()
-    assertEquals(40L, vm.prompt.value!!.trackId)
+    assertEquals(uuid(40), vm.prompt.value!!.trackId)
   }
 
   @Test
   fun choosingTheFirstPlan_linksItOnce() = runTest(testDispatcher) {
-    coEvery { planRepository.loadPlansOn(today) } returns listOf(plan(1, today))
-    activeTrack.value = TrackView(id = 40L, startTime = Date(0), endTime = null, isActive = true, createdAt = Date(0), updatedAt = Date(0))
+    coEvery { planRepository.loadPlansOn(today) } returns listOf(plan(uuid(1), today))
+    activeTrack.value = TrackView(id = uuid(40), startTime = Date(0), endTime = null, isActive = true, createdAt = Date(0), updatedAt = Date(0))
     val vm = PlanLinkPromptViewModel(planRepository, planEdit, trackQueries)
     vm.onTrackingStarted(today, startedAtMillis = 0L)
     advanceUntilIdle()
 
-    vm.choose(1L)
+    vm.choose(uuid(1))
     advanceUntilIdle()
 
     coVerify(exactly = 1) { planEdit.linkTrack(any(), any(), any()) }

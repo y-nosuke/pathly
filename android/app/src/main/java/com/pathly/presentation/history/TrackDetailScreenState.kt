@@ -25,6 +25,7 @@ import com.pathly.presentation.places.PLACE_SHEET_PEEK_FRACTION
 import com.pathly.presentation.places.PlaceSheetTarget
 import com.pathly.presentation.stops.ManualStopOrigin
 import com.pathly.presentation.stops.ManualStopTarget
+import kotlin.uuid.Uuid
 
 /**
  * 経路詳細の画面の中だけの状態（いまどのモードか・何を編集中か・地図をどこへ寄せるか）。
@@ -105,11 +106,11 @@ internal class TrackDetailScreenState(nameEditState: MutableState<String?> = mut
   val durationEditMode: Boolean get() = durationEditStop != null
 
   /** 地図↔一覧の連動用: 選択中の立ち寄り。地図のピン/一覧の行どちらから選んでも相互に強調・スクロールする。 */
-  var highlightedStopId by mutableStateOf<Long?>(null)
+  var highlightedStopId by mutableStateOf<Uuid?>(null)
 
   /** 複数選択。長押しで選択モードに入り、チェックで選ぶ。 */
   var selectionMode by mutableStateOf(false)
-  val selectedStopIds = mutableStateListOf<Long>()
+  val selectedStopIds = mutableStateListOf<Uuid>()
 
   // 地図を寄せる先（nonce で同じ場所の再タップにも反応）。
   var focusTarget by mutableStateOf<LatLng?>(null)

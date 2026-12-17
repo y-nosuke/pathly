@@ -28,6 +28,8 @@ import com.pathly.domain.query.PlaceView
 import com.pathly.domain.settings.PlaceGrouping
 import com.pathly.domain.shared.GeoBounds
 import com.pathly.presentation.common.ListMapMode
+import com.pathly.testing.n
+import com.pathly.testing.uuid
 import com.pathly.ui.theme.PathlyAndroidTheme
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -36,6 +38,7 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import java.util.Date
+import kotlin.uuid.Uuid
 
 /**
  * 場所タブの一覧表示と地図表示の切り替え。絞り込みを共有したまま切り替えられることを確かめる。
@@ -47,8 +50,8 @@ class PlacesListContentTest {
   @get:Rule
   val composeTestRule = createComposeRule()
 
-  private val plain = item(id = 1, wishlisted = false)
-  private val wished = item(id = 2, wishlisted = true)
+  private val plain = item(id = uuid(1), wishlisted = false)
+  private val wished = item(id = uuid(2), wishlisted = true)
 
   // 追加のメニューで選んだ手段（"search" / "map"）。
   private var addedBy: String? = null
@@ -386,9 +389,9 @@ class PlacesListContentTest {
     composeTestRule.onNodeWithContentDescription("削除", substring = true).assertDoesNotExist()
   }
 
-  private val fuchu = item(id = 11, wishlisted = false, region = PlaceRegion.of("JP", "東京都", "府中市"))
-  private val chofu = item(id = 12, wishlisted = true, region = PlaceRegion.of("JP", "東京都", "調布市"))
-  private val sapporo = item(id = 13, wishlisted = false, region = PlaceRegion.of("JP", "北海道", "札幌市"))
+  private val fuchu = item(id = uuid(11), wishlisted = false, region = PlaceRegion.of("JP", "東京都", "府中市"))
+  private val chofu = item(id = uuid(12), wishlisted = true, region = PlaceRegion.of("JP", "東京都", "調布市"))
+  private val sapporo = item(id = uuid(13), wishlisted = false, region = PlaceRegion.of("JP", "北海道", "札幌市"))
   private val regional = listOf(fuchu, chofu, sapporo)
 
   @Test
@@ -495,7 +498,7 @@ class PlacesListContentTest {
 
   @Test
   fun `都道府県の見出しからも地図で見られ_地域不明の見出しには地図のボタンを出さない`() {
-    val unknown = item(id = 14, wishlisted = false)
+    val unknown = item(id = uuid(14), wishlisted = false)
     setContent(PlacesState(items = regional + unknown, grouping = PlaceGrouping.REGION))
     composeTestRule.onNodeWithText("地域不明").assertIsDisplayed()
     composeTestRule.onNodeWithContentDescription("地域不明を地図で見る").assertDoesNotExist()
@@ -548,7 +551,7 @@ class PlacesListContentTest {
 
   @Test
   fun `地図表示を挟んで一覧に戻ると前に見ていた位置のまま`() {
-    setContent(PlacesState(items = (1L..30L).map { item(id = it, wishlisted = false) }))
+    setContent(PlacesState(items = (1L..30L).map { item(id = uuid(it), wishlisted = false) }))
     // 既定は登録の新しい順なので、場所1 はいちばん下。
     composeTestRule.onNode(hasScrollToNodeAction()).performScrollToNode(hasText("場所1"))
     composeTestRule.onNodeWithText("場所30").assertDoesNotExist()
@@ -607,19 +610,19 @@ class PlacesListContentTest {
     )
   }
 
-  private fun item(id: Long, wishlisted: Boolean, region: PlaceRegion = PlaceRegion.UNKNOWN) = PlaceListItem(
+  private fun item(id: Uuid, wishlisted: Boolean, region: PlaceRegion = PlaceRegion.UNKNOWN) = PlaceListItem(
     place = PlaceView(
       id = id,
-      name = "場所$id",
-      latitude = 35.0 + id * 0.01,
+      name = "場所${id.n}",
+      latitude = 35.0 + id.n * 0.01,
       longitude = 139.0,
       note = null,
       googleName = null,
       googleAddress = null,
       category = null,
       googlePlaceId = null,
-      createdAt = Date(id),
-      updatedAt = Date(id),
+      createdAt = Date(id.n),
+      updatedAt = Date(id.n),
     ),
     wishlistId = if (wishlisted) id else null,
     priority = null,

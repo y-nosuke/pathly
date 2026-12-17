@@ -37,6 +37,7 @@ import com.pathly.presentation.places.PlaceSheetTarget
 import com.pathly.ui.theme.PathlyMapColors
 import java.time.LocalDate
 import java.time.ZoneId
+import kotlin.uuid.Uuid
 
 /** 計画の詳細で開いているダイアログ・全画面の選び。 */
 internal sealed interface PlanDialog {
@@ -51,11 +52,11 @@ internal sealed interface PlanDialog {
   data class NewMemo(val day: Int) : PlanDialog
   data object Leave : PlanDialog
   data object DiscardDraft : PlanDialog
-  data class EditItem(val itemId: Long) : PlanDialog
-  data class MoveDay(val itemId: Long) : PlanDialog
+  data class EditItem(val itemId: Uuid) : PlanDialog
+  data class MoveDay(val itemId: Uuid) : PlanDialog
 
   /** 地図の登録済みの場所を [day] 日目に足すか聞く。 */
-  data class AddFromMap(val placeId: Long, val name: String, val day: Int) : PlanDialog
+  data class AddFromMap(val placeId: Uuid, val name: String, val day: Int) : PlanDialog
 }
 
 /**
@@ -104,7 +105,7 @@ internal class PlanDetailScreenState(
    * 押した経路へ地図を寄せる（線を読み終えてから寄せるので、寄せる先の経路の id を持っておく）。
    * 押すたびに寄せ直すよう、押した回数も持つ（同じ経路を続けて押しても寄せる）。
    */
-  var focusRequest by mutableStateOf<Pair<Long, Int>?>(null)
+  var focusRequest by mutableStateOf<Pair<Uuid, Int>?>(null)
     private set
 
   /** 右下の［全体］を押した回数。押すたびに寄せ直す（寄せる先が変わっていなくても）。 */
@@ -170,7 +171,7 @@ internal class PlanDetailScreenState(
   }
 
   /** 押した経路 [trackId] へ地図を寄せる。 */
-  fun focusTrack(trackId: Long) {
+  fun focusTrack(trackId: Uuid) {
     focusRequest = trackId to ((focusRequest?.second ?: 0) + 1)
   }
 
@@ -223,7 +224,7 @@ internal class PlanDays(private val plan: PlanView, private val zone: ZoneId = Z
  */
 internal data class PlanMapShown(
   val items: List<PlanItemView>,
-  val lines: List<Pair<Long, Pair<Color, List<List<GpsPoint>>>>>,
+  val lines: List<Pair<Uuid, Pair<Color, List<List<GpsPoint>>>>>,
   val live: TrackView?,
   val stops: List<ActualStop>,
 ) {
@@ -244,7 +245,7 @@ internal fun planMapShown(
   day: Int?,
   showActualTracks: Boolean,
   actuals: PlanActualsState,
-  actualLines: Map<Long, List<List<GpsPoint>>>,
+  actualLines: Map<Uuid, List<List<GpsPoint>>>,
   liveTrack: TrackView?,
   actualStops: List<ActualStop>,
   days: PlanDays,

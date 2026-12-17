@@ -52,6 +52,7 @@ import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
 import java.util.Date
+import kotlin.uuid.Uuid
 
 /**
  * 立ち寄り・場所の「取り消しのある変更」を、Room の実 DB で通す。
@@ -74,7 +75,7 @@ class StopAndPlaceChangeIntegrationTest {
   private var lastUndo: UndoToken? = null
   private lateinit var kit: PlaceAggregateTestKit
 
-  private var trackId = 0L
+  private var trackId = Uuid.NIL
 
   @Before
   fun setup() = runBlocking {
@@ -90,15 +91,13 @@ class StopAndPlaceChangeIntegrationTest {
     addManualStop = AddManualStopUseCase(kit.placeQueries, kit.unitOfWork, kit.tracks, kit.allocation, kit.clock)
     trackEdit = TrackEditUseCase(kit.unitOfWork, kit.tracks, kit.clock)
 
-    trackId = database.gpsTrackDao().insertTrack(
-      GpsTrackEntity(
-        startTime = Date(BASE),
-        endTime = Date(BASE + 3 * HOUR),
-        isActive = false,
-        createdAt = Date(BASE),
-        updatedAt = Date(BASE),
-      ),
-    )
+    trackId = GpsTrackEntity(
+      startTime = Date(BASE),
+      endTime = Date(BASE + 3 * HOUR),
+      isActive = false,
+      createdAt = Date(BASE),
+      updatedAt = Date(BASE),
+    ).also { database.gpsTrackDao().insertTrack(it) }.id
   }
 
   @After
@@ -163,15 +162,13 @@ class StopAndPlaceChangeIntegrationTest {
 
   @Test
   fun mergeStops_ofDifferentTracks_isRefusedAndChangesNothing() = runTest {
-    val otherTrackId = database.gpsTrackDao().insertTrack(
-      GpsTrackEntity(
-        startTime = Date(BASE + 4 * HOUR),
-        endTime = Date(BASE + 5 * HOUR),
-        isActive = false,
-        createdAt = Date(BASE),
-        updatedAt = Date(BASE),
-      ),
-    )
+    val otherTrackId = GpsTrackEntity(
+      startTime = Date(BASE + 4 * HOUR),
+      endTime = Date(BASE + 5 * HOUR),
+      isActive = false,
+      createdAt = Date(BASE),
+      updatedAt = Date(BASE),
+    ).also { database.gpsTrackDao().insertTrack(it) }.id
     val placeId = insertPlace(PlaceSource.DETECTED)
     val a = insertStop(placeId, arrival = BASE, departure = BASE + 10 * MINUTE)
     val b = insertStop(placeId, arrival = BASE + 4 * HOUR, departure = BASE + 4 * HOUR + 10 * MINUTE, track = otherTrackId)
@@ -1014,32 +1011,28 @@ class StopAndPlaceChangeIntegrationTest {
     latitude: Double = LAT,
     name: String? = null,
     note: String? = null,
-  ): Long = database.placeAggregateDao().insertPlace(
-    PlaceEntity(
-      name = name,
-      latitude = latitude,
-      longitude = LNG,
-      note = note,
-      source = source.name,
-      createdAt = Date(BASE),
-      updatedAt = Date(BASE),
-    ),
-  )
+  ): Uuid = PlaceEntity(
+    name = name,
+    latitude = latitude,
+    longitude = LNG,
+    note = note,
+    source = source.name,
+    createdAt = Date(BASE),
+    updatedAt = Date(BASE),
+  ).also { database.placeAggregateDao().insertPlace(it) }.id
 
-  private suspend fun insertStop(placeId: Long, arrival: Long, departure: Long, note: String? = null, track: Long = trackId): Long = database.stopDao().insert(
-    StopEntity(
-      placeId = placeId,
-      trackId = track,
-      arrivalTime = Date(arrival),
-      departureTime = Date(departure),
-      note = note,
-      createdAt = Date(BASE),
-    ),
-  )
+  private suspend fun insertStop(placeId: Uuid, arrival: Long, departure: Long, note: String? = null, track: Uuid = trackId): Uuid = StopEntity(
+    placeId = placeId,
+    trackId = track,
+    arrivalTime = Date(arrival),
+    departureTime = Date(departure),
+    note = note,
+    createdAt = Date(BASE),
+  ).also { database.stopDao().insert(it) }.id
 
-  private suspend fun mergeStops(stopIds: List<Long>) = stopEdit.merge(trackId, stopIds)?.also { lastUndo = it.undoToken }?.result
+  private suspend fun mergeStops(stopIds: List<Uuid>) = stopEdit.merge(trackId, stopIds)?.also { lastUndo = it.undoToken }?.result
 
-  private suspend fun deleteStops(stopIds: List<Long>) = stopEdit.delete(trackId, stopIds).also { lastUndo = it.undoToken }.result
+  private suspend fun deleteStops(stopIds: List<Uuid>) = stopEdit.delete(trackId, stopIds).also { lastUndo = it.undoToken }.result
 
   private suspend fun undoLastStopChange(): Boolean = lastUndo?.let { stopEdit.undo(it) } ?: false
 
@@ -1052,21 +1045,21 @@ class StopAndPlaceChangeIntegrationTest {
   private var lastPlaceUndo: UndoToken? = null
 
   /** [from] を [into] にまとめる（場所の編集の「まとめる」と同じ道）。まとめたら true。 */
-  private suspend fun mergePlaces(from: Long, into: Long): Boolean {
+  private suspend fun mergePlaces(from: Uuid, into: Uuid): Boolean {
     val token = kit.mergePlaces.merge(from, into) ?: return false
     lastPlaceUndo = token
     return true
   }
 
   /** 場所を手で消す（場所の編集の「削除」と同じ道）。 */
-  private suspend fun deletePlace(placeId: Long): DeletePlaceUseCase.Result = kit.deletePlace.delete(placeId).also { result ->
+  private suspend fun deletePlace(placeId: Uuid): DeletePlaceUseCase.Result = kit.deletePlace.delete(placeId).also { result ->
     if (result is DeletePlaceUseCase.Result.Deleted) lastPlaceUndo = result.undoToken
   }
 
   private suspend fun undoPlaceChange(): Boolean = lastPlaceUndo?.let { kit.unitOfWork.undo(it) } ?: false
 
   /** 記録なしで行った（編集の保存と同じく、場所の集約を Unit of Work で書く）。[visitedOn] はその日の時刻。 */
-  private suspend fun fulfillWithoutRecord(placeId: Long, priority: Priority, visitedOn: Long?): Boolean = kit.unitOfWork.run {
+  private suspend fun fulfillWithoutRecord(placeId: Uuid, priority: Priority, visitedOn: Long?): Boolean = kit.unitOfWork.run {
     val place = load(kit.places, PlaceId(placeId))!!
     val date = visitedOn?.let { VisitDate.of(Instant.ofEpochMilli(it).atZone(ZoneId.systemDefault()).toLocalDate(), LocalDate.now()) }
     val stops = kit.placeStops.loadStopsOf(PlaceId(placeId))
@@ -1074,14 +1067,14 @@ class StopAndPlaceChangeIntegrationTest {
   }
 
   /** 別の場所として残す（場所の編集と同じく、場所の集約を Unit of Work で書く）。 */
-  private suspend fun keepSeparate(placeId: Long) = kit.unitOfWork.run {
+  private suspend fun keepSeparate(placeId: Uuid) = kit.unitOfWork.run {
     val place = load(kit.places, PlaceId(placeId))!!
     assertTrue(place.keepSeparate(Instant.now()))
     save(kit.places, place)
   }
 
   /** 行きたいから外す（行かずにやめた）。 */
-  private suspend fun removeWish(placeId: Long) = kit.unitOfWork.run {
+  private suspend fun removeWish(placeId: Uuid) = kit.unitOfWork.run {
     val place = load(kit.places, PlaceId(placeId))!!
     place.removeWish()
     save(kit.places, place)
@@ -1090,18 +1083,18 @@ class StopAndPlaceChangeIntegrationTest {
   /** 記録なしで行った日の時刻（その日の始まり）。 */
   private fun startOfDay(at: Long): Long = Instant.ofEpochMilli(at).atZone(ZoneId.systemDefault()).toLocalDate().atStartOfDay(ZoneId.systemDefault()).toInstant().toEpochMilli()
 
-  private suspend fun wish(placeId: Long, at: Long, priority: Int = 1) {
+  private suspend fun wish(placeId: Uuid, at: Long, priority: Int = 1) {
     database.wishlistDao().insert(WishlistEntity(placeId = placeId, priority = priority, createdAt = Date(at), updatedAt = Date(at)))
   }
 
   /** [placeId] を 1 日目に入れた計画を作る。 */
-  private suspend fun plan(placeId: Long): Long {
-    val planId = database.planDao().insertPlan(PlanEntity(title = "計画", createdAt = Date(BASE), updatedAt = Date(BASE)))
+  private suspend fun plan(placeId: Uuid): Uuid {
+    val planId = PlanEntity(title = "計画", createdAt = Date(BASE), updatedAt = Date(BASE)).also { database.planDao().insertPlan(it) }.id
     database.planDao().insertItem(PlanItemEntity(planId = planId, dayIndex = 1, position = 0, placeId = placeId))
     return planId
   }
 
-  private suspend fun stopOf(stopId: Long): StopEntity = database.stopDao().getByIds(listOf(stopId)).single()
+  private suspend fun stopOf(stopId: Uuid): StopEntity = database.stopDao().getByIds(listOf(stopId)).single()
 
   private companion object {
     const val BASE = 1_760_000_000_000L

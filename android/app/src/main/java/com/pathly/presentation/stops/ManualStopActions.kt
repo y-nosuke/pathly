@@ -13,6 +13,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import java.util.Date
+import kotlin.uuid.Uuid
 
 /**
  * 立ち寄りを手で足す・付け直す（記録画面と経路詳細で共有する）。
@@ -28,7 +29,7 @@ class ManualStopActions internal constructor(
   private val addManualStopUseCase: AddManualStopUseCase,
   private val stopEditUseCase: StopEditUseCase,
   private val liveStopUseCase: LiveStopUseCase,
-  private val trackId: () -> Long?,
+  private val trackId: () -> Uuid?,
   private val shownOnMap: () -> (RegisteredPlace) -> Boolean,
   private val onMessage: (String) -> Unit,
   private val onError: (String) -> Unit,
@@ -39,7 +40,7 @@ class ManualStopActions internal constructor(
   override val nearbyStopPrompt: StateFlow<NearbyStopPrompt?> = _nearbyStopPrompt.asStateFlow()
 
   /** 立ち寄りを足して「立ち寄りを追加しました」を出す。失敗は [onError] に出す。 */
-  private fun launchAdd(block: suspend (trackId: Long) -> Boolean) {
+  private fun launchAdd(block: suspend (trackId: Uuid) -> Boolean) {
     val id = trackId() ?: return
     scope.launch {
       try {
@@ -111,7 +112,7 @@ class ManualStopActions internal constructor(
   }
 
   /** 地図の登録済みマーカーを選んで、既存 place にこの訪問を紐付ける（新規 place を作らない）。 */
-  override fun addManualStopForPlace(placeId: Long, arrivalTime: Date, departureTime: Date) {
+  override fun addManualStopForPlace(placeId: Uuid, arrivalTime: Date, departureTime: Date) {
     launchAdd { trackId ->
       addManualStopUseCase.addForExistingPlace(trackId, placeId, arrivalTime, departureTime)
       true
@@ -144,7 +145,7 @@ class ManualStopActions internal constructor(
   }
 
   /** 誤検知の訂正: この訪問だけを、選んだ候補／手入力名の場所へ付け替える。 */
-  override fun reassignStop(stopId: Long, chosen: PlaceSearchResult?, customName: String?) {
+  override fun reassignStop(stopId: Uuid, chosen: PlaceSearchResult?, customName: String?) {
     val id = trackId() ?: return
     scope.launch {
       try {

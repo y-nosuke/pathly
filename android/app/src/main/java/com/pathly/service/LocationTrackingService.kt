@@ -51,6 +51,7 @@ import java.time.Instant
 import java.util.Date
 import java.util.Locale
 import javax.inject.Inject
+import kotlin.uuid.Uuid
 
 @AndroidEntryPoint
 class LocationTrackingService : Service() {
@@ -110,7 +111,7 @@ class LocationTrackingService : Service() {
   private var locationCallback: LocationCallback? = null
 
   /** 記録中のトラック。[execute] だけが読み書きする（キューの唯一の消費者なので排他不要）。 */
-  private var currentTrackId: Long? = null
+  private var currentTrackId: Uuid? = null
 
   private val serviceScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
@@ -130,7 +131,7 @@ class LocationTrackingService : Service() {
 
   private sealed interface Command {
     /** 記録開始。[resumeTrackId] があれば既存トラックに続け、無ければ新規に作る。 */
-    data class Start(val resumeTrackId: Long?) : Command
+    data class Start(val resumeTrackId: Uuid?) : Command
 
     /** 受信した位置バッチを保存し、補正・立ち寄り検出を進める。 */
     data class Ingest(val locations: List<Location>) : Command
@@ -169,7 +170,7 @@ class LocationTrackingService : Service() {
       ACTION_START_TRACKING -> startLocationTracking()
 
       ACTION_RESUME_TRACKING -> {
-        val trackId = intent.getLongExtra(EXTRA_TRACK_ID, -1L).takeIf { it > 0 }
+        val trackId = intent.getStringExtra(EXTRA_TRACK_ID)?.let(Uuid::parseOrNull)
         startLocationTracking(resumeTrackId = trackId)
       }
 
@@ -189,7 +190,7 @@ class LocationTrackingService : Service() {
     return START_STICKY
   }
 
-  private fun startLocationTracking(resumeTrackId: Long? = null) {
+  private fun startLocationTracking(resumeTrackId: Uuid? = null) {
     logger.d("startLocationTracking() called (resume=$resumeTrackId)")
 
     if (!hasLocationPermission()) {
@@ -469,7 +470,7 @@ class LocationTrackingService : Service() {
    * Location を生の点へ変換する。記録時にしか取れない付随情報（精度の内訳・MSL高度・
    * provider・単調時刻・モック判定）も、提供されていれば取りこぼさず保存する（minSdk 34）。
    */
-  private fun Location.toGpsPoint(trackId: Long): GpsPoint = GpsPoint(
+  private fun Location.toGpsPoint(trackId: Uuid): GpsPoint = GpsPoint(
     id = 0L,
     trackId = trackId,
     latitude = latitude,

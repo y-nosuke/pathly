@@ -4,6 +4,7 @@ import com.pathly.domain.place.PlaceRegion
 import com.pathly.domain.place.Priority
 import com.pathly.domain.query.WishlistFlag
 import java.util.Date
+import kotlin.uuid.Uuid
 
 /**
  * 「場所」タブの一覧1件。場所（[place]）に、行きたい登録の情報（あれば）と立ち寄り件数を添えたもの。
@@ -11,7 +12,7 @@ import java.util.Date
  */
 data class PlaceListItem(
   val place: PlaceView,
-  val wishlistId: Long?,
+  val wishlistId: Uuid?,
   val priority: Priority?,
   /** 手動で「訪問済み」にした日時（null=印なし）。**実際に訪れた日時ではない**（それは [lastStopAt]）。 */
   val markedVisitedAt: Date?,

@@ -34,6 +34,8 @@ import com.pathly.domain.query.SameFacilityPlace
 import com.pathly.domain.settings.MapPlaceFilter
 import com.pathly.domain.usecase.UnrecordedVisit
 import com.pathly.presentation.common.MapRegisteredPlaces
+import com.pathly.testing.n
+import com.pathly.testing.uuid
 import com.pathly.ui.theme.PathlyAndroidTheme
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -41,6 +43,7 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import java.util.Date
+import kotlin.uuid.Uuid
 
 /**
  * 場所詳細と地図で選んで追加の置き方（地図の画面の型 → docs/designs/ui-direction.md）。
@@ -55,7 +58,7 @@ class PlaceMapScreensTest {
   @Test
   fun `場所詳細は上のバーに名前と戻るがあり保存は直したときだけ下端に出る`() {
     var backed = false
-    setDetail(item(visitCount = 0), visits = List(8) { visit(it.toLong()) }, onBack = { backed = true })
+    setDetail(item(visitCount = 0), visits = List(8) { visit(uuid(it)) }, onBack = { backed = true })
 
     composeTestRule.onNodeWithText("喫茶ひなた").assertIsDisplayed()
     // 変更が無いうちは保存の行をしまい、シートを中身に使う。
@@ -151,7 +154,7 @@ class PlaceMapScreensTest {
 
   @Test
   fun `施設を選んだ直後に同じ施設の場所があれば聞き、やめれば施設は付かない`() {
-    setDetail(item(visitCount = 0), sameFacilityHolder = SameFacilityPlace(2L, "みなと喫茶"))
+    setDetail(item(visitCount = 0), sameFacilityHolder = SameFacilityPlace(uuid(2), "みなと喫茶"))
 
     pickFacility()
 
@@ -281,7 +284,7 @@ class PlaceMapScreensTest {
         Column(modifier = Modifier.fillMaxSize()) {
           PlaceEditorBody(
             item = item(visitCount = 0),
-            visits = List(8) { visit(it.toLong()) },
+            visits = List(8) { visit(uuid(it)) },
             onSave = { _, onDone -> onDone(PlaceSaveOutcome.Saved) },
             onDelete = { deleted = true },
             onOpenTrack = {},
@@ -319,7 +322,7 @@ class PlaceMapScreensTest {
     val placeEdit = object : PlaceEditUi by PlaceEditUi.None {
       override suspend fun nearbyPois(latitude: Double, longitude: Double): List<PlaceSearchResult> = listOf(PlaceSearchResult("g-minato", "珈琲みなと", null, null, 35.0, 139.0))
 
-      override suspend fun loadPlaceHoldingFacility(googlePlaceId: String, exceptPlaceId: Long): SameFacilityPlace? = sameFacilityHolder
+      override suspend fun loadPlaceHoldingFacility(googlePlaceId: String, exceptPlaceId: Uuid): SameFacilityPlace? = sameFacilityHolder
 
       override fun savePlaceEdits(item: PlaceListItem, edits: PlaceEdits, onDone: (PlaceSaveOutcome) -> Unit) {
         onSaveAll(edits.name, edits.note)
@@ -352,7 +355,7 @@ class PlaceMapScreensTest {
 
   private fun item(visitCount: Int) = PlaceListItem(
     place = PlaceView(
-      id = 1,
+      id = uuid(1),
       // 自分で付けた名前は空（名前欄が空で、見出しは Google 名）。名前欄と見出しで同じ文字が 2 つ出ないように。
       name = null,
       latitude = 35.32,
@@ -371,10 +374,10 @@ class PlaceMapScreensTest {
     visitCount = visitCount,
   )
 
-  private fun visit(trackId: Long) = PlaceVisit(
+  private fun visit(trackId: Uuid) = PlaceVisit(
     trackId = trackId,
-    outingDate = Date(trackId * 86_400_000L),
-    arrivalTime = Date(trackId * 86_400_000L),
-    departureTime = Date(trackId * 86_400_000L + 3_600_000L),
+    outingDate = Date(trackId.n * 86_400_000L),
+    arrivalTime = Date(trackId.n * 86_400_000L),
+    departureTime = Date(trackId.n * 86_400_000L + 3_600_000L),
   )
 }

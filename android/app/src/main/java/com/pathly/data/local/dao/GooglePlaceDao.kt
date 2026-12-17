@@ -6,6 +6,7 @@ import androidx.room.Transaction
 import androidx.room.Upsert
 import com.pathly.data.local.entity.GooglePlaceEntity
 import com.pathly.data.local.entity.GooglePlaceWithCategory
+import kotlin.uuid.Uuid
 
 @Dao
 interface GooglePlaceDao {
@@ -22,14 +23,14 @@ interface GooglePlaceDao {
   suspend fun upsert(googlePlace: GooglePlaceEntity)
 
   @Query("SELECT * FROM google_places WHERE placeId = :placeId")
-  suspend fun getByPlace(placeId: Long): GooglePlaceEntity?
+  suspend fun getByPlace(placeId: Uuid): GooglePlaceEntity?
 
   /** [getByPlace] に業種（マスタ）を結合したもの。表示にカテゴリ名が要るときはこちら。 */
   @Transaction
   @Query("SELECT * FROM google_places WHERE placeId = :placeId")
-  suspend fun getWithCategoryByPlace(placeId: Long): GooglePlaceWithCategory?
+  suspend fun getWithCategoryByPlace(placeId: Uuid): GooglePlaceWithCategory?
 
   /** その googlePlaceId を持つ place の id（施設の同一性での同定に使う）。無ければ null。 */
   @Query("SELECT placeId FROM google_places WHERE googlePlaceId = :googlePlaceId LIMIT 1")
-  suspend fun getPlaceIdByGoogleId(googlePlaceId: String): Long?
+  suspend fun getPlaceIdByGoogleId(googlePlaceId: String): Uuid?
 }

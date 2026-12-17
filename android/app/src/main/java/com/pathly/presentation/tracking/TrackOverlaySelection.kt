@@ -10,6 +10,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlin.uuid.Uuid
 
 /**
  * 地図に重ねる過去の経路の選び（色の割り当て・[TRACK_OVERLAY_MAX] 本までの上限・線と立ち寄りの読み込み・寄せる合図）。
@@ -49,7 +50,7 @@ internal class TrackOverlaySelection<S>(
     load(track.id)
   }
 
-  private fun load(trackId: Long) {
+  private fun load(trackId: Uuid) {
     scope.launch {
       val loaded = withContext(computeDispatcher()) { trackQueries.loadDisplaySegments(trackId) }
       if (loaded == null) {

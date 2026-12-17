@@ -17,6 +17,7 @@ import java.time.Clock
 import java.util.Date
 import javax.inject.Inject
 import javax.inject.Singleton
+import kotlin.uuid.Uuid
 
 /**
  * 手動で立ち寄り（訪問）を追加する手順。
@@ -42,7 +43,7 @@ class AddManualStopUseCase @Inject constructor(
   /** 追加の結果。 */
   sealed interface AddResult {
     /** 追加できた。 */
-    data class Added(val stopId: Long) : AddResult
+    data class Added(val stopId: Uuid) : AddResult
 
     /**
      * 近く（検出半径）に既存の場所が見つかったので、まだ追加していない。
@@ -66,7 +67,7 @@ class AddManualStopUseCase @Inject constructor(
    * これまでどおり 30m 以内の既存の場所に寄せる（自動検出の立ち寄りと同じ）。
    */
   suspend fun addWithNearbyCheck(
-    trackId: Long,
+    trackId: Uuid,
     latitude: Double,
     longitude: Double,
     arrivalTime: Date,
@@ -97,7 +98,7 @@ class AddManualStopUseCase @Inject constructor(
 
   /** 近接確認で「新規で追加」を選んだとき。座標同定せず必ず新しい場所を作る。 */
   suspend fun addAsNew(
-    trackId: Long,
+    trackId: Uuid,
     latitude: Double,
     longitude: Double,
     arrivalTime: Date,
@@ -114,8 +115,8 @@ class AddManualStopUseCase @Inject constructor(
    * 近接確認で「紐付け」を選んだときと、地図の登録済みマーカーから追加したときに使う。
    */
   suspend fun addForExistingPlace(
-    trackId: Long,
-    placeId: Long,
+    trackId: Uuid,
+    placeId: Uuid,
     arrivalTime: Date,
     departureTime: Date,
   ): AddResult.Added = AddResult.Added(addStop(trackId, arrivalTime, departureTime) { PlaceId(placeId) })
@@ -137,7 +138,7 @@ class AddManualStopUseCase @Inject constructor(
    * Unit of Work の中で場所を決め（[placeOf]）、経路に立ち寄りを足して保存し、足した立ち寄りの id を返す。
    * 到着が出発より後なら作れない（[StayPeriod]）。経路が無ければ例外（画面が持つ経路が消えた）。
    */
-  private suspend fun addStop(trackId: Long, arrivalTime: Date, departureTime: Date, placeOf: suspend UnitOfWorkScope.() -> PlaceId): Long {
+  private suspend fun addStop(trackId: Uuid, arrivalTime: Date, departureTime: Date, placeOf: suspend UnitOfWorkScope.() -> PlaceId): Uuid {
     val period = StayPeriod.of(arrivalTime, departureTime)
     val id = TrackId(trackId)
     return unitOfWork.run {

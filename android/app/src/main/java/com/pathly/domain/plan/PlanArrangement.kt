@@ -1,7 +1,9 @@
 package com.pathly.domain.plan
 
+import kotlin.uuid.Uuid
+
 /** 行の並び（何日目の何番目か）。並べ替え・日数の変更で行を動かすときの単位。 */
-data class PlanSlot(val itemId: Long, val dayIndex: Int, val position: Int)
+data class PlanSlot(val itemId: Uuid, val dayIndex: Int, val position: Int)
 
 /**
  * 計画の行の並びを組み直す決まり（→ adr/0050）。保存は呼び出し側。
@@ -26,7 +28,7 @@ object PlanArrangement {
   /**
    * 画面で並べ替えた結果（上から順の行の id と、その行が入った日）から、日ごとの順番を振り直す。
    */
-  fun renumber(order: List<Pair<Long, Int>>): List<PlanSlot> {
+  fun renumber(order: List<Pair<Uuid, Int>>): List<PlanSlot> {
     val counters = mutableMapOf<Int, Int>()
     return order.map { (itemId, day) ->
       val position = counters.getOrDefault(day, 0)

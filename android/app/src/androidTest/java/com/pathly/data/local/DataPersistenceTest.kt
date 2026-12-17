@@ -6,10 +6,12 @@ import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.pathly.data.local.entity.GpsPointEntity
 import com.pathly.data.local.entity.GpsTrackEntity
+import com.pathly.testing.uuid
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
@@ -65,7 +67,6 @@ class DataPersistenceTest {
   fun testDataPersistenceAfterAppRestart() = runBlocking {
     // Phase 1: 初期データの保存
     val originalTrack = GpsTrackEntity(
-      id = 0,
       startTime = Date(),
       endTime = null,
       isActive = true,
@@ -73,8 +74,8 @@ class DataPersistenceTest {
       updatedAt = Date(),
     )
 
-    val trackId = database.gpsTrackDao().insertTrack(originalTrack)
-    assertTrue("データ挿入に失敗", trackId > 0)
+    val trackId = originalTrack.also { database.gpsTrackDao().insertTrack(it) }.id
+    assertNotNull("データ挿入に失敗", database.gpsTrackDao().getTrackById(trackId))
 
     // GPS座標データも保存
     val gpsPoints = listOf(
@@ -148,7 +149,6 @@ class DataPersistenceTest {
   fun testDatabaseBackupAndRestore(): Unit = runBlocking {
     // テストデータの作成
     val testTrack = GpsTrackEntity(
-      id = 0,
       startTime = Date(),
       endTime = Date(),
       isActive = false,
@@ -156,7 +156,7 @@ class DataPersistenceTest {
       updatedAt = Date(),
     )
 
-    val trackId = database.gpsTrackDao().insertTrack(testTrack)
+    val trackId = testTrack.also { database.gpsTrackDao().insertTrack(it) }.id
 
     // バックアップファイルの作成
     val backupFile = File(context.filesDir, "pathly_backup_${System.currentTimeMillis()}.db")
@@ -202,7 +202,6 @@ class DataPersistenceTest {
   fun testDatabaseCorruptionRecovery() = runBlocking {
     // 正常なデータを保存
     val validTrack = GpsTrackEntity(
-      id = 0,
       startTime = Date(),
       endTime = null,
       isActive = true,
@@ -237,7 +236,6 @@ class DataPersistenceTest {
 
       // 新しいデータを保存できることを確認
       val newTrack = GpsTrackEntity(
-        id = 0,
         startTime = Date(),
         endTime = null,
         isActive = true,
@@ -245,8 +243,8 @@ class DataPersistenceTest {
         updatedAt = Date(),
       )
 
-      val newTrackId = database.gpsTrackDao().insertTrack(newTrack)
-      assertTrue("再作成されたデータベースにデータを保存できない", newTrackId > 0)
+      val newTrackId = newTrack.also { database.gpsTrackDao().insertTrack(it) }.id
+      assertNotNull("再作成されたデータベースにデータを保存できない", database.gpsTrackDao().getTrackById(newTrackId))
     } catch (e: Exception) {
       // データベース破損の検出は想定される動作
       assertTrue(
@@ -269,7 +267,6 @@ class DataPersistenceTest {
     for (i in 1..100) {
       largeTracks.add(
         GpsTrackEntity(
-          id = 0,
           startTime = Date(startTime + (i * 60000)), // 1分間隔
           endTime = Date(startTime + (i * 60000) + 30000),
           isActive = false,
@@ -279,7 +276,8 @@ class DataPersistenceTest {
       )
     }
 
-    val trackIds = database.gpsTrackDao().insertTracks(largeTracks)
+    database.gpsTrackDao().insertTracks(largeTracks)
+    val trackIds = largeTracks.map { it.id }
     assertEquals("大容量データの挿入に失敗", 100, trackIds.size)
 
     // 各軌跡に大量のGPS座標を追加

@@ -57,6 +57,7 @@ import com.pathly.presentation.stops.StopNumberBadge
 import com.pathly.ui.theme.PathlySpacing
 import com.pathly.util.DateFormatters
 import kotlin.math.roundToInt
+import kotlin.uuid.Uuid
 
 // 地図の上に重ねるシート（common の FloatingSheet）の中身（サマリ・立ち寄り一覧・選択バー）。
 
@@ -66,8 +67,8 @@ internal fun TrackDetailSheet(
   stops: List<StopView>,
   unresolvedCount: Int,
   selectionMode: Boolean,
-  selectedStopIds: List<Long>,
-  highlightedStopId: Long?,
+  selectedStopIds: List<Uuid>,
+  highlightedStopId: Uuid?,
   onFocusStop: (StopView) -> Unit,
   onEditStop: (StopView) -> Unit,
   onEditStopNote: (StopView) -> Unit,
@@ -92,7 +93,7 @@ internal fun TrackDetailSheet(
   // 期間の編集は軌跡点のインデックスで調整するので、点が2つ以上ある経路でだけ出す。
   canEditDuration: Boolean = true,
   // 場所 id ごとの行きたいの旗の見た目。立ち寄りの行の旗に使う（無ければ輪郭の旗）。
-  wishlistFlags: Map<Long, WishlistFlag> = emptyMap(),
+  wishlistFlags: Map<Uuid, WishlistFlag> = emptyMap(),
   onToggleWishlist: (StopView) -> Unit = {},
   // 記録中の経路の立ち寄り中（まだ保存していない）。一覧は古い順なので最後に出す。⋮ は保存前でもできることだけ。
   liveStop: StopView? = null,

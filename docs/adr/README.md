@@ -92,3 +92,4 @@
 | [0074](0074-place-resolution-outbox.md)                                | 場所の名前・地域の解決は、Unit of Work の中でアウトボックスの表に積み、WorkManager がロックの外で引いて結果だけを書く                     | Accepted           |
 | [0075](0075-read-side-queries-and-gateways.md)                         | 画面の読み出しは `domain/query` のクエリ、外への通信は `domain/gateway` に置き、`〜Repository` は集約の Repository だけにする             | Accepted           |
 | [0076](0076-sort-domain-types-by-concept.md)                           | domain の型は誰が使うかで置き場を決め、寄せ集めの `domain/model` を置かない                                                               | Accepted           |
+| [0077](0077-uuid-ids-issued-by-the-app.md)                             | id は UUIDv7 にしてアプリが作ったときに振り、中の連番の行は INTEGER のままにする（0073 の id の振り方を置き換え）                         | Accepted           |

@@ -32,6 +32,7 @@ import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import javax.inject.Inject
+import kotlin.uuid.Uuid
 
 @HiltViewModel
 class HistoryViewModel @Inject constructor(
@@ -277,7 +278,7 @@ class HistoryViewModel @Inject constructor(
   }
 
   /** 経路名を編集する（空なら未命名に戻す）。 */
-  fun renameTrack(trackId: Long, name: String) {
+  fun renameTrack(trackId: Uuid, name: String) {
     viewModelScope.launch {
       try {
         trackEditUseCase.rename(trackId, name)

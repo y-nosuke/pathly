@@ -10,6 +10,7 @@ import androidx.compose.ui.test.performTextInput
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.pathly.domain.query.PlanItemView
 import com.pathly.domain.query.PlanPlace
+import com.pathly.testing.uuid
 import com.pathly.ui.theme.PathlyAndroidTheme
 import org.junit.Assert.assertEquals
 import org.junit.Rule
@@ -34,8 +35,8 @@ class PlanItemDialogTest {
   }
 
   private fun item(place: PlanPlace?, title: String?) = PlanItemView(
-    id = 1,
-    planId = 1,
+    id = uuid(1),
+    planId = uuid(1),
     dayIndex = 0,
     position = 0,
     place = place,
@@ -65,7 +66,7 @@ class PlanItemDialogTest {
 
   @Test
   fun placeRow_hasNoContentField() {
-    setDialog(item(place = PlanPlace(placeId = 1, name = "鶴岡八幡宮", latitude = 35.3, longitude = 139.5), title = null))
+    setDialog(item(place = PlanPlace(placeId = uuid(1), name = "鶴岡八幡宮", latitude = 35.3, longitude = 139.5), title = null))
     composeTestRule.onNodeWithText("鶴岡八幡宮").assertExists()
     composeTestRule.onNodeWithTag("planMemoTitleField").assertDoesNotExist()
   }

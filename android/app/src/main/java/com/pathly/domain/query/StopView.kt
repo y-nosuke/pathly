@@ -1,15 +1,16 @@
 package com.pathly.domain.query
 
 import java.util.Date
+import kotlin.uuid.Uuid
 
 /**
  * 立ち寄り（＝訪問）。「どの経路で・どの [PlaceView] に・いつからいつまで」いたかを表す。
  * places と gps_tracks を結ぶ関連。詳細は docs/designs/places-and-stops.md を参照。
  */
 data class StopView(
-  val id: Long,
+  val id: Uuid,
   val place: PlaceView,
-  val trackId: Long,
+  val trackId: Uuid,
   val arrivalTime: Date,
   val departureTime: Date,
   /** その訪問のメモ（stop 単位。null/空=メモ無し）。場所名（place 単位）とは別。 */

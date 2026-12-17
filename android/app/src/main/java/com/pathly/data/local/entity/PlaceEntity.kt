@@ -3,7 +3,9 @@ package com.pathly.data.local.entity
 import androidx.room.Entity
 import androidx.room.Index
 import androidx.room.PrimaryKey
+import com.pathly.domain.shared.newUuid
 import java.util.Date
+import kotlin.uuid.Uuid
 
 /**
  * 場所そのもの。経路とは独立して管理する（docs/designs/places-and-stops.md）。
@@ -17,8 +19,8 @@ import java.util.Date
   indices = [Index(value = ["latitude", "longitude"])],
 )
 data class PlaceEntity(
-  @PrimaryKey(autoGenerate = true)
-  val id: Long = 0,
+  @PrimaryKey
+  val id: Uuid = newUuid(),
   /** 自分で付けた名前（null=未命名。Google 由来の名前は入れない）。 */
   val name: String? = null,
   /**

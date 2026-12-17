@@ -7,6 +7,7 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.pathly.domain.query.PlanCompletePrompt
+import com.pathly.testing.uuid
 import com.pathly.ui.theme.PathlyAndroidTheme
 import org.junit.Assert.assertEquals
 import org.junit.Rule
@@ -26,7 +27,7 @@ class PlanCompleteDialogTest {
     composeTestRule.setContent {
       PathlyAndroidTheme {
         PlanCompleteDialog(
-          prompt = PlanCompletePrompt(1L, "鎌倉散歩", placeCount = 2, visitedCount = 1, unvisitedNames = listOf("報国寺")),
+          prompt = PlanCompletePrompt(uuid(1), "鎌倉散歩", placeCount = 2, visitedCount = 1, unvisitedNames = listOf("報国寺")),
           onAnswer = { complete, stopAsking -> answers += complete to stopAsking },
         )
       }

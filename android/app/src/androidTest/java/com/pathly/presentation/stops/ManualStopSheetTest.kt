@@ -10,6 +10,7 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.pathly.domain.gateway.PlacePrediction
 import com.pathly.domain.place.PlaceSearchResult
 import com.pathly.domain.shared.GpsPoint
+import com.pathly.testing.uuid
 import com.pathly.ui.theme.PathlyAndroidTheme
 import org.junit.Assert.assertEquals
 import org.junit.Rule
@@ -103,7 +104,7 @@ class ManualStopSheetTest {
   private fun samplePoints(): List<GpsPoint> = (0..4).map { index ->
     GpsPoint(
       id = index.toLong(),
-      trackId = 1L,
+      trackId = uuid(1),
       latitude = 35.0 + index * 0.001,
       longitude = 139.0 + index * 0.001,
       altitude = null,

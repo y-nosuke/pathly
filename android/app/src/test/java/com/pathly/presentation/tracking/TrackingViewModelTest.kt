@@ -22,6 +22,7 @@ import com.pathly.domain.usecase.RecordingUseCase
 import com.pathly.domain.usecase.ResolvePlaceNameUseCase
 import com.pathly.domain.usecase.StopEditUseCase
 import com.pathly.domain.usecase.TrackEditUseCase
+import com.pathly.testing.uuid
 import io.mockk.coEvery
 import io.mockk.coVerify
 import io.mockk.every
@@ -45,6 +46,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
 import java.util.Date
+import kotlin.uuid.Uuid
 
 /**
  * TrackingViewModel は TrackingController 越しにしか Android framework を触らないので、
@@ -139,7 +141,7 @@ class TrackingViewModelTest {
   fun `削除の通知は出し終えたら消化する`() = runTest {
     val viewModel = createViewModel()
 
-    viewModel.placeEdit.deletePlace(1L)
+    viewModel.placeEdit.deletePlace(uuid(1))
     testDispatcher.scheduler.advanceUntilIdle()
     assertEquals("削除で通知が積まれる", 1, viewModel.placeEdit.deleteUndo.value.token)
 
@@ -202,14 +204,14 @@ class TrackingViewModelTest {
     every { mockController.resume(any()) } returns TrackingController.StartFailure.LOCATION_DISABLED
     val viewModel = createViewModel()
     // 予期せぬ切断のあと復帰しなかった → 中断された記録として再開を選べる状態にする
-    coEvery { mockTrackQueries.loadActiveTrack() } returns activeTrack(id = 9L)
+    coEvery { mockTrackQueries.loadActiveTrack() } returns activeTrack(id = uuid(9))
     every { mockController.reattach() } returns false
     disconnects.tryEmit(Unit)
     testDispatcher.scheduler.advanceUntilIdle()
 
     viewModel.recording.resume()
 
-    verify { mockController.resume(9L) }
+    verify { mockController.resume(uuid(9)) }
     assertFalse(viewModel.recording.state.value.isTracking)
     assertTrue(viewModel.recording.state.value.isLocationDisabled)
   }
@@ -288,7 +290,7 @@ class TrackingViewModelTest {
     assertNull("現在地は消える", state.currentLocation)
   }
 
-  private fun activeTrack(id: Long = 1L) = TrackView(
+  private fun activeTrack(id: Uuid = uuid(1)) = TrackView(
     id = id,
     startTime = Date(),
     endTime = null,
@@ -314,7 +316,7 @@ class TrackingViewModelTest {
   @Test
   fun `予期せぬ切断_サービスが復帰していれば記録中に戻る`() = runTest {
     val viewModel = createViewModel()
-    coEvery { mockTrackQueries.loadActiveTrack() } returns activeTrack(id = 7L)
+    coEvery { mockTrackQueries.loadActiveTrack() } returns activeTrack(id = uuid(7))
     every { mockController.reattach() } returns true
 
     disconnects.tryEmit(Unit)
@@ -322,14 +324,14 @@ class TrackingViewModelTest {
 
     val state = viewModel.recording.state.value
     assertTrue("記録中に戻る", state.isTracking)
-    assertEquals(7L, state.currentTrackId)
+    assertEquals(uuid(7), state.currentTrackId)
     assertNull("中断ダイアログは出さない", state.interruptedTrack)
   }
 
   @Test
   fun `予期せぬ切断_復帰しなければ中断として扱う`() = runTest {
     val viewModel = createViewModel()
-    val track = activeTrack(id = 9L)
+    val track = activeTrack(id = uuid(9))
     coEvery { mockTrackQueries.loadActiveTrack() } returns track
     every { mockController.reattach() } returns false
 
@@ -345,24 +347,24 @@ class TrackingViewModelTest {
   fun `立ち寄り中_記録している経路のものだけ出す`() = runTest {
     val stays = MutableStateFlow<StopView?>(null)
     every { mockRecordingQueries.observeCurrentStop() } returns stays
-    coEvery { mockTrackQueries.loadActiveTrack() } returns activeTrack(id = 7L)
-    every { mockTrackQueries.observeActiveTrack() } returns flowOf(activeTrack(id = 7L))
+    coEvery { mockTrackQueries.loadActiveTrack() } returns activeTrack(id = uuid(7))
+    every { mockTrackQueries.observeActiveTrack() } returns flowOf(activeTrack(id = uuid(7)))
     every { mockController.reattach() } returns true
     val viewModel = createViewModel()
 
-    stays.value = mockk<StopView> { every { trackId } returns 7L }
+    stays.value = mockk<StopView> { every { trackId } returns uuid(7) }
     testDispatcher.scheduler.advanceUntilIdle()
     assertNotNull("記録中の経路の立ち寄り中は出す", viewModel.uiState.value.currentStop)
 
-    stays.value = mockk<StopView> { every { trackId } returns 3L }
+    stays.value = mockk<StopView> { every { trackId } returns uuid(3) }
     testDispatcher.scheduler.advanceUntilIdle()
     assertNull("ほかの経路（中断したまま残った経路）のものは出さない", viewModel.uiState.value.currentStop)
   }
 
   @Test
   fun `立ち寄り中_中断した経路のものは再開するまで出さない`() = runTest {
-    every { mockRecordingQueries.observeCurrentStop() } returns MutableStateFlow(mockk<StopView> { every { trackId } returns 9L })
-    coEvery { mockTrackQueries.loadActiveTrack() } returns activeTrack(id = 9L)
+    every { mockRecordingQueries.observeCurrentStop() } returns MutableStateFlow(mockk<StopView> { every { trackId } returns uuid(9) })
+    coEvery { mockTrackQueries.loadActiveTrack() } returns activeTrack(id = uuid(9))
     every { mockController.reattach() } returns false
 
     val viewModel = createViewModel()
@@ -391,21 +393,21 @@ class TrackingViewModelTest {
   @Test
   fun `中断記録を完了にするときも確定を通してから閉じ、完了の問いを渡す`() = runTest {
     val viewModel = createViewModel()
-    val track = activeTrack(id = 9L)
+    val track = activeTrack(id = uuid(9))
     coEvery { mockTrackQueries.loadActiveTrack() } returns track
     every { mockController.reattach() } returns false
     disconnects.tryEmit(Unit)
     testDispatcher.scheduler.advanceUntilIdle()
 
     val prompt = mockk<PlanCompletePrompt>()
-    coEvery { mockRecording.finish(TrackId(9L), any()) } returns FinishedRecording(TrackId(9L), prompt)
+    coEvery { mockRecording.finish(TrackId(uuid(9)), any()) } returns FinishedRecording(TrackId(uuid(9)), prompt)
     var asked: PlanCompletePrompt? = null
 
     viewModel.recording.finishInterrupted { asked = it }
     testDispatcher.scheduler.advanceUntilIdle()
 
     // 確定と閉じるのは記録を終える手順が 1 つの書き込みで行う（素通しで閉じると、確定できていない経路が確定済みの顔で並ぶ）。
-    coVerify { mockRecording.finish(TrackId(9L), any()) }
+    coVerify { mockRecording.finish(TrackId(uuid(9)), any()) }
     assertEquals(prompt, asked)
     val state = viewModel.recording.state.value
     assertNull("中断ダイアログは閉じる", state.interruptedTrack)
@@ -416,7 +418,7 @@ class TrackingViewModelTest {
 
   @Test
   fun `登録_近くに既存があれば確認待ちにする`() = runTest {
-    val nearby = RegisteredPlace(placeId = 5L, name = "隣の店", latitude = 35.0, longitude = 139.0)
+    val nearby = RegisteredPlace(placeId = uuid(5), name = "隣の店", latitude = 35.0, longitude = 139.0)
     coEvery {
       mockPlaceEditUseCase.registerWithNearbyCheck(any(), any(), any(), any(), any(), any(), any(), any(), any())
     } returns PlaceEditUseCase.RegisterResult.NearbyFound(nearby)
@@ -432,13 +434,13 @@ class TrackingViewModelTest {
 
   @Test
   fun `登録_近接確認で新規を選べば確認を閉じて強制的に新規登録する`() = runTest {
-    val nearby = RegisteredPlace(placeId = 5L, name = "隣の店", latitude = 35.0, longitude = 139.0)
+    val nearby = RegisteredPlace(placeId = uuid(5), name = "隣の店", latitude = 35.0, longitude = 139.0)
     coEvery {
       mockPlaceEditUseCase.registerWithNearbyCheck(any(), any(), any(), any(), any(), any(), any(), any(), any())
     } returns PlaceEditUseCase.RegisterResult.NearbyFound(nearby)
     coEvery {
       mockPlaceEditUseCase.register(any(), any(), any(), any(), any(), any(), any(), any(), any())
-    } returns PlaceEditUseCase.RegisterResult.Registered(9L, alreadyExisted = false)
+    } returns PlaceEditUseCase.RegisterResult.Registered(uuid(9), alreadyExisted = false)
     val viewModel = createViewModel()
     viewModel.placeEdit.registerPlaceWithNearbyCheck(35.0, 139.0, "新しい場所", true, Priority.HIGH, false, "メモ", null)
     testDispatcher.scheduler.advanceUntilIdle()
@@ -453,7 +455,7 @@ class TrackingViewModelTest {
 
   @Test
   fun `登録_近接確認で紐付けを選べば既存の場所へ反映する`() = runTest {
-    val nearby = RegisteredPlace(placeId = 5L, name = "隣の店", latitude = 35.0, longitude = 139.0)
+    val nearby = RegisteredPlace(placeId = uuid(5), name = "隣の店", latitude = 35.0, longitude = 139.0)
     coEvery {
       mockPlaceEditUseCase.registerWithNearbyCheck(any(), any(), any(), any(), any(), any(), any(), any(), any())
     } returns PlaceEditUseCase.RegisterResult.NearbyFound(nearby)
@@ -465,14 +467,14 @@ class TrackingViewModelTest {
     testDispatcher.scheduler.advanceUntilIdle()
 
     assertNull("確認は閉じる", viewModel.placeEdit.nearbyRegisterPrompt.value)
-    coVerify { mockPlaceEditUseCase.linkToExisting(5L, true, Priority.LOW, true, "メモ") }
+    coVerify { mockPlaceEditUseCase.linkToExisting(uuid(5), true, Priority.LOW, true, "メモ") }
   }
 
   @Test
   fun `登録_確認が不要なら即座に登録して結果を通知する`() = runTest {
     coEvery {
       mockPlaceEditUseCase.registerWithNearbyCheck(any(), any(), any(), any(), any(), any(), any(), any(), any())
-    } returns PlaceEditUseCase.RegisterResult.Registered(9L, alreadyExisted = false)
+    } returns PlaceEditUseCase.RegisterResult.Registered(uuid(9), alreadyExisted = false)
     val viewModel = createViewModel()
 
     viewModel.placeEdit.registerPlaceWithNearbyCheck(35.0, 139.0, "カフェ", false, Priority.MEDIUM, false, null, "gp-1")
