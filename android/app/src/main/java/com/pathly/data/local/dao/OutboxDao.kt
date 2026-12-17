@@ -4,6 +4,7 @@ import androidx.room.Dao
 import androidx.room.Query
 import com.pathly.data.local.entity.OutboxEventEntity
 import java.util.Date
+import kotlin.uuid.Uuid
 
 /** アウトボックス（`outbox_events` → [OutboxEventEntity]）の読み書き。 */
 @Dao
@@ -16,11 +17,11 @@ interface OutboxDao {
     "INSERT OR IGNORE INTO outbox_events (type, placeId, createdAt) " +
       "SELECT :type, :placeId, :createdAt WHERE EXISTS (SELECT 1 FROM places WHERE id = :placeId)",
   )
-  suspend fun add(type: String, placeId: Long, createdAt: Date)
+  suspend fun add(type: String, placeId: Uuid, createdAt: Date)
 
   /** [placeId] の場所の [type] の仕事を消す（済んだ）。 */
   @Query("DELETE FROM outbox_events WHERE type = :type AND placeId = :placeId")
-  suspend fun remove(type: String, placeId: Long)
+  suspend fun remove(type: String, placeId: Uuid)
 
   /** 古い順に [limit] 件。[afterId] より後のものだけ（同じ回で、残した仕事を読み直さないため）。 */
   @Query("SELECT * FROM outbox_events WHERE id > :afterId ORDER BY id LIMIT :limit")

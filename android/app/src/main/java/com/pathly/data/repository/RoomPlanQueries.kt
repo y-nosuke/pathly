@@ -29,6 +29,7 @@ import com.pathly.domain.query.normalized
 import com.pathly.domain.shared.PlanDraftId
 import com.pathly.domain.shared.PlanId
 import com.pathly.domain.shared.TrackId
+import com.pathly.domain.shared.newUuid
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
@@ -39,6 +40,7 @@ import java.util.Date
 import java.util.Locale
 import javax.inject.Inject
 import javax.inject.Singleton
+import kotlin.uuid.Uuid
 
 /**
  * 計画の読み出しの実装（→ [PlanQueries]）。書き込みは計画の集約（`RoomPlanRepository`）が行う。
@@ -70,7 +72,7 @@ class RoomPlanQueries @Inject constructor(
       val unsaved = drafts.filter { it.planId == null }.mapNotNull { draft ->
         val content = PlanDraftCodec.decode(draft.json) ?: return@mapNotNull null
         val draftPlaces = content.items.mapNotNull { it.placeId }.filter { it in placeIds }
-        ListedPlan(PlanSummary(content.toPlan(0, draft.updatedAt, draft.updatedAt), draftPlaces.size, draft.id), draftPlaces)
+        ListedPlan(PlanSummary(content.toPlan(Uuid.NIL, draft.updatedAt, draft.updatedAt), draftPlaces.size, draft.id), draftPlaces)
       }
       saved + unsaved
     }
@@ -80,8 +82,8 @@ class RoomPlanQueries @Inject constructor(
       val linkedByPlan = links.groupBy({ it.planId }, { it.trackId })
       val zone = ZoneId.systemDefault()
       listed.map { (summary, itemPlaceIds) ->
-        // 一度も保存していない計画（id が 0）には結び付かない。
-        val linked = if (summary.plan.id != 0L) linkedByPlan[summary.plan.id].orEmpty().toSet() else emptySet()
+        // 一度も保存していない計画には結び付かない。
+        val linked = if (summary.plan.isSaved) linkedByPlan[summary.plan.id].orEmpty().toSet() else emptySet()
         val visited = PlanActuals.visitedPlaceIds(linked, visits)
         val plan = summary.plan
         val linkedStarts = tracks.filter { it.trackId in linked }
@@ -99,7 +101,7 @@ class RoomPlanQueries @Inject constructor(
   }
 
   /** 一覧の 1 行と、その場所の行が指す場所（「行った N/M」を求めるため）。 */
-  private data class ListedPlan(val summary: PlanSummary, val itemPlaceIds: List<Long>)
+  private data class ListedPlan(val summary: PlanSummary, val itemPlaceIds: List<Uuid>)
 
   override fun observeTrackStarts(): Flow<List<TrackStart>> = planDao.observeTrackStarts().map { rows -> rows.map { it.toTrackStart() } }
 
@@ -108,24 +110,24 @@ class RoomPlanQueries @Inject constructor(
     rows.map { TrackVisit(it.trackId, it.placeId) } + listOfNotNull(live?.let { TrackVisit(it.trackId, it.place.id) })
   }
 
-  override fun observePlanTracks(planId: Long): Flow<List<PlanTrackLink>> = planDao.observePlanTracks(planId).map { rows -> rows.map { it.toLink() } }
+  override fun observePlanTracks(planId: Uuid): Flow<List<PlanTrackLink>> = planDao.observePlanTracks(planId).map { rows -> rows.map { it.toLink() } }
 
-  override fun observeTrackPlans(): Flow<Map<Long, Pair<Long, String>>> = planDao.observeTrackPlans().map { rows -> rows.associate { it.trackId to (it.planId to it.title) } }
+  override fun observeTrackPlans(): Flow<Map<Uuid, Pair<Uuid, String>>> = planDao.observeTrackPlans().map { rows -> rows.associate { it.trackId to (it.planId to it.title) } }
 
   override fun observeDatedPlans(): Flow<List<PlanView>> = planDao.observeDatedPlans().map { rows -> rows.map { it.toPlan() } }
 
-  override fun observePlan(planId: Long): Flow<PlanView?> = planDao.observePlan(planId).map { it?.toPlan() }
+  override fun observePlan(planId: Uuid): Flow<PlanView?> = planDao.observePlan(planId).map { it?.toPlan() }
 
   // 完了・中止の計画は記録の開始で聞く候補にしない（→ docs/specs/plans.md の「記録の開始で聞く」）。
   override suspend fun loadPlansOn(date: LocalDate): List<PlanView> = planDao.getDatedPlans().map { it.toPlan() }
     .filter { it.status != PlanStatus.DONE && it.status != PlanStatus.CANCELLED && PlanActuals.covers(it, date) }
 
-  override suspend fun loadPlan(planId: Long): PlanDetail? {
+  override suspend fun loadPlan(planId: Uuid): PlanDetail? {
     val plan = planDao.getPlan(planId) ?: return null
     return PlanDetail(plan.toPlan(), planDao.getItemsWithPlace(planId).map { it.toPlanItem() })
   }
 
-  override suspend fun loadHistory(planId: Long): PlanHistoryLog {
+  override suspend fun loadHistory(planId: Uuid): PlanHistoryLog {
     val plan = planDao.getPlan(planId)?.toPlan() ?: return PlanHistoryLog()
     val versions = planDao.getVersions(planId).map { entity ->
       PlanVersion(
@@ -141,19 +143,18 @@ class RoomPlanQueries @Inject constructor(
     return PlanHistoryLog(versions, changes)
   }
 
-  override suspend fun loadDraft(planId: Long, draftId: Long?): StoredPlanDraft? {
+  override suspend fun loadDraft(planId: Uuid, draftId: Uuid?): StoredPlanDraft? {
     val draft = (if (draftId != null) planDao.getDraft(draftId) else null)
-      ?: (if (planId != 0L) planDao.getDraftOfPlan(planId) else null)
+      ?: (if (planId != Uuid.NIL) planDao.getDraftOfPlan(planId) else null)
       ?: return null
     val content = PlanDraftCodec.decode(draft.json) ?: return null
     val places = observePlanPlaces().first()
-    val ownerId = draft.planId ?: 0L
+    val ownerId = draft.planId ?: Uuid.NIL
     val createdAt = draft.planId?.let { planDao.getPlan(it)?.createdAt } ?: draft.updatedAt
-    var nextId = -1L
     val items = content.items.mapIndexedNotNull { index, item ->
       // 下書きの後で消された場所の行は落とす（場所が無いと名前も座標も出せない）。
       val place = item.placeId?.let { places[it] ?: return@mapIndexedNotNull null }
-      PlanItemView(nextId--, ownerId, item.dayIndex.coerceIn(1, content.dayCount), index, place, item.title, item.note, item.plannedTime, item.stayMinutes)
+      PlanItemView(newUuid(), ownerId, item.dayIndex.coerceIn(1, content.dayCount), index, place, item.title, item.note, item.plannedTime, item.stayMinutes)
     }
     return StoredPlanDraft(
       draft.id,
@@ -164,10 +165,10 @@ class RoomPlanQueries @Inject constructor(
     )
   }
 
-  override fun observePlanPlaces(): Flow<Map<Long, PlanPlace>> = planDao.observePlaces().map { rows -> rows.associate { it.id to it.toPlanPlace() } }
+  override fun observePlanPlaces(): Flow<Map<Uuid, PlanPlace>> = planDao.observePlaces().map { rows -> rows.associate { it.id to it.toPlanPlace() } }
 }
 
-private fun PlanDraftCodec.Content.toPlan(id: Long, createdAt: Date, updatedAt: Date): PlanView = PlanView(
+private fun PlanDraftCodec.Content.toPlan(id: Uuid, createdAt: Date, updatedAt: Date): PlanView = PlanView(
   id = id,
   title = title,
   note = note,

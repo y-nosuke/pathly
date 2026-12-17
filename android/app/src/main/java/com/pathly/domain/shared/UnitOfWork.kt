@@ -172,7 +172,7 @@ class UnitOfWork @Inject constructor(
     val touched = LinkedHashMap<Key, Touched>()
 
     /**
-     * DB の今の姿が分かっている集約（読んだときの写し。値が null なら行が無い）。保存すると外す（保存で振られた行の id を知らないため）。
+     * DB の今の姿が分かっている集約（読んだときの写し。値が null なら行が無い）。保存すると外す（保存した後の姿は、次に書くときに DB から読む）。
      * 保存・削除のときにここにあれば、DB を読み直さない。
      */
     private val stored = HashMap<Key, Any?>()
@@ -192,41 +192,26 @@ class UnitOfWork @Inject constructor(
       checkOpen()
       if (ids.isEmpty()) return emptyList()
       val aggregates = repository.loadAll(ids, Granted)
-      val found = aggregates.associateBy { checkNotNull(it.id) { "読んだ集約に id が無い" } }
+      val found = aggregates.associateBy { it.id }
       for (id in ids) stored[Key(repository, id)] = found[id]?.let(repository::copyOf)
       return aggregates
     }
 
-    /** この Unit of Work で振った id（Repository ごと）。振っただけでまだ保存していない id とも重ならないように渡す。 */
-    private val issuedIds = HashMap<AggregateRepository<*, *>, MutableSet<Any>>()
-
-    override suspend fun <ID : Any, A : AggregateRoot<ID>> newId(repository: IdIssuingRepository<ID, A>): ID {
-      checkOpen()
-      @Suppress("UNCHECKED_CAST")
-      val issued = issuedIds.getOrPut(repository) { mutableSetOf() } as MutableSet<ID>
-      val id = repository.nextId(issued.toSet(), Granted)
-      check(issued.add(id)) { "同じ id をもう振った: $id" }
-      // まだ行が無いと分かっているので、保存のときに DB を読み直さない。
-      stored[Key(repository, id)] = null
-      return id
-    }
-
     override suspend fun <ID : Any, A : AggregateRoot<ID>> save(repository: AggregateRepository<ID, A>, aggregate: A): ID {
       checkOpen()
-      val current = aggregate.id?.let { storedImage(repository, it) }
-      aggregate.id?.let { rememberBeforeImage(repository, it, current) }
-      val id = repository.save(aggregate, current, Granted)
-      // 新しく作った集約は、前の姿が無い（取り消しでは消す）。
-      val key = Key(repository, id)
-      stored.remove(key)
-      if (key !in touched) touched[key] = Touched(key) { repository.delete(id, Granted) }
+      val id = aggregate.id
+      // 新しく作った集約は、DB に行が無いので前の姿が null になる（取り消しでは消す）。
+      val current = storedImage(repository, id)
+      rememberBeforeImage(repository, id, current)
+      repository.save(aggregate, current, Granted)
+      stored.remove(Key(repository, id))
       events.addAll(aggregate.pullEvents())
       return id
     }
 
     override suspend fun <ID : Any, A : AggregateRoot<ID>> delete(repository: AggregateRepository<ID, A>, aggregate: A) {
       checkOpen()
-      val id = requireNotNull(aggregate.id) { "保存していない集約は消せない" }
+      val id = aggregate.id
       rememberBeforeImage(repository, id, storedImage(repository, id))
       pendingDeletes += { repository.delete(id, Granted) }
       events.addAll(aggregate.pullEvents())

@@ -3,6 +3,7 @@ package com.pathly.domain.query
 import com.pathly.domain.place.PlaceCategoryFacet
 import com.pathly.domain.place.PlaceCategoryGroup
 import java.util.Locale
+import kotlin.uuid.Uuid
 
 /**
  * 地図に「登録済みの場所」マーカーとして出す最小情報。USER・DETECTED どちらの place も対象。
@@ -15,7 +16,7 @@ import java.util.Locale
  * @property categoryCode Google の業種（`cafe` など）。未解決・業種なしは null。
  */
 data class RegisteredPlace(
-  val placeId: Long,
+  val placeId: Uuid,
   val name: String?,
   val latitude: Double,
   val longitude: Double,

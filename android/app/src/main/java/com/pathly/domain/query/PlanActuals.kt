@@ -4,10 +4,11 @@ import com.pathly.domain.plan.PlanTrackSource
 import java.time.LocalDate
 import java.time.ZoneId
 import java.util.Date
+import kotlin.uuid.Uuid
 
 /** 経路の始まり（記録中かを見るのに使う。点は持たない）。 */
 data class TrackStart(
-  val trackId: Long,
+  val trackId: Uuid,
   val startTime: Date,
   /** 記録中か。 */
   val isActive: Boolean,
@@ -15,14 +16,14 @@ data class TrackStart(
 
 /** 経路の立ち寄り先（その経路でその場所に立ち寄った）。 */
 data class TrackVisit(
-  val trackId: Long,
-  val placeId: Long,
+  val trackId: Uuid,
+  val placeId: Uuid,
 )
 
 /** 計画に結び付いた経路（1 つの経路が結び付く計画は 1 つだけ → adr/0050）。 */
 data class PlanTrackLink(
-  val trackId: Long,
-  val planId: Long,
+  val trackId: Uuid,
+  val planId: Uuid,
   val source: PlanTrackSource,
 )
 
@@ -66,15 +67,15 @@ object PlanActuals {
   private val PlanView.isMultiDay: Boolean get() = startDate != null && dayCount > 1
 
   /** 結び付いた経路のどれかで立ち寄った場所。 */
-  fun visitedPlaceIds(linked: Set<Long>, visits: List<TrackVisit>): Set<Long> = if (linked.isEmpty()) {
+  fun visitedPlaceIds(linked: Set<Uuid>, visits: List<TrackVisit>): Set<Uuid> = if (linked.isEmpty()) {
     emptySet()
   } else {
     visits.filter { it.trackId in linked }.mapTo(HashSet()) { it.placeId }
   }
 
   /** 行った場所の行の数（同じ場所が 2 行あれば 2 と数える。予定の行は数えない）。 */
-  fun visitedItemCount(placeIdsOfItems: List<Long>, visited: Set<Long>): Int = placeIdsOfItems.count { it in visited }
+  fun visitedItemCount(placeIdsOfItems: List<Uuid>, visited: Set<Uuid>): Int = placeIdsOfItems.count { it in visited }
 
   /** 結び付いた経路の中に記録中のものがあれば、その経路の id。 */
-  fun recordingTrackId(linked: Set<Long>, tracks: List<TrackStart>): Long? = tracks.firstOrNull { it.isActive && it.trackId in linked }?.trackId
+  fun recordingTrackId(linked: Set<Uuid>, tracks: List<TrackStart>): Uuid? = tracks.firstOrNull { it.isActive && it.trackId in linked }?.trackId
 }

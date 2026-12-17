@@ -2,12 +2,14 @@ package com.pathly.data.local.entity
 
 import androidx.room.Entity
 import androidx.room.PrimaryKey
+import com.pathly.domain.shared.newUuid
 import java.util.Date
+import kotlin.uuid.Uuid
 
 @Entity(tableName = "gps_tracks")
 data class GpsTrackEntity(
-  @PrimaryKey(autoGenerate = true)
-  val id: Long = 0,
+  @PrimaryKey
+  val id: Uuid = newUuid(),
   val startTime: Date,
   val endTime: Date? = null,
   val isActive: Boolean = true,

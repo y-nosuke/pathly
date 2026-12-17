@@ -13,6 +13,7 @@ import com.pathly.util.Logger
 import java.util.Date
 import javax.inject.Inject
 import javax.inject.Singleton
+import kotlin.uuid.Uuid
 
 /**
  * 記録中の「立ち寄り中」を、記録画面・経路の詳細から手で直す（→ docs/specs/stops.md の「今ここを立ち寄り」・docs/specs/recording.md）。
@@ -36,7 +37,7 @@ class LiveStopUseCase @Inject constructor(
    * この立ち寄り中のために場所を新しく作ったかは、確保の結果で集約に渡す（選び直す・やめるときに片付ける）。
    */
   suspend fun start(
-    trackId: Long,
+    trackId: Uuid,
     anchorLatitude: Double,
     anchorLongitude: Double,
     arrivalTime: Date,
@@ -64,18 +65,18 @@ class LiveStopUseCase @Inject constructor(
   }
 
   /** 立ち寄り中のメモを付ける・直す（空なら消す）。確定した立ち寄りに入る。 */
-  suspend fun editNote(trackId: Long, note: String?) = edit(trackId) { it.editStayNote(Note.of(note)) }
+  suspend fun editNote(trackId: Uuid, note: String?) = edit(trackId) { it.editStayNote(Note.of(note)) }
 
   /** 立ち寄り中の到着時刻を直す（滞在の始まり）。出発は離れたときに決まるので直さない。 */
-  suspend fun editArrival(trackId: Long, arrivalTime: Date) = edit(trackId) { it.editStayArrival(arrivalTime.toInstant()) }
+  suspend fun editArrival(trackId: Uuid, arrivalTime: Date) = edit(trackId) { it.editStayArrival(arrivalTime.toInstant()) }
 
   /** 立ち寄り中をやめる（誤検知の取り消し）。その場を離れるまで同じ滞在を立ち寄りにしない。 */
-  suspend fun dismiss(trackId: Long) {
+  suspend fun dismiss(trackId: Uuid) {
     edit(trackId) { it.dismissStay() }
     logger.i("Dismissed live stop for track $trackId")
   }
 
-  private suspend fun edit(trackId: Long, change: (Recording) -> Unit) {
+  private suspend fun edit(trackId: Uuid, change: (Recording) -> Unit) {
     unitOfWork.run {
       val recording = load(recordings, TrackId(trackId)) ?: return@run
       change(recording)

@@ -4,7 +4,9 @@ import androidx.room.Entity
 import androidx.room.ForeignKey
 import androidx.room.Index
 import androidx.room.PrimaryKey
+import com.pathly.domain.shared.newUuid
 import java.util.Date
+import kotlin.uuid.Uuid
 
 /**
  * 計画の下書き（保存していない編集の途中 → docs/specs/plans.md の「保存と下書き」）。
@@ -28,9 +30,9 @@ import java.util.Date
   indices = [Index(value = ["planId"], unique = true)],
 )
 data class PlanDraftEntity(
-  @PrimaryKey(autoGenerate = true)
-  val id: Long = 0,
-  val planId: Long? = null,
+  @PrimaryKey
+  val id: Uuid = newUuid(),
+  val planId: Uuid? = null,
   val json: String,
   val updatedAt: Date = Date(),
 )

@@ -2,6 +2,7 @@ package com.pathly.data.local.entity
 
 import com.pathly.domain.place.PlaceCategory
 import java.util.Date
+import kotlin.uuid.Uuid
 
 /**
  * 「場所」タブの一覧1行。places に google_places（あれば）・wishlist（あれば）・
@@ -12,7 +13,7 @@ import java.util.Date
  * 訪問済みの付け外し・立ち寄り検出に即座に追従する。
  */
 data class PlaceWithWishlist(
-  val id: Long,
+  val id: Uuid,
   // places（ユーザー入力）
   val name: String?,
   val latitude: Double,
@@ -28,7 +29,7 @@ data class PlaceWithWishlist(
   val categoryCode: String?,
   val categoryDisplayName: String?,
   // wishlist（未登録なら null）
-  val wishlistId: Long?,
+  val wishlistId: Uuid?,
   val priority: Int?,
   // visited_places（手動で訪問済みにしていなければ null）。行きたいとは独立。
   val markedVisitedAt: Date?,
@@ -40,7 +41,7 @@ data class PlaceWithWishlist(
   val fulfilledWishCount: Int = 0,
   val lastFulfilledAt: Date? = null,
   // 同じ施設の相手がいて、まだ決めていないときの相手の id と表示名（→ adr/0037）。
-  val sameFacilityPlaceId: Long? = null,
+  val sameFacilityPlaceId: Uuid? = null,
   val sameFacilityName: String? = null,
   // 地域（places の列。まだ引いていない・分からなければ null。→ adr/0029）。
   val regionCountryCode: String? = null,

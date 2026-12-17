@@ -7,6 +7,7 @@ import com.pathly.domain.shared.PlaceId
 import com.pathly.domain.shared.PlaceName
 import com.pathly.domain.shared.StopId
 import com.pathly.domain.shared.VisitDate
+import com.pathly.domain.shared.newUuid
 import java.time.Instant
 import java.time.ZoneId
 
@@ -130,7 +131,7 @@ class Place(
   /** 行きたいに入れる。もう行きたいなら何もしない（優先度も変えない。1 つの場所に最大 1 件）。 */
   fun addWish(priority: Priority, now: Instant) {
     if (wish != null) return
-    wish = Wish(rowId = null, priority = priority, wishedAt = now, updatedAt = now)
+    wish = Wish(rowId = newUuid(), priority = priority, wishedAt = now, updatedAt = now)
     record(WishChanged(id))
   }
 
@@ -160,7 +161,7 @@ class Place(
   fun fulfillWithoutRecord(priority: Priority, visitDate: VisitDate?, zone: ZoneId, stops: PlaceStops, now: Instant): Boolean {
     val current = wish ?: return false
     fulfillments = fulfillments + WishFulfillment(
-      rowId = null,
+      rowId = newUuid(),
       priority = priority,
       wishedAt = current.wishedAt,
       fulfilledAt = visitDate?.value?.atStartOfDay(zone)?.toInstant(),
@@ -193,7 +194,7 @@ class Place(
       val restorable = lost.filter { f -> fulfillments.none { it.wishedAt.isAfter(f.wishedAt) } }.firstOrNull()
       fulfillments = fulfillments - lost.toSet()
       if (restorable != null && wish == null) {
-        wish = Wish(rowId = null, priority = restorable.priority, wishedAt = restorable.wishedAt, updatedAt = now)
+        wish = Wish(rowId = newUuid(), priority = restorable.priority, wishedAt = restorable.wishedAt, updatedAt = now)
         record(WishRestored(id))
       }
       changed = true
@@ -205,7 +206,7 @@ class Place(
         .minWithOrNull(compareBy<StopFact> { it.arrival }.thenBy { it.stopId.value })
       if (reaching != null) {
         fulfillments = fulfillments + WishFulfillment(
-          rowId = null,
+          rowId = newUuid(),
           priority = current.priority,
           wishedAt = current.wishedAt,
           fulfilledAt = reaching.arrival,
@@ -334,12 +335,12 @@ class Place(
       otherWish == null -> Unit
 
       // 行の id は付け替えず、この場所の新しい行にする（相手の行は相手と一緒に消える）。
-      currentWish == null -> wish = otherWish.copy(rowId = null)
+      currentWish == null -> wish = otherWish.copy(rowId = newUuid())
 
       otherWish.priority.value > currentWish.priority.value -> wish = currentWish.copy(priority = otherWish.priority, updatedAt = now)
     }
     if (visitedMarkedAt == null) visitedMarkedAt = other.visitedMarkedAt
-    fulfillments = fulfillments + other.fulfillments.map { it.copy(rowId = null) }
+    fulfillments = fulfillments + other.fulfillments.map { it.copy(rowId = newUuid()) }
 
     val otherFacility = other.facility
     if (facility == null && otherFacility != null) {
@@ -410,12 +411,12 @@ class Place(
 
   companion object {
     /**
-     * 新しい場所（名前・メモ・施設・行きたいなし）を作る（→ [PlaceCreated]）。[id] は保存の前に振ったもの
-     * （`UnitOfWorkScope.newId` → adr/0073）。寄せるか作るかは場所の確保（[PlaceAllocation]）が決める。
+     * 新しい場所（名前・メモ・施設・行きたいなし）を作る（→ [PlaceCreated]）。id は作るときに振る（→ adr/0077）。
+     * 寄せるか作るかは場所の確保（[PlaceAllocation]）が決める。
      *
      * @param anchor 同定に使うアンカー（検出した重心・押した地点・施設の座標）。後から動かさない（→ adr/0023）。
      */
-    fun create(id: PlaceId, anchor: Coordinate, source: PlaceSource, now: Instant): Place = Place(
+    fun create(anchor: Coordinate, source: PlaceSource, now: Instant, id: PlaceId = PlaceId.new()): Place = Place(
       id = id,
       anchor = anchor,
       source = source,

@@ -5,6 +5,7 @@ import androidx.room.Insert
 import androidx.room.OnConflictStrategy
 import androidx.room.Query
 import com.pathly.data.local.entity.PlaceResolutionEntity
+import kotlin.uuid.Uuid
 
 @Dao
 interface PlaceResolutionDao {
@@ -14,5 +15,5 @@ interface PlaceResolutionDao {
   suspend fun upsert(resolution: PlaceResolutionEntity)
 
   @Query("SELECT * FROM place_resolutions WHERE placeId = :placeId")
-  suspend fun getByPlace(placeId: Long): PlaceResolutionEntity?
+  suspend fun getByPlace(placeId: Uuid): PlaceResolutionEntity?
 }

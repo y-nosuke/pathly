@@ -6,6 +6,7 @@ import androidx.room.Query
 import androidx.room.Update
 import com.pathly.data.local.entity.GpsTrackEntity
 import com.pathly.data.local.entity.StopEntity
+import kotlin.uuid.Uuid
 
 /**
  * 経路の集約（`com.pathly.domain.track.Track`）を丸ごと読み書きするための問い合わせ（→ `RoomTrackRepository`）。
@@ -17,23 +18,23 @@ interface TrackAggregateDao {
   // ---- 読む ----
 
   @Query("SELECT * FROM gps_tracks WHERE id IN (:trackIds)")
-  suspend fun tracks(trackIds: List<Long>): List<GpsTrackEntity>
+  suspend fun tracks(trackIds: List<Uuid>): List<GpsTrackEntity>
 
   @Query("SELECT * FROM stops WHERE trackId IN (:trackIds)")
-  suspend fun stops(trackIds: List<Long>): List<StopEntity>
+  suspend fun stops(trackIds: List<Uuid>): List<StopEntity>
 
   // ---- 書く（経路） ----
 
   /** 経路を入れる（id が 0 なら振る。取り消しで戻すときは元の id のまま入れる）。 */
   @Insert
-  suspend fun insertTrack(track: GpsTrackEntity): Long
+  suspend fun insertTrack(track: GpsTrackEntity)
 
   @Update
   suspend fun updateTrack(track: GpsTrackEntity)
 
   /** 経路を消す（立ち寄り・点・補正の点・計画との結び付きは CASCADE で一緒に消える）。 */
   @Query("DELETE FROM gps_tracks WHERE id = :trackId")
-  suspend fun deleteTrack(trackId: Long)
+  suspend fun deleteTrack(trackId: Uuid)
 
   // ---- 書く（立ち寄り） ----
 
@@ -44,5 +45,5 @@ interface TrackAggregateDao {
   suspend fun updateStops(stops: List<StopEntity>)
 
   @Query("DELETE FROM stops WHERE id IN (:stopIds)")
-  suspend fun deleteStops(stopIds: List<Long>)
+  suspend fun deleteStops(stopIds: List<Uuid>)
 }

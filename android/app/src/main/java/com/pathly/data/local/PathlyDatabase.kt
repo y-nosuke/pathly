@@ -7,6 +7,7 @@ import androidx.room.RoomDatabase
 import androidx.room.TypeConverters
 import androidx.sqlite.db.SupportSQLiteDatabase
 import com.pathly.data.local.converter.DateConverter
+import com.pathly.data.local.converter.UuidConverter
 import com.pathly.data.local.dao.GooglePlaceCategoryDao
 import com.pathly.data.local.dao.GooglePlaceDao
 import com.pathly.data.local.dao.GpsPointDao
@@ -70,7 +71,7 @@ import com.pathly.util.Logger
   version = PathlyDatabase.VERSION,
   exportSchema = true,
 )
-@TypeConverters(DateConverter::class)
+@TypeConverters(DateConverter::class, UuidConverter::class)
 abstract class PathlyDatabase : RoomDatabase() {
 
   abstract fun gpsTrackDao(): GpsTrackDao
@@ -94,7 +95,7 @@ abstract class PathlyDatabase : RoomDatabase() {
     const val DATABASE_NAME = "pathly_database"
 
     /** スキーマのバージョン。上げるときは DatabaseMigrations にマイグレーションを足す。 */
-    const val VERSION = 31
+    const val VERSION = 32
     private val logger = Logger("PathlyDatabase")
 
     @Volatile

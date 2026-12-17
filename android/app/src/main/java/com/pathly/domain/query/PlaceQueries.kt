@@ -1,6 +1,7 @@
 package com.pathly.domain.query
 
 import kotlinx.coroutines.flow.Flow
+import kotlin.uuid.Uuid
 
 /**
  * 場所（places）と、その行きたい（wishlist）の読み出し（実装は data）。集約は通さない（→ docs/designs/domain-model.md の「読み出しの流れ」）。
@@ -16,25 +17,25 @@ interface PlaceQueries {
    * 単一の場所を、行きたい登録付きでリアクティブに取得する。無ければ null。
    * 編集画面（場所詳細・地図の場所シート）が保存したあとも最新値を保ち、削除されたら null になって画面を閉じられるようにする。
    */
-  fun observePlace(placeId: Long): Flow<PlaceListItem?>
+  fun observePlace(placeId: Uuid): Flow<PlaceListItem?>
 
   /** その場所を含むお出掛け（経路）の一覧。新しい順。訪問が無ければ空。 */
-  fun observeVisits(placeId: Long): Flow<List<PlaceVisit>>
+  fun observeVisits(placeId: Uuid): Flow<List<PlaceVisit>>
 
   /** その場所の「行きたいで行った」の回ごとの一覧（新しい順・日付の分からない回は最後 → adr/0065）。 */
-  fun observeWishHistory(placeId: Long): Flow<List<WishHistoryEntry>>
+  fun observeWishHistory(placeId: Uuid): Flow<List<WishHistoryEntry>>
 
   /** 地図の「登録済みの場所」表示用に、全 place（USER・DETECTED）を最小情報でリアクティブに取得する。 */
   fun observeRegisteredPlaces(): Flow<List<RegisteredPlace>>
 
   /** その経路の未取得（googlePlaceId 無し）の place 件数（「場所を取得」ボタン表示用）。 */
-  fun observeUnresolvedCountForTrack(trackId: Long): Flow<Int>
+  fun observeUnresolvedCountForTrack(trackId: Uuid): Flow<Int>
 
   /**
    * ある経路の場所のうち、同じ施設の相手がいて、まとめるか別のまま残すかをまだ決めていないもの
    * （経路詳細の「確認待ち」 → adr/0037）。決めたり相手が消えたりすると外れる。
    */
-  fun observeSameFacilityPending(trackId: Long): Flow<List<SameFacilityPending>>
+  fun observeSameFacilityPending(trackId: Uuid): Flow<List<SameFacilityPending>>
 
   /**
    * 手動追加の近接確認用: 座標の近く（検出半径 [com.pathly.domain.recording.StopDetector.RADIUS_METERS]）の
@@ -56,7 +57,7 @@ interface PlaceQueries {
    * [googlePlaceId] の施設を、[exceptPlaceId] 以外の場所がもう持っていればその場所（無ければ null）。
    * 場所の編集で施設を選んだ直後に、同じ施設の場所があるかを確かめる（→ docs/specs/places.md の「同じ施設の場所が 2 つになったとき」）。
    */
-  suspend fun loadPlaceHoldingFacility(googlePlaceId: String, exceptPlaceId: Long): SameFacilityPlace?
+  suspend fun loadPlaceHoldingFacility(googlePlaceId: String, exceptPlaceId: Uuid): SameFacilityPlace?
 
   /**
    * 座標から同じ場所とみなす距離（[com.pathly.domain.place.PlaceAllocation.SAME_PLACE_RADIUS_METERS]）の矩形に入る場所の、

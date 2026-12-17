@@ -5,6 +5,7 @@ import androidx.room.Insert
 import androidx.room.Query
 import androidx.room.Transaction
 import com.pathly.data.local.entity.SmoothedPointEntity
+import kotlin.uuid.Uuid
 
 @Dao
 interface SmoothedPointDao {
@@ -16,20 +17,20 @@ interface SmoothedPointDao {
   suspend fun insertAll(points: List<SmoothedPointEntity>)
 
   @Query("SELECT * FROM smoothed_points WHERE trackId = :trackId ORDER BY seq ASC")
-  suspend fun getByTrack(trackId: Long): List<SmoothedPointEntity>
+  suspend fun getByTrack(trackId: Uuid): List<SmoothedPointEntity>
 
   /**
    * 記録中のインクリメンタル検出用。境界（最後に確定した立ち寄りの departure ミリ秒）より
    * 後の補正点だけを返す。timestamp は epoch millis で保存されている（DateConverter）。
    */
   @Query("SELECT * FROM smoothed_points WHERE trackId = :trackId AND timestamp > :afterMillis ORDER BY seq ASC")
-  suspend fun getByTrackAfter(trackId: Long, afterMillis: Long): List<SmoothedPointEntity>
+  suspend fun getByTrackAfter(trackId: Uuid, afterMillis: Long): List<SmoothedPointEntity>
 
   @Query("SELECT COUNT(*) FROM smoothed_points WHERE trackId = :trackId")
-  suspend fun countByTrack(trackId: Long): Int
+  suspend fun countByTrack(trackId: Uuid): Int
 
   @Query("DELETE FROM smoothed_points WHERE trackId = :trackId")
-  suspend fun deleteByTrack(trackId: Long)
+  suspend fun deleteByTrack(trackId: Uuid)
 
   /**
    * 経路の補正点を丸ごと差し替える（→ adr/0022 の作り直し）。
@@ -39,7 +40,7 @@ interface SmoothedPointDao {
    * 対象から外れてしまう（地図はその場の計算で正しく出るが、焼き込んだ距離が古いまま残る）。
    */
   @Transaction
-  suspend fun replaceForTrack(trackId: Long, points: List<SmoothedPointEntity>) {
+  suspend fun replaceForTrack(trackId: Uuid, points: List<SmoothedPointEntity>) {
     deleteByTrack(trackId)
     insertAll(points)
   }

@@ -1,10 +1,11 @@
 package com.pathly.domain.shared
 
 import java.util.Date
+import kotlin.uuid.Uuid
 
 data class GpsPoint(
   val id: Long,
-  val trackId: Long,
+  val trackId: Uuid,
   val latitude: Double,
   val longitude: Double,
   val altitude: Double?,

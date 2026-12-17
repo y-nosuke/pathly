@@ -3,6 +3,8 @@ package com.pathly.data.local.entity
 import androidx.room.Entity
 import androidx.room.Index
 import androidx.room.PrimaryKey
+import com.pathly.domain.shared.newUuid
+import kotlin.uuid.Uuid
 
 /**
  * Google Places のカテゴリ（業種）のマスタ。`google_places` から参照する（docs/designs/places.md）。
@@ -24,8 +26,8 @@ import androidx.room.PrimaryKey
   indices = [Index(value = ["code"], unique = true)],
 )
 data class GooglePlaceCategoryEntity(
-  @PrimaryKey(autoGenerate = true)
-  val id: Long = 0,
+  @PrimaryKey
+  val id: Uuid = newUuid(),
   val code: String,
   val displayName: String? = null,
 )

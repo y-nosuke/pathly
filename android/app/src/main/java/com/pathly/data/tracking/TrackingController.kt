@@ -30,6 +30,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import javax.inject.Inject
 import javax.inject.Singleton
+import kotlin.uuid.Uuid
 
 /**
  * 記録サービス（[LocationTrackingService]）の起動・停止・バインドと、端末側の状態
@@ -132,8 +133,8 @@ class TrackingController @Inject constructor(
   fun start(): StartFailure? = launchService(LocationTrackingService.ACTION_START_TRACKING)
 
   /** 中断されたトラックに続けて記録を再開する。判定は [start] と同じ。 */
-  fun resume(trackId: Long): StartFailure? = launchService(LocationTrackingService.ACTION_RESUME_TRACKING) {
-    putExtra(LocationTrackingService.EXTRA_TRACK_ID, trackId)
+  fun resume(trackId: Uuid): StartFailure? = launchService(LocationTrackingService.ACTION_RESUME_TRACKING) {
+    putExtra(LocationTrackingService.EXTRA_TRACK_ID, trackId.toString())
   }
 
   private fun launchService(action: String, configure: Intent.() -> Unit = {}): StartFailure? {

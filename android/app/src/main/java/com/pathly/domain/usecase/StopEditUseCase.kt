@@ -21,6 +21,7 @@ import java.time.Clock
 import java.util.Date
 import javax.inject.Inject
 import javax.inject.Singleton
+import kotlin.uuid.Uuid
 
 /**
  * 立ち寄りを直す手順（再解析で足す・付け替える・期間・メモ・まとめる・消す・取り消す → docs/specs/stops.md）。
@@ -45,7 +46,7 @@ class StopEditUseCase @Inject constructor(
    *
    * @return 足した件数。経路が無ければ 0。
    */
-  suspend fun addCandidates(trackId: Long, candidates: List<StopCandidate>): Int {
+  suspend fun addCandidates(trackId: Uuid, candidates: List<StopCandidate>): Int {
     if (candidates.isEmpty()) return 0
     val id = TrackId(trackId)
     return unitOfWork.run {
@@ -68,7 +69,7 @@ class StopEditUseCase @Inject constructor(
    * 誤検知の訂正: この訪問だけを、選んだ施設（[chosen]）か、名前だけ入れた新しい場所（[customName]）へ付け替える。
    * どちらも無い・同じ場所なら何もしない。付け替えで使われなくなった前の場所が検出由来なら、`StopsChanged` を受けたポリシーが回収する。
    */
-  suspend fun reassign(trackId: Long, stopId: Long, chosen: PlaceSearchResult?, customName: String?) {
+  suspend fun reassign(trackId: Uuid, stopId: Uuid, chosen: PlaceSearchResult?, customName: String?) {
     val name = customName?.trim()?.ifBlank { null }
     if (chosen == null && name == null) return
     unitOfWork.run {
@@ -89,7 +90,7 @@ class StopEditUseCase @Inject constructor(
   }
 
   /** 立ち寄りのメモを直す（空なら消す）。 */
-  suspend fun editNote(trackId: Long, stopId: Long, note: String?) {
+  suspend fun editNote(trackId: Uuid, stopId: Uuid, note: String?) {
     editTrack(trackId) { it.editStopNote(StopId(stopId), Note.of(note)) }
   }
 
@@ -97,7 +98,7 @@ class StopEditUseCase @Inject constructor(
    * 立ち寄りの期間を直す（GPS の点は触らない → adr/0024）。到着が出発より後の期間は作れないので、書かずに捨てる
    * （到着 = 出発はありうる → [StayPeriod]）。
    */
-  suspend fun changePeriod(trackId: Long, stopId: Long, arrivalTime: Date, departureTime: Date) {
+  suspend fun changePeriod(trackId: Uuid, stopId: Uuid, arrivalTime: Date, departureTime: Date) {
     val period = runCatching { StayPeriod.of(arrivalTime, departureTime) }.getOrElse {
       logger.w("Ignored invalid stop period for stop=$stopId (arrival after departure)")
       return
@@ -111,7 +112,7 @@ class StopEditUseCase @Inject constructor(
    *
    * @return まとめた結果と取り消しの番号。まとめられなければ null（何も書かない）。
    */
-  suspend fun merge(trackId: Long, stopIds: List<Long>): Undoable<StopMergeResult>? {
+  suspend fun merge(trackId: Uuid, stopIds: List<Uuid>): Undoable<StopMergeResult>? {
     if (stopIds.size < 2) return null
     val undoable = unitOfWork.runUndoable {
       val track = load(tracks, TrackId(trackId)) ?: return@runUndoable null
@@ -134,7 +135,7 @@ class StopEditUseCase @Inject constructor(
    * 立ち寄りを消す（1 件でも複数でも）。使われなくなった検出由来の場所は、`StopsChanged` を受けたポリシーが場所ごと回収する
    * （ほかの履歴・行きたい・計画で使う場所と、自分で作った場所（USER）は残る）。取り消せば、立ち寄り・行きたい・回収した場所が消す前に戻る。
    */
-  suspend fun delete(trackId: Long, stopIds: List<Long>): Undoable<StopDeletionResult> = unitOfWork.runUndoable {
+  suspend fun delete(trackId: Uuid, stopIds: List<Uuid>): Undoable<StopDeletionResult> = unitOfWork.runUndoable {
     val track = load(tracks, TrackId(trackId)) ?: return@runUndoable StopDeletionResult(0)
     val removed = track.removeStops(stopIds.map(::StopId))
     if (removed.isEmpty()) return@runUndoable StopDeletionResult(0)
@@ -146,7 +147,7 @@ class StopEditUseCase @Inject constructor(
   /** 消す・まとめるを取り消す（[token] がもう新しくなければ何もしない → [UnitOfWork.undo]）。戻せたら true。 */
   suspend fun undo(token: UndoToken): Boolean = unitOfWork.undo(token)
 
-  private suspend fun editTrack(trackId: Long, edit: (Track) -> Unit) {
+  private suspend fun editTrack(trackId: Uuid, edit: (Track) -> Unit) {
     unitOfWork.run {
       val track = load(tracks, TrackId(trackId)) ?: return@run
       edit(track)

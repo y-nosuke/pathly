@@ -22,7 +22,7 @@ import java.time.Instant
  * コンストラクタは Repository が DB から組み立てるためのもの。新しい計画は [create] で作る。
  */
 class Plan(
-  override val id: PlanId?,
+  override val id: PlanId,
   content: PlanContent,
   status: PlanStatus,
   statusChangedAt: Instant,
@@ -72,7 +72,7 @@ class Plan(
     updatedAt = now
     // 結び付きで状態が変わることがある（経路が付けば旅行中、すべて外れれば準備中）。
     val reason = if (toLink.isNotEmpty()) PlanStatusReason.LINKED else PlanStatusReason.UNLINKED
-    record(PlanSaved(requireId(), now, recompute(reason, now)))
+    record(PlanSaved(id, now, recompute(reason, now)))
   }
 
   // ---- 場所の行（場所をまとめた・消したとき → ポリシーから） ----
@@ -86,7 +86,7 @@ class Plan(
   fun repointPlace(from: PlaceId, into: PlaceId, now: Instant): Boolean {
     if (from == into || content.items.none { it.placeId == from }) return false
     content = content.copy(items = content.items.map { if (it.placeId == from) it.copy(placeId = into) else it })
-    record(PlanSaved(requireId(), now, statusChange = null, reason = PlanVersionReason.PLACE_MERGED))
+    record(PlanSaved(id, now, statusChange = null, reason = PlanVersionReason.PLACE_MERGED))
     return true
   }
 
@@ -99,7 +99,7 @@ class Plan(
   fun removePlace(placeId: PlaceId, now: Instant): Boolean {
     if (content.items.none { it.placeId == placeId }) return false
     content = content.copy(items = content.items.filter { it.placeId != placeId }).arranged()
-    record(PlanSaved(requireId(), now, statusChange = null, reason = PlanVersionReason.PLACE_DELETED))
+    record(PlanSaved(id, now, statusChange = null, reason = PlanVersionReason.PLACE_DELETED))
     return true
   }
 
@@ -111,7 +111,7 @@ class Plan(
    */
   fun linkTrack(trackId: TrackId, source: PlanTrackSource, now: Instant) {
     tracks = tracks.filter { it.trackId != trackId } + PlanTrack(trackId, source)
-    recompute(PlanStatusReason.LINKED, now)?.let { record(PlanStatusChanged(requireId(), it)) }
+    recompute(PlanStatusReason.LINKED, now)?.let { record(PlanStatusChanged(id, it)) }
   }
 
   /**
@@ -121,7 +121,7 @@ class Plan(
   fun unlinkTrack(trackId: TrackId, reason: PlanStatusReason, now: Instant) {
     if (trackId !in linkedTrackIds) return
     tracks = tracks.filter { it.trackId != trackId }
-    recompute(reason, now)?.let { record(PlanStatusChanged(requireId(), it)) }
+    recompute(reason, now)?.let { record(PlanStatusChanged(id, it)) }
   }
 
   // ---- 状態（→ docs/specs/plans.md の「計画の状態」） ----
@@ -152,7 +152,7 @@ class Plan(
 
   /** 計画を消す（行・結び付きも一緒に消える）。行を消すのは Unit of Work。下書きはアプリケーションサービスが一緒に消す。 */
   fun delete() {
-    record(PlanDeleted(requireId()))
+    record(PlanDeleted(id))
   }
 
   /** 自動の状態を求め直し、変わったら書き換えて、その変化を返す（完了・中止は変えない → adr/0060）。 */
@@ -165,7 +165,7 @@ class Plan(
 
   private fun change(transition: PlanStatusTransition) {
     apply(transition)
-    record(PlanStatusChanged(requireId(), transition))
+    record(PlanStatusChanged(id, transition))
   }
 
   private fun apply(transition: PlanStatusTransition) {
@@ -173,15 +173,12 @@ class Plan(
     statusChangedAt = transition.at
   }
 
-  private fun requireId(): PlanId = checkNotNull(id) { "保存していない計画" }
-
   companion object {
     /**
-     * 新しい計画（準備中・結び付きなし）。保存すると id が付くので、続けて [revise] するときは返った id で読み直す
-     * （イベントに計画の id が要るため）。
+     * 新しい計画（準備中・結び付きなし）。id は作るときに振る（→ adr/0077）。
      */
-    fun create(content: PlanContent, now: Instant): Plan = Plan(
-      id = null,
+    fun create(content: PlanContent, now: Instant, id: PlanId = PlanId.new()): Plan = Plan(
+      id = id,
       content = content.arranged(),
       status = PlanStatus.PLANNING,
       statusChangedAt = now,

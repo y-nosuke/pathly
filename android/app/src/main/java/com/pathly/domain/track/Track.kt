@@ -24,7 +24,7 @@ import java.time.Instant
  * コンストラクタは Repository が DB から組み立てるためのもの。新しい経路は [start] で作る。
  */
 class Track(
-  override val id: TrackId?,
+  override val id: TrackId,
   val startTime: Instant,
   endTime: Instant?,
   recording: Boolean,
@@ -68,7 +68,7 @@ class Track(
     recording = false
     this.endTime = endTime
     updatedAt = now
-    record(TrackFinalized(requireId()))
+    record(TrackFinalized(id))
   }
 
   /** 総移動距離を焼き込む（記録の確定・起動時の埋め直し）。一覧はこの値だけを読む。 */
@@ -84,7 +84,7 @@ class Track(
   fun resmooth(smoothed: List<GpsPoint>) {
     if (recording) return
     bakeDistance(TrackSmoother.totalDistanceMeters(smoothed))
-    record(TrackResmoothed(requireId(), smoothed))
+    record(TrackResmoothed(id, smoothed))
   }
 
   // ---- 名前・お気に入り ----
@@ -95,7 +95,7 @@ class Track(
     if (normalized == name) return
     name = normalized
     updatedAt = now
-    record(TrackEdited(requireId()))
+    record(TrackEdited(id))
   }
 
   /** お気に入りを付け外しする。変わらなければ何もしない。 */
@@ -103,14 +103,14 @@ class Track(
     if (favorite == this.favorite) return
     this.favorite = favorite
     updatedAt = now
-    record(TrackEdited(requireId()))
+    record(TrackEdited(id))
   }
 
   // ---- 立ち寄り ----
 
   /** 立ち寄りを足す（記録中の検出・再解析・手で足す）。足した立ち寄りは保存すると id が付く。 */
   fun addStop(placeId: PlaceId, period: StayPeriod, note: Note?, now: Instant) {
-    stops = stops + Stop(id = null, placeId = placeId, period = period, note = note, createdAt = now)
+    stops = stops + Stop(id = StopId.new(), placeId = placeId, period = period, note = note, createdAt = now)
     record(StopsChanged(setOf(placeId)))
   }
 
@@ -134,7 +134,7 @@ class Track(
    */
   fun mergeStops(stopIds: Collection<StopId>): StopMerge? {
     val ids = stopIds.toSet()
-    val targets = stops.filter { it.id in ids }.sortedWith(compareBy<Stop> { it.period.arrival }.thenBy { it.id?.value })
+    val targets = stops.filter { it.id in ids }.sortedWith(compareBy<Stop> { it.period.arrival }.thenBy { it.id.value })
     if (targets.size < 2 || targets.size != ids.size || targets.distinctBy { it.placeId }.size > 1) return null
     val survivor = targets.first()
     val absorbed = targets.drop(1)
@@ -199,7 +199,7 @@ class Track(
 
   /** 経路を消す（立ち寄りも一緒に消える）。行を消すのは Unit of Work（[com.pathly.domain.shared.UnitOfWorkScope.delete]）。 */
   fun delete() {
-    record(TrackDeleted(requireId(), stops.map { it.placeId }.toSet(), stops.mapNotNull { it.id }.toSet()))
+    record(TrackDeleted(id, stops.map { it.placeId }.toSet(), stops.map { it.id }.toSet()))
   }
 
   private fun stopOf(stopId: StopId): Stop? = stops.firstOrNull { it.id == stopId }
@@ -208,12 +208,10 @@ class Track(
     stops = stops.map { if (it.id == stop.id) stop else it }
   }
 
-  private fun requireId(): TrackId = checkNotNull(id) { "保存していない経路" }
-
   companion object {
-    /** 記録を始める（新しい経路。保存すると id が付く）。 */
-    fun start(now: Instant): Track = Track(
-      id = null,
+    /** 記録を始める（新しい経路。id は作るときに振る → adr/0077）。 */
+    fun start(now: Instant, id: TrackId = TrackId.new()): Track = Track(
+      id = id,
       startTime = now,
       endTime = null,
       recording = true,
@@ -230,12 +228,12 @@ class Track(
 /**
  * 経路の 1 回の立ち寄り（`stops` の 1 行）。経路の集約の中のエンティティ。
  *
- * @property id 行の id。まだ保存していない（いま足した）ものは null。行きたいの履歴がこの id で指すので、保存で変えない。
+ * @property id 行の id（足したときに振る）。行きたいの履歴がこの id で指すので、保存で変えない。
  * @property placeId どの場所に立ち寄ったか（場所の集約を id で指す）。
  * @property note その訪問のメモ（場所のメモとは別物）。
  */
 data class Stop(
-  val id: StopId?,
+  val id: StopId,
   val placeId: PlaceId,
   val period: StayPeriod,
   val note: Note?,

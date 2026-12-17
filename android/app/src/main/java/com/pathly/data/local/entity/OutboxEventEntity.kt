@@ -5,6 +5,7 @@ import androidx.room.ForeignKey
 import androidx.room.Index
 import androidx.room.PrimaryKey
 import java.util.Date
+import kotlin.uuid.Uuid
 
 /**
  * アウトボックスの 1 行（後で処理するイベント → adr/0074・docs/designs/domain-model.md の「後で処理するイベント」）。
@@ -31,7 +32,7 @@ data class OutboxEventEntity(
   val id: Long = 0,
   /** 仕事の種類（[TYPE_RESOLVE_PLACE_NAME]・[TYPE_RESOLVE_PLACE_REGION]）。 */
   val type: String,
-  val placeId: Long,
+  val placeId: Uuid,
   val createdAt: Date,
 ) {
   companion object {

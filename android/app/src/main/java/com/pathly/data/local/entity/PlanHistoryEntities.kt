@@ -4,7 +4,9 @@ import androidx.room.Entity
 import androidx.room.ForeignKey
 import androidx.room.Index
 import androidx.room.PrimaryKey
+import com.pathly.domain.shared.newUuid
 import java.util.Date
+import kotlin.uuid.Uuid
 
 /**
  * 計画の版（→ adr/0054。v24）。「保存」のたびと、場所を手で消した・まとめたときに、計画の中身を丸ごと残す。
@@ -26,9 +28,9 @@ import java.util.Date
   indices = [Index(value = ["planId"])],
 )
 data class PlanVersionEntity(
-  @PrimaryKey(autoGenerate = true)
-  val id: Long = 0,
-  val planId: Long,
+  @PrimaryKey
+  val id: Uuid = newUuid(),
+  val planId: Uuid,
   val createdAt: Date,
   val reason: String? = null,
   val json: String,
@@ -61,11 +63,11 @@ data class PlanVersionEntity(
   indices = [Index(value = ["planId"]), Index(value = ["versionId"])],
 )
 data class PlanStatusChangeEntity(
-  @PrimaryKey(autoGenerate = true)
-  val id: Long = 0,
-  val planId: Long,
+  @PrimaryKey
+  val id: Uuid = newUuid(),
+  val planId: Uuid,
   val changedAt: Date,
   val status: String,
   val reason: String,
-  val versionId: Long? = null,
+  val versionId: Uuid? = null,
 )

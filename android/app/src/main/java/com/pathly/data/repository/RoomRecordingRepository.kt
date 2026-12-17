@@ -33,9 +33,8 @@ class RoomRecordingRepository @Inject constructor(private val dao: RecordingDao)
 
   override fun copyOf(aggregate: Recording): Recording = aggregate.copy()
 
-  override suspend fun save(aggregate: Recording, stored: Recording?, access: UnitOfWork.Access): TrackId {
+  override suspend fun save(aggregate: Recording, stored: Recording?, access: UnitOfWork.Access) {
     if (stored == null || !stored.sameStateAs(aggregate)) dao.upsert(aggregate.toEntity())
-    return aggregate.id
   }
 
   override suspend fun delete(id: TrackId, access: UnitOfWork.Access) {

@@ -10,6 +10,7 @@ import com.pathly.data.local.entity.GpsTrackEntity
 import com.pathly.data.local.entity.GpsTrackWithPoints
 import com.pathly.data.local.entity.TrackListRow
 import kotlinx.coroutines.flow.Flow
+import kotlin.uuid.Uuid
 
 @Dao
 interface GpsTrackDao {
@@ -34,7 +35,7 @@ interface GpsTrackDao {
 
   /** 完了済み経路の ID（保存済みの補正点を作り直す対象。記録中の経路はサービスが書いているので含めない）。 */
   @Query("SELECT id FROM gps_tracks WHERE isActive = 0")
-  suspend fun getFinishedTrackIds(): List<Long>
+  suspend fun getFinishedTrackIds(): List<Uuid>
 
   /**
    * 地図の範囲に入る完了済み経路の ID（記録画面の「経路」）。記録の点が 1 つでも範囲に入るか、立ち寄った場所が
@@ -57,14 +58,14 @@ interface GpsTrackDao {
       "(:west > :east AND (COALESCE(g.longitude, p.longitude) >= :west OR " +
       "COALESCE(g.longitude, p.longitude) <= :east)))))",
   )
-  suspend fun getFinishedTrackIdsInBounds(south: Double, west: Double, north: Double, east: Double): List<Long>
+  suspend fun getFinishedTrackIdsInBounds(south: Double, west: Double, north: Double, east: Double): List<Uuid>
 
   /** 距離が未計算の完了済み経路（v11 以前に記録した分のバックフィル対象）。 */
   @Query("SELECT id FROM gps_tracks WHERE isActive = 0 AND totalDistanceMeters IS NULL")
-  suspend fun getFinishedTrackIdsWithoutDistance(): List<Long>
+  suspend fun getFinishedTrackIdsWithoutDistance(): List<Uuid>
 
   @Query("SELECT * FROM gps_tracks WHERE id = :trackId")
-  suspend fun getTrackById(trackId: Long): GpsTrackEntity?
+  suspend fun getTrackById(trackId: Uuid): GpsTrackEntity?
 
   @Query("SELECT * FROM gps_tracks WHERE isActive = 1 ORDER BY startTime DESC LIMIT 1")
   suspend fun getActiveTrack(): GpsTrackEntity?
@@ -78,10 +79,10 @@ interface GpsTrackDao {
    * （`gps_tracks` を集約の外で書くと、丸ごとの保存で消える）。
    */
   @Insert
-  suspend fun insertTrack(track: GpsTrackEntity): Long
+  suspend fun insertTrack(track: GpsTrackEntity)
 
   @Insert
-  suspend fun insertTracks(tracks: List<GpsTrackEntity>): List<Long>
+  suspend fun insertTracks(tracks: List<GpsTrackEntity>)
 
   @Update
   suspend fun updateTrack(track: GpsTrackEntity)

@@ -7,9 +7,10 @@ import com.pathly.domain.shared.GpsPoint
 import com.pathly.domain.shared.TrackSegments
 import com.pathly.domain.shared.TrackSmoother
 import java.util.Date
+import kotlin.uuid.Uuid
 
 data class TrackView(
-  val id: Long,
+  val id: Uuid,
   val startTime: Date,
   val endTime: Date?,
   val isActive: Boolean,

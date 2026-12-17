@@ -5,7 +5,9 @@ import androidx.room.ForeignKey
 import androidx.room.Index
 import androidx.room.PrimaryKey
 import com.pathly.domain.place.WishFulfillmentSource
+import com.pathly.domain.shared.newUuid
 import java.util.Date
+import kotlin.uuid.Uuid
 
 /**
  * 行きたいの履歴。行きたいに入れて、実際に行った 1 回ぶん。入れた後に立ち寄りが記録されたときのほか、
@@ -37,9 +39,9 @@ import java.util.Date
   indices = [Index(value = ["placeId"]), Index(value = ["stopId"])],
 )
 data class WishlistFulfillmentEntity(
-  @PrimaryKey(autoGenerate = true)
-  val id: Long = 0,
-  val placeId: Long,
+  @PrimaryKey
+  val id: Uuid = newUuid(),
+  val placeId: Uuid,
   /** 行きたいだったときの優先度（0=低 / 1=中 / 2=高）。 */
   val priority: Int,
   /** 行きたいに入れた日時（wishlist.createdAt）。 */
@@ -55,5 +57,5 @@ data class WishlistFulfillmentEntity(
    * 終わらせた立ち寄り（[WishFulfillmentSource.STOP] の行）。記録なしで行った行は null。
    * v27 より前に立ち寄りを消して null になった STOP の行は「終わらせた立ち寄りが消えた」（行きたいの見直しで消える）。
    */
-  val stopId: Long? = null,
+  val stopId: Uuid? = null,
 )

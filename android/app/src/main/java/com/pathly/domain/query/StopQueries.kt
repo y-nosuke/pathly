@@ -1,6 +1,7 @@
 package com.pathly.domain.query
 
 import kotlinx.coroutines.flow.Flow
+import kotlin.uuid.Uuid
 
 /**
  * 記録された立ち寄り（stops）の読み出し（実装は data）。書き込み（足す・直す・まとめる・消す・取り消す）は経路の集約と
@@ -10,5 +11,5 @@ import kotlinx.coroutines.flow.Flow
 interface StopQueries {
 
   /** 経路の立ち寄り一覧（場所つき）をリアクティブに取得する。 */
-  fun observeStopsOfTrack(trackId: Long): Flow<List<StopView>>
+  fun observeStopsOfTrack(trackId: Uuid): Flow<List<StopView>>
 }

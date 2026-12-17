@@ -9,6 +9,7 @@ import com.pathly.domain.shared.PlanId
 import com.pathly.domain.shared.UnitOfWorkScope
 import javax.inject.Inject
 import javax.inject.Singleton
+import kotlin.uuid.Uuid
 
 /**
  * 計画の版（`plan_versions`）と状態の変化（`plan_status_changes`）を書き足す投影（→ adr/0054・docs/designs/domain-model.md の「ポリシー」）。
@@ -38,7 +39,7 @@ class PlanHistoryProjection @Inject constructor(
     }
   }
 
-  private suspend fun addStatusChange(planId: PlanId, transition: PlanStatusTransition, versionId: Long?, scope: UnitOfWorkScope) {
+  private suspend fun addStatusChange(planId: PlanId, transition: PlanStatusTransition, versionId: Uuid?, scope: UnitOfWorkScope) {
     val id = history.addStatusChange(planId, transition, versionId)
     scope.onUndo { history.deleteStatusChanges(listOf(id)) }
   }

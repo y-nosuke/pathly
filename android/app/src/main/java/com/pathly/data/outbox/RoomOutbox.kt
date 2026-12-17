@@ -11,6 +11,7 @@ import java.time.Clock
 import java.util.Date
 import javax.inject.Inject
 import javax.inject.Singleton
+import kotlin.uuid.Uuid
 
 /** [Outbox] の実装。イベントを `outbox_events` の行にし（→ [OutboxEventEntity]）、処理の予約は [OutboxScheduler]（本番は `OutboxWorker`）。 */
 @Singleton
@@ -45,7 +46,7 @@ class RoomOutbox @Inject constructor(
     if (dao.count() > 0) schedule()
   }
 
-  private fun DeferredEvent.toRow(): Pair<String, Long> = when (this as PlaceResolutionRequest) {
+  private fun DeferredEvent.toRow(): Pair<String, Uuid> = when (this as PlaceResolutionRequest) {
     is ResolvePlaceName -> OutboxEventEntity.TYPE_RESOLVE_PLACE_NAME to placeId.value
     is ResolvePlaceRegion -> OutboxEventEntity.TYPE_RESOLVE_PLACE_REGION to placeId.value
   }

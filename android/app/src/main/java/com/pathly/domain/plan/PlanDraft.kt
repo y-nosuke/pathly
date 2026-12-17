@@ -18,7 +18,7 @@ import java.time.Instant
  * @property linkTrackIds 結び付ける予定の経路（保存したときに結び付ける）。
  */
 class PlanDraft(
-  override val id: PlanDraftId?,
+  override val id: PlanDraftId,
   val planId: PlanId?,
   content: PlanContent,
   unlinkTrackIds: Set<TrackId>,
@@ -45,6 +45,13 @@ class PlanDraft(
 
   companion object {
     /** 新しい下書き（[planId] が null なら、一度も保存していない計画の下書き）。 */
-    fun create(planId: PlanId?, content: PlanContent, unlinkTrackIds: Set<TrackId>, linkTrackIds: Set<TrackId>, now: Instant): PlanDraft = PlanDraft(null, planId, content, unlinkTrackIds, linkTrackIds, now)
+    fun create(
+      planId: PlanId?,
+      content: PlanContent,
+      unlinkTrackIds: Set<TrackId>,
+      linkTrackIds: Set<TrackId>,
+      now: Instant,
+      id: PlanDraftId = PlanDraftId.new(),
+    ): PlanDraft = PlanDraft(id, planId, content, unlinkTrackIds, linkTrackIds, now)
   }
 }

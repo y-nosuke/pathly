@@ -8,6 +8,7 @@ import com.pathly.domain.query.normalized
 import org.json.JSONArray
 import org.json.JSONObject
 import java.time.LocalDate
+import kotlin.uuid.Uuid
 
 /**
  * 計画の版の中身（`plan_versions.json` → adr/0054）。下書き（[PlanDraftCodec]）と違い、行の場所は id に加えて
@@ -27,7 +28,7 @@ internal object PlanVersionCodec {
 
   data class Item(
     val dayIndex: Int,
-    val placeId: Long?,
+    val placeId: Uuid?,
     /** 場所の行のその時の名前（予定の行は null）。 */
     val placeName: String?,
     val latitude: Double?,
@@ -68,7 +69,7 @@ internal object PlanVersionCodec {
           put(
             JSONObject().apply {
               put("day", item.dayIndex)
-              putOpt("placeId", item.placeId)
+              putOpt("placeId", item.placeId?.toString())
               putOpt("placeName", item.placeName)
               putOpt("lat", item.latitude)
               putOpt("lng", item.longitude)
@@ -100,7 +101,7 @@ internal object PlanVersionCodec {
 
   /**
    * 版の中身を、画面で読む計画の中身にする（名前・メモ・日付・日数は版のもの、id・作った日時・状態は [plan] のもの）。
-   * 行の id は版の中だけの通し番号（1 から）。場所の行は、その時の名前と座標を持つ（座標の無い行は名前だけの予定の行にする）。
+   * 行の id は版の中だけの通し番号（1 から。`Uuid.fromLongs(0, 番号)`）。場所の行は、その時の名前と座標を持つ（座標の無い行は名前だけの予定の行にする）。
    */
   fun toDetail(content: Content, plan: PlanView): PlanDetail = PlanDetail(
     plan = plan.copy(title = content.title, note = content.note, startDate = content.startDate?.let { LocalDate.ofEpochDay(it) }, dayCount = content.dayCount),
@@ -111,7 +112,7 @@ internal object PlanVersionCodec {
         null
       }
       PlanItemView(
-        id = index + 1L,
+        id = Uuid.fromLongs(0L, index + 1L),
         planId = plan.id,
         dayIndex = item.dayIndex,
         position = index,
@@ -137,7 +138,7 @@ internal object PlanVersionCodec {
         val it = items.getJSONObject(i)
         Item(
           dayIndex = it.getInt("day"),
-          placeId = if (it.isNull("placeId")) null else it.getLong("placeId"),
+          placeId = if (it.isNull("placeId")) null else Uuid.parse(it.getString("placeId")),
           placeName = it.optStringOrNull("placeName"),
           latitude = if (it.isNull("lat")) null else it.getDouble("lat"),
           longitude = if (it.isNull("lng")) null else it.getDouble("lng"),

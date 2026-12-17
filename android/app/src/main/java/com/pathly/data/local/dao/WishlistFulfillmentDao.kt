@@ -6,6 +6,7 @@ import androidx.room.Query
 import com.pathly.data.local.entity.WishlistFulfillmentEntity
 import kotlinx.coroutines.flow.Flow
 import java.util.Date
+import kotlin.uuid.Uuid
 
 /**
  * 行きたいの履歴（→ [WishlistFulfillmentEntity]）。
@@ -26,23 +27,23 @@ interface WishlistFulfillmentDao {
       "FROM wishlist_fulfillments f LEFT JOIN stops s ON s.id = f.stopId LEFT JOIN gps_tracks t ON t.id = s.trackId " +
       "WHERE f.placeId = :placeId ORDER BY f.fulfilledAt IS NULL, f.fulfilledAt DESC, f.id DESC",
   )
-  fun observeHistory(placeId: Long): Flow<List<WishFulfillmentRow>>
+  fun observeHistory(placeId: Uuid): Flow<List<WishFulfillmentRow>>
 
   /** その place の履歴（場所を消すときの控え＝取り消しでの復元に使う）。 */
   @Query("SELECT * FROM wishlist_fulfillments WHERE placeId = :placeId")
-  suspend fun getByPlaceId(placeId: Long): List<WishlistFulfillmentEntity>
+  suspend fun getByPlaceId(placeId: Uuid): List<WishlistFulfillmentEntity>
 
   /** その place に履歴があるか（自動回収・自動統合の可否判定に使う）。 */
   @Query("SELECT COUNT(*) FROM wishlist_fulfillments WHERE placeId = :placeId")
-  suspend fun countByPlace(placeId: Long): Int
+  suspend fun countByPlace(placeId: Uuid): Int
 }
 
 /** [WishlistFulfillmentDao.observeHistory] の 1 行。 */
 data class WishFulfillmentRow(
-  val id: Long,
+  val id: Uuid,
   val source: String,
   val fulfilledAt: Date?,
-  val trackId: Long?,
+  val trackId: Uuid?,
   val trackName: String?,
   val trackStartTime: Date?,
 )

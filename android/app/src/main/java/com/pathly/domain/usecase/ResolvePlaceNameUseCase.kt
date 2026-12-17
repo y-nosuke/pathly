@@ -16,6 +16,7 @@ import java.time.Clock
 import java.time.Instant
 import javax.inject.Inject
 import javax.inject.Singleton
+import kotlin.uuid.Uuid
 
 /**
  * 場所の名前（施設）を Places で引いて、場所の集約に書く（→ adr/0014・0025・0037・0074）。
@@ -68,7 +69,7 @@ class ResolvePlaceNameUseCase @Inject constructor(
    *
    * @return 同じ施設をほかの場所が持っていたので施設を付けなかった件数（画面がまとめるかを聞くのに使う → adr/0037）。
    */
-  suspend fun resolveAgain(trackId: Long): Int {
+  suspend fun resolveAgain(trackId: Uuid): Int {
     val anchors = unitOfWork.run {
       loadAll(places, targets.loadPlacesWithoutFacility(TrackId(trackId))).map { it.id to it.anchor }
     }

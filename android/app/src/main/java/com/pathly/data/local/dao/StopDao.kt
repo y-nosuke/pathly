@@ -13,15 +13,16 @@ import com.pathly.data.local.entity.TrackStopCount
 import com.pathly.data.local.entity.TrackStopRegion
 import kotlinx.coroutines.flow.Flow
 import java.util.Date
+import kotlin.uuid.Uuid
 
 @Dao
 interface StopDao {
 
   @Insert
-  suspend fun insert(stop: StopEntity): Long
+  suspend fun insert(stop: StopEntity)
 
   @Query("SELECT COUNT(*) FROM stops WHERE trackId = :trackId")
-  suspend fun countByTrack(trackId: Long): Int
+  suspend fun countByTrack(trackId: Uuid): Int
 
   /** 経路ごとの立ち寄り件数（一覧の件数表示・並べ替え用）。立ち寄り0件の経路は行が出ない。 */
   @Query("SELECT trackId, COUNT(*) AS count FROM stops GROUP BY trackId")
@@ -50,19 +51,19 @@ interface StopDao {
 
   /** 指定した立ち寄りの実体（削除前のスナップショット取得・取り消し復元に使う）。 */
   @Query("SELECT * FROM stops WHERE id IN (:stopIds)")
-  suspend fun getByIds(stopIds: List<Long>): List<StopEntity>
+  suspend fun getByIds(stopIds: List<Uuid>): List<StopEntity>
 
   /** その経路の立ち寄り実体（再解析の重複判定で時間帯を参照する）。 */
   @Query("SELECT * FROM stops WHERE trackId = :trackId")
-  suspend fun getByTrack(trackId: Long): List<StopEntity>
+  suspend fun getByTrack(trackId: Uuid): List<StopEntity>
 
   /** その場所への訪問の総数（経路を問わない）。0 かつ行きたい登録も無ければ場所ごと回収してよい。 */
   @Query("SELECT COUNT(*) FROM stops WHERE placeId = :placeId")
-  suspend fun countByPlace(placeId: Long): Int
+  suspend fun countByPlace(placeId: Uuid): Int
 
   @Transaction
   @Query("SELECT * FROM stops WHERE trackId = :trackId ORDER BY arrivalTime ASC")
-  fun getStopsWithPlaceByTrack(trackId: Long): Flow<List<StopWithPlace>>
+  fun getStopsWithPlaceByTrack(trackId: Uuid): Flow<List<StopWithPlace>>
 
   /** その場所を含むお出掛け（経路）の一覧。新しい順。「場所→関連経路の一覧」に使う。 */
   @Query(
@@ -72,5 +73,5 @@ interface StopDao {
       "WHERE s.placeId = :placeId " +
       "ORDER BY t.startTime DESC",
   )
-  fun getVisitsForPlace(placeId: Long): Flow<List<PlaceVisitRow>>
+  fun getVisitsForPlace(placeId: Uuid): Flow<List<PlaceVisitRow>>
 }

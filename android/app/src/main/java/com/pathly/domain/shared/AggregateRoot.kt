@@ -9,8 +9,8 @@ package com.pathly.domain.shared
  */
 abstract class AggregateRoot<ID : Any> {
 
-  /** 集約の id。まだ保存していない新しい集約は null（保存すると [AggregateRepository.save] が id を返す）。 */
-  abstract val id: ID?
+  /** 集約の id。作ったときに振る（→ adr/0077）。保存の前から決まっている。 */
+  abstract val id: ID
 
   private val pendingEvents = mutableListOf<DomainEvent>()
 

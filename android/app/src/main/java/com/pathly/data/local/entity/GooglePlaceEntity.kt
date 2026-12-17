@@ -4,6 +4,7 @@ import androidx.room.Entity
 import androidx.room.ForeignKey
 import androidx.room.Index
 import androidx.room.PrimaryKey
+import kotlin.uuid.Uuid
 
 /**
  * Google Places が返した場所データ（place 単位）。ユーザー入力（places）とは分けて持つ。
@@ -40,7 +41,7 @@ import androidx.room.PrimaryKey
 )
 data class GooglePlaceEntity(
   @PrimaryKey
-  val placeId: Long,
+  val placeId: Uuid,
   /** 見つかった Google の place ID。Place Details 取得の参照キーにもなる。 */
   val googlePlaceId: String,
   /** Google の施設名（displayName）。 */
@@ -48,7 +49,7 @@ data class GooglePlaceEntity(
   /** Google の住所（formattedAddress）。 */
   val address: String? = null,
   /** Google のカテゴリ（[GooglePlaceCategoryEntity] の id）。未解決・業種なしは null。 */
-  val categoryId: Long? = null,
+  val categoryId: Uuid? = null,
   /**
    * Google が持つその施設の代表点（LOCATION）。**表示にだけ使う**（→ adr/0023）。
    * [PlaceEntity] の座標（同定に使うアンカー）は書き換えない。取れなければ null で、

@@ -5,6 +5,7 @@ import androidx.room.Entity
 import androidx.room.ForeignKey
 import androidx.room.PrimaryKey
 import java.util.Date
+import kotlin.uuid.Uuid
 
 /**
  * Google Places を「叩いたか」を place 単位で記録する問い合わせログ。
@@ -27,7 +28,7 @@ import java.util.Date
 )
 data class PlaceResolutionEntity(
   @PrimaryKey
-  val placeId: Long,
+  val placeId: Uuid,
   val resolvedAt: Date,
   /**
    * 問い合わせで分かった施設を、**既に別の place が持っていた**ときの、その施設の Google の place ID
