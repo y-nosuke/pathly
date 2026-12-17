@@ -87,6 +87,7 @@ class PlanDetailViewModelTest {
   private val links = MutableStateFlow<List<PlanTrackLink>>(emptyList())
   private val datedPlans = MutableStateFlow<List<PlanView>>(emptyList())
   private val savedPlanFlow = MutableStateFlow<PlanView?>(null)
+  private val savedDetailFlow = MutableStateFlow<PlanDetail?>(null)
   private val tracks = MutableStateFlow<List<TrackView>>(emptyList())
 
   // 場所の一覧（DB の購読）。登録した直後はまだ入っていない。
@@ -105,6 +106,7 @@ class PlanDetailViewModelTest {
     every { planRepository.observePlanTracks(any()) } returns links
     every { planRepository.observeDatedPlans() } returns datedPlans
     every { planRepository.observePlan(any()) } returns savedPlanFlow
+    every { planRepository.observePlanDetail(any()) } returns savedDetailFlow
     every { planRepository.observeTrackPlans() } returns MutableStateFlow(emptyMap())
     every { trackQueries.observeTracks() } returns tracks
     every { stopQueries.observeStopsOfTrack(any()) } returns MutableStateFlow(emptyList())
@@ -916,4 +918,70 @@ class PlanDetailViewModelTest {
   }
 
   private fun gpsTrack(id: Uuid, start: Date) = TrackView(id = id, startTime = start, endTime = start, isActive = false, createdAt = start, updatedAt = start)
+
+  // ---- ほかの画面で場所を消した・まとめた（→ docs/specs/plans.md の「計画で使っている場所」） ----
+
+  private val placeA = PlanPlace(uuid(40), "A", 35.0, 139.0)
+  private val placeB = PlanPlace(uuid(41), "B", 35.0, 139.0)
+  private fun placeRow(id: Uuid, place: PlanPlace, position: Int) = PlanItemView(id, uuid(1), 1, position, place, null, null, null, null)
+  private val savedAB = PlanDetail(PlanView(uuid(1), "鎌倉", null, null, 1, Date(0), Date(0)), listOf(placeRow(uuid(50), placeA, 0), placeRow(uuid(51), placeB, 1)))
+  private val savedB = savedAB.copy(items = listOf(placeRow(uuid(51), placeB, 0)))
+
+  @Test
+  fun placeDeletedOutside_withoutEdits_dropsTheRowQuietly() = runTest(testDispatcher) {
+    coEvery { planRepository.loadPlan(uuid(1)) } returns savedAB
+    val vm = viewModel()
+    advanceUntilIdle()
+
+    savedDetailFlow.value = savedAB
+    advanceUntilIdle()
+    savedDetailFlow.value = savedB
+    advanceUntilIdle()
+
+    val edit = (vm.state.value as PlanDetailState.Loaded).edit
+    assertEquals(listOf(uuid(51)), edit.detail.items.map { it.id })
+    assertFalse(edit.canSave)
+    assertEquals(null, vm.outsideChangeMessage.value)
+  }
+
+  @Test
+  fun placeDeletedOutside_whileEditing_dropsTheRow_tellsIt_andSavesWithoutIt() = runTest(testDispatcher) {
+    coEvery { planRepository.loadPlan(uuid(1)) } returns savedAB
+    coEvery { planEdit.savePlan(any(), any(), any(), any()) } returns uuid(1)
+    val vm = viewModel()
+    advanceUntilIdle()
+    savedDetailFlow.value = savedAB
+    vm.updateTitleAndNote("鎌倉と江の島", null)
+    advanceUntilIdle()
+
+    savedDetailFlow.value = savedB
+    advanceUntilIdle()
+    // 戻しても、消えた場所の行は戻らない。
+    vm.undo()
+    vm.redo()
+    vm.save()
+    advanceUntilIdle()
+
+    // 画面が裏にあっても消えないよう、戻ったときに出す一言として残る。
+    assertEquals(PlanDetailViewModel.OUTSIDE_CHANGE_MESSAGE, vm.outsideChangeMessage.value)
+    coVerify { planEdit.savePlan(match { d -> d.plan.title == "鎌倉と江の島" && d.items.map { it.id } == listOf(uuid(51)) }, any(), any(), any()) }
+  }
+
+  @Test
+  fun placeMergedOutside_whileEditing_repointsTheRow() = runTest(testDispatcher) {
+    coEvery { planRepository.loadPlan(uuid(1)) } returns savedAB
+    val vm = viewModel()
+    advanceUntilIdle()
+    savedDetailFlow.value = savedAB
+    vm.updateTitleAndNote("鎌倉と江の島", null)
+    advanceUntilIdle()
+
+    // A を B にまとめた（A の行は B を指す）。
+    savedDetailFlow.value = savedAB.copy(items = listOf(placeRow(uuid(50), placeB, 0), placeRow(uuid(51), placeB, 1)))
+    advanceUntilIdle()
+
+    val edit = (vm.state.value as PlanDetailState.Loaded).edit
+    assertEquals(listOf(placeB.placeId, placeB.placeId), edit.detail.items.map { it.place?.placeId })
+    assertEquals("鎌倉と江の島", edit.detail.plan.title)
+  }
 }

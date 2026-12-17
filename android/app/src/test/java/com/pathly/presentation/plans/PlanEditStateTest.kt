@@ -176,4 +176,74 @@ class PlanEditStateTest {
     assertEquals(listOf("今の名前"), loaded.items.map { it.place?.name })
     assertEquals(listOf(uuid(-10)), loaded.items.map { it.id })
   }
+
+  // ---- ほかの画面で場所を消した・まとめた（→ docs/specs/plans.md の「計画で使っている場所」） ----
+
+  private val placeA = PlanPlace(placeId = uuid(20), name = "A", latitude = 35.0, longitude = 139.0)
+  private val placeB = PlanPlace(placeId = uuid(21), name = "B", latitude = 35.0, longitude = 139.0)
+  private val withA = base.withPlacesAdded(1, listOf(placeA)) { uuid(30) }
+  private val withAB = withA.withPlacesAdded(1, listOf(placeB)) { uuid(31) }
+  private val withB = withAB.copy(items = withAB.items.filter { it.id == uuid(31) }).let { it.copy(items = it.items.map { item -> item.copy(position = 0) }) }
+
+  @Test
+  fun savedChanged_withoutEdits_takesTheNewSavedContent() {
+    val edit = PlanEditState(withAB, saved = withAB, persisted = withAB).withSavedChanged(withB)
+
+    assertEquals(withB, edit.detail)
+    assertEquals(withB, edit.saved)
+    assertFalse(edit.hasUnsavedChanges)
+    assertFalse(edit.canSave)
+  }
+
+  @Test
+  fun savedChanged_whileEditing_keepsTheEditsAndDropsTheDeletedRow_alsoFromUndo() {
+    val edit = PlanEditState(withAB, saved = withAB, persisted = withAB)
+      .contentChanged { it.withTitleAndNote("鎌倉と江の島", null) }
+      .withSavedChanged(withB)
+
+    assertEquals("鎌倉と江の島", edit.detail.plan.title)
+    assertEquals(listOf(uuid(31)), edit.detail.items.map { it.id })
+    // 戻しても、消えた場所の行は戻らない（戻してから保存しても、もう無い場所を指さない）。
+    assertEquals(listOf(uuid(31)), edit.undone().detail.items.map { it.id })
+    assertTrue(edit.canSave)
+  }
+
+  @Test
+  fun savedChanged_withADraft_keepsTheDraftAsLastWritten_soTheFixCanBeKept() {
+    val edit = PlanEditState(withAB, saved = withAB, persisted = withAB, draftId = uuid(1)).withSavedChanged(withB)
+
+    assertEquals(listOf(uuid(31)), edit.detail.items.map { it.id })
+    assertEquals(withAB, edit.persisted)
+    assertTrue(edit.hasUnsavedChanges)
+  }
+
+  @Test
+  fun savedChanged_forANewPlan_doesNothing() {
+    val edit = PlanEditState(withAB, saved = null, persisted = base)
+    assertSame(edit, edit.withSavedChanged(withB))
+  }
+
+  @Test
+  fun placeMerged_whenThePlaceListArrivesFirst_stillRepointsTheUnsavedRow() {
+    // 保存済みは A。編集中に A をもう 1 行足した。A を B にまとめ、場所の一覧（A が消えた）が先に届いた。
+    val edit = PlanEditState(withA, saved = withA, persisted = withA)
+      .contentChanged { it.withPlacesAdded(1, listOf(placeA)) { uuid(32) } }
+      .withPlacesGone(setOf(placeA.placeId))
+    val merged = withA.copy(items = withA.items.map { it.copy(place = placeB) })
+
+    val after = edit.withSavedChanged(merged)
+
+    assertEquals(listOf(placeB.placeId, placeB.placeId), after.detail.items.map { it.place?.placeId })
+  }
+
+  @Test
+  fun placesGone_dropsUnsavedRowsOfThatPlace_butLeavesSavedRowsToTheSavedChange() {
+    // 保存済みは A だけ。B は編集中に足した。
+    val edit = PlanEditState(withA, saved = withA, persisted = withA).contentChanged { withAB }
+
+    val gone = edit.withPlacesGone(setOf(placeA.placeId, placeB.placeId))
+
+    assertEquals(listOf(uuid(30)), gone.detail.items.map { it.id })
+    assertSame(edit, edit.withPlacesGone(emptySet()))
+  }
 }

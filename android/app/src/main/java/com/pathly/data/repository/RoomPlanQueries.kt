@@ -32,6 +32,7 @@ import com.pathly.domain.shared.TrackId
 import com.pathly.domain.shared.newUuid
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import java.time.LocalDate
@@ -126,6 +127,11 @@ class RoomPlanQueries @Inject constructor(
     val plan = planDao.getPlan(planId) ?: return null
     return PlanDetail(plan.toPlan(), planDao.getItemsWithPlace(planId).map { it.toPlanItem() })
   }
+
+  // 見出しと行は別の流れなので、どちらかが変わったら両方を読み直す（片方だけ新しい組を流さないように）。
+  override fun observePlanDetail(planId: Uuid): Flow<PlanDetail?> = combine(planDao.observePlan(planId), planDao.observeItemsWithPlace(planId)) { _, _ -> }
+    .map { loadPlan(planId) }
+    .distinctUntilChanged()
 
   override suspend fun loadHistory(planId: Uuid): PlanHistoryLog {
     val plan = planDao.getPlan(planId)?.toPlan() ?: return PlanHistoryLog()

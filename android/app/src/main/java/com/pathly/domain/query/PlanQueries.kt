@@ -19,6 +19,12 @@ interface PlanQueries {
   /** 保存済みの計画。無ければ null。 */
   suspend fun loadPlan(planId: Uuid): PlanDetail?
 
+  /**
+   * 保存済みの計画を、行ごと変わるたびに流す（無ければ null）。計画の詳細が、開いている間にほかの画面で場所を消した・まとめたことに
+   * 合わせるため（→ docs/specs/plans.md の「計画で使っている場所」）。
+   */
+  fun observePlanDetail(planId: Uuid): Flow<PlanDetail?>
+
   /** 下書き（[draftId] があればそれ、無ければ [planId] の計画の下書き）。無い・読めなければ null。 */
   suspend fun loadDraft(planId: Uuid, draftId: Uuid?): StoredPlanDraft?
 

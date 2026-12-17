@@ -112,3 +112,54 @@ fun PlanDetail.sameContentAs(other: PlanDetail): Boolean = plan.title == other.p
   items.map { it.contentKey() } == other.items.map { it.contentKey() }
 
 private fun PlanItemView.contentKey() = listOf(dayIndex, position, place?.placeId, title, note, plannedTime, stayMinutes)
+
+/**
+ * 保存済みの中身が、この画面の外で [before] から [after] に変わった分を、編集中の中身に当てる
+ * （場所を消した・まとめた・その取り消し → docs/specs/plans.md の「計画で使っている場所」）。行は id で突き合わせる。
+ *
+ * - [after] で消えた行は外す。[after] に無くなった場所（付け替わったものを除く）を指すほかの行（保存していない行・下書きの行）も外す。
+ * - [after] で場所が付け替わった行は、付け替わった先の場所にする。同じ場所を指すほかの行（保存していない行・下書きの行）も付け替える。
+ * - [after] で戻った行（[before] に無かった行）は、まだ無ければ [after] と同じ日の末尾に足す（その日が無ければ最後の日）。
+ *
+ * 名前・日付・ほかの行の編集はそのまま残す。変わらなければ同じものを返す。
+ */
+fun PlanDetail.withSavedChanges(before: PlanDetail, after: PlanDetail): PlanDetail {
+  val beforeById = before.items.associateBy { it.id }
+  val afterById = after.items.associateBy { it.id }
+  val removed = beforeById.keys - afterById.keys
+  // 付け替わった場所（前の場所の id → 今の場所）。
+  val repointed = buildMap {
+    for (item in after.items) {
+      val old = beforeById[item.id]?.place ?: continue
+      val now = item.place ?: continue
+      if (old.placeId != now.placeId) put(old.placeId, now)
+    }
+  }
+  // 計画から無くなった場所（消した）。保存していない行も、もう指せない。
+  val vanished = before.placeIds() - after.placeIds() - repointed.keys
+  val restored = after.items.filter { it.id !in beforeById }
+  if (removed.isEmpty() && repointed.isEmpty() && vanished.isEmpty() && restored.isEmpty()) return this
+  val kept = items.filter { it.id !in removed && it.place?.placeId !in vanished }.map { item ->
+    val now = item.place?.let { repointed[it.placeId] }
+    if (now != null) item.copy(place = now) else item
+  }
+  val keptIds = kept.mapTo(HashSet()) { it.id }
+  val added = restored.filter { it.id !in keptIds }.map {
+    it.copy(planId = plan.id, dayIndex = it.dayIndex.coerceAtMost(plan.dayCount), position = Int.MAX_VALUE)
+  }
+  val next = copy(items = kept + added).normalized()
+  return if (next == this) this else next
+}
+
+private fun PlanDetail.placeIds(): Set<Uuid> = items.mapNotNullTo(HashSet()) { it.place?.placeId }
+
+/**
+ * 消えた場所 [placeIds] を指す行を外す。ただし [saved]（保存済みの中身）がまだ指している場所の行は残す。その場所は
+ * まとめた先へ付け替わるかもしれず、保存済みの中身の変化（[withSavedChanges]）が後から付け替える・外す。
+ */
+fun PlanDetail.withItemsOfPlacesRemoved(placeIds: Set<Uuid>, saved: PlanDetail?): PlanDetail {
+  val gone = placeIds - saved?.placeIds().orEmpty()
+  if (gone.isEmpty()) return this
+  val kept = items.filter { it.place?.placeId !in gone }
+  return if (kept.size == items.size) this else copy(items = kept).normalized()
+}
