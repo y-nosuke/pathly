@@ -145,6 +145,17 @@ abstract class PlanDao {
   )
   abstract suspend fun getItemsWithPlace(planId: Uuid): List<PlanItemWithPlace>
 
+  /** [getItemsWithPlace] と同じ行を、変わるたびに流す（計画の詳細が、ほかの画面での変化に合わせるため）。 */
+  @Query(
+    "SELECT i.*, p.name AS placeName, g.name AS googleName, g.address AS googleAddress, " +
+      "p.latitude AS placeLatitude, p.longitude AS placeLongitude " +
+      "FROM plan_items i " +
+      "LEFT JOIN places p ON p.id = i.placeId " +
+      "LEFT JOIN google_places g ON g.placeId = i.placeId " +
+      "WHERE i.planId = :planId ORDER BY i.dayIndex, i.position, i.id",
+  )
+  abstract fun observeItemsWithPlace(planId: Uuid): Flow<List<PlanItemWithPlace>>
+
   @Query("SELECT * FROM plan_items WHERE planId = :planId ORDER BY dayIndex, position, id")
   abstract suspend fun getItems(planId: Uuid): List<PlanItemEntity>
 

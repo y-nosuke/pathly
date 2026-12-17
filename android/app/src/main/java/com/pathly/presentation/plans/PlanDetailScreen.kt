@@ -75,6 +75,13 @@ fun PlanDetailRoute(
     viewModel.history.consumePendingMessage()
     scope.launch { snackbarHostState.showSnackbar(message) }
   }
+  // 開いたまま、ほかの画面で場所を消した・まとめたので行を合わせたときの一言（→ docs/specs/plans.md の「計画で使っている場所」）。
+  val outsideChangeMessage by viewModel.outsideChangeMessage.collectAsStateWithLifecycle()
+  LaunchedEffect(outsideChangeMessage) {
+    val message = outsideChangeMessage ?: return@LaunchedEffect
+    viewModel.consumeOutsideChangeMessage()
+    scope.launch { snackbarHostState.showSnackbar(message) }
+  }
   when (val s = state) {
     PlanDetailState.Loading -> Box(modifier = modifier.fillMaxSize())
 

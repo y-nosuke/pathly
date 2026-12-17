@@ -126,4 +126,76 @@ class PlanEditsTest {
     assertFalse(a.sameContentAs(reordered))
     assertFalse(a.sameContentAs(a.withTitleAndNote("別の名前", null)))
   }
+
+  // ---- ほかの画面での変化を当てる（→ docs/specs/plans.md の「計画で使っている場所」） ----
+
+  @Test
+  fun withSavedChanges_removesRowsDeletedOutside_andKeepsOtherEdits() {
+    val before = plan(2, item(uuid(1), 1, 0), item(uuid(2), 1, 1))
+    // 編集中: 名前を変え、メモを足した。
+    val editing = before.withTitleAndNote("直した名前", null).withMemoAdded(2, "昼ごはん", null, null, uuid(50))
+    // ほかの画面で場所 2 を消した。
+    val after = plan(2, item(uuid(1), 1, 0))
+
+    val rebased = editing.withSavedChanges(before, after)
+
+    assertEquals("直した名前", rebased.plan.title)
+    assertEquals(listOf(1L to 1, 50L to 2), rebased.layout())
+  }
+
+  @Test
+  fun withSavedChanges_repointsMergedRows_includingUnsavedRowsOfThatPlace() {
+    val before = plan(1, item(uuid(1), 1, 0))
+    // 編集中に同じ場所 1 をもう 1 行足した（保存していない）。
+    val editing = before.withPlacesAdded(1, listOf(place(uuid(1)))) { uuid(60) }
+    // ほかの画面で場所 1 を場所 9 にまとめた。
+    val after = plan(1, item(uuid(1), 1, 0, placeId = uuid(9)))
+
+    val rebased = editing.withSavedChanges(before, after)
+
+    assertEquals(listOf(uuid(9), uuid(9)), rebased.items.map { it.place?.placeId })
+  }
+
+  @Test
+  fun withSavedChanges_addsBackRestoredRowsAtTheEndOfTheirDay() {
+    val before = plan(2, item(uuid(1), 1, 0))
+    val editing = before.withMemoAdded(1, "休憩", null, null, uuid(50))
+    // 場所を消したのを取り消した（行が戻った）。
+    val after = plan(2, item(uuid(2), 1, 0), item(uuid(1), 1, 1))
+
+    val rebased = editing.withSavedChanges(before, after)
+
+    assertEquals(listOf(1L to 1, 50L to 1, 2L to 1), rebased.layout())
+  }
+
+  @Test
+  fun withSavedChanges_withoutRowChanges_returnsTheSame() {
+    val before = plan(1, item(uuid(1), 1, 0))
+    val editing = before.withTitleAndNote("直した名前", null)
+
+    assertSame(editing, editing.withSavedChanges(before, before.withTitleAndNote("ほかの名前", null)))
+  }
+
+  @Test
+  fun withSavedChanges_removesUnsavedRowsOfADeletedPlace() {
+    val before = plan(1, item(uuid(1), 1, 0))
+    // 編集中（または下書き）に同じ場所 1 をもう 1 行足した。下書きの行は id が保存済みと合わない。
+    val editing = before.withPlacesAdded(1, listOf(place(uuid(1)))) { uuid(60) }
+    // ほかの画面で場所 1 を消した。
+    val after = plan(1)
+
+    assertEquals(emptyList<Uuid>(), editing.withSavedChanges(before, after).items.map { it.id })
+  }
+
+  @Test
+  fun withItemsOfPlacesRemoved_waitsForTheSavedChangeOnPlacesTheSavedPlanUses() {
+    val saved = plan(1, item(uuid(1), 1, 0))
+    // 場所 1（保存済みにある）と場所 3（足したばかり）を指す行。
+    val detail = plan(1, item(uuid(1), 1, 0), item(uuid(2), 1, 1, placeId = uuid(1)), item(uuid(3), 1, 2))
+
+    val cleaned = detail.withItemsOfPlacesRemoved(setOf(uuid(1), uuid(3)), saved)
+
+    // 場所 1 はまとめた先へ付け替わるかもしれないので、保存済みの中身の変化を待つ。
+    assertEquals(listOf(1L, 2L), cleaned.items.map { it.id.n })
+  }
 }

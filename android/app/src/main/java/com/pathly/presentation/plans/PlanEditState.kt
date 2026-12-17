@@ -6,6 +6,8 @@ import com.pathly.domain.query.StoredPlanDraft
 import com.pathly.domain.query.newPlanDetail
 import com.pathly.domain.query.sameContentAs
 import com.pathly.domain.query.withDates
+import com.pathly.domain.query.withItemsOfPlacesRemoved
+import com.pathly.domain.query.withSavedChanges
 import java.time.LocalDate
 import java.util.Date
 import kotlin.uuid.Uuid
@@ -117,6 +119,43 @@ data class PlanEditState(
       if (place != null && place != item.place) item.copy(place = place) else item
     }
     return if (fresh == detail.items) this else copy(detail = detail.copy(items = fresh))
+  }
+
+  /**
+   * 保存済みの中身が、この画面の外で [after] に変わった（場所を消した・まとめた・その取り消し
+   * → docs/specs/plans.md の「計画で使っている場所」）。操作には数えない。
+   * 手を付けていなければ（下書きも無く、保存済みのまま）そのまま取り直す。そうでなければ、変わった分を今の中身に当てる。
+   * どちらでも、一つ戻す・進めるの控えにも当てる（戻してから保存しても、もう無い場所を指さないように）。
+   */
+  internal fun withSavedChanged(after: PlanDetail): PlanEditState {
+    val before = saved ?: return this
+    if (before == after) return this
+    fun PlanEditSnapshot.rebased() = copy(detail = detail.withSavedChanges(before, after))
+    val untouched = draftId == null && detail.sameContentAs(before)
+    return copy(
+      detail = if (untouched) after else detail.withSavedChanges(before, after),
+      saved = after,
+      // 下書きが無ければ最後に書いたのは保存済みの中身。下書きがあれば下書きのまま（直した行は「下書き」で残せる）。
+      persisted = if (draftId == null) after else persisted,
+      undoStack = undoStack.map { it.rebased() },
+      redoStack = redoStack.map { it.rebased() },
+    )
+  }
+
+  /**
+   * 場所 [placeIds] が消えた。それを指す行（足したばかりの行・下書きの行）を、今の中身と一つ戻す・進めるの控えから外す。
+   * 保存済みの中身にある場所は、その変化（[withSavedChanged]）を待つ（まとめたときは付け替わるため。どちらが先に届くかは決まらない）。
+   * 操作には数えない。
+   */
+  internal fun withPlacesGone(placeIds: Set<Uuid>): PlanEditState {
+    if (placeIds.isEmpty()) return this
+    fun PlanDetail.cleaned() = withItemsOfPlacesRemoved(placeIds, saved)
+    val next = copy(
+      detail = detail.cleaned(),
+      undoStack = undoStack.map { it.copy(detail = it.detail.cleaned()) },
+      redoStack = redoStack.map { it.copy(detail = it.detail.cleaned()) },
+    )
+    return if (next == this) this else next
   }
 
   /** 保存を書き始めた・書けなかった（書けなかったら下書きを残したまま編集に戻す）。 */

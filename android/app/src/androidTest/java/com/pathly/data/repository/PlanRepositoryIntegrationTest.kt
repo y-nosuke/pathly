@@ -21,6 +21,7 @@ import com.pathly.domain.query.sameContentAs
 import com.pathly.domain.query.withDates
 import com.pathly.domain.query.withMemoAdded
 import com.pathly.domain.query.withPlacesAdded
+import com.pathly.domain.query.withSavedChanges
 import com.pathly.domain.query.withTitleAndNote
 import com.pathly.domain.usecase.TrackEditUseCase
 import com.pathly.testing.uuid
@@ -141,6 +142,31 @@ class PlanRepositoryIntegrationTest {
 
     repository.deleteDraft(first)
     assertNull(repository.loadDraft(planId, null))
+  }
+
+  /**
+   * 計画の詳細を開いたまま、ほかの画面で場所を消した・まとめた（→ docs/specs/plans.md の「計画で使っている場所」）。
+   * 見張っている保存済みの中身が変わり、その分を当てた写しは保存でき、消した場所の行は戻らない。
+   */
+  @Test
+  fun editingCopy_followsPlacesDeletedOrMergedOutside_andCanStillBeSaved() = runTest {
+    val a = insertPlace(name = "A")
+    val b = insertPlace(name = "B", latitude = 35.1)
+    val c = insertPlace(name = "C", latitude = 35.2)
+    val planId = repository.savePlan(newPlanDetail("計画").withPlacesAdded(1, listOf(place(a), place(b), place(c))) { uuid(nextId--) }, draftId = null)
+    val opened = repository.observePlanDetail(planId).first()!!
+    // 開いた後で名前を変えた（保存していない）。
+    val editing = opened.withTitleAndNote("直した名前", null)
+
+    kit.deletePlace.delete(a)
+    kit.mergePlaces.merge(b, c)
+    val after = repository.observePlanDetail(planId).first()!!
+    val rebased = editing.withSavedChanges(opened, after)
+    repository.savePlan(rebased, draftId = null)
+
+    val saved = repository.loadPlan(planId)!!
+    assertEquals("直した名前", saved.plan.title)
+    assertEquals("A の行は戻らず、B の行は C を指す", listOf(c, c), saved.items.map { it.place?.placeId })
   }
 
   @Test
