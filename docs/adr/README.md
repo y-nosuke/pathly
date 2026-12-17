@@ -93,3 +93,4 @@
 | [0075](0075-read-side-queries-and-gateways.md)                         | 画面の読み出しは `domain/query` のクエリ、外への通信は `domain/gateway` に置き、`〜Repository` は集約の Repository だけにする             | Accepted           |
 | [0076](0076-sort-domain-types-by-concept.md)                           | domain の型は誰が使うかで置き場を決め、寄せ集めの `domain/model` を置かない                                                               | Accepted           |
 | [0077](0077-uuid-ids-issued-by-the-app.md)                             | id は UUIDv7 にしてアプリが作ったときに振り、中の連番の行は INTEGER のままにする（0073 の id の振り方を置き換え）                         | Accepted           |
+| [0078](0078-operation-placement-by-target-and-one-entry.md)            | 脇役は何に対する操作かで置き場所を決め、⋮ には見えている入口と重なる操作を置かない（0038 の脇役・しまうの置き場所を置き換え）             | Accepted           |
