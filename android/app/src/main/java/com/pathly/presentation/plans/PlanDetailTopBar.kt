@@ -96,11 +96,9 @@ internal fun PlanDetailTopBar(
         showTracks = showActualTracks,
         onToggleTracks = actions.onToggleTracks,
       )
+      // 名前とメモは見出しのタップが入口なので ⋮ に重ねない。並びは 直す・切り替える → 見る → 区切り線 → 捨てる・削除
+      // （→ docs/designs/ui-direction.md の「⋮ に入れるもの」）。
       MapOverflowMenuButton { close ->
-        DropdownMenuItem(text = { Text("名前とメモ") }, onClick = {
-          close()
-          screen.dialog = PlanDialog.Title
-        })
         DropdownMenuItem(text = { Text("日付と日数") }, onClick = {
           close()
           screen.dialog = PlanDialog.Dates
@@ -121,14 +119,14 @@ internal fun PlanDetailTopBar(
             actions.onOpenHistory()
           }, modifier = Modifier.testTag("planMenuHistory"))
         }
+        if (edit.draftId != null || !edit.isNew) HorizontalDivider()
         if (edit.draftId != null) {
           DropdownMenuItem(text = { Text("下書きを捨てる") }, onClick = {
             close()
             screen.dialog = PlanDialog.DiscardDraft
-          })
+          }, modifier = Modifier.testTag("planMenuDiscardDraft"))
         }
         if (!edit.isNew) {
-          HorizontalDivider()
           DropdownMenuItem(
             text = { Text("この計画を削除", color = MaterialTheme.colorScheme.error) },
             onClick = {
