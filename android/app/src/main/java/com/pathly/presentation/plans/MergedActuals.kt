@@ -2,6 +2,7 @@ package com.pathly.presentation.plans
 
 import com.pathly.domain.query.PlanItemView
 import java.time.LocalDate
+import kotlin.uuid.Uuid
 
 /**
  * シートで、計画の行と実際の立ち寄りを日ごとに 1 つの並びにまとめたもの（→ docs/specs/plans.md の「実際も見る」）。
@@ -13,14 +14,14 @@ import java.time.LocalDate
  */
 internal data class MergedActuals(
   /** 計画の場所の id → その場所への立ち寄り（着いた順）。 */
-  val visitsByPlace: Map<Long, List<ActualStop>> = emptyMap(),
+  val visitsByPlace: Map<Uuid, List<ActualStop>> = emptyMap(),
   /** 挟む位置の鍵（[afterRowKey]・[dayStartKey]）→ そこに挟む予定外の立ち寄り（着いた順）。 */
   val unplannedAfter: Map<String, List<ActualStop>> = emptyMap(),
   /** 計画の日に入らない予定外の立ち寄り（着いた順）。 */
   val outside: List<ActualStop> = emptyList(),
 ) {
   companion object {
-    fun afterRowKey(itemId: Long): String = PlanSlotKey.Row(itemId).key
+    fun afterRowKey(itemId: Uuid): String = PlanSlotKey.Row(itemId).key
 
     fun dayStartKey(day: Int): String = "dayStart:$day"
   }
@@ -32,7 +33,7 @@ internal data class MergedActuals(
  */
 internal fun mergeActuals(
   slots: List<PlanSlotKey>,
-  items: Map<Long, PlanItemView>,
+  items: Map<Uuid, PlanItemView>,
   stops: List<ActualStop>,
   dayOf: (LocalDate?) -> Int?,
 ): MergedActuals {

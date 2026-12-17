@@ -31,6 +31,7 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.emptyFlow
+import kotlin.uuid.Uuid
 
 /**
  * 場所の編集の UI（場所シート・近くに既存の場所があるときの確認・削除の取り消し）が使う操作と状態。
@@ -61,16 +62,16 @@ interface PlaceEditUi {
     googlePlaceId: String?,
     googleName: String? = null,
     knownDetails: PlaceSearchResult? = null,
-    mainPlaceId: Long? = null,
+    mainPlaceId: Uuid? = null,
   )
 
   fun confirmNearbyLink()
   fun confirmNearbyNew()
   fun dismissNearbyPrompt()
 
-  fun observePlace(placeId: Long): Flow<PlaceListItem?>
-  fun visitsFor(placeId: Long): Flow<List<PlaceVisit>>
-  fun wishHistoryFor(placeId: Long): Flow<List<WishHistoryEntry>>
+  fun observePlace(placeId: Uuid): Flow<PlaceListItem?>
+  fun visitsFor(placeId: Uuid): Flow<List<PlaceVisit>>
+  fun wishHistoryFor(placeId: Uuid): Flow<List<WishHistoryEntry>>
 
   fun savePlaceEdits(item: PlaceListItem, edits: PlaceEdits, onDone: (PlaceSaveOutcome) -> Unit = {})
 
@@ -79,19 +80,19 @@ interface PlaceEditUi {
   suspend fun predictPlaces(query: String): List<PlacePrediction>
   suspend fun fetchPlaceResult(placeId: String): PlaceSearchResult?
 
-  fun deletePlace(placeId: Long)
+  fun deletePlace(placeId: Uuid)
   fun consumeDeleteUndo()
   fun undoDelete(undoToken: UndoToken)
 
-  fun mergeIntoSameFacility(placeId: Long, placeName: String?, other: SameFacilityPlace)
+  fun mergeIntoSameFacility(placeId: Uuid, placeName: String?, other: SameFacilityPlace)
 
   /** [googlePlaceId] の施設を [exceptPlaceId] 以外の場所が持っていればその場所（施設を選んだ直後に確かめる）。 */
-  suspend fun loadPlaceHoldingFacility(googlePlaceId: String, exceptPlaceId: Long): SameFacilityPlace? = null
+  suspend fun loadPlaceHoldingFacility(googlePlaceId: String, exceptPlaceId: Uuid): SameFacilityPlace? = null
 
-  /** [googlePlaceId] の施設を持つ場所（登録のシートで、登録済みなら登録を押せなくする）。place の id は 1 から振るので 0 はどれとも重ならない。 */
-  suspend fun registeredPlaceFor(googlePlaceId: String): SameFacilityPlace? = loadPlaceHoldingFacility(googlePlaceId, exceptPlaceId = 0L)
+  /** [googlePlaceId] の施設を持つ場所（登録のシートで、登録済みなら登録を押せなくする）。[Uuid.NIL] はどの場所の id とも重ならない。 */
+  suspend fun registeredPlaceFor(googlePlaceId: String): SameFacilityPlace? = loadPlaceHoldingFacility(googlePlaceId, exceptPlaceId = Uuid.NIL)
   suspend fun mergeCandidates(item: PlaceListItem): List<PlaceWithDistance>
-  fun keepAsSeparatePlace(placeId: Long)
+  fun keepAsSeparatePlace(placeId: Uuid)
 
   /** 何もしない（画面のテストや、場所の編集を使わない呼び出し元の既定）。 */
   object None : PlaceEditUi {
@@ -109,27 +110,27 @@ interface PlaceEditUi {
       googlePlaceId: String?,
       googleName: String?,
       knownDetails: PlaceSearchResult?,
-      mainPlaceId: Long?,
+      mainPlaceId: Uuid?,
     ) = Unit
 
     override fun confirmNearbyLink() = Unit
     override fun confirmNearbyNew() = Unit
     override fun dismissNearbyPrompt() = Unit
-    override fun observePlace(placeId: Long): Flow<PlaceListItem?> = emptyFlow()
-    override fun visitsFor(placeId: Long): Flow<List<PlaceVisit>> = emptyFlow()
-    override fun wishHistoryFor(placeId: Long): Flow<List<WishHistoryEntry>> = emptyFlow()
+    override fun observePlace(placeId: Uuid): Flow<PlaceListItem?> = emptyFlow()
+    override fun visitsFor(placeId: Uuid): Flow<List<PlaceVisit>> = emptyFlow()
+    override fun wishHistoryFor(placeId: Uuid): Flow<List<WishHistoryEntry>> = emptyFlow()
     override fun savePlaceEdits(item: PlaceListItem, edits: PlaceEdits, onDone: (PlaceSaveOutcome) -> Unit) = onDone(PlaceSaveOutcome.Saved)
 
     override suspend fun fetchPoiDetails(googlePlaceId: String): PlaceSearchResult? = null
     override suspend fun nearbyPois(latitude: Double, longitude: Double): List<PlaceSearchResult> = emptyList()
     override suspend fun predictPlaces(query: String): List<PlacePrediction> = emptyList()
     override suspend fun fetchPlaceResult(placeId: String): PlaceSearchResult? = null
-    override fun deletePlace(placeId: Long) = Unit
+    override fun deletePlace(placeId: Uuid) = Unit
     override fun consumeDeleteUndo() = Unit
     override fun undoDelete(undoToken: UndoToken) = Unit
-    override fun mergeIntoSameFacility(placeId: Long, placeName: String?, other: SameFacilityPlace) = Unit
+    override fun mergeIntoSameFacility(placeId: Uuid, placeName: String?, other: SameFacilityPlace) = Unit
     override suspend fun mergeCandidates(item: PlaceListItem): List<PlaceWithDistance> = emptyList()
-    override fun keepAsSeparatePlace(placeId: Long) = Unit
+    override fun keepAsSeparatePlace(placeId: Uuid) = Unit
   }
 }
 
@@ -177,9 +178,9 @@ internal fun PlaceEditHost(
   infoWindow: MapInfoWindowState? = null,
   snackbarHostState: SnackbarHostState? = null,
   sheetState: FloatingSheetState? = null,
-  onOpenTrack: (trackId: Long) -> Unit = {},
+  onOpenTrack: (trackId: Uuid) -> Unit = {},
   onAddStop: ((item: PlaceListItem) -> Unit)? = null,
-  mainPlaceId: Long? = null,
+  mainPlaceId: Uuid? = null,
   registerOptions: PlaceRegisterOptions? = null,
   onRestoreTarget: (PlaceSheetTarget) -> Unit = {},
   unsaved: PlaceUnsavedChanges = rememberPlaceUnsavedChanges(),

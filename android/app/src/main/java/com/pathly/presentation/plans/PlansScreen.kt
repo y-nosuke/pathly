@@ -43,6 +43,7 @@ import com.pathly.presentation.common.ScrollToTopButton
 import com.pathly.presentation.common.ScrollToTopButtonClearance
 import com.pathly.ui.theme.PathlyElevation
 import com.pathly.ui.theme.PathlySpacing
+import kotlin.uuid.Uuid
 
 /**
  * 計画の一覧（一覧の型 → docs/specs/plans.md）。詳細で消した計画の「取り消す」は、アプリ全体の器（PlanDeletionSnackbarEffect）が出す。
@@ -51,7 +52,7 @@ import com.pathly.ui.theme.PathlySpacing
 fun PlansRoute(
   viewModel: PlansViewModel,
   /** 計画を開く（[PlanSummary.plan] の id が 0 なら新しい計画の下書き。下書きが無ければ [PlanSummary.draftId] は null）。 */
-  onOpenPlan: (planId: Long, draftId: Long?) -> Unit,
+  onOpenPlan: (planId: Uuid, draftId: Uuid?) -> Unit,
   /** 新しい計画を開く（保存するまで計画は作らない）。 */
   onCreatePlan: () -> Unit,
   modifier: Modifier = Modifier,
@@ -72,7 +73,7 @@ internal fun PlansContent(
   state: PlansUiState,
   onQueryChange: (String) -> Unit,
   onToggleGroup: (PlanGroup) -> Unit,
-  onOpenPlan: (Long, Long?) -> Unit,
+  onOpenPlan: (Uuid, Uuid?) -> Unit,
   onCreate: () -> Unit,
   modifier: Modifier = Modifier,
 ) {

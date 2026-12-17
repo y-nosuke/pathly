@@ -40,6 +40,7 @@ import com.pathly.presentation.stops.isLive
 import com.pathly.ui.theme.PathlySpacing
 import com.pathly.util.DateFormatters
 import java.util.Locale
+import kotlin.uuid.Uuid
 
 // 経路詳細から開くダイアログ群（場所名の編集・立ち寄りメモ・GPS詳細のデバッグ表示）と、そのつなぎ込み。
 
@@ -179,7 +180,7 @@ internal fun SameFacilityReviewDialog(
   sameFacility: SameFacilityReview,
   stops: List<StopView>,
   placeEdit: PlaceEditUi,
-  onPickAnother: (placeId: Long) -> Unit,
+  onPickAnother: (placeId: Uuid) -> Unit,
 ) {
   val firstPending = sameFacility.pending.firstOrNull()?.let { pending ->
     pending.copy(placeName = stops.firstOrNull { it.place.id == pending.placeId }?.place?.displayName ?: pending.placeName)

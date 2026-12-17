@@ -35,6 +35,7 @@ import com.pathly.presentation.places.PLACE_SHEET_PEEK_FRACTION
 import com.pathly.presentation.places.PlaceSheetTarget
 import com.pathly.presentation.stops.ManualStopOrigin
 import com.pathly.presentation.stops.ManualStopTarget
+import kotlin.uuid.Uuid
 
 /**
  * 記録画面の中だけの状態（開いているシート・ダイアログ・地図で指すモード・検索窓・シートのタブと高さ・地図をどこへ寄せるか）。
@@ -231,7 +232,7 @@ internal class TrackingScreenState(
   }
 
   /** 登録済みの場所 [placeId] に立ち寄りを足す（場所シートの「立ち寄りに追加」）。 */
-  fun addStopAt(latitude: Double, longitude: Double, placeId: Long, name: String) {
+  fun addStopAt(latitude: Double, longitude: Double, placeId: Uuid, name: String) {
     manualTarget = ManualStopTarget(latitude, longitude, ManualStopOrigin.ExistingPlace(placeId, name))
   }
 

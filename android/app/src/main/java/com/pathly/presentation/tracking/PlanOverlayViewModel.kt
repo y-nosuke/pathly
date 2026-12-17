@@ -29,6 +29,7 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import java.time.LocalDate
 import javax.inject.Inject
+import kotlin.uuid.Uuid
 
 /** レイヤーの「計画を重ねる」の 1 行。 */
 data class PlanOverlayRow(
@@ -44,7 +45,7 @@ data class PlanOverlayRow(
 data class PlanOverlayDrawing(
   val plan: PlanView,
   val items: List<PlanItemView>,
-  val numbers: Map<Long, Int>,
+  val numbers: Map<Uuid, Int>,
 )
 
 /** 「ほかの計画を選ぶ」の区分と、その中の計画（[PlanOverlayChoice.shown] は今重ねているか）。 */
@@ -91,15 +92,15 @@ class PlanOverlayViewModel @Inject constructor(
 
   /** 自動で重ねる計画の id と、保存済みの計画（id → 一覧の行）。 */
   private val sources = combine(planQueries.observePlans(), planQueries.observeDatedPlans(), today) { summaries, dated, day ->
-    val saved = summaries.filter { it.plan.id != 0L }
+    val saved = summaries.filter { it.plan.isSaved }
     val auto = autoOverlayPlanIds(dated, saved.filter { it.isRecording }.map { it.plan }, day)
     Sources(day, saved, dated.associateBy { it.id }, auto)
   }
 
-  private data class Sources(val today: LocalDate, val saved: List<PlanSummary>, val dated: Map<Long, PlanView>, val autoIds: List<Long>)
+  private data class Sources(val today: LocalDate, val saved: List<PlanSummary>, val dated: Map<Uuid, PlanView>, val autoIds: List<Uuid>)
 
   /** 重ねる計画の中身（計画の一覧が変わるたびに読み直す。保存・場所の名前の変更が地図に出るように）。 */
-  private val details: Flow<Pair<Sources, Map<Long, PlanDetail>>> = combine(sources, selection) { src, sel ->
+  private val details: Flow<Pair<Sources, Map<Uuid, PlanDetail>>> = combine(sources, selection) { src, sel ->
     src to sel.shownIds(src.autoIds, src.saved.mapTo(HashSet()) { it.plan.id }, src.today)
   }.mapLatest { (src, ids) ->
     src to ids.mapNotNull { id -> load(id)?.let { id to it } }.toMap()
@@ -110,7 +111,7 @@ class PlanOverlayViewModel @Inject constructor(
     val shown = sel.shownIds(src.autoIds, existing, src.today)
 
     // 一覧の行の計画は下書きの名前・日付のことがあるので、地図と行には保存した計画を使う。
-    fun planOf(id: Long): PlanView? = loaded[id]?.plan ?: src.dated[id] ?: src.saved.firstOrNull { it.plan.id == id }?.plan
+    fun planOf(id: Uuid): PlanView? = loaded[id]?.plan ?: src.dated[id] ?: src.saved.firstOrNull { it.plan.id == id }?.plan
     val rowIds = (src.autoIds + sel.manualIds).distinct().filter { it in existing }
     val rows = rowIds.mapNotNull { id ->
       val plan = planOf(id) ?: return@mapNotNull null
@@ -138,7 +139,7 @@ class PlanOverlayViewModel @Inject constructor(
   }
 
   /** 重ねる・外す（レイヤーの行のスイッチ・「ほかの計画を選ぶ」のチェック）。手で重ねたら、その計画が入るように地図を寄せる。 */
-  fun toggle(planId: Long, on: Boolean) {
+  fun toggle(planId: Uuid, on: Boolean) {
     val state = uiState.value
     val autoIds = state.rows.filter { it.isAuto }.map { it.plan.id }
     selection.update { it.toggle(planId, on, autoIds, state.today) }
@@ -155,7 +156,7 @@ class PlanOverlayViewModel @Inject constructor(
     _fitRequest.value = null
   }
 
-  private suspend fun load(planId: Long): PlanDetail? = try {
+  private suspend fun load(planId: Uuid): PlanDetail? = try {
     planQueries.loadPlan(planId)
   } catch (e: CancellationException) {
     throw e

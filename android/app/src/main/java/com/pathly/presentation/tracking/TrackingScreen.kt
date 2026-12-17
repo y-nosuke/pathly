@@ -37,6 +37,7 @@ import com.pathly.ui.theme.PathlySpacing
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
+import kotlin.uuid.Uuid
 
 /**
  * 記録画面。地図を全面に出し、記録の操作・場所の登録・立ち寄りの手での追加を地図の上に重ねる。下のシートは「記録・履歴・計画」の
@@ -55,10 +56,10 @@ import kotlinx.coroutines.launch
 fun TrackingScreen(
   modifier: Modifier = Modifier,
   onRequestPermission: () -> Unit,
-  onOpenTrack: (trackId: Long) -> Unit = {},
+  onOpenTrack: (trackId: Uuid) -> Unit = {},
   // 電池の最適化の帯を押したとき（設定タブの「電池の最適化」へ）。
   onOpenSettings: () -> Unit = {},
-  onOpenPlan: (planId: Long) -> Unit = {},
+  onOpenPlan: (planId: Uuid) -> Unit = {},
   viewModel: TrackingViewModel = hiltViewModel(),
   trackOverlayViewModel: TrackOverlayViewModel = hiltViewModel(),
   planLinkPromptViewModel: PlanLinkPromptViewModel = hiltViewModel(),

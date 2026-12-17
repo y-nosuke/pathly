@@ -13,6 +13,7 @@ import com.pathly.presentation.common.SheetTab
 import com.pathly.presentation.common.SheetTabs
 import com.pathly.presentation.common.SheetTabsHeight
 import com.pathly.presentation.common.formatRecordingKm
+import kotlin.uuid.Uuid
 
 /** 記録画面の下のシートのタブ（→ docs/specs/screens.md の「下のシートのタブ」・adr/0057）。 */
 enum class TrackingSheetTab(val label: String) {
@@ -41,7 +42,7 @@ internal fun TrackingSheet(
   overlayState: TrackOverlayState,
   trackActions: TrackTabActions,
   planOverlay: PlanOverlayUiState,
-  onTogglePlan: (planId: Long, on: Boolean) -> Unit,
+  onTogglePlan: (planId: Uuid, on: Boolean) -> Unit,
   modifier: Modifier = Modifier,
   /** タブを行き来する間だけ前のタブの高さに上げているとき、下へ引く・▼ で縮める先（本来の高さ）。 */
   lowerTo: SheetLowerTo? = null,

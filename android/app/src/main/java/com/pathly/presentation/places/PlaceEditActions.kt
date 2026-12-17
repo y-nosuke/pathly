@@ -25,6 +25,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlin.uuid.Uuid
 
 /**
  * 場所の登録・編集・削除・まとめる（場所の編集シートと地図からの登録の裏側）。
@@ -45,11 +46,11 @@ class PlaceEditActions internal constructor(
   private val placeEditUseCase: PlaceEditUseCase,
   private val placeQueries: PlaceQueries,
   private val placeSearch: PlaceSearch,
-  private val shownOnMap: (mainPlaceId: Long?) -> (RegisteredPlace) -> Boolean,
-  private val placeNameOf: (placeId: Long) -> String?,
+  private val shownOnMap: (mainPlaceId: Uuid?) -> (RegisteredPlace) -> Boolean,
+  private val placeNameOf: (placeId: Uuid) -> String?,
   private val onMessage: (String) -> Unit,
   private val onError: (String) -> Unit,
-  private val onRegistered: (placeId: Long) -> Unit = {},
+  private val onRegistered: (placeId: Uuid) -> Unit = {},
   private val onRegisterCancelled: () -> Unit = {},
 ) : PlaceEditUi {
   private val _nearbyRegisterPrompt = MutableStateFlow<NearbyRegisterPrompt?>(null)
@@ -91,7 +92,7 @@ class PlaceEditActions internal constructor(
     googlePlaceId: String?,
     googleName: String?,
     knownDetails: PlaceSearchResult?,
-    mainPlaceId: Long?,
+    mainPlaceId: Uuid?,
   ) {
     // 押した時点の条件で判断する。
     val isShownOnMap = shownOnMap(mainPlaceId)
@@ -162,11 +163,11 @@ class PlaceEditActions internal constructor(
   // ---- 編集 ----
 
   /** 編集シートで既存 place を購読する（保存しても値が古くならない）。 */
-  override fun observePlace(placeId: Long): Flow<PlaceListItem?> = placeQueries.observePlace(placeId)
+  override fun observePlace(placeId: Uuid): Flow<PlaceListItem?> = placeQueries.observePlace(placeId)
 
   /** その場所を含むお出掛けの一覧（編集シートの訪問履歴）。 */
-  override fun visitsFor(placeId: Long): Flow<List<PlaceVisit>> = placeQueries.observeVisits(placeId)
-  override fun wishHistoryFor(placeId: Long): Flow<List<WishHistoryEntry>> = placeQueries.observeWishHistory(placeId)
+  override fun visitsFor(placeId: Uuid): Flow<List<PlaceVisit>> = placeQueries.observeVisits(placeId)
+  override fun wishHistoryFor(placeId: Uuid): Flow<List<WishHistoryEntry>> = placeQueries.observeWishHistory(placeId)
 
   /**
    * 編集を一括で保存する（名前・メモ・行きたい・優先度・訪問済み・Google 施設の紐付けを差分適用。1 つのトランザクション → adr/0066）。
@@ -197,7 +198,7 @@ class PlaceEditActions internal constructor(
     }
   }
 
-  override suspend fun loadPlaceHoldingFacility(googlePlaceId: String, exceptPlaceId: Long): SameFacilityPlace? = placeQueries.loadPlaceHoldingFacility(googlePlaceId, exceptPlaceId)
+  override suspend fun loadPlaceHoldingFacility(googlePlaceId: String, exceptPlaceId: Uuid): SameFacilityPlace? = placeQueries.loadPlaceHoldingFacility(googlePlaceId, exceptPlaceId)
 
   /** 場所シートのプレビュー用: placeId から施設情報（カテゴリ等）を取得する。 */
   override suspend fun fetchPoiDetails(googlePlaceId: String): PlaceSearchResult? = placeSearch.fetch(googlePlaceId)
@@ -217,7 +218,7 @@ class PlaceEditActions internal constructor(
    * 場所そのものを削除する（行きたい登録・解決ログも一緒に消える）。確認ダイアログは出さず即時削除し、
    * スナックバーの「取り消す」（[undoDelete]）で戻せる。
    */
-  override fun deletePlace(placeId: Long) {
+  override fun deletePlace(placeId: Uuid) {
     val name = placeNameOf(placeId)
     launchCatching("削除できませんでした") {
       when (val result = placeEditUseCase.deletePlace(placeId)) {
@@ -249,7 +250,7 @@ class PlaceEditActions internal constructor(
   }
 
   /** [placeId] を相手 [other] にまとめる（場所シートの編集部・同じ施設の確認待ちのダイアログの両方から）。 */
-  override fun mergeIntoSameFacility(placeId: Long, placeName: String?, other: SameFacilityPlace) {
+  override fun mergeIntoSameFacility(placeId: Uuid, placeName: String?, other: SameFacilityPlace) {
     launchCatching("まとめられませんでした") {
       placeEditUseCase.mergeIntoSameFacility(placeId, other.placeId)?.let { undoToken ->
         _deleteUndo.update { it.merged(placeName, other.name, undoToken) }
@@ -261,7 +262,7 @@ class PlaceEditActions internal constructor(
   override suspend fun mergeCandidates(item: PlaceListItem): List<PlaceWithDistance> = placeEditUseCase.findMergeCandidates(item)
 
   /** 同じ施設の相手がいても、施設情報なしで別の場所として残す（→ adr/0037）。二度と聞かない。 */
-  override fun keepAsSeparatePlace(placeId: Long) {
+  override fun keepAsSeparatePlace(placeId: Uuid) {
     launchCatching(SAVE_FAILED) {
       placeEditUseCase.keepAsSeparatePlace(placeId)
       onMessage("別の場所として残しました")

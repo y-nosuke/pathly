@@ -77,6 +77,7 @@ import sh.calvin.reorderable.ReorderableItem
 import sh.calvin.reorderable.rememberReorderableLazyListState
 import sh.calvin.reorderable.rememberScroller
 import java.time.LocalDate
+import kotlin.uuid.Uuid
 
 /** シートの行から呼ぶ操作。 */
 internal class PlanSheetActions(
@@ -101,7 +102,7 @@ internal class PlanSheetActions(
   val onOpenPlace: (PlanItemView) -> Unit,
   val onRemove: (PlanItemView) -> Unit,
   /** 並べ替えた結果（上から順の行の id・入った日）。 */
-  val onReorder: (List<Pair<Long, Int>>) -> Unit,
+  val onReorder: (List<Pair<Uuid, Int>>) -> Unit,
   /** 「実際のお出掛け」の行の ⋮「経路の詳細を開く」。 */
   val onOpenTrack: (TrackView) -> Unit = {},
   /** 「実際のお出掛け」の行を押した（地図でその経路に寄せる）。 */
@@ -377,7 +378,7 @@ private sealed interface SheetEntry {
     override val key: String get() = PlanSlotKey.Day(day).key
   }
 
-  data class Item(val itemId: Long) : SheetEntry {
+  data class Item(val itemId: Uuid) : SheetEntry {
     override val key: String get() = PlanSlotKey.Row(itemId).key
   }
 
@@ -435,8 +436,8 @@ private fun renderedEntries(slots: List<PlanSlotKey>, merged: MergedActuals = Me
 private fun dayOfSlot(slots: List<PlanSlotKey>, index: Int): Int = slots.take(index + 1).filterIsInstance<PlanSlotKey.Day>().lastOrNull()?.day ?: 1
 
 /** 並びどおりの、場所の行の日ごとの番号。 */
-private fun placeNumbersOf(slots: List<PlanSlotKey>, items: Map<Long, PlanItemView>): Map<Long, Int> {
-  val numbers = mutableMapOf<Long, Int>()
+private fun placeNumbersOf(slots: List<PlanSlotKey>, items: Map<Uuid, PlanItemView>): Map<Uuid, Int> {
+  val numbers = mutableMapOf<Uuid, Int>()
   var count = 0
   for (slot in slots) {
     when (slot) {

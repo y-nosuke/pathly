@@ -18,6 +18,7 @@ import com.pathly.presentation.common.MarkerIconCache
 import com.pathly.presentation.common.RegisteredPlaceSingleMarker
 import com.pathly.presentation.common.rememberMarkerIconCache
 import com.pathly.ui.theme.PathlyMapColors
+import kotlin.uuid.Uuid
 
 /**
  * 検索で選んだ施設が登録済みかを引いた結果。[checked] になるまでは印を出さない（青いピンから入れ替わってちらつかないように）。
@@ -36,7 +37,7 @@ internal fun rememberSearchPick(
   onFindRegistered: suspend (googlePlaceId: String) -> SameFacilityPlace?,
 ): SearchPickState {
   val googlePlaceId = result?.googlePlaceId
-  val holder by produceState<Pair<Boolean, Long?>>((googlePlaceId == null) to null, googlePlaceId) {
+  val holder by produceState<Pair<Boolean, Uuid?>>((googlePlaceId == null) to null, googlePlaceId) {
     if (googlePlaceId != null) {
       // 引けなかったら未登録の扱い（場所のシートも登録のシートを出す）。
       value = true to runCatching { onFindRegistered(googlePlaceId) }.getOrNull()?.placeId

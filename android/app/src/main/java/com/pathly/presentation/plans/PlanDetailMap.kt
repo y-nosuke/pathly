@@ -47,6 +47,7 @@ import com.pathly.presentation.tracking.RegionMarkerBadge
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
+import kotlin.uuid.Uuid
 
 /**
  * 計画の詳細の地図（→ docs/specs/plans.md の「計画の詳細」）。計画の場所と線、実際の経路・立ち寄り（「実際も見る」の間）、
@@ -64,7 +65,7 @@ internal fun PlanDetailMap(
   /** レイヤーで出している登録済みの場所。 */
   registeredPlaces: List<RegisteredPlace>,
   /** 計画に入っている場所の id（番号の印があるので、検索で選んだ印を重ねない）。 */
-  inPlan: Set<Long>,
+  inPlan: Set<Uuid>,
   searchPick: SearchPickState,
   regionMarkers: List<RegionMarker>,
   /** 地図・施設をタップした（登録のシートを出す）。 */
@@ -137,7 +138,7 @@ internal fun PlanDetailCameraEffects(
   fitKey: String,
   liveTrack: TrackView?,
   /** 経路 [trackId] の線の点（読み終えていなければ空）。読むたびに今の値を返す（線を読み終えるのを待つため）。 */
-  trackPointsOf: (trackId: Long) -> List<LatLng>,
+  trackPointsOf: (trackId: Uuid) -> List<LatLng>,
 ) {
   val camera = screen.cameraPositionState
   val density = LocalDensity.current

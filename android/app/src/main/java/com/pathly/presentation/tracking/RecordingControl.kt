@@ -19,6 +19,7 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import java.time.Instant
+import kotlin.uuid.Uuid
 
 /** 記録の開始・停止・復帰の状態（[RecordingControl] が持つ）。 */
 data class RecordingControlState(
@@ -26,7 +27,7 @@ data class RecordingControlState(
   /** 停止を押してから保存（確定）が終わるまで。ローディングを出してバックを塞ぐ。 */
   val isFinalizing: Boolean = false,
   val hasLocationPermission: Boolean = false,
-  val currentTrackId: Long? = null,
+  val currentTrackId: Uuid? = null,
   // 端末の位置情報が OFF で開始できなかった。「位置情報の設定を開く」付きの案内を出し、
   // 設定から戻って ON になっていれば下ろす（エラーのメッセージとは別に持つ）。
   val isLocationDisabled: Boolean = false,

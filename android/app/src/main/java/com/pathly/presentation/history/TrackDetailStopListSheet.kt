@@ -22,6 +22,7 @@ import com.pathly.presentation.stops.ManualStopOrigin
 import com.pathly.presentation.stops.ManualStopTarget
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
+import kotlin.uuid.Uuid
 
 /**
  * 立ち寄りの一覧のシート（通常モード）。隠しているときは、下部中央に復帰ボタンが出る。
@@ -54,13 +55,13 @@ internal fun BoxScope.StopListSheet(
       if (result == SnackbarResult.ActionPerformed) stopActions.onUndo()
     }
   }
-  val onDelete: (List<Long>) -> Unit = { ids ->
+  val onDelete: (List<Uuid>) -> Unit = { ids ->
     if (ids.isNotEmpty()) {
       stopActions.onDelete(ids)
       showStopUndo("${ids.size}件を削除しました")
     }
   }
-  val onMerge: (List<Long>) -> Unit = { ids ->
+  val onMerge: (List<Uuid>) -> Unit = { ids ->
     if (ids.size >= 2) {
       stopActions.onMerge(ids)
       showStopUndo("${ids.size}件をまとめました")

@@ -84,6 +84,7 @@ import com.pathly.ui.theme.PathlyTheme
 import kotlinx.coroutines.launch
 import java.time.LocalDate
 import java.time.ZoneId
+import kotlin.uuid.Uuid
 
 /**
  * 版を見る（履歴の一覧で版の行を押す → docs/specs/plans.md の「版を見る」）。詳細と同じ地図とシートで、その版を読むだけで開く。
@@ -92,7 +93,7 @@ import java.time.ZoneId
 @Composable
 fun PlanVersionRoute(
   viewModel: PlanDetailViewModel,
-  versionId: Long,
+  versionId: Uuid,
   onBack: () -> Unit,
   onEdited: () -> Unit,
 ) {
@@ -295,7 +296,7 @@ internal fun androidx.compose.foundation.layout.ColumnScope.PlanVersionSheet(
   previous: PlanDetail?,
   diff: PlanVersionDiff?,
   selectedDay: Int?,
-  visitedPlaceIds: Set<Long>,
+  visitedPlaceIds: Set<Uuid>,
   visitedSummary: String?,
   /** 「実際も見る」が今オンか（結び付いた経路が無ければ null で出さない）。 */
   showActuals: Boolean?,

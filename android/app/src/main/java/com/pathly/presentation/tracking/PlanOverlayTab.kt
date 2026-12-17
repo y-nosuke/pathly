@@ -33,6 +33,7 @@ import com.pathly.presentation.plans.planDateSummary
 import com.pathly.presentation.plans.planDayColor
 import com.pathly.ui.theme.PathlySpacing
 import java.time.LocalDate
+import kotlin.uuid.Uuid
 
 // 記録画面の下のシートの「計画」のタブ（→ docs/specs/plans.md の「記録画面に重ねる」・adr/0057）。
 
@@ -45,7 +46,7 @@ internal fun ColumnScope.PlanOverlayTabContent(
   rows: List<PlanOverlayRow>,
   sections: List<PlanOverlayChoiceSection>,
   today: LocalDate,
-  onToggle: (planId: Long, on: Boolean) -> Unit,
+  onToggle: (planId: Uuid, on: Boolean) -> Unit,
 ) {
   SheetHeader(title = "重ねる計画", subtitle = "地図に重ねる計画を選ぶ（${rows.count { it.shown }}件）")
   val autoRows = rows.filter { it.isAuto }
@@ -123,7 +124,7 @@ private fun PlanChoiceRow(
   supporting: String,
   shown: Boolean,
   dotColor: Color,
-  onToggle: (planId: Long, on: Boolean) -> Unit,
+  onToggle: (planId: Uuid, on: Boolean) -> Unit,
 ) {
   Row(
     modifier = Modifier

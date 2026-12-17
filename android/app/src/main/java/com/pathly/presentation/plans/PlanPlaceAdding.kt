@@ -18,6 +18,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
+import kotlin.uuid.Uuid
 
 /**
  * 計画の詳細から場所を新しく登録して日に足す（地図のタップ・検索 → docs/specs/plans.md の「場所を足す」）と、地図の上の検索窓。
@@ -31,7 +32,7 @@ internal class PlanPlaceAdding(
   placeQueries: PlaceQueries,
   private val placeSearch: PlaceSearch,
   /** 場所の名前とアンカーの座標（DB の購読）。 */
-  private val places: StateFlow<Map<Long, PlanPlace>>,
+  private val places: StateFlow<Map<Uuid, PlanPlace>>,
   /** 編集中の計画（読み込み中は null）。 */
   private val currentPlan: () -> PlanView?,
   /** [day] 日目の末尾に場所を足す（一つ戻すの 1 つ）。 */
@@ -43,7 +44,7 @@ internal class PlanPlaceAdding(
   private val registerDays = ArrayDeque<Int>()
 
   // 地図に見えている登録済みの場所（番号のマーカー・レイヤーで出した場所）。近接確認でこれらは確かめない。
-  private var placeIdsShownOnMap: Set<Long> = emptySet()
+  private var placeIdsShownOnMap: Set<Uuid> = emptySet()
 
   /** 場所の登録（近接確認・相乗り）。登録の一言は出さず、足したことを [onPlaceRegistered] で知らせる。 */
   val placeEdit = PlaceEditActions(
@@ -76,7 +77,7 @@ internal class PlanPlaceAdding(
   }
 
   /** 地図に見えている登録済みの場所（近接確認で確かめない場所）を画面から受ける。 */
-  fun setPlacesShownOnMap(placeIds: Set<Long>) {
+  fun setPlacesShownOnMap(placeIds: Set<Uuid>) {
     placeIdsShownOnMap = placeIds
   }
 
@@ -103,7 +104,7 @@ internal class PlanPlaceAdding(
    * 登録した場所を計画に足す。場所の一覧（[places]）は DB の購読なので、登録した直後はまだ入っていないことがあり、
    * 入るのを待ってから足す。
    */
-  private fun onPlaceRegistered(placeId: Long) {
+  private fun onPlaceRegistered(placeId: Uuid) {
     val day = registerDays.removeFirstOrNull() ?: return
     scope.launch {
       val place = withTimeoutOrNull(PLACE_WAIT_MILLIS) { places.first { placeId in it }[placeId] }

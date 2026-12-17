@@ -116,6 +116,7 @@ import com.pathly.util.DateFormatters
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import java.util.Locale
+import kotlin.uuid.Uuid
 
 /** 記録のタブの操作（[TrackingRecordContent] に渡す）。 */
 internal data class RecordTabActions(
@@ -127,7 +128,7 @@ internal data class RecordTabActions(
   val todos: RecordSheetTodos = RecordSheetTodos(),
   val onRenameTrack: () -> Unit = {},
   val rowActions: RecordingStopRowActions = RecordingStopRowActions(),
-  val wishlistFlags: Map<Long, WishlistFlag> = emptyMap(),
+  val wishlistFlags: Map<Uuid, WishlistFlag> = emptyMap(),
 )
 
 /**

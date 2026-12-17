@@ -116,6 +116,7 @@ import com.pathly.util.DateFormatters
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import java.util.Locale
+import kotlin.uuid.Uuid
 
 // 記録画面（[TrackingScreen]）のまとまりごとの部品（ダイアログ・上のバー・下の記録のシート）。
 // 置き方は地図の画面の型（docs/designs/ui-direction.md）。
@@ -327,7 +328,7 @@ internal fun TrackingStopDialogs(
   sameFacility: SameFacilityReview,
   placeEdit: PlaceEditUi,
   onRenameTrack: (String) -> Unit,
-  onPickAnotherFacility: (placeId: Long) -> Unit,
+  onPickAnotherFacility: (placeId: Uuid) -> Unit,
   onDismissEditingStop: () -> Unit,
   onDismissEditingNote: () -> Unit,
   onDismissRename: () -> Unit,

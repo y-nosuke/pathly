@@ -19,6 +19,7 @@ import com.pathly.presentation.places.PlaceSheetTarget
 import com.pathly.presentation.places.SearchPickState
 import com.pathly.presentation.stops.ManualStopOrigin
 import com.pathly.presentation.stops.ManualStopTarget
+import kotlin.uuid.Uuid
 
 /** 記録画面の地図に出す、登録済みの場所のレイヤー（表示 ON のとき、地図の絞り込みに合う場所だけを出す）。 */
 internal fun shownRegisteredPlaces(show: Boolean, places: List<RegisteredPlace>, filter: MapPlaceFilter): List<RegisteredPlace> = if (show) places.filter(filter::matches) else emptyList()
@@ -38,7 +39,7 @@ internal fun TrackingScreenMap(
   uiState: TrackingState,
   overlayTracks: List<OverlayTrack>,
   planOverlays: List<PlanOverlayDrawing>,
-  onOpenPlan: (planId: Long) -> Unit,
+  onOpenPlan: (planId: Uuid) -> Unit,
   registeredPlaces: List<RegisteredPlace>,
   searchResult: PlaceSearchResult?,
   searchPick: SearchPickState,

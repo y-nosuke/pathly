@@ -14,6 +14,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import java.time.LocalDate
+import kotlin.uuid.Uuid
 
 /** 版の中身を読み込んだ結果（[dropped] は、もう無い場所の行で外した数）。 */
 internal data class VersionLoad(val detail: PlanDetail, val dropped: Int)
@@ -22,7 +23,7 @@ internal data class VersionLoad(val detail: PlanDetail, val dropped: Int)
  * 今の中身 [current] に、版 [version] の中身（題名・メモ・日付・日数・行）を入れる（→ docs/specs/plans.md の「版を見る」）。
  * もう無い場所の行は読み込めないので外す（下書きを開いたときと同じ）。場所の名前・座標は今の値 [known] にし、行には [newItemId] で仮の id を振る。
  */
-internal fun PlanDetail.withVersionContent(version: PlanDetail, known: Map<Long, PlanPlace>, newItemId: () -> Long): VersionLoad {
+internal fun PlanDetail.withVersionContent(version: PlanDetail, known: Map<Uuid, PlanPlace>, newItemId: () -> Uuid): VersionLoad {
   val items = version.items.filter { item -> item.place == null || item.place.placeId in known }
   val loaded = copy(
     plan = plan.copy(title = version.plan.title, note = version.plan.note, startDate = version.plan.startDate, dayCount = version.plan.dayCount),
@@ -41,10 +42,10 @@ internal class PlanHistoryActions(
   private val scope: CoroutineScope,
   private val planQueries: PlanQueries,
   /** 画面の引数の計画の id（一度も保存していなければ 0）。 */
-  private val planId: () -> Long,
+  private val planId: () -> Uuid,
   private val state: StateFlow<PlanDetailState>,
-  private val places: StateFlow<Map<Long, PlanPlace>>,
-  private val newItemId: () -> Long,
+  private val places: StateFlow<Map<Uuid, PlanPlace>>,
+  private val newItemId: () -> Uuid,
   /** 日付と日数をそうしたときに日付の外になる、結び付いた経路。 */
   private val tracksOutside: (startDate: LocalDate?, dayCount: Int) -> List<TrackView>,
   /** 読み込んだ中身を、保存していない変更として入れる（一つ戻すの 1 つ）。 */
@@ -69,7 +70,7 @@ internal class PlanHistoryActions(
    * （アプリが裏で落とされて戻ったときは、詳細の読み込みより先に履歴の画面が呼ぶため）。
    */
   fun load() {
-    val planId = planId().takeIf { it != 0L } ?: return
+    val planId = planId().takeIf { it != Uuid.NIL } ?: return
     scope.launch {
       try {
         _log.value = planQueries.loadHistory(planId)
@@ -90,7 +91,7 @@ internal class PlanHistoryActions(
    * 「この版から編集する」: [versionId] の版の中身を、保存していない変更として読み込む（一つ戻すの 1 つ）。
    * 読み込めたら true（詳細がまだ読み込み中・版が無ければ false）。
    */
-  fun editFromVersion(versionId: Long): Boolean {
+  fun editFromVersion(versionId: Uuid): Boolean {
     val version = _log.value?.versions?.firstOrNull { it.id == versionId }?.detail ?: return false
     val current = edit?.detail ?: return false
     val (loaded, dropped) = current.withVersionContent(version, places.value, newItemId)

@@ -31,11 +31,12 @@ import com.pathly.presentation.common.SheetActionsBar
 import com.pathly.presentation.common.SheetDetent
 import com.pathly.ui.theme.PathlyMapColors
 import kotlinx.coroutines.launch
+import kotlin.uuid.Uuid
 
 /** 計画のシートで、画面の外へ出る操作（場所・経路の詳細を開く）。 */
 internal data class PlanSheetNavigation(
-  val onOpenPlace: (placeId: Long) -> Unit,
-  val onOpenTrack: (trackId: Long) -> Unit,
+  val onOpenPlace: (placeId: Uuid) -> Unit,
+  val onOpenTrack: (trackId: Uuid) -> Unit,
 )
 
 /**

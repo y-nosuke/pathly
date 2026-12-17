@@ -15,6 +15,7 @@ import com.google.maps.android.compose.Polyline
 import com.pathly.domain.query.PlanItemView
 import com.pathly.presentation.common.MapInfoWindowState
 import com.pathly.presentation.common.MapMarker
+import kotlin.uuid.Uuid
 
 // 計画を地図に描く部品（計画の詳細と記録画面で同じ見た目にする → docs/specs/plans.md・adr/0051）。
 
@@ -32,7 +33,7 @@ import com.pathly.presentation.common.MapMarker
 @Suppress("ktlint:standard:annotation")
 internal fun PlanMapItems(
   items: List<PlanItemView>,
-  numbers: Map<Long, Int>,
+  numbers: Map<Uuid, Int>,
   infoWindow: MapInfoWindowState,
   snippetOf: (PlanItemView) -> String?,
   markerZIndex: Float,

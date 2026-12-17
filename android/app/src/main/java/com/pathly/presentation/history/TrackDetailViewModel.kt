@@ -56,6 +56,7 @@ import kotlinx.coroutines.flow.takeWhile
 import kotlinx.coroutines.launch
 import java.util.Date
 import javax.inject.Inject
+import kotlin.uuid.Uuid
 
 /**
  * 詳細画面の立ち寄り表示・編集と、補正後軌跡の表示。
@@ -128,7 +129,7 @@ class TrackDetailViewModel @Inject constructor(
   private val _reanalyzeCandidates = MutableStateFlow<List<StopCandidate>?>(null)
   val reanalyzeCandidates: StateFlow<List<StopCandidate>?> = _reanalyzeCandidates.asStateFlow()
 
-  private val loadedTrackId = MutableStateFlow<Long?>(null)
+  private val loadedTrackId = MutableStateFlow<Uuid?>(null)
 
   /**
    * 記録中に開いたときの「立ち寄り中（ライブ）」。表示中のトラックが記録中の当該トラックのときだけ流す
@@ -190,7 +191,7 @@ class TrackDetailViewModel @Inject constructor(
   private var collectJob: Job? = null
   private var trackJob: Job? = null
 
-  fun load(trackId: Long) {
+  fun load(trackId: Uuid) {
     if (loadedTrackId.value == trackId) return
     loadedTrackId.value = trackId
 

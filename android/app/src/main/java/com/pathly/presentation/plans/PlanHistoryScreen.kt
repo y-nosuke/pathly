@@ -38,13 +38,14 @@ import com.pathly.domain.query.PlanHistoryLog
 import com.pathly.ui.theme.PathlySpacing
 import com.pathly.ui.theme.PathlyTheme
 import java.time.LocalDate
+import kotlin.uuid.Uuid
 
 /** 変更の履歴の一覧（計画の詳細の ⋮ から全画面で開く → docs/specs/plans.md の「履歴の一覧」）。 */
 @Composable
 fun PlanHistoryRoute(
   viewModel: PlanDetailViewModel,
   onBack: () -> Unit,
-  onOpenVersion: (versionId: Long) -> Unit,
+  onOpenVersion: (versionId: Uuid) -> Unit,
 ) {
   // 開くたびに読み直す（保存・状態の変化で増えるため）。
   LaunchedEffect(viewModel) { viewModel.history.load() }
@@ -57,7 +58,7 @@ fun PlanHistoryRoute(
 internal fun PlanHistoryScreen(
   history: PlanHistoryLog?,
   onBack: () -> Unit,
-  onOpenVersion: (versionId: Long) -> Unit,
+  onOpenVersion: (versionId: Uuid) -> Unit,
   modifier: Modifier = Modifier,
   /** 読めなかった（一覧の代わりに知らせる）。 */
   failed: Boolean = false,

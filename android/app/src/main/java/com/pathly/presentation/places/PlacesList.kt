@@ -121,6 +121,7 @@ import com.pathly.ui.theme.PathlyTheme
 import com.pathly.util.DateFormatters
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
+import kotlin.uuid.Uuid
 
 // 「場所」タブの一覧表示と地図表示。一覧の画面の型（見出し＋ツール行 → docs/designs/ui-direction.md）に載せ、
 // 地図表示ではその見出しとツール行を地図に重ねる（履歴タブと同じ）。追加は右下の丸（両方の表示で同じ位置）。
@@ -167,7 +168,7 @@ internal fun PlacesListContent(
   // シートを出さない（選ぶモード・地図を描かないテスト）。
   placeEdit: PlaceEditUi? = null,
   // 場所のシートの訪問の行から、その経路を開く。
-  onOpenTrack: (trackId: Long) -> Unit = {},
+  onOpenTrack: (trackId: Uuid) -> Unit = {},
 ) {
   val isMap = state.viewMode == ListMapMode.MAP
   // 地図表示で押したものの場所のシート。画面は移らず、地図をそこへ寄せてシートを出す（記録画面・場所詳細の地図と同じ）。
@@ -428,7 +429,7 @@ private fun PlacesListBody(
   scrolledForState: MutableState<String?>,
   onItemClick: (PlaceListItem) -> Unit,
   onToggleWishlist: (PlaceListItem) -> Unit,
-  selectedIds: Set<Long>?,
+  selectedIds: Set<Uuid>?,
   scrollToTopHidden: Boolean,
 ) {
   Column(modifier = Modifier.fillMaxSize()) {
@@ -473,7 +474,7 @@ private fun PlacesLazyList(
   scrolledForState: MutableState<String?>,
   onItemClick: (PlaceListItem) -> Unit,
   onToggleWishlist: (PlaceListItem) -> Unit,
-  selectedIds: Set<Long>?,
+  selectedIds: Set<Uuid>?,
   // 右下の追加のメニューを開いている間は、先頭へ戻るを出さない（開いた項目と重なるため）。
   scrollToTopHidden: Boolean,
 ) {
@@ -676,8 +677,8 @@ internal fun PlaceListItem.toRegisteredPlace(): RegisteredPlace = RegisteredPlac
  * 選ぶ／外すが切り替わる。右下の追加の代わりに、下に「N 件を足す」を出す。
  */
 class PlaceSelection(
-  val selectedIds: Set<Long>,
-  val onToggle: (Long) -> Unit,
+  val selectedIds: Set<Uuid>,
+  val onToggle: (Uuid) -> Unit,
   /** 足す先の文言（「2日目 11/30(日) に足す」）。 */
   val destination: String,
   val onConfirm: () -> Unit,

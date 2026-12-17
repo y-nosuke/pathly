@@ -50,6 +50,7 @@ import com.pathly.presentation.common.rememberFloatingSheetState
 import com.pathly.ui.theme.PathlySpacing
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.emptyFlow
+import kotlin.uuid.Uuid
 
 /**
  * 地図の上に出す**統一の「場所シート」**。対象（未登録の空き地点 / 未登録 POI / 検索で選んだ施設 /
@@ -68,7 +69,7 @@ sealed interface PlaceSheetTarget {
 
   /** 登録済みの場所（その場で編集する）。 */
   data class Existing(
-    val placeId: Long,
+    val placeId: Uuid,
     // 開いてすぐ「Google の施設を選び直す」を出す（同じ施設の確認待ちで「別の施設を選び直す」を選んだとき → adr/0037）。
     val openLinkPicker: Boolean = false,
   ) : PlaceSheetTarget
@@ -78,7 +79,7 @@ sealed interface PlaceSheetTarget {
  * シートの対象の地点。シートを開いたら地図をここへアニメーションで寄せる（シートの裏に隠れないように。
  * 記録画面・計画の詳細と同じ → docs/specs/map.md）。登録済みの場所は [existingLatLng] で引く。
  */
-internal fun PlaceSheetTarget.latLng(existingLatLng: (placeId: Long) -> LatLng?): LatLng? = when (this) {
+internal fun PlaceSheetTarget.latLng(existingLatLng: (placeId: Uuid) -> LatLng?): LatLng? = when (this) {
   is PlaceSheetTarget.NewPoint -> latLng
   is PlaceSheetTarget.NewPoi -> poi.latLng
   is PlaceSheetTarget.NewSearchResult -> LatLng(result.latitude, result.longitude)
@@ -120,12 +121,12 @@ internal fun PlaceActionSheet(
   onFindRegistered: suspend (googlePlaceId: String) -> SameFacilityPlace? = { null },
   // 以下は [PlaceSheetTarget.Existing] を渡す画面だけが必要（新規登録専用の画面は既定のままでよい）。
   // 編集中に保存しても最新値を保てるよう、単一 place はリアクティブに購読する。
-  onObservePlace: (placeId: Long) -> Flow<PlaceListItem?> = { emptyFlow() },
-  onObserveVisits: (placeId: Long) -> Flow<List<PlaceVisit>> = { emptyFlow() },
-  onObserveWishHistory: (placeId: Long) -> Flow<List<WishHistoryEntry>> = { emptyFlow() },
+  onObservePlace: (placeId: Uuid) -> Flow<PlaceListItem?> = { emptyFlow() },
+  onObserveVisits: (placeId: Uuid) -> Flow<List<PlaceVisit>> = { emptyFlow() },
+  onObserveWishHistory: (placeId: Uuid) -> Flow<List<WishHistoryEntry>> = { emptyFlow() },
   onSaveExisting: (item: PlaceListItem, edits: PlaceEdits, onDone: (PlaceSaveOutcome) -> Unit) -> Unit = { _, _, onDone -> onDone(PlaceSaveOutcome.Saved) },
-  onDeletePlace: (placeId: Long) -> Unit = {},
-  onOpenTrack: (trackId: Long) -> Unit = {},
+  onDeletePlace: (placeId: Uuid) -> Unit = {},
+  onOpenTrack: (trackId: Uuid) -> Unit = {},
   onFetchNearbyPois: suspend (lat: Double, lng: Double) -> List<PlaceSearchResult> = { _, _ -> emptyList() },
   onSearchPredictions: suspend (query: String) -> List<PlacePrediction> = { emptyList() },
   onFetchPrediction: suspend (placeId: String) -> PlaceSearchResult? = { null },
@@ -462,13 +463,13 @@ private sealed interface RegisteredLookup {
  */
 @Composable
 private fun ColumnScope.ExistingPlaceEditor(
-  placeId: Long,
-  onObservePlace: (placeId: Long) -> Flow<PlaceListItem?>,
-  onObserveVisits: (placeId: Long) -> Flow<List<PlaceVisit>>,
-  onObserveWishHistory: (placeId: Long) -> Flow<List<WishHistoryEntry>>,
+  placeId: Uuid,
+  onObservePlace: (placeId: Uuid) -> Flow<PlaceListItem?>,
+  onObserveVisits: (placeId: Uuid) -> Flow<List<PlaceVisit>>,
+  onObserveWishHistory: (placeId: Uuid) -> Flow<List<WishHistoryEntry>>,
   onSaveExisting: (item: PlaceListItem, edits: PlaceEdits, onDone: (PlaceSaveOutcome) -> Unit) -> Unit,
-  onDeletePlace: (placeId: Long) -> Unit,
-  onOpenTrack: (trackId: Long) -> Unit,
+  onDeletePlace: (placeId: Uuid) -> Unit,
+  onOpenTrack: (trackId: Uuid) -> Unit,
   onFetchNearbyPois: suspend (lat: Double, lng: Double) -> List<PlaceSearchResult>,
   onSearchPredictions: suspend (query: String) -> List<PlacePrediction>,
   onFetchPrediction: suspend (placeId: String) -> PlaceSearchResult?,

@@ -84,6 +84,7 @@ import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.util.Date
 import java.util.Locale
+import kotlin.uuid.Uuid
 
 // 計画と実績（→ docs/specs/plans.md の「計画と実績」）: レイヤーの「結び付いた経路」・地図に重ねる線・
 // 「経路を結び付ける」の全画面・シートの「実際のお出掛け」の行。
@@ -265,11 +266,11 @@ private const val ACTUAL_TRACK_Z_INDEX = -1f
 @Composable
 internal fun PlanTrackPicker(
   tracks: StateFlow<List<TrackView>>,
-  linkedTrackIds: Set<Long>,
+  linkedTrackIds: Set<Uuid>,
   /** 経路が結び付いている計画（経路の id → 計画の id と名前）。 */
-  trackPlans: StateFlow<Map<Long, Pair<Long, String>>>,
+  trackPlans: StateFlow<Map<Uuid, Pair<Uuid, String>>>,
   /** この計画の id。 */
-  planId: Long,
+  planId: Uuid,
   onToggle: (TrackView, Boolean) -> Unit,
   onClose: () -> Unit,
   modifier: Modifier = Modifier,

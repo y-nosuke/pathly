@@ -17,7 +17,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -50,11 +50,12 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
 import java.time.LocalDate
 import javax.inject.Inject
+import kotlin.uuid.Uuid
 
 /** 記録の開始で聞く中身: 始めた経路と、今日が日付に入る計画（最初に選んでおく計画は先頭）。 */
-data class PlanLinkPrompt(val trackId: Long, val plans: List<PlanView>, val today: LocalDate) {
+data class PlanLinkPrompt(val trackId: Uuid, val plans: List<PlanView>, val today: LocalDate) {
   /** 初めに選んでおく計画（開始日の早い順の先頭）。 */
-  val initialPlanId: Long get() = plans.first().id
+  val initialPlanId: Uuid get() = plans.first().id
 }
 
 /**
@@ -101,7 +102,7 @@ class PlanLinkPromptViewModel @Inject constructor(
   }
 
   /** 選んだ計画に結び付ける。 */
-  fun choose(planId: Long) {
+  fun choose(planId: Uuid) {
     val prompt = _prompt.value ?: return
     _prompt.value = null
     write("Failed to link track to plan") { planEdit.linkTrack(planId, prompt.trackId, PlanTrackSource.START) }
@@ -137,8 +138,10 @@ class PlanLinkPromptViewModel @Inject constructor(
  * 「結び付けない」・外を押して閉じたときは結び付けない。
  */
 @Composable
-internal fun PlanLinkPromptDialog(prompt: PlanLinkPrompt, onChoose: (planId: Long) -> Unit, onClose: () -> Unit) {
-  var selected by rememberSaveable(prompt.trackId) { mutableLongStateOf(prompt.initialPlanId) }
+internal fun PlanLinkPromptDialog(prompt: PlanLinkPrompt, onChoose: (planId: Uuid) -> Unit, onClose: () -> Unit) {
+  // id は Bundle に入らないので文字列で持つ。
+  var selectedText by rememberSaveable(prompt.trackId.toString()) { mutableStateOf(prompt.initialPlanId.toString()) }
+  val selected = Uuid.parse(selectedText)
   AlertDialog(
     onDismissRequest = onClose,
     modifier = Modifier.testTag("planLinkPrompt"),
@@ -156,7 +159,7 @@ internal fun PlanLinkPromptDialog(prompt: PlanLinkPrompt, onChoose: (planId: Lon
             modifier = Modifier
               .fillMaxWidth()
               .heightIn(min = 48.dp)
-              .selectable(selected = selected == plan.id, role = Role.RadioButton, onClick = { selected = plan.id })
+              .selectable(selected = selected == plan.id, role = Role.RadioButton, onClick = { selectedText = plan.id.toString() })
               .testTag("planLinkPromptPlan:${plan.id}"),
             verticalAlignment = Alignment.CenterVertically,
           ) {

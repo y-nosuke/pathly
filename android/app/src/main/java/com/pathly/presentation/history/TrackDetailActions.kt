@@ -3,6 +3,7 @@ package com.pathly.presentation.history
 import com.pathly.domain.query.SameFacilityPending
 import com.pathly.domain.usecase.StopCandidate
 import java.util.Date
+import kotlin.uuid.Uuid
 
 // 経路詳細（[TrackDetailScreen]）に渡す引数のまとまり。場所の編集（PlaceEditUi）・立ち寄りの手での追加
 // （ManualStopUi）と同じく、画面のまとまりごとに 1 つで渡す（引数を 1 つずつ並べると、どれが何の操作か追いにくい）。
@@ -11,16 +12,16 @@ import java.util.Date
 /** 立ち寄りの操作（一覧の行・まとめて選んだときの操作・期間の編集）。 */
 data class TrackStopActions(
   /** 場所の名前を変える（その場所の全ての訪問に効く）。 */
-  val onEditPlaceName: (placeId: Long, name: String) -> Unit = { _, _ -> },
+  val onEditPlaceName: (placeId: Uuid, name: String) -> Unit = { _, _ -> },
   /** この訪問のメモ（空なら消す）。 */
-  val onEditNote: (stopId: Long, note: String?) -> Unit = { _, _ -> },
+  val onEditNote: (stopId: Uuid, note: String?) -> Unit = { _, _ -> },
   /** 行の旗で、その場所の「行きたい」をワンタップで付け外しする（#92）。 */
-  val onToggleWishlist: (placeId: Long) -> Unit = {},
+  val onToggleWishlist: (placeId: Uuid) -> Unit = {},
   /** 滞在期間の手直し。GPS 点・補正後の点は触らない。 */
-  val onUpdateDuration: (stopId: Long, arrival: Date, departure: Date) -> Unit = { _, _, _ -> },
-  val onDelete: (stopIds: List<Long>) -> Unit = {},
+  val onUpdateDuration: (stopId: Uuid, arrival: Date, departure: Date) -> Unit = { _, _, _ -> },
+  val onDelete: (stopIds: List<Uuid>) -> Unit = {},
   /** 同じ場所への複数の訪問を 1 件にまとめる（→ adr/0024）。判定は ViewModel/Repository 側。 */
-  val onMerge: (stopIds: List<Long>) -> Unit = {},
+  val onMerge: (stopIds: List<Uuid>) -> Unit = {},
   /** 直前の削除・まとめを取り消す（スナックバーの「取り消す」）。 */
   val onUndo: () -> Unit = {},
   /** 名前の無い立ち寄りの名前を Google から引き直す。 */

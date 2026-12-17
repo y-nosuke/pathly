@@ -66,6 +66,7 @@ import com.pathly.presentation.plans.PlansViewModel
 import com.pathly.presentation.settings.SettingsScreen
 import com.pathly.presentation.tracking.TrackingScreen
 import com.pathly.presentation.tracking.TrackingViewModel
+import kotlin.uuid.Uuid
 
 /** アプリ全体のルート定義。引数つきの route は生成用のヘルパー関数を用意する。 */
 object Routes {
@@ -88,15 +89,15 @@ object Routes {
   const val PLAN_DETAIL = "plan_detail/{planId}?draftId={draftId}"
 
   /** 計画の詳細。[planId] が 0 なら新しい計画（[draftId] があれば、その下書きの続き）。 */
-  fun planDetail(planId: Long, draftId: Long? = null) = "plan_detail/$planId" + (draftId?.let { "?draftId=$it" } ?: "")
+  fun planDetail(planId: Uuid, draftId: Uuid? = null) = "plan_detail/$planId" + (draftId?.let { "?draftId=$it" } ?: "")
 
   /** 計画の変更の履歴と版を見る（詳細の上に重ねる。詳細の ViewModel を使う）。 */
   const val PLAN_HISTORY = "plan_history"
   const val PLAN_VERSION = "plan_version/{versionId}"
-  fun planVersion(versionId: Long) = "plan_version/$versionId"
+  fun planVersion(versionId: Uuid) = "plan_version/$versionId"
 
-  fun placeDetail(placeId: Long) = "place_detail/$placeId"
-  fun trackDetail(trackId: Long) = "track_detail/$trackId"
+  fun placeDetail(placeId: Uuid) = "place_detail/$placeId"
+  fun trackDetail(trackId: Uuid) = "track_detail/$trackId"
 }
 
 /** ボトムナビの項目。route は選択判定・遷移に使う（「場所」はグラフ route）。 */
@@ -197,9 +198,9 @@ fun PathlyNavHost(
 
       composable(
         route = Routes.TRACK_DETAIL,
-        arguments = listOf(navArgument("trackId") { type = NavType.LongType }),
+        arguments = listOf(navArgument("trackId") { type = NavType.StringType }),
       ) { entry ->
-        val trackId = entry.arguments?.getLong("trackId") ?: return@composable
+        val trackId = entry.arguments?.getString("trackId")?.let(Uuid::parseOrNull) ?: return@composable
         TrackDetailRoute(
           trackId = trackId,
           onBack = { navController.popBackStack() },
@@ -240,9 +241,9 @@ private fun NavGraphBuilder.placesGraph(navController: NavController) {
 
     composable(
       route = Routes.PLACE_DETAIL,
-      arguments = listOf(navArgument("placeId") { type = NavType.LongType }),
+      arguments = listOf(navArgument("placeId") { type = NavType.StringType }),
     ) { entry ->
-      val placeId = entry.arguments?.getLong("placeId") ?: return@composable
+      val placeId = entry.arguments?.getString("placeId")?.let(Uuid::parseOrNull) ?: return@composable
       PlaceDetailRoute(
         viewModel = entry.sharedPlacesViewModel(navController),
         placeId = placeId,
@@ -261,17 +262,18 @@ private fun NavGraphBuilder.plansGraph(navController: NavController, onPlanDelet
       PlansRoute(
         viewModel = hiltViewModel<PlansViewModel>(),
         onOpenPlan = { planId, draftId -> navController.navigate(Routes.planDetail(planId, draftId)) },
-        onCreatePlan = { navController.navigate(Routes.planDetail(0)) },
+        onCreatePlan = { navController.navigate(Routes.planDetail(Uuid.NIL)) },
       )
     }
 
     composable(
       route = Routes.PLAN_DETAIL,
       arguments = listOf(
-        navArgument(PlanDetailViewModel.ARG_PLAN_ID) { type = NavType.LongType },
+        navArgument(PlanDetailViewModel.ARG_PLAN_ID) { type = NavType.StringType },
         navArgument(PlanDetailViewModel.ARG_DRAFT_ID) {
-          type = NavType.LongType
-          defaultValue = 0L
+          type = NavType.StringType
+          nullable = true
+          defaultValue = null
         },
       ),
     ) {
@@ -296,10 +298,10 @@ private fun NavGraphBuilder.plansGraph(navController: NavController, onPlanDelet
       )
     }
 
-    composable(Routes.PLAN_VERSION, arguments = listOf(navArgument("versionId") { type = NavType.LongType })) { entry ->
+    composable(Routes.PLAN_VERSION, arguments = listOf(navArgument("versionId") { type = NavType.StringType })) { entry ->
       PlanVersionRoute(
         viewModel = entry.planDetailViewModel(navController),
-        versionId = entry.arguments?.getLong("versionId") ?: 0L,
+        versionId = entry.arguments?.getString("versionId")?.let(Uuid::parseOrNull) ?: Uuid.NIL,
         onBack = { navController.popBackStack() },
         // 読み込んだら履歴の一覧も閉じて、詳細へ戻る。
         onEdited = { navController.popBackStack(Routes.PLAN_DETAIL, inclusive = false) },
@@ -366,10 +368,10 @@ private fun NavBackStackEntry.sharedPlacesViewModel(navController: NavController
 /** 経路詳細（track_detail）。trackId から自前でロードし、読み込み中はスピナーを出す。 */
 @Composable
 private fun TrackDetailRoute(
-  trackId: Long,
+  trackId: Uuid,
   onBack: () -> Unit,
   // 場所シートの訪問履歴から、別のお出掛け（経路詳細）を開く。
-  onOpenTrack: (trackId: Long) -> Unit = {},
+  onOpenTrack: (trackId: Uuid) -> Unit = {},
 ) {
   val viewModel: TrackDetailViewModel = hiltViewModel()
   LaunchedEffect(trackId) { viewModel.load(trackId) }

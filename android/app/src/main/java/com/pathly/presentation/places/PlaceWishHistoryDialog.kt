@@ -28,6 +28,7 @@ import com.pathly.domain.query.WishHistoryEntry
 import com.pathly.ui.theme.PathlySpacing
 import com.pathly.util.DateFormatters
 import java.time.LocalDate
+import kotlin.uuid.Uuid
 
 /**
  * 「行きたいで行った」の回ごとの一覧（→ docs/specs/places.md の「行きたいで行った回を辿る」・adr/0065）。
@@ -37,7 +38,7 @@ import java.time.LocalDate
 @Composable
 internal fun WishHistoryDialog(
   history: List<WishHistoryEntry>,
-  onOpenTrack: (trackId: Long) -> Unit,
+  onOpenTrack: (trackId: Uuid) -> Unit,
   onDismiss: () -> Unit,
   today: LocalDate = LocalDate.now(),
 ) {

@@ -28,6 +28,7 @@ import com.pathly.presentation.places.PlaceEditHost
 import com.pathly.presentation.places.PlaceEditUi
 import com.pathly.presentation.stops.ManualStopTarget
 import com.pathly.presentation.stops.ManualStopUi
+import kotlin.uuid.Uuid
 
 /**
  * 経路詳細。地図を全面に出し、立ち寄りの一覧・場所シート・各モードのパネルを地図の上に重ねる。
@@ -67,7 +68,7 @@ fun TrackDetailScreen(
   mapPlaces: MapRegisteredPlaces = MapRegisteredPlaces(),
   placeEdit: PlaceEditUi = PlaceEditUi.None,
   manualStop: ManualStopUi = ManualStopUi.None,
-  onOpenTrack: (trackId: Long) -> Unit = {},
+  onOpenTrack: (trackId: Uuid) -> Unit = {},
   mapContent: (@Composable () -> Unit)? = null,
 ) {
   val state = rememberTrackDetailScreenState()

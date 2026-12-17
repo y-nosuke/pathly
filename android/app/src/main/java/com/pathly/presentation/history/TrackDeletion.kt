@@ -27,6 +27,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
 import javax.inject.Inject
 import javax.inject.Singleton
+import kotlin.uuid.Uuid
 
 /**
  * 経路の削除を、取り消せる間だけ待つ入れ物（スナックバーの「取り消す」）。
@@ -49,8 +50,8 @@ class TrackDeletionQueue @Inject constructor(
   val pending: StateFlow<Pending?> = _pending.asStateFlow()
 
   // 一覧から隠す経路。待っている間と、消し終わる（DB の更新が一覧に届く）までの間。
-  private val _hiddenIds = MutableStateFlow<Set<Long>>(emptySet())
-  val hiddenIds: StateFlow<Set<Long>> = _hiddenIds.asStateFlow()
+  private val _hiddenIds = MutableStateFlow<Set<Uuid>>(emptySet())
+  val hiddenIds: StateFlow<Set<Uuid>> = _hiddenIds.asStateFlow()
 
   // 消す処理は画面を離れても続ける。テストでは差し替える。
   internal var scope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
@@ -72,7 +73,7 @@ class TrackDeletionQueue @Inject constructor(
   }
 
   /** 待っている削除をやめて、一覧に戻す。 */
-  fun undo(trackId: Long) {
+  fun undo(trackId: Uuid) {
     if (_pending.value?.track?.id != trackId) return
     _pending.value = null
     _hiddenIds.update { it - trackId }
@@ -87,7 +88,7 @@ class TrackDeletionQueue @Inject constructor(
   }
 
   /** 待っている削除を本当に行う。 */
-  fun commit(trackId: Long) {
+  fun commit(trackId: Uuid) {
     val pending = _pending.value?.takeIf { it.track.id == trackId } ?: return
     _pending.value = null
     scope.launch {
@@ -122,9 +123,9 @@ class TrackDeletionViewModel @Inject constructor(
 ) : ViewModel() {
   val pending: StateFlow<TrackDeletionQueue.Pending?> = queue.pending
 
-  fun undo(trackId: Long) = queue.undo(trackId)
+  fun undo(trackId: Uuid) = queue.undo(trackId)
 
-  fun commit(trackId: Long) = queue.commit(trackId)
+  fun commit(trackId: Uuid) = queue.commit(trackId)
 }
 
 /**

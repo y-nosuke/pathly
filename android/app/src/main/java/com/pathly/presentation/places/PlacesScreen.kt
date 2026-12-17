@@ -72,6 +72,7 @@ import com.pathly.presentation.common.tintedColors
 import com.pathly.ui.theme.PathlySpacing
 import com.pathly.ui.theme.PathlyTheme
 import com.pathly.util.DateFormatters
+import kotlin.uuid.Uuid
 
 // 「場所」タブは Navigation-Compose の目的地に分割されている（一覧／地図で追加／検索で追加／詳細）。
 // いずれも共有の [PlacesViewModel]（places グラフにスコープ）を受け取り、遷移は呼び出し側（NavHost）が担う。
@@ -82,9 +83,9 @@ fun PlacesListRoute(
   viewModel: PlacesViewModel,
   onAddByMap: () -> Unit,
   onAddBySearch: () -> Unit,
-  onItemClick: (placeId: Long) -> Unit,
+  onItemClick: (placeId: Uuid) -> Unit,
   modifier: Modifier = Modifier,
-  onOpenTrack: (trackId: Long) -> Unit = {},
+  onOpenTrack: (trackId: Uuid) -> Unit = {},
 ) {
   val uiState by viewModel.uiState.collectAsStateWithLifecycle()
   val statsExpanded by viewModel.statsExpanded.collectAsStateWithLifecycle()

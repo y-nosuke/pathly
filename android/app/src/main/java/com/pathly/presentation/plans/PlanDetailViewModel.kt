@@ -23,6 +23,7 @@ import com.pathly.domain.query.withOrder
 import com.pathly.domain.query.withPlacesAdded
 import com.pathly.domain.query.withTitleAndNote
 import com.pathly.domain.shared.UndoToken
+import com.pathly.domain.shared.newUuid
 import com.pathly.domain.usecase.PlaceEditUseCase
 import com.pathly.domain.usecase.PlanCompletionUseCase
 import com.pathly.domain.usecase.PlanEditUseCase
@@ -44,6 +45,7 @@ import kotlinx.coroutines.launch
 import java.time.LocalDate
 import java.util.Date
 import javax.inject.Inject
+import kotlin.uuid.Uuid
 
 /** 計画の詳細の読み込みの状態。 */
 sealed interface PlanDetailState {
@@ -96,15 +98,17 @@ class PlanDetailViewModel @Inject constructor(
 ) : ViewModel() {
 
   private val logger = Logger("PlanDetailViewModel")
-  private val planIdArg: Long get() = savedStateHandle.get<Long>(ARG_PLAN_ID) ?: 0L
-  private val draftIdArg: Long? get() = savedStateHandle.get<Long>(ARG_DRAFT_ID)?.takeIf { it > 0 }
+
+  // 画面の移動の引数は id の文字列（新しい計画は Uuid.NIL → PlanView.isSaved）。
+  private val planIdArg: Uuid get() = savedStateHandle.get<String>(ARG_PLAN_ID)?.let(Uuid::parseOrNull) ?: Uuid.NIL
+  private val draftIdArg: Uuid? get() = savedStateHandle.get<String>(ARG_DRAFT_ID)?.let(Uuid::parseOrNull)
 
   private val _state = MutableStateFlow<PlanDetailState>(PlanDetailState.Loading)
 
   val state: StateFlow<PlanDetailState> = _state.asStateFlow()
 
   /** 場所の名前とアンカーの座標（足した場所を名前・地図に出すのに使う）。 */
-  val places: StateFlow<Map<Long, PlanPlace>> = planQueries.observePlanPlaces()
+  val places: StateFlow<Map<Uuid, PlanPlace>> = planQueries.observePlanPlaces()
     .stateIn(viewModelScope, SharingStarted.Eagerly, emptyMap())
 
   /** 選んでいる日（null は「すべて」）。 */
@@ -115,10 +119,8 @@ class PlanDetailViewModel @Inject constructor(
 
   private val edit: PlanEditState? get() = (_state.value as? PlanDetailState.Loaded)?.edit
 
-  // 足した行に振る仮の id（保存すると本当の id になる）。
-  private var nextTempId = -1_000_000L
-
-  private fun newItemId(): Long = nextTempId--
+  // 足した行に振る id（保存してもそのまま使う → adr/0077）。
+  private fun newItemId(): Uuid = newUuid()
 
   private fun reportFailure(message: String) {
     _events.tryEmit(PlanDetailEvent.Failed(message))
@@ -129,7 +131,7 @@ class PlanDetailViewModel @Inject constructor(
    * 結び付きは保存済みの計画のものに、保存までの予定（外す・結び付ける）を重ねる。
    */
   internal val actuals = PlanDetailActuals(
-    savedPlanId = _state.map { (it as? PlanDetailState.Loaded)?.edit?.saved?.plan?.id ?: 0L },
+    savedPlanId = _state.map { (it as? PlanDetailState.Loaded)?.edit?.saved?.plan?.id ?: Uuid.NIL },
     pendingLinks = _state.map { s -> (s as? PlanDetailState.Loaded)?.edit?.let { PendingLinks(it.linkTrackIds, it.unlinkTrackIds) } ?: PendingLinks() },
     planQueries = planQueries,
     trackQueries = trackQueries,
@@ -183,12 +185,12 @@ class PlanDetailViewModel @Inject constructor(
 
   private fun load() {
     viewModelScope.launch {
-      val saved = if (planIdArg != 0L) planQueries.loadPlan(planIdArg) else null
-      val draft = if (planIdArg != 0L || draftIdArg != null) planQueries.loadDraft(planIdArg, draftIdArg) else null
+      val saved = if (planIdArg != Uuid.NIL) planQueries.loadPlan(planIdArg) else null
+      val draft = if (planIdArg != Uuid.NIL || draftIdArg != null) planQueries.loadDraft(planIdArg, draftIdArg) else null
       _state.value = when {
         draft != null -> PlanDetailState.Loaded(PlanEditState.ofDraft(draft, saved))
         saved != null -> PlanDetailState.Loaded(PlanEditState.ofSaved(saved))
-        planIdArg == 0L && draftIdArg == null -> PlanDetailState.Loaded(PlanEditState.ofNew(NEW_PLAN_TITLE))
+        planIdArg == Uuid.NIL && draftIdArg == null -> PlanDetailState.Loaded(PlanEditState.ofNew(NEW_PLAN_TITLE))
         else -> PlanDetailState.Missing
       }
     }
@@ -235,7 +237,7 @@ class PlanDetailViewModel @Inject constructor(
     updateEdit { it.withDates(startDate, dayCount, outside) }
   }
 
-  fun addPlaces(day: Int, placeIds: List<Long>) {
+  fun addPlaces(day: Int, placeIds: List<Uuid>) {
     val known = places.value
     val added = placeIds.mapNotNull { known[it] }
     change { it.withPlacesAdded(day, added) { newItemId() } }
@@ -243,15 +245,15 @@ class PlanDetailViewModel @Inject constructor(
 
   fun addMemo(day: Int, title: String, plannedTime: Int?, note: String?) = change { it.withMemoAdded(day, title.trim(), plannedTime, note?.trim(), newItemId()) }
 
-  fun updateItem(itemId: Long, title: String?, plannedTime: Int?, stayMinutes: Int?, note: String?) = change { it.withItemUpdated(itemId, title?.trim(), plannedTime, stayMinutes, note?.trim()) }
+  fun updateItem(itemId: Uuid, title: String?, plannedTime: Int?, stayMinutes: Int?, note: String?) = change { it.withItemUpdated(itemId, title?.trim(), plannedTime, stayMinutes, note?.trim()) }
 
-  fun moveItemToDay(itemId: Long, day: Int) = change { it.withItemMovedToDay(itemId, day) }
+  fun moveItemToDay(itemId: Uuid, day: Int) = change { it.withItemMovedToDay(itemId, day) }
 
   /** 並べ替えた結果（上から順の行の id と、その行が入った日）。 */
-  fun reorder(order: List<Pair<Long, Int>>) = change { it.withOrder(order) }
+  fun reorder(order: List<Pair<Uuid, Int>>) = change { it.withOrder(order) }
 
   /** 行を外す（取り消しのスナックバーは出さない。戻すのは一つ戻す → docs/designs/ui-direction.md の「操作の確定のしかた」の②）。 */
-  fun removeItem(itemId: Long) = change { it.withItemRemoved(itemId) }
+  fun removeItem(itemId: Uuid) = change { it.withItemRemoved(itemId) }
 
   /** [day] 日目を消す（行は前の日の末尾へ）。その日か後の日を選んでいたら「すべて」に戻す。 */
   fun removeDay(day: Int) {
@@ -264,7 +266,7 @@ class PlanDetailViewModel @Inject constructor(
    * 経路を手で結び付ける・外す（「保存」まで入らない。1 回が一つ戻すの 1 つ → docs/specs/plans.md の「計画と実績」）。
    * 外す予定の経路を結び付け直す・結び付ける予定の経路を外すのは、予定を打ち消すだけ（結び付き方も変えない）。
    */
-  fun setTrackLinked(trackId: Long, linked: Boolean) {
+  fun setTrackLinked(trackId: Uuid, linked: Boolean) {
     // 今の見た目と同じなら何もしない（もう結び付いている経路を結び付け直して、結び付き方を手に変えないように）。
     if ((trackId in actuals.state.value.linkedTrackIds) == linked) return
     updateEdit { it.withTrackLinked(trackId, linked) }
@@ -289,12 +291,12 @@ class PlanDetailViewModel @Inject constructor(
       try {
         // 保存の前の完了の条件（保存の後と比べて、新しく当たったものがあれば聞く → docs/specs/plans.md の「完了にするか聞く」）。
         val today = LocalDate.now()
-        val before = if (leave) null else status.checkBeforeSave(e.saved?.plan?.id ?: 0L, today)
+        val before = if (leave) null else status.checkBeforeSave(e.saved?.plan?.id ?: Uuid.NIL, today)
         // 結び付ける・外す予定も、保存と一緒に入れる（状態は入れた後で一度だけ求め直す）。
         val planId = planEdit.savePlan(e.detail, e.draftId, e.unlinkTrackIds, e.linkTrackIds)
         // 新しい計画を保存したら、この画面はその計画を指す（アプリが裏で落とされて戻ったときに、保存した計画を開くように）。
-        savedStateHandle[ARG_PLAN_ID] = planId
-        savedStateHandle[ARG_DRAFT_ID] = 0L
+        savedStateHandle[ARG_PLAN_ID] = planId.toString()
+        savedStateHandle[ARG_DRAFT_ID] = null
         val saved = planQueries.loadPlan(planId) ?: return@launch
         // 保存した中身で作り直す（書いている間は編集を受け付けていないので、捨てる編集は無い）。
         _state.value = PlanDetailState.Loaded(PlanEditState.ofSaved(saved))
@@ -320,7 +322,7 @@ class PlanDetailViewModel @Inject constructor(
     if (e.isSaving) return
     io("下書きに残せませんでした") {
       val draftId = planEdit.saveDraft(e.draftId, e.detail, e.unlinkTrackIds, e.linkTrackIds)
-      savedStateHandle[ARG_DRAFT_ID] = draftId
+      savedStateHandle[ARG_DRAFT_ID] = draftId.toString()
       setEdit { it.draftWritten(e.snapshot, draftId, Date()) }
       _events.tryEmit(if (leave) PlanDetailEvent.Leave else PlanDetailEvent.Message("下書きに残しました"))
     }

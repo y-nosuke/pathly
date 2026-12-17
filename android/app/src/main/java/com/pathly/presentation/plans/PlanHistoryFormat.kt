@@ -16,6 +16,7 @@ import java.time.LocalDate
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.util.Date
+import kotlin.uuid.Uuid
 
 // 変更の履歴の画面の文言と並べ方（→ docs/specs/plans.md の「変更の履歴」）。
 
@@ -30,7 +31,7 @@ internal sealed interface PlanHistoryEntry {
    * 最初の版（中身の要約）に出す。読めない版は [readable] が false で押せない。
    */
   data class Version(
-    val versionId: Long,
+    val versionId: Uuid,
     override val at: Date,
     override val title: String,
     val summary: String?,
@@ -41,7 +42,7 @@ internal sealed interface PlanHistoryEntry {
   }
 
   /** 状態の変化の行（押しても何も開かない）。 */
-  data class Status(val changeId: Long, override val at: Date, override val title: String) : PlanHistoryEntry {
+  data class Status(val changeId: Uuid, override val at: Date, override val title: String) : PlanHistoryEntry {
     override val key: String get() = "status:$changeId"
   }
 }
@@ -88,7 +89,7 @@ internal fun diffOf(previous: PlanVersion?, version: PlanVersion): PlanVersionDi
 }
 
 /** 状態の変化ごとの、その前の状態（最初の変化は準備中から）。 */
-private fun previousStatuses(changes: List<PlanStatusChange>): Map<Long, PlanStatus> {
+private fun previousStatuses(changes: List<PlanStatusChange>): Map<Uuid, PlanStatus> {
   var current = PlanStatus.PLANNING
   return changes.sortedWith(compareBy({ it.changedAt }, { it.id })).associate { change -> (change.id to current).also { current = change.status } }
 }
@@ -266,7 +267,7 @@ internal fun versionSheetEntries(detail: PlanDetail, previous: PlanDetail?, diff
   val plan = detail.plan
   val items = detail.items
   // 外した行を、置く所（この版の行の id の後ろ、または日の頭）ごとに分ける。
-  val afterRow = mutableMapOf<Long, MutableList<VersionSheetEntry.Removed>>()
+  val afterRow = mutableMapOf<Uuid, MutableList<VersionSheetEntry.Removed>>()
   val dayStart = mutableMapOf<Int, MutableList<VersionSheetEntry.Removed>>()
   val dayEnd = mutableMapOf<Int, MutableList<VersionSheetEntry.Removed>>()
   if (diff != null && previous != null) {
@@ -297,10 +298,10 @@ internal fun versionSheetEntries(detail: PlanDetail, previous: PlanDetail?, diff
 }
 
 /** 前の版の行 → この版で同じ日に残った対応する行の id（[PlanVersionDiff.of] と同じ対応の取り方）。 */
-private fun matchKept(prevItems: List<PlanItemView>, items: List<PlanItemView>, diff: PlanVersionDiff): Map<PlanItemView, Long> {
+private fun matchKept(prevItems: List<PlanItemView>, items: List<PlanItemView>, diff: PlanVersionDiff): Map<PlanItemView, Uuid> {
   val removed = diff.removed.toSet()
   val waiting = prevItems.filter { it !in removed }.groupBy { it.historyKey() }.mapValues { ArrayDeque(it.value) }
-  val result = HashMap<PlanItemView, Long>()
+  val result = HashMap<PlanItemView, Uuid>()
   items.forEach { item ->
     if (diff.rows[item.id]?.change == PlanRowChange.ADDED) return@forEach
     val prev = waiting[item.historyKey()]?.removeFirstOrNull() ?: return@forEach

@@ -30,6 +30,7 @@ import com.pathly.presentation.places.toRegisteredPlace
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import java.time.LocalDate
+import kotlin.uuid.Uuid
 
 /** 計画の詳細（地図の型 → docs/specs/plans.md の「計画の詳細」）。計画が消えたら [onBack]。 */
 @Composable
@@ -37,8 +38,8 @@ fun PlanDetailRoute(
   viewModel: PlanDetailViewModel,
   onBack: () -> Unit,
   onDeleted: (title: String, undoToken: UndoToken) -> Unit,
-  onOpenPlace: (placeId: Long) -> Unit,
-  onOpenTrack: (trackId: Long) -> Unit,
+  onOpenPlace: (placeId: Uuid) -> Unit,
+  onOpenTrack: (trackId: Uuid) -> Unit,
   /** ⋮ の「変更の履歴」（保存済みの計画だけ）。 */
   onOpenHistory: () -> Unit,
   modifier: Modifier = Modifier,
@@ -102,8 +103,8 @@ private fun PlanDetailContent(
   selectedDay: Int?,
   onSelectDay: (Int?) -> Unit,
   onBack: () -> Unit,
-  onOpenPlace: (Long) -> Unit,
-  onOpenTrack: (Long) -> Unit,
+  onOpenPlace: (Uuid) -> Unit,
+  onOpenTrack: (Uuid) -> Unit,
   onOpenHistory: () -> Unit,
   viewModel: PlanDetailViewModel,
   snackbarHost: @Composable (Modifier) -> Unit,
