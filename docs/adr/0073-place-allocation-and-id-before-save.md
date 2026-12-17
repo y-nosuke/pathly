@@ -1,6 +1,6 @@
 # 0073. 場所を作る道は場所の確保（ドメインサービス）1 つにし、新しい場所の id は保存の前に振って、作ったときに `PlaceCreated` を出す
 
-- Status: Accepted
+- Status: Accepted（新しい場所の id の振り方は [0077](0077-uuid-ids-issued-by-the-app.md) が置き換え）
 - Date: 2026-12-13
 
 関連: 集約の切り方 [0068](0068-aggregates-place-track-plan-recording.md)、Unit of Work と取り消し [0070](0070-unit-of-work-undo-and-cross-aggregate-foreign-keys.md)、

@@ -147,7 +147,7 @@
 | 投影                 | projection          | イベントを受け、集約の外の記録（計画の版・状態の変化など）を同じトランザクションで書き足すポリシー                                                       | `PlanHistoryProjection`                                   |
 | 後で処理するイベント | deferred event      | ネットワークが要る処理（場所の名前・地域を引く）を頼むイベント。ポリシーが積み、処理が済んだら消す                                                       | `DeferredEvent`・`ResolvePlaceName`・`ResolvePlaceRegion` |
 | アウトボックス       | outbox              | 後で処理するイベントを、集約と同じトランザクションで書く表。WorkManager が通信のあるときに処理する（[ADR-0074](../adr/0074-place-resolution-outbox.md)） | `Outbox`・`outbox_events`                                 |
-| id（種類ごとの型）   | id                  | 場所・立ち寄り・経路・計画・計画の下書きの id。種類ごとに別の型                                                                                          | `PlaceId`・`StopId`・`TrackId`・`PlanId`・`PlanDraftId`   |
+| id（種類ごとの型）   | id                  | 場所・立ち寄り・経路・計画・計画の下書きの id。種類ごとに別の型。アプリが作るときに振る UUID（[ADR-0077](../adr/0077-uuid-ids-issued-by-the-app.md)）    | `PlaceId`・`StopId`・`TrackId`・`PlanId`・`PlanDraftId`   |
 | 場所（集約）         | place               | 名前・メモ・地域・施設の紐付け・行きたい・訪問済みの印・行きたいの履歴を一緒に持つ集約                                                                   | `Place`                                                   |
 | 場所の確保           | place allocation    | 立ち寄り・登録の行き先の場所を、既存の場所に寄せるか作ること。場所を作る道はここだけ（[ADR-0073](../adr/0073-place-allocation-and-id-before-save.md)）   | `PlaceAllocation`・`AllocatedPlace`                       |
 | 行きたい（集約の中） | wish                | 場所のいまの行きたい（優先度・入れた日時）。1 つの場所に最大 1 件                                                                                        | `Wish`                                                    |

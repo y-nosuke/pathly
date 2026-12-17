@@ -42,7 +42,7 @@ com/pathly/domain/
 └── shared/       集約をまたぐ値オブジェクト・id の型・イベントと集約の土台・Unit of Work とトランザクションの部品
 ```
 
-- **`〜Repository` は集約の Repository だけ**で、集約のパッケージに置く（土台の `AggregateRepository`・`IdIssuingRepository` は `shared`）。
+- **`〜Repository` は集約の Repository だけ**で、集約のパッケージに置く（土台の `AggregateRepository` は `shared`）。
   `domain/repository` というパッケージは置かない。読み出し・通信・設定を「Repository」と呼ぶと、集約の Repository と取り違えるため
   （→ [ADR-0075](../adr/0075-read-side-queries-and-gateways.md)）。
 - **型の置き場は「誰が使うか」で 1 つに決める**（寄せ集めの `model/` は置かない → [ADR-0076](../adr/0076-sort-domain-types-by-concept.md)）。
@@ -125,11 +125,12 @@ sequenceDiagram
   これは Unit of Work の中でしか作れないので、`repo.save(aggregate)` を直接書くとコンパイルが通らない。
   scope を通すと、保存・削除のときに集約のイベントがポリシーへ回り、書く集約の前の姿が取り消しの控えに入る。
 - **保存は DB を読み直さない**。Unit of Work は読んだ集約の写し（`AggregateRepository.copyOf`）を DB の今の姿として持ち、`save(aggregate, stored)` に渡す。
-  Repository はそれと比べて変わった行だけ書く。読まずに保存する集約と、同じ書き込みで 2 回目に保存する集約だけ、Unit of Work が DB から読んで渡す
-  （保存で振られた行の id を写しは知らないため）。
-- 作ったことを id 入りのイベントで出す集約（今は場所だけ）は、Repository が `IdIssuingRepository` で、`scope.newId` で保存の前に id を振る
-  （同じ書き込みで何度振っても重ならない。行が無いと分かっているので保存で DB を読まない → [ADR-0073](../adr/0073-place-allocation-and-id-before-save.md)）。
-  ほかの集約は id を null で作り、保存で振られた id を受け取る。
+  Repository はそれと比べて変わった行だけ書く（行は id で突き合わせる）。読まずに保存する集約と、同じ書き込みで 2 回目に保存する集約だけ、
+  Unit of Work が DB から読んで渡す。DB に無ければ `stored` は null で、Repository は同じ id で行を足す。
+- **id はアプリが作るときに振る**（UUIDv7 → [ADR-0077](../adr/0077-uuid-ids-issued-by-the-app.md)）。集約は `Place.create`・`Track.start`・`Plan.create` などで
+  `PlaceId.new()` のように id を持って生まれ、id が null の集約は無い。集約の中の行（立ち寄り・行きたいの行・計画の行）も足すときに振る。
+  保存の前に id が分かるので、作ったことを id 入りのイベントで出せ、保存してから読み直す必要もない。
+  id の順に意味は持たせない（並べるのは日時の列。同じ日時どうしの順を決めるのにだけ id を使う）。
 - **イベントは先入れ先出しで処理し、新しいイベントが無くなるまで回す**。回す数に上限があり、超えたら（ポリシーが輪になったら）全部戻す。
 - **集約を消すのは登録だけ**（`scope.delete`）。行を消すのはポリシーを回し終えた後・コミットの前なので、ポリシーは消える集約とそれへの参照をまだ読める。
 - **ポリシーやブロックが失敗したら、ブロックで保存した集約も含めて何も書かれない**。
@@ -177,7 +178,7 @@ sequenceDiagram
 
 | 値                                             | 決まり（例）                                                         | 今の扱い                                             |
 | ---------------------------------------------- | -------------------------------------------------------------------- | ---------------------------------------------------- |
-| id（`PlaceId`・`StopId`・`TrackId`・`PlanId`） | 種類ごとに別の型（`@JvmInline value class`）。取り違えると型で落ちる | 素の `Long`                                          |
+| id（`PlaceId`・`StopId`・`TrackId`・`PlanId`） | 種類ごとに別の型（`@JvmInline value class`）。取り違えると型で落ちる | 素の `Uuid`（`kotlin.uuid`）                         |
 | 座標（`Coordinate`）                           | 緯度・経度の範囲。距離の計算（`Geo` に任せる）                       | `latitude`・`longitude` の 2 つの `Double`、`Geo`    |
 | 場所の名前（`PlaceName`）                      | 前後の空白を落とす。空なら名前なし                                   | UseCase と `PlaceEdits.isReflectedIn` に分かれている |
 | メモ（`Note`）                                 | 前後の空白を落とす。空ならメモなし                                   | 同上                                                 |
@@ -267,11 +268,11 @@ classDiagram
 - 名前・メモ・行きたい・訪問済み・施設の紐付け・地域は、アプリケーションサービス（`PlaceEditUseCase`・`ResolvePlaceNameUseCase`・`ResolvePlaceRegionUseCase`）から集約で書く。
   まとめる・消すは `MergePlacesUseCase`・`DeletePlaceUseCase`。
 - **場所を作るのはドメインサービスの場所の確保（`PlaceAllocation`）だけ**（[ADR-0073](../adr/0073-place-allocation-and-id-before-save.md)）。
-  施設が分かっていれば施設の同一性で、必ず新しくと言われたら寄せず、それ以外は 30m 以内（id の小さいもの）で既存の場所に寄せ、無ければ `Place.create` で作る
+  施設が分かっていれば施設の同一性で、必ず新しくと言われたら寄せず、それ以外は 30m 以内（作った日時の早いもの。同じなら id）で既存の場所に寄せ、無ければ `Place.create` で作る
   （寄せ先は `PlaceAllocationQueries` で 1 回ずつ引く）。使い手は記録中の検出（ポリシー）・今ここを立ち寄り・手で足す・再解析・選び直し・場所の登録。
   自分で選んだ場所は DETECTED から USER に上げ（`Place.claimByUser`）、手で決めた場所には解決の記録を付ける（`Place.markFacilityResolved`）。
   結果（`AllocatedPlace`）は作ったかを持つ（今ここを立ち寄りで、やめたときに片付けるか）。
-- 新しい場所の id は保存の前に振る（`UnitOfWorkScope.newId`）。`Place.create` が id 入りの `PlaceCreated` を出す。
+- 新しい場所の id は `Place.create` が振る（[ADR-0077](../adr/0077-uuid-ids-issued-by-the-app.md)）。`Place.create` が id 入りの `PlaceCreated` を出す。
 - まとめるとき、残る場所が消える場所を吸い込む（`Place.absorb`。名前・メモ・行きたい・訪問済みの印・行きたいの履歴・施設の紐付け。決まりは ADR-0037）。
   施設は 1 つの場所にしか付かないので、消える場所を先に保存して施設を外し、それから残る場所を保存する。
 - 聞かずにまとめてよいか（`Place.isMergeableWithoutAsking`。名前の解決で同じ施設と分かったとき）・手で消してよいか（`Place.delete`。立ち寄りが無いこと）・
@@ -328,7 +329,7 @@ classDiagram
 - **1 つの経路は 1 つの計画にだけ結び付く**（`plan_tracks` の主キーが経路の id）。ほかの計画に付いていた経路を結び付けるときは、
   アプリケーションサービス（`PlanEditUseCase`）が元の計画を読み、外して保存してから、結び付ける計画を保存する（元の計画の状態も求め直す）。
   ポリシーにしないのは、結び付ける計画を保存する時点で元の計画から外れている必要があり、保存の後に走るポリシーでは間に合わないため。
-- 新しい計画は、空の計画を作って id を振ってから中身を入れる（イベントに計画の id が要るため）。
+- 新しい計画は `Plan.create` が id を振るので、作って中身を入れてから 1 回で保存する（イベントに計画の id が要るが、保存の前に分かる）。
 - 書き込みの中で引く集約をまたぐつながり（経路が結び付いた計画・計画の下書き・今もある経路）は `PlanLinkQueries` で引く。
   画面の読み出し（`PlanQueries`）は記録中の立ち寄りを読むため Unit of Work に依存するので、ポリシーが使うものは分けて DAO だけに依存させる。
 - 下書きは別の集約で、計画の決まりを守らなくてよい（編集の途中の姿を残す）。計画を保存したら、同じ書き込みで下書きを消す。
