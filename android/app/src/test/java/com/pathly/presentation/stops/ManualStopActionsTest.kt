@@ -145,4 +145,14 @@ class ManualStopActionsTest {
     coVerify { stopEditUseCase.reassign(uuid(7), uuid(1), null, "手入力") }
     assertEquals(listOf("場所を選び直せませんでした"), errors)
   }
+
+  @Test
+  fun `今ここ_近くの場所を読めなければ知らせて空にする`() = runTest {
+    coEvery { liveStopUseCase.nearbyPlaces(any(), any()) } throws IllegalStateException("db")
+
+    val places = actions().nearbyPlacesForHere(35.0, 139.0)
+
+    assertEquals(emptyList<Any>(), places)
+    assertEquals(listOf("近くの登録済みの場所を読めませんでした"), errors)
+  }
 }

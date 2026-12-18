@@ -5,8 +5,10 @@ import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.pathly.domain.place.PlaceSearchResult
+import com.pathly.domain.query.NearbyPlace
 import com.pathly.domain.query.StopView
 import com.pathly.domain.shared.GpsPoint
+import com.pathly.domain.usecase.LiveStopPlace
 import com.pathly.presentation.common.CloseInfoWindowWithSheet
 import com.pathly.presentation.common.FloatingSheetState
 import com.pathly.presentation.common.MapInfoWindowState
@@ -54,8 +56,14 @@ interface ManualStopUi {
   /** 誤検知の訂正: この訪問だけを、選んだ候補／手入力名の場所へ付け替える。 */
   fun reassignStop(stopId: Uuid, chosen: PlaceSearchResult?, customName: String?)
 
-  /** 「今ここを立ち寄り」: その場で立ち寄り中にする（すでに立ち寄り中なら場所だけ選び直す → ManualStopActions.startStopHere）。 */
-  fun startStopHere(anchorLatitude: Double, anchorLongitude: Double, input: ManualStopInput)
+  /**
+   * 「今ここを立ち寄り」: その場で立ち寄り中にする（すでに立ち寄り中なら場所だけ選び直す → ManualStopActions.startStopHere）。
+   * [place] はシートで選んだ 1 つ（登録済みの場所・施設・新しい場所）。
+   */
+  fun startStopHere(anchorLatitude: Double, anchorLongitude: Double, arrivalTime: Date, place: LiveStopPlace)
+
+  /** 「今ここを立ち寄り」のシートに並べる、近くの登録済みの場所（寄せる順。先頭を既定で選んでおく）。 */
+  suspend fun nearbyPlacesForHere(latitude: Double, longitude: Double): List<NearbyPlace>
 
   /** 何もしない（画面のテストの既定）。 */
   object None : ManualStopUi {
@@ -77,7 +85,8 @@ interface ManualStopUi {
     override fun dismissNearbyStopPrompt() = Unit
     override fun addManualStopForPlace(placeId: Uuid, arrivalTime: Date, departureTime: Date) = Unit
     override fun reassignStop(stopId: Uuid, chosen: PlaceSearchResult?, customName: String?) = Unit
-    override fun startStopHere(anchorLatitude: Double, anchorLongitude: Double, input: ManualStopInput) = Unit
+    override fun startStopHere(anchorLatitude: Double, anchorLongitude: Double, arrivalTime: Date, place: LiveStopPlace) = Unit
+    override suspend fun nearbyPlacesForHere(latitude: Double, longitude: Double): List<NearbyPlace> = emptyList()
   }
 }
 
@@ -120,12 +129,17 @@ internal fun ManualStopHost(
       onSearchPredictions = placeEdit::predictPlaces,
       onFetchPrediction = placeEdit::fetchPlaceResult,
       liveStopArrival = liveStop?.arrivalTime,
+      // 「今ここを立ち寄り」は、終わった立ち寄りを足すのではなく、その場で立ち寄り中にする。
+      // 近くの登録済みの場所を並べ、立ち寄り中なら今の場所を選んだ状態で開く（黙って寄せない → stops.md の「今ここを立ち寄り」）。
+      onFetchNearbyPlaces = manualStop::nearbyPlacesForHere,
+      livePlace = liveStop?.place?.let { NearbyPlace(it.id, it.name ?: it.googleName, distanceMeters = 0.0) },
+      onStartHere = { arrivalTime, place ->
+        manualStop.startStopHere(t.latitude, t.longitude, arrivalTime, place)
+        onAdded()
+      },
       onConfirm = { input ->
         val origin = t.origin
-        if (origin is ManualStopOrigin.CurrentLocation) {
-          // 「今ここを立ち寄り」は、終わった立ち寄りを足すのではなく、その場で立ち寄り中にする。
-          manualStop.startStopHere(t.latitude, t.longitude, input)
-        } else if (origin is ManualStopOrigin.ExistingPlace) {
+        if (origin is ManualStopOrigin.ExistingPlace) {
           manualStop.addManualStopForPlace(origin.placeId, input.arrivalTime, input.departureTime)
         } else {
           manualStop.addManualStopWithNearbyCheck(

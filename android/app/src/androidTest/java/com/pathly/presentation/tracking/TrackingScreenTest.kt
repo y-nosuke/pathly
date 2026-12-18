@@ -54,6 +54,7 @@ import com.pathly.domain.query.StopView
 import com.pathly.domain.query.TrackView
 import com.pathly.domain.settings.MapPlaceFilter
 import com.pathly.domain.shared.GeoBounds
+import com.pathly.domain.usecase.LiveStopPlace
 import com.pathly.presentation.history.SameFacilityReview
 import com.pathly.presentation.places.PlaceDeleteUndo
 import com.pathly.presentation.places.PlaceEditActions
@@ -1090,7 +1091,8 @@ class TrackingScreenTest {
     composeTestRule.onNodeWithContentDescription("今ここを立ち寄り").performClick()
     composeTestRule.onNodeWithText("今から立ち寄り中にします", substring = true).assertIsDisplayed()
     composeTestRule.onNodeWithText("立ち寄り中にする").performClick()
-    verify { manualStop.startStopHere(35.0, 139.0, any()) }
+    // 近くに登録済みの場所が無く、何も選ばずに始めた → 新しい場所（名前は後で自動で付く）。
+    verify { manualStop.startStopHere(35.0, 139.0, any(), LiveStopPlace.New(null)) }
     verify(exactly = 0) { manualStop.addManualStopWithNearbyCheck(any(), any(), any(), any(), any(), any(), any(), any()) }
   }
 

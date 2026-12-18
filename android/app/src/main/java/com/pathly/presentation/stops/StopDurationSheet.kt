@@ -66,7 +66,7 @@ fun StopDurationSheet(
 
   LaunchedEffect(arrivalIdx, departureIdx) { onRangeChange(arrivalIdx, departureIdx) }
 
-  FloatingSheet(state = sheetState, modifier = modifier) {
+  FloatingSheet(state = sheetState, modifier = modifier, restoreLabel = "▲ 滞在時間の編集に戻る") {
     SheetHeader(
       title = stop.place.displayName,
       subtitle = if (arrivalOnly) "立ち寄り中の到着時刻を直します（GPSの記録そのものは変わりません）。" else "滞在期間だけを直します（GPSの記録そのものは変わりません）。",
