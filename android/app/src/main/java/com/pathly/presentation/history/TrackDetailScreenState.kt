@@ -254,7 +254,7 @@ internal class TrackDetailSheets(
 @Composable
 internal fun rememberTrackDetailSheets(): TrackDetailSheets {
   val place = rememberFloatingSheetState(peekFraction = PLACE_SHEET_PEEK_FRACTION)
-  val duration = rememberFloatingSheetState(peekFraction = 0.5f)
+  val duration = rememberFloatingSheetState(peekFraction = 0.5f, allowHidden = false)
   val list = rememberFloatingSheetState(peekFraction = 0.45f, fullFraction = 0.92f)
   return remember(list, place, duration) { TrackDetailSheets(list = list, place = place, duration = duration) }
 }

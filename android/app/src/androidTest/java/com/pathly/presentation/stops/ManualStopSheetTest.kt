@@ -160,9 +160,11 @@ class ManualStopSheetTest {
     var started: LiveStopPlace? = null
     setHereSheet(listOf(nearbyShop), onStartHere = { started = it })
 
-    // 名前を打つと「新しい場所」が選ばれる（既定の登録済みの場所から外れる）。
-    composeTestRule.onNodeWithText("新しい場所の名前（任意）").performTextInput("休憩所")
+    // 名前欄にフォーカスした時点で「新しい場所」が選ばれる（打つ前に、既定の登録済みの場所から外れる）。
+    composeTestRule.onNodeWithText("新しい場所の名前（任意）").performClick()
     composeTestRule.onNode(isSelectable() and hasText("新しい場所")).assertIsSelected()
+    composeTestRule.onNode(isSelectable() and hasText("スタバ 渋谷店")).assertIsNotSelected()
+    composeTestRule.onNodeWithText("新しい場所の名前（任意）").performTextInput("休憩所")
     composeTestRule.onNodeWithText("立ち寄り中にする").performClick()
 
     assertEquals(LiveStopPlace.New("休憩所"), started)

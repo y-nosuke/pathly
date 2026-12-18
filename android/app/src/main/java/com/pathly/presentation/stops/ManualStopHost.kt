@@ -158,7 +158,7 @@ internal fun ManualStopHost(
       onCancel = onCancel,
       onRangeChange = onRangeChange,
       modifier = modifier,
-      sheetState = sheetState ?: rememberFloatingSheetState(peekFraction = 0.5f),
+      sheetState = sheetState ?: rememberFloatingSheetState(peekFraction = 0.5f, allowHidden = false),
     )
   }
 

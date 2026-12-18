@@ -31,6 +31,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -124,7 +125,7 @@ fun ManualStopSheet(
   onSearchPredictions: (suspend (String) -> List<PlacePrediction>)? = null,
   onFetchPrediction: (suspend (String) -> PlaceSearchResult?)? = null,
   // 地図の下パディングを合わせたい画面は、自分で作った state を渡す。
-  sheetState: FloatingSheetState = rememberFloatingSheetState(peekFraction = 0.5f),
+  sheetState: FloatingSheetState = rememberFloatingSheetState(peekFraction = 0.5f, allowHidden = false),
   liveStopArrival: Date? = null,
   // 「今ここ」用: 近くの登録済みの場所（寄せる順）・立ち寄り中の今の場所・確定。
   onFetchNearbyPlaces: suspend (Double, Double) -> List<NearbyPlace> = { _, _ -> emptyList() },
@@ -260,10 +261,7 @@ fun ManualStopSheet(
             choice = choice,
             onChoose = { choice = it },
             newPlaceName = newPlaceName,
-            onNewPlaceNameChange = {
-              newPlaceName = it
-              choice = HereChoice.New
-            },
+            onNewPlaceNameChange = { newPlaceName = it },
           )
 
           // POI・空き地点は施設が確定済み（または名前なし）なので候補は出さない。
@@ -377,7 +375,7 @@ internal fun HereChoice?.toLiveStopPlace(newPlaceName: String): LiveStopPlace = 
 
 /**
  * 「今ここ」の場所を選ぶ: 近くの登録済みの場所（先頭）・近くの施設の候補・新しい場所（名前は任意）から 1 つ。
- * 名前欄は新しい場所の行だけにあり、打つと新しい場所が選ばれる（施設・登録済みの場所に名前を足して黙って捨てられる道を作らない）。
+ * 名前欄は新しい場所の行だけにあり、フォーカスした時点で新しい場所が選ばれる（施設・登録済みの場所に名前を足して黙って捨てられる道を作らない）。
  */
 @Composable
 private fun HerePlacePicker(
@@ -448,9 +446,11 @@ private fun HerePlacePicker(
       label = { Text("新しい場所の名前（任意）") },
       singleLine = true,
       // 字下げは行の名前の始まり（ラジオの幅＋間）にそろえ、新しい場所の行の名前欄だと分かるようにする。
+      // 名前を付けようとした時点で新しい場所を作るつもりだと分かるので、打つ前のフォーカスで選ぶ。
       modifier = Modifier
         .fillMaxWidth()
-        .padding(start = CHOICE_RADIO_SIZE + PathlySpacing.xs),
+        .padding(start = CHOICE_RADIO_SIZE + PathlySpacing.xs)
+        .onFocusChanged { if (it.isFocused) onChoose(HereChoice.New) },
     )
   }
 }

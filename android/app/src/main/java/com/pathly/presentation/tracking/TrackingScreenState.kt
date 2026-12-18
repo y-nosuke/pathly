@@ -256,8 +256,8 @@ internal fun rememberTrackingScreenState(trackPoints: List<GpsPoint>, isTracking
   val lastIsTracking = rememberSaveable { mutableStateOf(isTracking) }
   // シートの開き具合。地図の下パディングを合わせて、選んだ地点がシートの裏に来ないようにする。
   val placeSheetState = rememberFloatingSheetState(peekFraction = PLACE_SHEET_PEEK_FRACTION)
-  val manualSheetState = rememberFloatingSheetState(peekFraction = 0.5f)
-  val durationSheetState = rememberFloatingSheetState(peekFraction = 0.5f)
+  val manualSheetState = rememberFloatingSheetState(peekFraction = 0.5f, allowHidden = false)
+  val durationSheetState = rememberFloatingSheetState(peekFraction = 0.5f, allowHidden = false)
   val cameraPositionState = rememberCameraPositionState {
     position = CameraPosition.fromLatLngZoom(DefaultMapLocation, 15f)
   }

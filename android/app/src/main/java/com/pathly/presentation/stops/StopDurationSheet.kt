@@ -49,7 +49,7 @@ fun StopDurationSheet(
   // 滞在区間の変更を地図のハイライトへ伝える（到着〜出発のインデックス）。
   onRangeChange: (start: Int, end: Int) -> Unit = { _, _ -> },
   // 地図の下パディングを合わせたい画面は、自分で作った state を渡す。
-  sheetState: FloatingSheetState = rememberFloatingSheetState(peekFraction = 0.5f),
+  sheetState: FloatingSheetState = rememberFloatingSheetState(peekFraction = 0.5f, allowHidden = false),
   // 立ち寄り中（まだ保存していない）の到着だけを直す。出発は末尾（いま）に固定する。
   arrivalOnly: Boolean = false,
 ) {
