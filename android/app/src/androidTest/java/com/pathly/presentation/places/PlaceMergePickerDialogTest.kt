@@ -1,7 +1,11 @@
 package com.pathly.presentation.places
 
+import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsEnabled
+import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -13,6 +17,7 @@ import com.pathly.domain.query.SameFacilityPlace
 import com.pathly.testing.uuid
 import com.pathly.ui.theme.PathlyAndroidTheme
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -43,14 +48,73 @@ class PlaceMergePickerDialogTest {
   }
 
   @Test
-  fun choosingCandidate_mergesAtOnceWithoutConfirmation() {
+  fun opened_showsThisPlaceGoesAwayAndNothingChosenYet() {
+    setDialog(item(googlePlaceId = null))
+
+    composeTestRule.onNodeWithText("駐車場").assertIsDisplayed()
+    composeTestRule.onNodeWithText("✕ 消える").assertIsDisplayed()
+    composeTestRule.onNodeWithText("下から選ぶ").assertIsDisplayed()
+    composeTestRule.onNodeWithText("✓ 残る").assertIsDisplayed()
+    composeTestRule.onNodeWithText("まとめる").assertIsNotEnabled()
+  }
+
+  @Test
+  fun choosingCandidate_showsItAsKeptWithoutMerging() {
     var merged: SameFacilityPlace? = null
     setDialog(item(googlePlaceId = null), onMerge = { merged = it })
 
     composeTestRule.onNodeWithText("道の駅みなと").performClick()
 
+    assertNull(merged)
+    composeTestRule.onNodeWithText("下から選ぶ").assertDoesNotExist()
+    // 図の右（残る方）と候補の行の 2 か所に出る。
+    composeTestRule.onAllNodesWithText("道の駅みなと").assertCountEquals(2)
+    composeTestRule.onNodeWithText("まとめる").assertIsEnabled()
+  }
+
+  @Test
+  fun mergeButton_mergesIntoChosenCandidate() {
+    var merged: SameFacilityPlace? = null
+    setDialog(item(googlePlaceId = null), onMerge = { merged = it })
+
+    composeTestRule.onNodeWithText("無名の場所").performClick()
+    // 選び直せる。
+    composeTestRule.onNodeWithText("道の駅みなと").performClick()
+    composeTestRule.onNodeWithText("まとめる").performClick()
+
     assertEquals(SameFacilityPlace(uuid(2), "道の駅みなと"), merged)
     composeTestRule.onNodeWithText("まとめますか", substring = true).assertDoesNotExist()
+  }
+
+  @Test
+  fun mergeButton_tappedTwice_mergesOnce() {
+    var count = 0
+    setDialog(item(googlePlaceId = null), onMerge = { count++ })
+
+    composeTestRule.onNodeWithText("道の駅みなと").performClick()
+    composeTestRule.onNodeWithText("まとめる").performClick()
+    composeTestRule.onNodeWithText("まとめる").assertIsNotEnabled()
+
+    assertEquals(1, count)
+  }
+
+  @Test
+  fun noCandidates_noDiagramAndOnlyCancel() {
+    composeTestRule.setContent {
+      PathlyAndroidTheme {
+        PlaceMergePickerDialog(
+          item = item(googlePlaceId = null),
+          onFindCandidates = { emptyList() },
+          onMerge = {},
+          onDismiss = {},
+        )
+      }
+    }
+
+    composeTestRule.onNodeWithText("近くにほかの場所はありません").assertIsDisplayed()
+    composeTestRule.onNodeWithText("✕ 消える").assertDoesNotExist()
+    composeTestRule.onNodeWithText("まとめる").assertDoesNotExist()
+    composeTestRule.onNodeWithText("やめる").assertIsDisplayed()
   }
 
   @Test
