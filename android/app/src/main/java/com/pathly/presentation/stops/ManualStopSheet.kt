@@ -245,6 +245,18 @@ fun ManualStopSheet(
       },
     ) {
       Column(verticalArrangement = Arrangement.spacedBy(PathlySpacing.md)) {
+        // 「今ここ」で何が起きるかは、選ぶ前に読めるよう先頭に置く（選択肢と名前欄が並ぶので、下だとハーフで見えない）。
+        if (isHere) {
+          Text(
+            text = if (liveStopArrival != null) {
+              "いまの立ち寄り中の場所を選び直します（到着 ${DateFormatters.shortTime(liveStopArrival)} のまま）。"
+            } else {
+              "今から立ち寄り中にします。離れると立ち寄りとして残ります。"
+            },
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+          )
+        }
         when (origin) {
           // 既存の場所へ紐付ける。名前は編集しない（その場所のものを使う）。
           is ManualStopOrigin.ExistingPlace -> Text(
@@ -293,18 +305,11 @@ fun ManualStopSheet(
           )
         }
 
-        if (isHere) {
-          Text(
-            text = if (liveStopArrival != null) {
-              "いまの立ち寄り中の場所を選び直します（到着 ${DateFormatters.shortTime(liveStopArrival)} のまま）。"
-            } else {
-              "今から立ち寄り中にします。離れると立ち寄りとして残ります。"
-            },
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-          )
-        } else if (hasRange) {
-          StopRangeEditor(
+        // 「今ここ」は区間を選ばない（説明は先頭）。
+        when {
+          isHere -> Unit
+
+          hasRange -> StopRangeEditor(
             arrivalTime = arrival,
             departureTime = departure,
             arrivalIdx = arrivalIdx,
@@ -315,8 +320,8 @@ fun ManualStopSheet(
               departureIdx = e
             },
           )
-        } else {
-          Text(
+
+          else -> Text(
             text = "この地点付近（滞在時間は軌跡から推定）",
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
