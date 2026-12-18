@@ -22,7 +22,7 @@ import com.pathly.domain.query.withDates
 import com.pathly.domain.query.withMemoAdded
 import com.pathly.domain.query.withPlacesAdded
 import com.pathly.domain.query.withSavedChanges
-import com.pathly.domain.query.withTitleAndNote
+import com.pathly.domain.query.withTitle
 import com.pathly.domain.usecase.TrackEditUseCase
 import com.pathly.testing.uuid
 import io.mockk.every
@@ -130,8 +130,8 @@ class PlanRepositoryIntegrationTest {
     val planId = repository.savePlan(newPlanDetail("保存した名前"), null)
     val saved = repository.loadPlan(planId)!!
 
-    val first = repository.saveDraft(null, saved.withTitleAndNote("下書きの名前", null))
-    val second = repository.saveDraft(null, saved.withTitleAndNote("下書きの名前 2", null))
+    val first = repository.saveDraft(null, saved.withTitle("下書きの名前"))
+    val second = repository.saveDraft(null, saved.withTitle("下書きの名前 2"))
 
     assertEquals("計画ごとに下書きは 1 つ（上書き）", first, second)
     val summary = repository.observePlans().first().single()
@@ -156,7 +156,7 @@ class PlanRepositoryIntegrationTest {
     val planId = repository.savePlan(newPlanDetail("計画").withPlacesAdded(1, listOf(place(a), place(b), place(c))) { uuid(nextId--) }, draftId = null)
     val opened = repository.observePlanDetail(planId).first()!!
     // 開いた後で名前を変えた（保存していない）。
-    val editing = opened.withTitleAndNote("直した名前", null)
+    val editing = opened.withTitle("直した名前")
 
     kit.deletePlace.delete(a)
     kit.mergePlaces.merge(b, c)
@@ -185,7 +185,7 @@ class PlanRepositoryIntegrationTest {
     val a = insertPlace(name = "A")
     val planId = repository.savePlan(newPlanDetail("旅行").withPlacesAdded(1, listOf(place(a))) { uuid(nextId--) }, null)
     val before = repository.loadPlan(planId)!!
-    val draftId = repository.saveDraft(null, before.withTitleAndNote("下書き", null))
+    val draftId = repository.saveDraft(null, before.withTitle("下書き"))
 
     repository.deletePlan(planId)
 
@@ -246,7 +246,7 @@ class PlanRepositoryIntegrationTest {
     val planId = repository.savePlan(newPlanDetail("鎌倉"), null)
     val detail = repository.loadPlan(planId)!!
 
-    val draftId = repository.saveDraft(null, detail.withTitleAndNote("下書き", null), setOf(uuid(3), uuid(1)))
+    val draftId = repository.saveDraft(null, detail.withTitle("下書き"), setOf(uuid(3), uuid(1)))
 
     assertEquals(setOf(uuid(1), uuid(3)), repository.loadDraft(planId, draftId)!!.unlinkTrackIds)
     val plain = repository.saveDraft(draftId, detail)
@@ -259,7 +259,7 @@ class PlanRepositoryIntegrationTest {
     assertFalse(repository.loadPlan(planId)!!.plan.completionPromptOff)
 
     repository.turnOffCompletionPrompt(planId)
-    repository.savePlan(repository.loadPlan(planId)!!.withTitleAndNote("鎌倉散歩", null), null)
+    repository.savePlan(repository.loadPlan(planId)!!.withTitle("鎌倉散歩"), null)
 
     assertTrue("保存しても、もう聞かないのまま", repository.loadPlan(planId)!!.plan.completionPromptOff)
   }
@@ -357,7 +357,7 @@ class PlanRepositoryIntegrationTest {
     TrackEditUseCase(kit.unitOfWork, kit.tracks, kit.clock).delete(removed)
     assertEquals("経路を消すと結び付きも外れる", listOf(kept), repository.observePlanTracks(planId).first().map { it.trackId })
     // 古い結び付きを持ったまま保存して、外部キーで落ちることがない。
-    repository.savePlan(repository.loadPlan(planId)!!.withTitleAndNote("旅行2", null), null)
+    repository.savePlan(repository.loadPlan(planId)!!.withTitle("旅行2"), null)
     assertEquals(listOf(kept), repository.observePlanTracks(planId).first().map { it.trackId })
 
     repository.deletePlan(planId)
@@ -382,7 +382,7 @@ class PlanRepositoryIntegrationTest {
     assertNotNull("経路は残る", database.gpsTrackDao().getTrackById(track))
     assertEquals(listOf(track), repository.observePlanTracks(planId).first().map { it.trackId })
     // 続く書き込みはふつうに入る。
-    repository.savePlan(repository.loadPlan(planId)!!.withTitleAndNote("旅行2", null), null)
+    repository.savePlan(repository.loadPlan(planId)!!.withTitle("旅行2"), null)
     assertEquals("旅行2", repository.loadPlan(planId)!!.plan.title)
   }
 
@@ -398,7 +398,7 @@ class PlanRepositoryIntegrationTest {
       execSQL("PRAGMA foreign_keys = ON")
     }
 
-    repository.savePlan(repository.loadPlan(planId)!!.withTitleAndNote("旅行2", null), null)
+    repository.savePlan(repository.loadPlan(planId)!!.withTitle("旅行2"), null)
 
     assertEquals("旅行2", repository.loadPlan(planId)!!.plan.title)
   }
@@ -407,7 +407,7 @@ class PlanRepositoryIntegrationTest {
   fun deletingAPlanWithoutItsDraft_failsAtCommit() = runTest {
     // 下書きは別の集約。計画を消すアプリケーションサービスが一緒に消す。消し忘れた道は外部キーの違反になる。
     val planId = repository.savePlan(newPlanDetail("旅行"), null)
-    val draftId = repository.saveDraft(null, repository.loadPlan(planId)!!.withTitleAndNote("下書き", null))
+    val draftId = repository.saveDraft(null, repository.loadPlan(planId)!!.withTitle("下書き"))
 
     val failed = runCatching { RoomTransactionRunner(database).run { database.planDao().deletePlan(planId) } }
 

@@ -62,45 +62,64 @@ import java.time.ZoneOffset
 import java.time.temporal.ChronoUnit
 
 /**
- * 名前とメモ（⋮ の「名前とメモ」）。名前が「新しい計画」のままなら欄を空で開き、「新しい計画」は欄の中に薄く出す
+ * 名前（見出しを押して開く）。名前が「新しい計画」のままなら欄を空で開き、「新しい計画」は欄の中に薄く出す
  * （打ち始めれば消える。空のまま決めれば「新しい計画」のまま → docs/specs/plans.md の「計画の詳細」）。
+ * 計画のメモはシートの要約の下から書く（[PlanNoteDialog]）。
  */
 @Composable
-internal fun PlanTitleDialog(plan: PlanView, onSave: (title: String, note: String?) -> Unit, onDismiss: () -> Unit) {
+internal fun PlanTitleDialog(plan: PlanView, onSave: (title: String) -> Unit, onDismiss: () -> Unit) {
   val untitled = plan.title == NEW_PLAN_TITLE
   var title by rememberSaveable { mutableStateOf(if (untitled) "" else plan.title) }
-  var note by rememberSaveable { mutableStateOf(plan.note.orEmpty()) }
   AlertDialog(
     onDismissRequest = onDismiss,
-    title = { Text("名前とメモ") },
+    title = { Text("名前") },
     text = {
-      Column(verticalArrangement = Arrangement.spacedBy(PathlySpacing.sm)) {
-        OutlinedTextField(
-          value = title,
-          onValueChange = { title = it },
-          // 「新しい計画」のままなら、場所の名前の欄と同じく名札に既定の名前を薄く出す（空のうちは欄の中、打てば枠の上）。
-          label = { Text(if (untitled) NEW_PLAN_TITLE else "名前") },
-          colors = if (untitled) OutlinedTextFieldDefaults.colors(unfocusedLabelColor = MaterialTheme.colorScheme.outline) else OutlinedTextFieldDefaults.colors(),
-          supportingText = if (untitled) ({ Text("空のときは「$NEW_PLAN_TITLE」のままです") }) else null,
-          singleLine = true,
-          modifier = Modifier
-            .fillMaxWidth()
-            .testTag("planTitleField"),
-        )
-        OutlinedTextField(
-          value = note,
-          onValueChange = { note = it },
-          label = { Text("メモ") },
-          minLines = 2,
-          modifier = Modifier.fillMaxWidth(),
-        )
-      }
+      OutlinedTextField(
+        value = title,
+        onValueChange = { title = it },
+        // 「新しい計画」のままなら、場所の名前の欄と同じく名札に既定の名前を薄く出す（空のうちは欄の中、打てば枠の上）。
+        label = { Text(if (untitled) NEW_PLAN_TITLE else "名前") },
+        colors = if (untitled) OutlinedTextFieldDefaults.colors(unfocusedLabelColor = MaterialTheme.colorScheme.outline) else OutlinedTextFieldDefaults.colors(),
+        supportingText = if (untitled) ({ Text("空のときは「$NEW_PLAN_TITLE」のままです") }) else null,
+        singleLine = true,
+        modifier = Modifier
+          .fillMaxWidth()
+          .testTag("planTitleField"),
+      )
     },
     confirmButton = {
       TextButton(onClick = {
-        onSave(title, note)
+        onSave(title)
         onDismiss()
       }, enabled = untitled || title.isNotBlank()) { Text("決める") }
+    },
+    dismissButton = { TextButton(onClick = onDismiss) { Text("やめる") } },
+  )
+}
+
+/** 計画のメモ（シートの要約の下を押して開く）。空のまま決めればメモを消す（→ docs/specs/plans.md の「計画の詳細」）。 */
+@Composable
+internal fun PlanNoteDialog(plan: PlanView, onSave: (note: String) -> Unit, onDismiss: () -> Unit) {
+  var note by rememberSaveable { mutableStateOf(plan.note.orEmpty()) }
+  AlertDialog(
+    onDismissRequest = onDismiss,
+    title = { Text("メモ") },
+    text = {
+      OutlinedTextField(
+        value = note,
+        onValueChange = { note = it },
+        label = { Text("メモ") },
+        minLines = 3,
+        modifier = Modifier
+          .fillMaxWidth()
+          .testTag("planNoteField"),
+      )
+    },
+    confirmButton = {
+      TextButton(onClick = {
+        onSave(note)
+        onDismiss()
+      }) { Text("決める") }
     },
     dismissButton = { TextButton(onClick = onDismiss) { Text("やめる") } },
   )

@@ -86,6 +86,7 @@ internal fun BoxScope.PlanDetailSheet(
         onPickOnMap = screen::startPickOnMap,
         onAddMemo = { screen.dialog = PlanDialog.NewMemo(it) },
         onSummaryClick = { screen.dialog = PlanDialog.Dates },
+        onNoteClick = { screen.dialog = PlanDialog.Note },
         onDayClick = { onSelectDay(if (day == it) null else it) },
         onRemoveDay = viewModel::removeDay,
         onItemClick = { item ->

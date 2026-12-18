@@ -91,6 +91,8 @@ internal class PlanSheetActions(
   val onAddMemo: (Int) -> Unit,
   /** 日付・日数の要約を押した（「日付と日数」を開く）。 */
   val onSummaryClick: () -> Unit,
+  /** 要約の下の計画のメモ（空なら「メモを書く」）を押した（メモのダイアログを開く）。 */
+  val onNoteClick: () -> Unit = {},
   /** 日の見出しを押した（地図にその日だけ出して寄せる）。 */
   val onDayClick: (Int) -> Unit,
   /** 日の見出しの ×（その日を消し、行は前の日の末尾へ）。 */
@@ -198,6 +200,8 @@ internal fun ColumnScope.PlanSheetContent(
         summary = planSummaryText(plan, status),
         visited = visitedSummary(detail, actuals),
         onSummaryClick = actions.onSummaryClick,
+        note = plan.note,
+        onNoteClick = actions.onNoteClick,
         // 結び付いた経路があるときだけ「実際も見る」を出す。
         showActuals = showActuals.takeIf { actuals.linked.isNotEmpty() },
         onToggleActuals = actions.onToggleActuals,
@@ -454,6 +458,10 @@ internal fun PlanSummaryHeader(
   visited: String?,
   /** 押すと「日付と日数」を開く（読むだけの画面では null）。 */
   onSummaryClick: (() -> Unit)?,
+  /** 計画のメモ。 */
+  note: String? = null,
+  /** 押すとメモのダイアログを開く。null ならメモの行を出さない（読むだけの画面）。 */
+  onNoteClick: (() -> Unit)? = null,
   /** 「実際も見る」が今オンか（結び付いた経路が無ければ null で出さない）。 */
   showActuals: Boolean? = null,
   onToggleActuals: () -> Unit = {},
@@ -482,6 +490,9 @@ internal fun PlanSummaryHeader(
         VisitedCount(text = it)
       }
     }
+    // 計画のメモは、それが付いている計画の要約の下に、書いた中身が見える形で出し、そこから書く（→ designs/ui-direction.md）。
+    // 空なら、見出しの「名前を付ける」と同じく色を付けた「メモを書く」（→ ADR-0078 の ①）。
+    if (onNoteClick != null) PlanNoteRow(note = note, onClick = onNoteClick)
     // 実際の立ち寄り・経路を、地図とシートの両方で出す・隠す（計画だけを見るとき）。ボタンの並びに入れると折り返すので、1 行に置く。
     if (showActuals != null) {
       FilterChip(
@@ -494,6 +505,28 @@ internal fun PlanSummaryHeader(
     Spacer(modifier = Modifier.height(PathlySpacing.sm))
   }
 }
+
+/** 要約の下の計画のメモ。長ければ 3 行で省略する。押すとメモのダイアログを開く。 */
+@Composable
+private fun PlanNoteRow(note: String?, onClick: () -> Unit) {
+  val empty = note.isNullOrBlank()
+  Text(
+    text = if (empty) "メモを書く" else note.orEmpty(),
+    style = MaterialTheme.typography.bodyMedium,
+    color = if (empty) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+    maxLines = PLAN_NOTE_MAX_LINES,
+    overflow = TextOverflow.Ellipsis,
+    modifier = Modifier
+      .fillMaxWidth()
+      .clip(MaterialTheme.shapes.small)
+      .clickable(onClickLabel = if (empty) "メモを書く" else "メモを編集", onClick = onClick)
+      .padding(vertical = PathlySpacing.xs)
+      .testTag("planNote"),
+  )
+}
+
+/** 要約の下の計画のメモを何行まで出すか。 */
+private const val PLAN_NOTE_MAX_LINES = 3
 
 /**
  * 日の終わりの「＋ 足す」。押すと足し方のメニュー（登録済みから選ぶ・検索して足す・地図で選ぶ・予定を足す）を出し、
