@@ -190,13 +190,15 @@ DB に持たないのは、`R.drawable` の ID を DB に入れられず結局�
 | 上の下       | `MapNoticeBanner`（同）                                                                 | 1 行の帯。押すと詳しい画面へ（›）。うまくいかなかった知らせは `isError`                        |
 | レイヤー     | `MapLayersButton`・`RegisteredPlacesLayerItems`・`MapLayerActionItem`（`MapLayers.kt`） | ［≋］と開くパネル。登録済みの場所の表示・絞り込みは共通、ほかは画面ごとの行                    |
 | 右下         | `MapControls`・`MapRoundButton`（`MapControls.kt`・`MapTopBar.kt`）                     | 地図の操作を縦に積む。`bottomInset` にいま出ているシートの高さ（段の確定値）を渡して沿わせる   |
-| シートの脇役 | `MapSideActions`（`MapControls.kt`）                                                    | シートの中の脇役の操作を横に並べる器                                                           |
+| 右下の左     | `MapFloatingToolbar`（`MapControls.kt`）                                                | 地図に対する脇役を浮かぶツールバーに並べる。`MapControls` と同じ `bottomInset` で同じ行に沿う  |
 | シートの下端 | `SheetFormLayout`・`SheetActionsBar`（`SheetForm.kt`）                                  | 本文をスクロールさせ、保存・登録などの操作の行を下端に固定する（行だけなら `SheetActionsBar`） |
 | シートの上端 | `SheetHeader`・`SheetTabs`・`SheetTodoBanner`（`SheetHeader.kt`）                       | 見出しの行（見出し・副題・右端の操作）か字だけのタブの行と、出ているときだけの「やること」の帯 |
 
 - 現在地のボタンと地図の現在地の点は、位置情報の許可があるときだけ出す（`rememberLocationPermitted`、`MapCamera.kt`。
   画面に戻るたびに見直す。地図の画面からは許可を求めない）。
-- 右下の操作と主役の丸は、シートの**段の確定値**に合わせて動く（ドラッグ中の高さを外で読むと地図ごと再コンポーズされて
+- 浮かぶツールバーが出ている間は、地図の下の余白（contentPadding）をツールバーの上まで空ける（`mapPaddingAboveFloatingToolbar`）。
+  Google のロゴは地図の左下に出て、隠してはいけないため。
+- 右下の操作・浮かぶツールバーと主役の丸は、シートの**段の確定値**に合わせて動く（ドラッグ中の高さを外で読むと地図ごと再コンポーズされて
   カクつくため → 「非モーダルのシート」）。畳んだシートは戻すボタンの分（`SheetRestoreButtonInset`）だけ上げる。
 - 記録画面の検索は入口（`TrackingSearchEntry`）も窓（`TrackingPlaceSearchBar`）も 1 つ。候補を行に分けるのは
   `toMapSearchCandidates`（施設は登録の 1 行、地域は地域へ移動と場所として登録の 2 行）。候補の一覧の枠（検索中・候補なし）は

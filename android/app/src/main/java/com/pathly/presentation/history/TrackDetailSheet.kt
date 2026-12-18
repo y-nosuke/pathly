@@ -50,7 +50,6 @@ import com.pathly.presentation.common.WishlistFlagButton
 import com.pathly.presentation.common.formatDuration
 import com.pathly.presentation.common.formatKm
 import com.pathly.presentation.common.formatStay
-import com.pathly.presentation.stops.AddStopActions
 import com.pathly.presentation.stops.CurrentStopListBadge
 import com.pathly.presentation.stops.LiveStopActions
 import com.pathly.presentation.stops.StopNumberBadge
@@ -79,10 +78,6 @@ internal fun TrackDetailSheet(
   // 同じ施設の確認待ち（→ adr/0037）の件数と、それを聞くダイアログを開く。
   sameFacilityPendingCount: Int,
   onOpenSameFacility: () -> Unit,
-  onManualAdd: () -> Unit,
-  // 記録中の経路だけ「今ここを立ち寄り」を出す（null なら出さない）。現在地が取れるまでは押せない。
-  onAddStopHere: (() -> Unit)?,
-  addStopHereEnabled: Boolean,
   onEnterSelection: (StopView) -> Unit,
   onToggleSelect: (StopView) -> Unit,
   onSelectAll: () -> Unit,
@@ -130,9 +125,6 @@ internal fun TrackDetailSheet(
         onResolveNames = onResolveNames,
         sameFacilityPendingCount = sameFacilityPendingCount,
         onOpenSameFacility = onOpenSameFacility,
-        onManualAdd = onManualAdd,
-        onAddStopHere = onAddStopHere,
-        addStopHereEnabled = addStopHereEnabled,
       )
     }
     // 立ち寄り一覧（ここだけスクロール）。シートの残り領域を埋め、独立してスクロールする。
@@ -215,7 +207,7 @@ internal fun LiveStopRow(
 /**
  * 経路の固定ヘッダー（シートの先頭）。スクロールしても消えないよう一覧の外に置く。
  * 見出し（名前・日付）と記録中の印は上のバー、経路への操作は ⋮ に置くので、ここは
- * 時刻・1 行の数字・出ているときだけの「やること」の帯・脇役の立ち寄りを足す操作だけにする（→ docs/designs/ui-direction.md）。
+ * 時刻・1 行の数字・出ているときだけの「やること」の帯だけにする（立ち寄りを足す脇役の操作は地図に浮かべる → docs/designs/ui-direction.md）。
  */
 @Composable
 internal fun TrackSummaryHeader(
@@ -223,11 +215,8 @@ internal fun TrackSummaryHeader(
   stops: List<StopView>,
   unresolvedCount: Int,
   onResolveNames: () -> Unit,
-  onManualAdd: () -> Unit,
   sameFacilityPendingCount: Int = 0,
   onOpenSameFacility: () -> Unit = {},
-  onAddStopHere: (() -> Unit)? = null,
-  addStopHereEnabled: Boolean = false,
 ) {
   Column(
     modifier = Modifier
@@ -283,19 +272,6 @@ internal fun TrackSummaryHeader(
     // 同じ施設の場所があって、まとめるか別のまま残すかを決めていない（→ adr/0037）。
     if (sameFacilityPendingCount > 0) {
       SheetTodoBanner(text = "同じ施設の確認待ち ${sameFacilityPendingCount}件", onClick = onOpenSameFacility, modifier = Modifier.padding(horizontal = SheetContentHorizontalPadding))
-    }
-
-    // 立ち寄りを手で足す（検出に頼らない）。記録画面の記録のシートと同じ名前・同じ並び。到着/出発は
-    // その時点の軌跡から仮置きする。記録中も使える（末尾が伸びる分は確定時の軌跡で推定）。
-    // 「地図で指して追加」は軌跡から到着/出発を決めるので点が 2 つ以上要る。「今ここ」は記録中だけ。
-    val canPick = track.points.size >= 2
-    if (canPick || onAddStopHere != null) {
-      AddStopActions(
-        onAddHere = onAddStopHere,
-        addHereEnabled = addStopHereEnabled,
-        onMapPick = onManualAdd,
-        mapPickEnabled = canPick,
-      )
     }
   }
 }

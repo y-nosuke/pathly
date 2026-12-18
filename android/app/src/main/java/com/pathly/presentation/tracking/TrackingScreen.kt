@@ -119,6 +119,8 @@ fun TrackingScreen(
   // タブを替えるときに読む今の高さ（タブの押下は前の合成のときの値を持ったままのことがあるので、いつも最新を読む）。
   val currentSheetHeight by rememberUpdatedState(recordSheet.height)
   val activeSheet = screen.activeSheet(recordSheet, showRecordSheet)
+  // 立ち寄りを足す浮かぶツールバーは、記録中に記録のタブのシートが出ている間だけ（停止中・ほかのタブ・ほかのシートの間は出さない）。
+  val showAddStopToolbar = recording.isTracking && showRecordSheet && screen.sheetTab == TrackingSheetTab.RECORD
 
   // 立ち寄りの削除は確認を出さずにすぐ消し、スナックバーの「取り消す」で戻せる（経路詳細と同じ）。
   val scope = rememberCoroutineScope()
@@ -151,6 +153,7 @@ fun TrackingScreen(
         searchResult = searchResult,
         searchPick = searchPick,
         activeSheet = activeSheet,
+        showAddStopToolbar = showAddStopToolbar,
         regionMarkers = regionMarkers.markers,
         onRegionMarkerClick = ::refitRegion,
         onFitAllRegions = {
@@ -159,6 +162,9 @@ fun TrackingScreen(
         },
       )
     }
+
+    // 立ち寄りを足す脇役の操作は地図に浮かべ、右下の地図の操作と同じ行の左に置く（記録中の記録のタブだけ → adr/0078）。
+    if (showAddStopToolbar) TrackingAddStopToolbar(screen, recording, uiState, recordSheet.sheetState)
 
     TrackingScreenTopArea(
       screen = screen,

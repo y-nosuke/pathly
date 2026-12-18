@@ -75,7 +75,6 @@ import com.pathly.presentation.common.MapLayerActionItem
 import com.pathly.presentation.common.MapLayerDivider
 import com.pathly.presentation.common.MapLayersButton
 import com.pathly.presentation.common.MapNoticeBanner
-import com.pathly.presentation.common.MapSideActions
 import com.pathly.presentation.common.MapTopBar
 import com.pathly.presentation.common.MapTopBarInset
 import com.pathly.presentation.common.RegisteredPlacesLayerItems
@@ -99,7 +98,6 @@ import com.pathly.presentation.places.PLACE_SHEET_PEEK_FRACTION
 import com.pathly.presentation.places.PlaceEditHost
 import com.pathly.presentation.places.PlaceEditUi
 import com.pathly.presentation.places.PlaceSheetTarget
-import com.pathly.presentation.stops.AddStopActions
 import com.pathly.presentation.stops.LiveStopActions
 import com.pathly.presentation.stops.ManualStopHost
 import com.pathly.presentation.stops.ManualStopOrigin
@@ -120,9 +118,6 @@ import kotlin.uuid.Uuid
 
 /** 記録のタブの操作（[TrackingRecordContent] に渡す）。 */
 internal data class RecordTabActions(
-  val manualMode: Boolean = false,
-  val onToggleManualMode: () -> Unit = {},
-  val onAddStopHere: (LocationInfo) -> Unit = {},
   val onStartTracking: () -> Unit = {},
   val onStopTracking: () -> Unit = {},
   val todos: RecordSheetTodos = RecordSheetTodos(),
@@ -133,9 +128,10 @@ internal data class RecordTabActions(
 
 /**
  * 下のシートの「記録」のタブの中身。記録中は、経路の名前（押すと名前の編集）・距離・地点数・立ち寄り中と停止、出ているときだけの「やること」の帯
- * （場所を取得・同じ施設の確認待ち）、脇役の操作（今ここを立ち寄り・地図で指して追加）、このお出掛けの立ち寄りの一覧
- * （新しい順。行は経路詳細と同じ操作 → [RecordingStopList]）。ハーフでは新しい立ち寄りが 2 件ほど見え、上へ引くと広がって
- * 全部見える。停止中は「記録していません」と右端の開始の丸だけ。主役の開始・停止はシートの中に置き、畳むと戻すボタン
+ * （場所を取得・同じ施設の確認待ち）、このお出掛けの立ち寄りの一覧
+ * （新しい順。行は経路詳細と同じ操作 → [RecordingStopList]）。ハーフでは新しい立ち寄りが 2〜3 件ほど見え、上へ引くと広がって
+ * 全部見える。立ち寄りを足す脇役の操作はシートの外、地図に浮かぶツールバー（[TrackingAddStopToolbar]）。
+ * 停止中は「記録していません」と右端の開始の丸だけ。主役の開始・停止はシートの中に置き、畳むと戻すボタン
  * だけが残る（→ adr/0044）。
  */
 @Composable
@@ -144,9 +140,6 @@ internal fun ColumnScope.TrackingRecordContent(
   uiState: TrackingState,
   actions: RecordTabActions,
 ) {
-  val manualMode = actions.manualMode
-  val onToggleManualMode = actions.onToggleManualMode
-  val onAddStopHere = actions.onAddStopHere
   val onStartTracking = actions.onStartTracking
   val onStopTracking = actions.onStopTracking
   val todos = actions.todos
@@ -186,15 +179,6 @@ internal fun ColumnScope.TrackingRecordContent(
         modifier = Modifier.padding(horizontal = SheetContentHorizontalPadding),
       )
     }
-    Spacer(modifier = Modifier.height(PathlySpacing.md))
-    // 「今ここ」は近くの施設候補から選ばせる。「地図で指して追加」はモード（ON=地図タップが立ち寄り追加／OFF=場所登録）。
-    AddStopActions(
-      onAddHere = { recording.currentLocation?.let(onAddStopHere) },
-      // 立ち寄り中は押せない（今いる立ち寄りを変えるのは、立ち寄り中の行の ⋮ から）。
-      addHereEnabled = recording.hasLocationPermission && recording.currentLocation != null && uiState.currentStop == null,
-      onMapPick = onToggleManualMode,
-      mapPickActive = manualMode,
-    )
     Spacer(modifier = Modifier.height(PathlySpacing.md))
     RecordingStopList(
       stops = uiState.stops,
@@ -286,12 +270,12 @@ private fun RecordInfoColumn(
 }
 
 /**
- * 記録中でまだ立ち寄りが無いときの記録のタブの高さ（つまみ・経路の名前・情報の段と停止・脇役の操作の段・
+ * 記録中でまだ立ち寄りが無いときの記録のタブの高さ（つまみ・経路の名前・情報の段と停止・
  * 「まだ立ち寄りはありません」）。記録のタブの高さはどれもタブの行（SheetTabsHeight）を除く（→ [trackingSheetHeight]）。
  */
-internal val RECORDING_SHEET_HEIGHT = 312.dp
+internal val RECORDING_SHEET_HEIGHT = 240.dp
 
-/** 記録中で立ち寄りがあるときの、記録のシートのハーフの高さ（上の段に加えて、新しい立ち寄りが 2 件ほど見える）。 */
+/** 記録中で立ち寄りがあるときの、記録のシートのハーフの高さ（上の段に加えて、新しい立ち寄りが 2〜3 件ほど見える）。 */
 internal val RECORDING_SHEET_WITH_STOPS_HEIGHT = 408.dp
 
 /** 記録中で立ち寄りがあるときの、記録のシートのフルの高さ（画面に対する割合）。上の区画（検索・ピル・案内の帯）は隠さない高さにとどめる。 */

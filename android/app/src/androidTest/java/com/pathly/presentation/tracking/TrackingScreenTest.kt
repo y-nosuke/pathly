@@ -24,6 +24,7 @@ import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.compose.ui.test.longClick
 import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onAllNodesWithText
@@ -56,6 +57,7 @@ import com.pathly.domain.shared.GeoBounds
 import com.pathly.presentation.history.SameFacilityReview
 import com.pathly.presentation.places.PlaceDeleteUndo
 import com.pathly.presentation.places.PlaceEditActions
+import com.pathly.presentation.stops.ADD_STOP_TOOLBAR_TAG
 import com.pathly.presentation.stops.ManualStopActions
 import com.pathly.presentation.stops.StopEditActions
 import com.pathly.testing.n
@@ -821,7 +823,7 @@ class TrackingScreenTest {
       }
     }
 
-    // 記録中のシートに情報と脇役の操作が並ぶ。
+    // 記録中は、脇役の操作が地図に浮かぶツールバーに並ぶ。
     composeTestRule.onNodeWithContentDescription("今ここを立ち寄り").assertIsDisplayed()
     composeTestRule.onNodeWithContentDescription("地図で指して足す").assertIsDisplayed()
 
@@ -830,6 +832,62 @@ class TrackingScreenTest {
     composeTestRule.onNodeWithContentDescription("記録停止").assertIsNotDisplayed()
     composeTestRule.onNodeWithText("▲ 記録中", substring = true).performClick()
     composeTestRule.onNodeWithContentDescription("記録停止").assertIsDisplayed()
+  }
+
+  @Test
+  fun trackingScreen_addStopToolbar_floatsAboveSheetAtEveryDetent() {
+    recordingFlow.value = RecordingControlState(hasLocationPermission = true, isTracking = true)
+    uiStateFlow.value = uiStateFlow.value.copy(stops = listOf(stop(id = uuid(1), name = "動物園", minutesFromStart = 0)))
+    composeTestRule.setContent {
+      PathlyAndroidTheme {
+        TrackingScreen(
+          onRequestPermission = mockOnRequestPermission,
+          viewModel = mockViewModel,
+          trackOverlayViewModel = overlayViewModel,
+          planLinkPromptViewModel = planLinkPromptViewModel,
+          planCompletePromptViewModel = planCompletePromptViewModel,
+          planOverlayViewModel = planOverlayViewModel,
+          mapContent = {},
+        )
+      }
+    }
+    val toolbar = composeTestRule.onNodeWithTag(ADD_STOP_TOOLBAR_TAG)
+
+    // ツールバーはシートの外（上）に浮かぶ。ボタンがシートの中の停止より上にある（ツールバーの枠はシートの高さぶんの下の余白を含む）。
+    fun assertAboveSheet() {
+      toolbar.assertIsDisplayed()
+      val bar = composeTestRule.onNodeWithContentDescription("今ここを立ち寄り").fetchSemanticsNode().boundsInRoot
+      val stopButton = composeTestRule.onNodeWithContentDescription("記録停止").fetchSemanticsNode().boundsInRoot
+      assert(bar.bottom <= stopButton.top) { "ツールバーがシートに重なっている: $bar, $stopButton" }
+    }
+
+    // ハーフ。シートの中に「立ち寄りを足す」の段は無い。
+    assertAboveSheet()
+    composeTestRule.onNodeWithText("立ち寄りを\n足す").assertDoesNotExist()
+
+    // 地図で指すと「やめる」に替わり、フルに広げても見えていて押せる。押すとモードが終わる。
+    composeTestRule.onNodeWithContentDescription("地図で指して足す").performClick()
+    composeTestRule.onNode(
+      SemanticsMatcher("シートを広げる") { it.config.getOrNull(SemanticsActions.OnClick)?.label == "シートを広げる" },
+    ).performClick()
+    composeTestRule.waitForIdle()
+    assertAboveSheet()
+    composeTestRule.onNodeWithContentDescription("地図で指すのをやめる").assertIsDisplayed().performClick()
+    composeTestRule.onNodeWithContentDescription("地図で指して足す").assertIsDisplayed()
+
+    // 畳んでも、戻すボタンの上に残る。
+    composeTestRule.onNodeWithContentDescription("シートを畳む").performClick()
+    composeTestRule.waitForIdle()
+    toolbar.assertIsDisplayed()
+
+    // 長押しで元の名前の吹き出しが出る（読み上げも元の名前 = contentDescription）。
+    composeTestRule.onNodeWithContentDescription("地図で指して足す").performTouchInput { longClick() }
+    composeTestRule.onNodeWithText("地図で指して足す").assertIsDisplayed()
+
+    // 停止中（記録していない）は出さない。
+    recordingFlow.value = RecordingControlState(hasLocationPermission = true, isTracking = false)
+    composeTestRule.waitForIdle()
+    toolbar.assertDoesNotExist()
   }
 
   @Test
