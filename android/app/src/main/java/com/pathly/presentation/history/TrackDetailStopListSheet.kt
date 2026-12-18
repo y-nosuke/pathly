@@ -43,7 +43,6 @@ internal fun BoxScope.StopListSheet(
   stopActions: TrackStopActions,
   sameFacility: SameFacilityReview,
   mapPlaces: MapRegisteredPlaces,
-  addStopHereTarget: ManualStopTarget?,
   liveStop: StopView?,
   onRenameTrack: (name: String, onDone: (saved: Boolean) -> Unit) -> Unit,
   scope: CoroutineScope,
@@ -114,15 +113,6 @@ internal fun BoxScope.StopListSheet(
       onResolveNames = stopActions.onResolveNames,
       sameFacilityPendingCount = sameFacility.pending.size,
       onOpenSameFacility = sameFacility.onOpen,
-      onManualAdd = state::startManual,
-      // 記録中だけ。現在地を起点にした手動追加のシートを開く（地図で指すモードは通らない）。
-      onAddStopHere = if (track.isActive) {
-        { addStopHereTarget?.let(state::startManualAt) }
-      } else {
-        null
-      },
-      // 立ち寄り中は押せない（今いる立ち寄りを変えるのは、立ち寄り中の行の ⋮ から）。
-      addStopHereEnabled = addStopHereTarget != null && liveStop == null,
       liveStop = liveStop,
       liveActions = LiveStopActions(
         onEditNote = { state.editingNoteStop = it },

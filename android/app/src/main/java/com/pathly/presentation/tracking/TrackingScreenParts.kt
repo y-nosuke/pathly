@@ -77,7 +77,6 @@ import com.pathly.presentation.common.FloatingSheet
 import com.pathly.presentation.common.FloatingSheetState
 import com.pathly.presentation.common.MapLayersButton
 import com.pathly.presentation.common.MapNoticeBanner
-import com.pathly.presentation.common.MapSideActions
 import com.pathly.presentation.common.MapTopBar
 import com.pathly.presentation.common.MapTopBarInset
 import com.pathly.presentation.common.RegisteredPlacesLayerItems
@@ -99,7 +98,6 @@ import com.pathly.presentation.places.PlaceEditHost
 import com.pathly.presentation.places.PlaceEditUi
 import com.pathly.presentation.places.PlaceNameDialog
 import com.pathly.presentation.places.PlaceSheetTarget
-import com.pathly.presentation.stops.AddStopActions
 import com.pathly.presentation.stops.LiveStopActions
 import com.pathly.presentation.stops.ManualStopHost
 import com.pathly.presentation.stops.ManualStopOrigin

@@ -11,9 +11,12 @@ import com.pathly.domain.query.RegisteredPlace
 import com.pathly.domain.query.StopView
 import com.pathly.domain.query.WishlistFlag
 import com.pathly.presentation.common.CloseInfoWindowWithSheet
+import com.pathly.presentation.common.FloatingSheetState
 import com.pathly.presentation.common.SheetLowerTo
+import com.pathly.presentation.common.mapControlsInset
 import com.pathly.presentation.places.PlaceEditActions
 import com.pathly.presentation.places.PlaceEditHost
+import com.pathly.presentation.stops.AddStopToolbar
 import com.pathly.presentation.stops.LiveStopActions
 import com.pathly.presentation.stops.ManualStopActions
 import com.pathly.presentation.stops.ManualStopHost
@@ -25,7 +28,7 @@ import com.pathly.presentation.stops.isLive
 import kotlin.uuid.Uuid
 
 /**
- * 記録のタブの操作（開始・停止・立ち寄りを足す・やることの帯・立ち寄りの行）を組み立てる。シートや地図を開く操作は [screen] に書く。
+ * 記録のタブの操作（開始・停止・やることの帯・立ち寄りの行）を組み立てる。シートや地図を開く操作は [screen] に書く。
  *
  * @param onStartTracking 開始（計画を結び付けるかも聞く）。
  * @param onDeleteStop 立ち寄りの削除（取り消しのスナックバーを出す）。
@@ -46,9 +49,6 @@ internal fun recordTabActions(
     screen.durationEditStop = stop
   }
   return RecordTabActions(
-    manualMode = screen.manualMode,
-    onToggleManualMode = { screen.manualMode = !screen.manualMode },
-    onAddStopHere = { loc -> screen.manualTarget = ManualStopTarget(loc.latitude, loc.longitude, ManualStopOrigin.CurrentLocation) },
     onStartTracking = onStartTracking,
     onStopTracking = { screen.showStopConfirm = true },
     todos = todos,
@@ -79,6 +79,34 @@ internal fun recordTabActions(
     wishlistFlags = remember(registeredPlaces) {
       registeredPlaces.associate { it.placeId to WishlistFlag.of(it.isWishlisted, it.fulfilledWishCount) }
     },
+  )
+}
+
+/**
+ * 立ち寄りを足す浮かぶツールバー（今ここを立ち寄り・地図で指して足す）。記録中に記録のタブのシートが出ている間だけ出し
+ * （ハーフ・フル・畳む のどれでも。出すかは呼び出し側が決める）、シートの上端に沿わせる。
+ */
+@Composable
+internal fun BoxScope.TrackingAddStopToolbar(
+  screen: TrackingScreenState,
+  recording: RecordingControlState,
+  uiState: TrackingState,
+  recordSheetState: FloatingSheetState,
+) {
+  AddStopToolbar(
+    // 「今ここ」は近くの施設候補から選ばせる。
+    onAddHere = {
+      recording.currentLocation?.let { loc ->
+        screen.manualTarget = ManualStopTarget(loc.latitude, loc.longitude, ManualStopOrigin.CurrentLocation)
+      }
+    },
+    // 立ち寄り中は押せない（今いる立ち寄りを変えるのは、立ち寄り中の行の ⋮ から）。
+    addHereEnabled = recording.currentLocation != null && uiState.currentStop == null,
+    // 「地図で指す」はモード（ON=地図タップが立ち寄り追加／OFF=場所登録）。
+    onMapPick = { screen.manualMode = !screen.manualMode },
+    bottomInset = recordSheetState.mapControlsInset(),
+    modifier = Modifier.align(Alignment.BottomStart),
+    mapPickActive = screen.manualMode,
   )
 }
 

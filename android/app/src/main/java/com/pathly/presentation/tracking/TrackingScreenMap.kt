@@ -11,9 +11,9 @@ import com.pathly.domain.query.RegisteredPlace
 import com.pathly.domain.settings.MapPlaceFilter
 import com.pathly.presentation.common.FloatingSheetState
 import com.pathly.presentation.common.MapTopBarInset
-import com.pathly.presentation.common.SheetDetent
-import com.pathly.presentation.common.SheetRestoreButtonInset
 import com.pathly.presentation.common.heightOf
+import com.pathly.presentation.common.mapControlsInset
+import com.pathly.presentation.common.mapPaddingAboveFloatingToolbar
 import com.pathly.presentation.common.toLatLngBounds
 import com.pathly.presentation.places.PlaceSheetTarget
 import com.pathly.presentation.places.SearchPickState
@@ -31,6 +31,7 @@ internal fun shownRegisteredPlaces(show: Boolean, places: List<RegisteredPlace>,
  * @param regionMarkers 「地域へ移動」で出した目印。
  * @param onRegionMarkerClick 目印のタップ（その地域へ寄せ直す）。
  * @param onFitAllRegions 目印が 2 つ以上のとき、全部が入るように寄せる。
+ * @param showAddStopToolbar 立ち寄りを足す浮かぶツールバーが出ているか（地図の下の余白をその上まで空ける）。
  */
 @Composable
 internal fun TrackingScreenMap(
@@ -44,6 +45,7 @@ internal fun TrackingScreenMap(
   searchResult: PlaceSearchResult?,
   searchPick: SearchPickState,
   activeSheet: FloatingSheetState?,
+  showAddStopToolbar: Boolean,
   regionMarkers: List<RegionMarker>,
   onRegionMarkerClick: (RegionMarker) -> Unit,
   onFitAllRegions: () -> Unit,
@@ -93,11 +95,13 @@ internal fun TrackingScreenMap(
     searchPick = searchPick,
     // シートが出ている分だけ可視領域を狭める（ドラッグ中の逐次値ではなく段の確定値）。上は検索窓の分を空け、
     // マーカーを押して地図が寄ったときに吹き出しが検索窓に被らないようにする（ほかの地図の画面と同じ）。
-    contentPadding = PaddingValues(top = MapTopBarInset, bottom = activeSheet?.let { it.heightOf(it.detent) } ?: 0.dp),
+    // 立ち寄りを足す浮かぶツールバーが出ている間は、Google のロゴがその上に来るよう空ける。
+    contentPadding = PaddingValues(
+      top = MapTopBarInset,
+      bottom = activeSheet?.let { if (showAddStopToolbar) it.mapPaddingAboveFloatingToolbar() else it.heightOf(it.detent) } ?: 0.dp,
+    ),
     // 右下の現在地ボタンはシートの上端に沿わせる。畳んだシートは戻すボタンの上。
-    controlsBottomInset = activeSheet?.let {
-      if (it.detent == SheetDetent.HIDDEN) SheetRestoreButtonInset else it.heightOf(it.detent)
-    } ?: 0.dp,
+    controlsBottomInset = activeSheet?.mapControlsInset() ?: 0.dp,
     onLocatingChange = { screen.isLocating = it },
     focusTarget = screen.focusTarget,
     focusNonce = screen.focusNonce,

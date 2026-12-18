@@ -19,13 +19,14 @@ import com.pathly.domain.query.StopView
 import com.pathly.domain.query.TrackView
 import com.pathly.presentation.common.MapRegisteredPlaces
 import com.pathly.presentation.common.SheetDetent
-import com.pathly.presentation.common.SheetRestoreButtonInset
 import com.pathly.presentation.common.SwipeDismissSnackbarHost
-import com.pathly.presentation.common.heightOf
+import com.pathly.presentation.common.mapControlsInset
+import com.pathly.presentation.common.mapPaddingAboveFloatingToolbar
 import com.pathly.presentation.common.rememberLocationPermitted
 import com.pathly.presentation.common.rememberMapInfoWindowState
 import com.pathly.presentation.places.PlaceEditHost
 import com.pathly.presentation.places.PlaceEditUi
+import com.pathly.presentation.stops.AddStopToolbar
 import com.pathly.presentation.stops.ManualStopTarget
 import com.pathly.presentation.stops.ManualStopUi
 import kotlin.uuid.Uuid
@@ -102,6 +103,13 @@ fun TrackDetailScreen(
     if (state.selectedStopIds.isEmpty()) state.selectionMode = false
   }
 
+  // 通常モード（補正の調整・再解析の候補・手動追加・期間の編集・場所シートのどれでもない）。
+  val normalMode = !state.tuningMode && !candidateMode && !state.manualMode && !state.durationEditMode && state.placeSheetTarget == null
+  // 立ち寄りを手で足す浮かぶツールバー（右下の操作と同じく、各モード・選択中・シートをフルに広げている間は出さない）。
+  // 「地図で指す」は軌跡から到着/出発を決めるので点が 2 つ以上要る。「今ここ」は記録中の経路だけ。
+  val canPick = track.points.size >= 2
+  val showAddStopToolbar = normalMode && !state.selectionMode && sheets.list.detent != SheetDetent.FULL && (canPick || track.isActive)
+
   Box(modifier = modifier.fillMaxSize()) {
     // ---- 地図（全面／edge-to-edge。シートは地図の上に重ねる）----
     if (track.points.isEmpty()) {
@@ -119,7 +127,12 @@ fun TrackDetailScreen(
         infoWindow = infoWindow,
         showMyLocation = hasLocationPermission,
         editPoints = editPoints,
-        bottomPadding = state.mapBottomPadding(candidateMode, candidateOverlayHeight, sheets),
+        // 浮かぶツールバーが出ている間は、Google のロゴがその上に来るよう空ける。
+        bottomPadding = if (showAddStopToolbar) {
+          sheets.list.mapPaddingAboveFloatingToolbar()
+        } else {
+          state.mapBottomPadding(candidateMode, candidateOverlayHeight, sheets)
+        },
         // 通常モードの立ち寄りピン: 一覧の該当行を強調＆スクロール＋「選び直し」を出す（記録画面と統一）。
         onStopSelected = { stop ->
           state.focusOnStop(stop)
@@ -128,9 +141,6 @@ fun TrackDetailScreen(
         },
       )
     }
-
-    // 通常モード（補正の調整・再解析の候補・手動追加・期間の編集・場所シートのどれでもない）。
-    val normalMode = !state.tuningMode && !candidateMode && !state.manualMode && !state.durationEditMode && state.placeSheetTarget == null
 
     // ---- 上: 戻る＋見出し・レイヤー・⋮（地図の画面の型 → docs/designs/ui-direction.md）----
     TrackDetailTopBar(
@@ -156,8 +166,28 @@ fun TrackDetailScreen(
         hasLocationPermission = hasLocationPermission,
         onFitTrack = state::fitTrack,
         onMyLocation = { latLng -> state.focusOn(latLng) },
-        bottomInset = if (sheets.list.detent == SheetDetent.HIDDEN) SheetRestoreButtonInset else sheets.list.heightOf(sheets.list.detent),
+        bottomInset = sheets.list.mapControlsInset(),
         modifier = Modifier.align(Alignment.BottomEnd),
+      )
+    }
+
+    // ---- 右下の操作と同じ行の左: 立ち寄りを手で足す脇役の操作（記録画面と同じ浮かぶツールバー → adr/0078）。
+    // 到着/出発はその時点の軌跡から仮置きする。記録中も使える（末尾が伸びる分は確定時の軌跡で推定）。
+    // 出すかは上の showAddStopToolbar ----
+    if (showAddStopToolbar) {
+      AddStopToolbar(
+        // 現在地を起点にした手動追加のシートを開く（地図で指すモードは通らない）。
+        onAddHere = if (track.isActive) {
+          { addStopHereTarget?.let(state::startManualAt) }
+        } else {
+          null
+        },
+        // 現在地が取れるまでと、立ち寄り中は押せない（今いる立ち寄りを変えるのは、立ち寄り中の行の ⋮ から）。
+        addHereEnabled = addStopHereTarget != null && currentStop == null,
+        onMapPick = state::startManual,
+        bottomInset = sheets.list.mapControlsInset(),
+        modifier = Modifier.align(Alignment.BottomStart),
+        mapPickEnabled = canPick,
       )
     }
 
@@ -172,7 +202,6 @@ fun TrackDetailScreen(
         stopActions = stopActions,
         sameFacility = sameFacility,
         mapPlaces = mapPlaces,
-        addStopHereTarget = addStopHereTarget,
         liveStop = currentStop,
         onRenameTrack = onRenameTrack,
         scope = scope,
