@@ -125,7 +125,7 @@ fun ManualStopSheet(
   onSearchPredictions: (suspend (String) -> List<PlacePrediction>)? = null,
   onFetchPrediction: (suspend (String) -> PlaceSearchResult?)? = null,
   // 地図の下パディングを合わせたい画面は、自分で作った state を渡す。
-  sheetState: FloatingSheetState = rememberFloatingSheetState(peekFraction = 0.5f, allowHidden = false),
+  sheetState: FloatingSheetState = rememberFloatingSheetState(peekFraction = 0.5f),
   liveStopArrival: Date? = null,
   // 「今ここ」用: 近くの登録済みの場所（寄せる順）・立ち寄り中の今の場所・確定。
   onFetchNearbyPlaces: suspend (Double, Double) -> List<NearbyPlace> = { _, _ -> emptyList() },
@@ -195,7 +195,7 @@ fun ManualStopSheet(
   // Google 由来の名前（POI タップならその施設、空き地点なら名前検索で選んだ施設）。「今ここ」は選んだ場所の行で見せる。
   val googleName = (searchedFacility?.name ?: (origin as? ManualStopOrigin.Poi)?.name)?.trim()?.ifBlank { null }
 
-  FloatingSheet(state = sheetState, modifier = modifier) {
+  FloatingSheet(state = sheetState, modifier = modifier, restoreLabel = MANUAL_STOP_RESTORE_LABEL) {
     // 見出しは場所の名前。名前欄は空で始まるので、識別はここが担う。
     SheetHeader(
       title = when {
@@ -454,6 +454,12 @@ private fun HerePlacePicker(
     )
   }
 }
+
+/**
+ * 畳んだシートの戻すボタンの文言。地図を広く見ながら選べるようシートは畳めるが、戻す手段が無いと
+ * 見えないシートが開いたまま残って操作を見失うので、畳んだら必ずこのボタンを出す。
+ */
+internal const val MANUAL_STOP_RESTORE_LABEL = "▲ 立ち寄りの入力に戻る"
 
 /** 選ぶ行の押せる高さ（Material の最小のタッチ領域）。ラジオ自体は押さず行で選ぶので、行にこの高さを持たせる。 */
 private val CHOICE_ROW_MIN_HEIGHT = 48.dp

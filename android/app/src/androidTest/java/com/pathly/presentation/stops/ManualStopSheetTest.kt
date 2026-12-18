@@ -7,6 +7,7 @@ import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isSelectable
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextInput
@@ -153,6 +154,19 @@ class ManualStopSheetTest {
     composeTestRule.onNodeWithText("立ち寄り中にする").performClick()
 
     assertEquals(LiveStopPlace.Existing(uuid(7)), started)
+  }
+
+  @Test
+  fun foldedSheet_showsRestoreButton_andComesBack() {
+    setHereSheet(listOf(nearbyShop), onStartHere = {})
+
+    // 地図を広く見るために畳める。畳んだら戻すボタンを出し、見えないシートが開いたまま残らないようにする。
+    composeTestRule.onNodeWithContentDescription("シートを畳む").performClick()
+    composeTestRule.onNodeWithText(MANUAL_STOP_RESTORE_LABEL).assertIsDisplayed().performClick()
+    composeTestRule.waitUntil(timeoutMillis = 5_000) {
+      composeTestRule.onAllNodesWithText(MANUAL_STOP_RESTORE_LABEL).fetchSemanticsNodes().isEmpty()
+    }
+    composeTestRule.onNodeWithText("スタバ 渋谷店").assertIsDisplayed()
   }
 
   @Test

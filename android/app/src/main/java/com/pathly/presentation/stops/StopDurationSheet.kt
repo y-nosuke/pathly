@@ -49,7 +49,7 @@ fun StopDurationSheet(
   // 滞在区間の変更を地図のハイライトへ伝える（到着〜出発のインデックス）。
   onRangeChange: (start: Int, end: Int) -> Unit = { _, _ -> },
   // 地図の下パディングを合わせたい画面は、自分で作った state を渡す。
-  sheetState: FloatingSheetState = rememberFloatingSheetState(peekFraction = 0.5f, allowHidden = false),
+  sheetState: FloatingSheetState = rememberFloatingSheetState(peekFraction = 0.5f),
   // 立ち寄り中（まだ保存していない）の到着だけを直す。出発は末尾（いま）に固定する。
   arrivalOnly: Boolean = false,
 ) {
@@ -66,7 +66,7 @@ fun StopDurationSheet(
 
   LaunchedEffect(arrivalIdx, departureIdx) { onRangeChange(arrivalIdx, departureIdx) }
 
-  FloatingSheet(state = sheetState, modifier = modifier) {
+  FloatingSheet(state = sheetState, modifier = modifier, restoreLabel = "▲ 滞在時間の編集に戻る") {
     SheetHeader(
       title = stop.place.displayName,
       subtitle = if (arrivalOnly) "立ち寄り中の到着時刻を直します（GPSの記録そのものは変わりません）。" else "滞在期間だけを直します（GPSの記録そのものは変わりません）。",
