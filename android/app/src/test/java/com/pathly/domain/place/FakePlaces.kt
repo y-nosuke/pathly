@@ -1,5 +1,6 @@
 package com.pathly.domain.place
 
+import com.pathly.domain.query.NearbyPlace
 import com.pathly.domain.query.PlaceAllocationQueries
 import com.pathly.domain.query.PlaceStopsQueries
 import com.pathly.domain.shared.Coordinate
@@ -93,6 +94,11 @@ class FakePlaceAllocationQueries(private val places: FakePlaceRepository) : Plac
     .filter { Geo.distanceMeters(it.anchor.latitude, it.anchor.longitude, center.latitude, center.longitude) <= radiusMeters }
     // 本物と同じく、作った順（同じなら id）で最初のもの。
     .minWithOrNull(compareBy({ it.createdAt }, { it.id.value }))?.id
+
+  override suspend fun loadPlacesWithin(center: Coordinate, radiusMeters: Double): List<NearbyPlace> = places.all
+    .map { NearbyPlace(it.id.value, it.name?.value ?: it.facility?.name ?: it.facility?.address, Geo.distanceMeters(it.anchor.latitude, it.anchor.longitude, center.latitude, center.longitude)) }
+    .filter { it.distanceMeters <= radiusMeters }
+    .sortedWith(compareBy({ places.all.first { p -> p.id.value == it.placeId }.createdAt }, { it.placeId }))
 
   override suspend fun loadPlaceHolding(googlePlaceId: String): PlaceId? = places.all.firstOrNull { it.facility?.googlePlaceId == googlePlaceId }?.id
 }

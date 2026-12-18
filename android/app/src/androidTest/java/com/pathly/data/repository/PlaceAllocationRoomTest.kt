@@ -52,6 +52,20 @@ class PlaceAllocationRoomTest {
   }
 
   @Test
+  fun placesWithin_areListedInTheOrderTheyWouldBeJoined_withNames() = runBlocking {
+    val older = createNew(name = "古い方").placeId
+    val newer = createNew(anchor = Coordinate(35.0001, 139.0), name = "新しい方").placeId
+    createNew(anchor = Coordinate(35.001, 139.0), name = "遠い") // 約 110m 先
+    val queries = RoomPlaceAllocationQueries(database.placeAggregateDao())
+
+    val within = queries.loadPlacesWithin(here, 30.0)
+
+    assertEquals(listOf(older.value, newer.value), within.map { it.placeId })
+    assertEquals(listOf("古い方", "新しい方"), within.map { it.name })
+    assertEquals("先頭が座標で寄せる先", queries.loadFirstPlaceWithin(here, 30.0), older)
+  }
+
+  @Test
   fun newPlace_isSavedWithTheIssuedId() = runBlocking {
     val allocated = createNew(name = "売店")
 

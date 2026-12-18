@@ -12,6 +12,12 @@ interface PlaceAllocationQueries {
   /** [center] から [radiusMeters] 以内にある場所のうち、id の小さいもの（古いもの）。無ければ null。距離はアンカーで測る（→ adr/0023）。 */
   suspend fun loadFirstPlaceWithin(center: Coordinate, radiusMeters: Double): PlaceId?
 
+  /**
+   * [center] から [radiusMeters] 以内にある場所を、[loadFirstPlaceWithin] と同じ順（作った順。同じなら id 順）で全部。
+   * 先頭が [loadFirstPlaceWithin] の返すもの。距離はアンカーで測る（→ adr/0023）。
+   */
+  suspend fun loadPlacesWithin(center: Coordinate, radiusMeters: Double): List<NearbyPlace>
+
   /** [googlePlaceId] の施設を紐付けている場所（施設は 1 つの場所にしか付かない → adr/0025）。無ければ null。 */
   suspend fun loadPlaceHolding(googlePlaceId: String): PlaceId?
 }

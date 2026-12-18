@@ -1,6 +1,10 @@
 package com.pathly.presentation.stops
 
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsNotSelected
+import androidx.compose.ui.test.assertIsSelected
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.isSelectable
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithText
@@ -9,7 +13,9 @@ import androidx.compose.ui.test.performTextInput
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.pathly.domain.gateway.PlacePrediction
 import com.pathly.domain.place.PlaceSearchResult
+import com.pathly.domain.query.NearbyPlace
 import com.pathly.domain.shared.GpsPoint
+import com.pathly.domain.usecase.LiveStopPlace
 import com.pathly.testing.uuid
 import com.pathly.ui.theme.PathlyAndroidTheme
 import org.junit.Assert.assertEquals
@@ -20,6 +26,7 @@ import java.util.Date
 
 /**
  * 手動追加シートの「名前で検索」。地図に POI が出ていない場所を、名前で探して追加できることを見る。
+ * 「今ここを立ち寄り」の場所の選び方（近くの登録済みの場所を既定で選ぶ・施設・新しい場所 → docs/specs/stops.md の「今ここを立ち寄り」）も見る。
  */
 @RunWith(AndroidJUnit4::class)
 class ManualStopSheetTest {
@@ -99,6 +106,103 @@ class ManualStopSheetTest {
     // POI をタップした時点で施設は確定しているので、探し直す欄は出さない。
     composeTestRule.onNodeWithText("テストカフェ").assertIsDisplayed()
     assertEquals(0, composeTestRule.onAllNodesWithText("店名・場所名で検索").fetchSemanticsNodes().size)
+  }
+
+  // ---- 今ここを立ち寄り（→ docs/specs/stops.md の「今ここを立ち寄り」） ----
+
+  private val nearbyShop = NearbyPlace(uuid(7), "スタバ 渋谷店", distanceMeters = 12.0)
+  private val nearbyUnnamed = NearbyPlace(uuid(8), null, distanceMeters = 25.0)
+
+  private fun setHereSheet(
+    nearbyPlaces: List<NearbyPlace>,
+    onStartHere: (LiveStopPlace) -> Unit,
+    livePlace: NearbyPlace? = null,
+  ) {
+    composeTestRule.setContent {
+      PathlyAndroidTheme {
+        ManualStopSheet(
+          origin = ManualStopOrigin.CurrentLocation,
+          latitude = 35.0,
+          longitude = 139.0,
+          points = samplePoints(),
+          onFetchCandidates = { _, _ -> listOf(facility) },
+          onConfirm = {},
+          onCancel = {},
+          onFetchNearbyPlaces = { _, _ -> nearbyPlaces },
+          livePlace = livePlace,
+          liveStopArrival = livePlace?.let { Date(1_000) },
+          onStartHere = { _, place -> onStartHere(place) },
+        )
+      }
+    }
+    composeTestRule.waitUntil(timeoutMillis = 5_000) {
+      composeTestRule.onAllNodesWithText("テスト動物園").fetchSemanticsNodes().isNotEmpty()
+    }
+  }
+
+  @Test
+  fun here_nearbyPlaceIsChosenByDefault_andStartsThere() {
+    var started: LiveStopPlace? = null
+    setHereSheet(listOf(nearbyShop, nearbyUnnamed), onStartHere = { started = it })
+
+    composeTestRule.onNodeWithText("スタバ 渋谷店").assertIsDisplayed()
+    composeTestRule.onNodeWithText("登録済み・12m").assertIsDisplayed()
+    composeTestRule.onNodeWithText("名前の無い場所").assertIsDisplayed()
+    composeTestRule.onNode(isSelectable() and hasText("スタバ 渋谷店")).assertIsSelected()
+
+    composeTestRule.onNodeWithText("立ち寄り中にする").performClick()
+
+    assertEquals(LiveStopPlace.Existing(uuid(7)), started)
+  }
+
+  @Test
+  fun here_newPlaceWithName_isNotJoinedToTheNearbyPlace() {
+    var started: LiveStopPlace? = null
+    setHereSheet(listOf(nearbyShop), onStartHere = { started = it })
+
+    // 名前を打つと「新しい場所」が選ばれる（既定の登録済みの場所から外れる）。
+    composeTestRule.onNodeWithText("新しい場所の名前（任意）").performTextInput("休憩所")
+    composeTestRule.onNode(isSelectable() and hasText("新しい場所")).assertIsSelected()
+    composeTestRule.onNodeWithText("立ち寄り中にする").performClick()
+
+    assertEquals(LiveStopPlace.New("休憩所"), started)
+  }
+
+  @Test
+  fun here_facilityCanBeChosenInsteadOfTheDefault() {
+    var started: LiveStopPlace? = null
+    setHereSheet(listOf(nearbyShop), onStartHere = { started = it })
+
+    composeTestRule.onNodeWithText("テスト動物園").performClick()
+    composeTestRule.onNodeWithText("立ち寄り中にする").performClick()
+
+    assertEquals(LiveStopPlace.Facility("gp-zoo", "テスト動物園", 35.7, 139.7), started)
+  }
+
+  @Test
+  fun here_withoutNearbyPlaces_nothingIsChosen_andStartsAsANewPlace() {
+    var started: LiveStopPlace? = null
+    setHereSheet(emptyList(), onStartHere = { started = it })
+
+    assertEquals(0, composeTestRule.onAllNodesWithText("登録済み", substring = true).fetchSemanticsNodes().size)
+    composeTestRule.onNode(isSelectable() and hasText("新しい場所")).assertIsNotSelected()
+    composeTestRule.onNodeWithText("立ち寄り中にする").performClick()
+
+    assertEquals(LiveStopPlace.New(null), started)
+  }
+
+  @Test
+  fun reassignLiveStop_currentPlaceIsChosenByDefault() {
+    var started: LiveStopPlace? = null
+    val current = NearbyPlace(uuid(9), "いまの店", distanceMeters = 0.0)
+    setHereSheet(listOf(nearbyShop), onStartHere = { started = it }, livePlace = current)
+
+    composeTestRule.onNodeWithText("場所を選び直す").assertIsDisplayed()
+    composeTestRule.onNodeWithText("いまの場所").assertIsDisplayed()
+    composeTestRule.onNode(isSelectable() and hasText("いまの店")).assertIsSelected()
+    composeTestRule.onNodeWithText("この場所にする").performClick()
+
+    assertEquals(LiveStopPlace.Existing(uuid(9)), started)
   }
 
   private fun samplePoints(): List<GpsPoint> = (0..4).map { index ->

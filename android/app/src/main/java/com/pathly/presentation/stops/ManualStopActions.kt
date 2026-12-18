@@ -1,12 +1,15 @@
 package com.pathly.presentation.stops
 
 import com.pathly.domain.place.PlaceSearchResult
+import com.pathly.domain.query.NearbyPlace
 import com.pathly.domain.query.RegisteredPlace
 import com.pathly.domain.usecase.AddManualStopUseCase
+import com.pathly.domain.usecase.LiveStopPlace
 import com.pathly.domain.usecase.LiveStopUseCase
 import com.pathly.domain.usecase.StopEditUseCase
 import com.pathly.presentation.common.NearbyStopPrompt
 import com.pathly.presentation.common.failureMessage
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -121,9 +124,9 @@ class ManualStopActions internal constructor(
 
   /**
    * 「今ここを立ち寄り」: その場で立ち寄り中にする（すでに立ち寄り中なら場所だけ選び直す）。[anchorLatitude]・[anchorLongitude] は
-   * 押したときの現在地（離れたかの判定に使う）、[input] は選んだ場所と押した時刻（到着）。
+   * 押したときの現在地（離れたかの判定に使う・新しい場所のアンカー）、[arrivalTime] は押した時刻、[place] はシートで選んだ場所。
    */
-  override fun startStopHere(anchorLatitude: Double, anchorLongitude: Double, input: ManualStopInput) {
+  override fun startStopHere(anchorLatitude: Double, anchorLongitude: Double, arrivalTime: Date, place: LiveStopPlace) {
     val id = trackId() ?: return
     scope.launch {
       try {
@@ -131,17 +134,26 @@ class ManualStopActions internal constructor(
           trackId = id,
           anchorLatitude = anchorLatitude,
           anchorLongitude = anchorLongitude,
-          arrivalTime = input.arrivalTime,
-          latitude = input.latitude,
-          longitude = input.longitude,
-          name = input.name,
-          googlePlaceId = input.googlePlaceId,
-          googleName = input.googleName,
+          arrivalTime = arrivalTime,
+          place = place,
         )
       } catch (e: Exception) {
         onError("立ち寄り中にできませんでした: ${e.message}")
       }
     }
+  }
+
+  /**
+   * 近くの登録済みの場所（寄せる順）。引けなければ知らせて空を返す（シートは施設の候補と新しい場所だけで選べる）。
+   * 黙って空にすると、近くに場所があるのに「無い」ように見え、新しい場所が重なってできるので、失敗は必ず出す。
+   */
+  override suspend fun nearbyPlacesForHere(latitude: Double, longitude: Double): List<NearbyPlace> = try {
+    liveStopUseCase.nearbyPlaces(latitude, longitude)
+  } catch (e: CancellationException) {
+    throw e
+  } catch (e: Exception) {
+    onError(failureMessage("近くの登録済みの場所を読めませんでした", e))
+    emptyList()
   }
 
   /** 誤検知の訂正: この訪問だけを、選んだ候補／手入力名の場所へ付け替える。 */
