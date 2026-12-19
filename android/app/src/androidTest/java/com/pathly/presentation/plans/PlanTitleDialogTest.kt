@@ -19,7 +19,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import java.util.Date
 
-/** 名前とメモのダイアログ（→ docs/specs/plans.md の「計画の詳細」）。 */
+/** 名前のダイアログ（→ docs/specs/plans.md の「計画の詳細」）。 */
 @RunWith(AndroidJUnit4::class)
 class PlanTitleDialogTest {
 
@@ -35,7 +35,7 @@ class PlanTitleDialogTest {
     val plan = newPlanDetail(title, Date(0)).plan
     composeTestRule.setContent {
       PathlyAndroidTheme {
-        PlanTitleDialog(plan = plan, onSave = { t, _ -> saved += t }, onDismiss = {})
+        PlanTitleDialog(plan = plan, onSave = { saved += it }, onDismiss = {})
       }
     }
   }
@@ -64,6 +64,8 @@ class PlanTitleDialogTest {
   fun namedPlan_opensWithItsName() {
     setDialog("鎌倉散歩")
     composeTestRule.onNodeWithTag("planTitleField").assert(hasEditableText("鎌倉散歩"))
+    // 名前だけ（計画のメモはシートの要約の下から書く）。
+    composeTestRule.onNodeWithText("メモ").assertDoesNotExist()
     composeTestRule.onNodeWithText("決める").performClick()
 
     assertEquals(listOf("鎌倉散歩"), saved)

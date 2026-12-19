@@ -12,8 +12,11 @@ import kotlin.uuid.Uuid
 /** 新しい計画（名前だけ・日付なし・日帰り・行なし）。 */
 fun newPlanDetail(title: String, now: java.util.Date = java.util.Date()): PlanDetail = PlanDetail(PlanView(Uuid.NIL, title, null, null, 1, now, now), emptyList())
 
-/** 名前とメモを変える。 */
-fun PlanDetail.withTitleAndNote(title: String, note: String?): PlanDetail = copy(plan = plan.copy(title = title, note = note?.ifBlank { null }))
+/** 名前を変える（メモはそのまま）。 */
+fun PlanDetail.withTitle(title: String): PlanDetail = copy(plan = plan.copy(title = title))
+
+/** 計画のメモを変える（空なら消す）。 */
+fun PlanDetail.withNote(note: String?): PlanDetail = copy(plan = plan.copy(note = note?.ifBlank { null }))
 
 /**
  * 開始日（null は日付なし）と日数を変える。日数を減らしたら、消える日の行は新しい最後の日の末尾へ移す（→ adr/0050）。

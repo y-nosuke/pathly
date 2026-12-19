@@ -13,7 +13,7 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.pathly.domain.query.newPlanDetail
-import com.pathly.domain.query.withTitleAndNote
+import com.pathly.domain.query.withTitle
 import com.pathly.testing.uuid
 import com.pathly.ui.theme.PathlyAndroidTheme
 import org.junit.Assert.assertEquals
@@ -30,7 +30,7 @@ class PlanEditActionsBarTest {
   val composeTestRule = createComposeRule()
 
   private val base = newPlanDetail("鎌倉散歩", Date(0))
-  private val changed = base.withTitleAndNote("鎌倉と江の島", null)
+  private val changed = base.withTitle("鎌倉と江の島")
   private var edit by mutableStateOf(PlanEditState(base, saved = null, persisted = base))
   private val pressed = mutableListOf<String>()
 

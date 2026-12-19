@@ -59,7 +59,7 @@ internal fun PlanDetailPickers(
   }
 }
 
-/** 計画の詳細のダイアログ（名前とメモ・日付と日数・予定・戻るときに聞く・下書きを捨てる・地図の場所を足す・行の編集と日の移し替え）。 */
+/** 計画の詳細のダイアログ（名前・メモ・日付と日数・予定・戻るときに聞く・下書きを捨てる・地図の場所を足す・行の編集と日の移し替え）。 */
 @Composable
 internal fun PlanDetailDialogs(
   screen: PlanDetailScreenState,
@@ -74,7 +74,9 @@ internal fun PlanDetailDialogs(
   when (val d = screen.dialog) {
     null, is PlanDialog.Places, PlanDialog.Tracks -> Unit
 
-    PlanDialog.Title -> PlanTitleDialog(plan = plan, onSave = viewModel::updateTitleAndNote, onDismiss = close)
+    PlanDialog.Title -> PlanTitleDialog(plan = plan, onSave = viewModel::updateTitle, onDismiss = close)
+
+    PlanDialog.Note -> PlanNoteDialog(plan = plan, onSave = viewModel::updateNote, onDismiss = close)
 
     PlanDialog.Dates -> PlanDatesDialog(
       plan = plan,
