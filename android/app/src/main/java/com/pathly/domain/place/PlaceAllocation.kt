@@ -76,6 +76,16 @@ class PlaceAllocation @Inject constructor(
   }
 
   /**
+   * 自分で選んだ既存の場所（「今ここを立ち寄り」で登録済みの場所を選んだ）。作らず、名前も施設も変えず、自動の回収からだけ守る（DETECTED → USER）。
+   * 場所が無ければ（選んでいる間に消された）例外。
+   */
+  suspend fun forExisting(scope: UnitOfWorkScope, placeId: PlaceId): AllocatedPlace = with(scope) {
+    val place = checkNotNull(load(places, placeId)) { "place not found: ${placeId.value}" }
+    if (place.claimByUser()) save(places, place)
+    AllocatedPlace(place.id, created = false)
+  }
+
+  /**
    * 寄せ先を探し、無ければ作り、[apply] で直して保存する。[apply] は何か変えたら true を返す。
    * 寄せた場所を何も変えなければ保存しない（取り消しの控えを、変えていない場所で捨てないため）。
    */

@@ -1,6 +1,5 @@
 package com.pathly.presentation.stops
 
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -8,10 +7,13 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
@@ -29,11 +31,15 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.pathly.domain.gateway.PlacePrediction
 import com.pathly.domain.place.PlaceSearchResult
+import com.pathly.domain.query.NearbyPlace
 import com.pathly.domain.shared.GpsPoint
+import com.pathly.domain.usecase.LiveStopPlace
 import com.pathly.presentation.common.FloatingSheet
 import com.pathly.presentation.common.FloatingSheetState
 import com.pathly.presentation.common.PlaceNameSearchField
@@ -42,7 +48,9 @@ import com.pathly.presentation.common.SheetHeader
 import com.pathly.presentation.common.rememberFloatingSheetState
 import com.pathly.ui.theme.PathlySpacing
 import com.pathly.util.DateFormatters
+import kotlinx.coroutines.launch
 import java.util.Date
+import kotlin.math.roundToInt
 import kotlin.uuid.Uuid
 
 /**
@@ -98,6 +106,8 @@ data class ManualStopInput(
  *
  * 「今ここ」（[ManualStopOrigin.CurrentLocation]）は、終わった立ち寄りを足すのではなく**その場で立ち寄り中にする**ので、
  * 滞在区間は選ばせない（到着はシートを開いた時刻）。[liveStopArrival] があれば（もう立ち寄り中）、到着はそのままに場所を選び直す。
+ * 場所は「登録済みの場所・施設の候補・新しい場所」のどれか 1 つを選び（[HerePlacePicker]）、確定は [onStartHere] に渡す。
+ * 近くの登録済みの場所（[onFetchNearbyPlaces]）は先頭に並べ、いちばん古いもの（立ち寄り中なら今の場所 [livePlace]）を選んだ状態で開く。
  */
 @Composable
 fun ManualStopSheet(
@@ -117,6 +127,10 @@ fun ManualStopSheet(
   // 地図の下パディングを合わせたい画面は、自分で作った state を渡す。
   sheetState: FloatingSheetState = rememberFloatingSheetState(peekFraction = 0.5f),
   liveStopArrival: Date? = null,
+  // 「今ここ」用: 近くの登録済みの場所（寄せる順）・立ち寄り中の今の場所・確定。
+  onFetchNearbyPlaces: suspend (Double, Double) -> List<NearbyPlace> = { _, _ -> emptyList() },
+  livePlace: NearbyPlace? = null,
+  onStartHere: (arrivalTime: Date, place: LiveStopPlace) -> Unit = { _, _ -> },
 ) {
   // 「今ここ」は押した時刻を到着にして立ち寄り中を始める（区間は選ばない）。
   val isHere = origin is ManualStopOrigin.CurrentLocation
@@ -147,27 +161,47 @@ fun ManualStopSheet(
   }
 
   // 候補は「今ここ」のときだけ引く（null = 読込中）。
-  val needsCandidates = origin is ManualStopOrigin.CurrentLocation
   var candidates by remember(origin) { mutableStateOf<List<PlaceSearchResult>?>(null) }
-  var selected by remember(origin) { mutableStateOf<PlaceSearchResult?>(null) }
+  var nearbyPlaces by remember(origin) { mutableStateOf(listOfNotNull(livePlace)) }
+  // 「今ここ」で選んでいるもの。立ち寄り中なら今の場所、そうでなければ近くの場所が引けたら先頭を既定にする。
+  var choice by remember(origin) { mutableStateOf<HereChoice?>(livePlace?.let(HereChoice::Existing)) }
+  var newPlaceName by remember(origin) { mutableStateOf("") }
+  // 近くの場所を引き終えるまでは始められない（既定が決まる前に押して、黙って新しい場所にしないため）。
+  var nearbyLoaded by remember(origin) { mutableStateOf(false) }
   LaunchedEffect(origin, latitude, longitude) {
-    if (needsCandidates) candidates = onFetchCandidates(latitude, longitude)
+    if (!isHere) return@LaunchedEffect
+    // 近くの登録済みの場所（端末の DB）と施設の候補（ネット）は別々に引き、待ち合わせない。
+    launch {
+      val places = onFetchNearbyPlaces(latitude, longitude)
+      nearbyPlaces = listOfNotNull(livePlace) + places.filterNot { it.placeId == livePlace?.placeId }
+      if (choice == null) choice = nearbyPlaces.firstOrNull()?.let(HereChoice::Existing)
+      nearbyLoaded = true
+    }
+    launch {
+      val fetched = onFetchCandidates(latitude, longitude)
+      // 引いている間に名前で検索して選んだ施設は、消さずに先頭に残す（選んだものが見えなくならないように）。
+      val picked = (choice as? HereChoice.Facility)?.result
+      candidates = listOfNotNull(picked) + fetched.filterNot { it.googlePlaceId == picked?.googlePlaceId }
+    }
   }
 
   // 名前欄は「自分で付けた名前」専用なので、施設名は初期値に入れず薄字の候補として見せる
   // （入っているかどうかで、自分で付けたのか Google の名前なのかが分かる）。
   var name by remember(origin) { mutableStateOf("") }
 
-  // Google 由来の名前（POI タップならその施設、「今ここ」なら選んだ候補）。
-  val googleName = (selected?.name ?: (origin as? ManualStopOrigin.Poi)?.name)?.trim()?.ifBlank { null }
+  // 空き地点で名前検索して選んだ施設（「今ここ」は [choice] で持つ）。
+  var searchedFacility by remember(origin) { mutableStateOf<PlaceSearchResult?>(null) }
 
-  FloatingSheet(state = sheetState, modifier = modifier) {
+  // Google 由来の名前（POI タップならその施設、空き地点なら名前検索で選んだ施設）。「今ここ」は選んだ場所の行で見せる。
+  val googleName = (searchedFacility?.name ?: (origin as? ManualStopOrigin.Poi)?.name)?.trim()?.ifBlank { null }
+
+  FloatingSheet(state = sheetState, modifier = modifier, restoreLabel = MANUAL_STOP_RESTORE_LABEL) {
     // 見出しは場所の名前。名前欄は空で始まるので、識別はここが担う。
     SheetHeader(
       title = when {
         origin is ManualStopOrigin.ExistingPlace -> origin.name ?: "登録済みの場所"
+        isHere -> if (liveStopArrival != null) "場所を選び直す" else ADD_HERE_NAME
         googleName != null -> googleName
-        isHere -> ADD_HERE_NAME
         else -> "立ち寄りを足す"
       },
     )
@@ -175,16 +209,21 @@ fun ManualStopSheet(
       actions = {
         TextButton(onClick = onCancel) { Text("やめる") }
         Button(
+          enabled = !isHere || nearbyLoaded,
           onClick = {
-            val picked = selected
+            if (isHere) {
+              onStartHere(arrival, choice.toLiveStopPlace(newPlaceName))
+              return@Button
+            }
             // 名前欄は空で始まるので、入力があれば自分で付けた名前。候補を書き換えずにそのまま
             // 確定したときは Google の名前と同じなので、ユーザー名としては残さない。
             // 施設との紐付け（googlePlaceId）は名前を変えても外さない。列が分かれているので
             // 「スタバだけど自分は休憩と呼ぶ」がそのまま表現でき、カテゴリ・住所も残る。
             val typed = name.trim().ifBlank { null }
             val userName = typed?.takeIf { it != googleName }
+            val picked = searchedFacility
             val googleId = picked?.googlePlaceId ?: (origin as? ManualStopOrigin.Poi)?.googlePlaceId
-            // 候補を選んだときはその施設の座標を使う（他経路と揃える）。
+            // 施設を選んだときはその施設の座標を使う（他経路と揃える）。
             val lat = picked?.latitude ?: latitude
             val lng = picked?.longitude ?: longitude
             onConfirm(ManualStopInput(lat, lng, arrival, departure, userName, googleId, googleName))
@@ -206,6 +245,18 @@ fun ManualStopSheet(
       },
     ) {
       Column(verticalArrangement = Arrangement.spacedBy(PathlySpacing.md)) {
+        // 「今ここ」で何が起きるかは、選ぶ前に読めるよう先頭に置く（選択肢と名前欄が並ぶので、下だとハーフで見えない）。
+        if (isHere) {
+          Text(
+            text = if (liveStopArrival != null) {
+              "いまの立ち寄り中の場所を選び直します（到着 ${DateFormatters.shortTime(liveStopArrival)} のまま）。"
+            } else {
+              "今から立ち寄り中にします。離れると立ち寄りとして残ります。"
+            },
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+          )
+        }
         when (origin) {
           // 既存の場所へ紐付ける。名前は編集しない（その場所のものを使う）。
           is ManualStopOrigin.ExistingPlace -> Text(
@@ -214,14 +265,15 @@ fun ManualStopSheet(
             color = MaterialTheme.colorScheme.onSurfaceVariant,
           )
 
-          // 「今ここ」は地点を指していないので、近くの施設から選ばせる。
-          ManualStopOrigin.CurrentLocation -> CandidatePicker(
+          // 「今ここ」は地点を指していないので、近くの登録済みの場所・施設・新しい場所から 1 つ選ばせる。
+          ManualStopOrigin.CurrentLocation -> HerePlacePicker(
+            nearbyPlaces = nearbyPlaces,
+            livePlaceId = livePlace?.placeId,
             candidates = candidates,
-            selected = selected,
-            onSelect = { selected = it },
-            name = name,
-            onNameChange = { name = it },
-            googleName = googleName,
+            choice = choice,
+            onChoose = { choice = it },
+            newPlaceName = newPlaceName,
+            onNewPlaceNameChange = { newPlaceName = it },
           )
 
           // POI・空き地点は施設が確定済み（または名前なし）なので候補は出さない。
@@ -239,23 +291,25 @@ fun ManualStopSheet(
           PlaceNameSearchField(
             onSearchPredictions = onSearchPredictions,
             onFetchPrediction = onFetchPrediction,
-            onPicked = { selected = it },
+            onPicked = { picked ->
+              if (isHere) {
+                // 検索で選んだ施設は候補の先頭に足して選んだ状態にする（そのまま始められる）。
+                candidates = listOf(picked) + (candidates?.filterNot { it.googlePlaceId == picked.googlePlaceId } ?: emptyList())
+                choice = HereChoice.Facility(picked)
+              } else {
+                // 空き地点: 施設が決まったものとして足す（座標は施設のもの）。
+                searchedFacility = picked
+              }
+            },
             heading = "地図に出ていない場所は名前で検索",
           )
         }
 
-        if (isHere) {
-          Text(
-            text = if (liveStopArrival != null) {
-              "いまの立ち寄り中の場所を選び直します（到着 ${DateFormatters.shortTime(liveStopArrival)} のまま）。"
-            } else {
-              "今から立ち寄り中にします。離れると立ち寄りとして残ります。"
-            },
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-          )
-        } else if (hasRange) {
-          StopRangeEditor(
+        // 「今ここ」は区間を選ばない（説明は先頭）。
+        when {
+          isHere -> Unit
+
+          hasRange -> StopRangeEditor(
             arrivalTime = arrival,
             departureTime = departure,
             arrivalIdx = arrivalIdx,
@@ -266,8 +320,8 @@ fun ManualStopSheet(
               departureIdx = e
             },
           )
-        } else {
-          Text(
+
+          else -> Text(
             text = "この地点付近（滞在時間は軌跡から推定）",
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -310,54 +364,131 @@ private fun UserNameField(
   }
 }
 
-/** 近くの施設候補から選ぶ（「今ここ」用）。選んだうえで自分の名前を付けることもできる。 */
+/** 「今ここ」のシートで選んでいるもの（どれか 1 つ。混ぜない）。 */
+internal sealed interface HereChoice {
+  data class Existing(val place: NearbyPlace) : HereChoice
+  data class Facility(val result: PlaceSearchResult) : HereChoice
+  data object New : HereChoice
+}
+
+/** 選んだものを立ち寄り中の場所にする。何も選んでいなければ新しい場所（名前は後で自動で付く）。 */
+internal fun HereChoice?.toLiveStopPlace(newPlaceName: String): LiveStopPlace = when (this) {
+  is HereChoice.Existing -> LiveStopPlace.Existing(place.placeId)
+  is HereChoice.Facility -> LiveStopPlace.Facility(result.googlePlaceId, result.name, result.latitude, result.longitude)
+  HereChoice.New, null -> LiveStopPlace.New(newPlaceName.trim().ifBlank { null })
+}
+
+/**
+ * 「今ここ」の場所を選ぶ: 近くの登録済みの場所（先頭）・近くの施設の候補・新しい場所（名前は任意）から 1 つ。
+ * 名前欄は新しい場所の行だけにあり、フォーカスした時点で新しい場所が選ばれる（施設・登録済みの場所に名前を足して黙って捨てられる道を作らない）。
+ */
 @Composable
-private fun CandidatePicker(
+private fun HerePlacePicker(
+  nearbyPlaces: List<NearbyPlace>,
+  livePlaceId: Uuid?,
   candidates: List<PlaceSearchResult>?,
-  selected: PlaceSearchResult?,
-  onSelect: (PlaceSearchResult) -> Unit,
-  name: String,
-  onNameChange: (String) -> Unit,
-  googleName: String?,
+  choice: HereChoice?,
+  onChoose: (HereChoice) -> Unit,
+  newPlaceName: String,
+  onNewPlaceNameChange: (String) -> Unit,
 ) {
   Text("場所", style = MaterialTheme.typography.labelLarge)
-  when (candidates) {
-    null -> Row(verticalAlignment = Alignment.CenterVertically) {
-      CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp)
-      Spacer(modifier = Modifier.width(PathlySpacing.sm))
-      Text("近くの候補を検索中…", style = MaterialTheme.typography.bodySmall)
+  Column(modifier = Modifier.selectableGroup()) {
+    nearbyPlaces.forEach { place ->
+      ChoiceRow(
+        selected = (choice as? HereChoice.Existing)?.place?.placeId == place.placeId,
+        title = place.name ?: "名前の無い場所",
+        subtitle = if (place.placeId == livePlaceId) "いまの場所" else "登録済み・${place.distanceMeters.roundToInt()}m",
+        onClick = { onChoose(HereChoice.Existing(place)) },
+      )
     }
+    if (nearbyPlaces.isNotEmpty()) {
+      Text(
+        "近くの施設",
+        style = MaterialTheme.typography.labelMedium,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        modifier = Modifier.padding(top = PathlySpacing.sm),
+      )
+    }
+    when (candidates) {
+      null -> Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(vertical = PathlySpacing.xs)) {
+        CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp)
+        Spacer(modifier = Modifier.width(PathlySpacing.sm))
+        Text("近くの候補を検索中…", style = MaterialTheme.typography.bodySmall)
+      }
 
-    else -> {
-      if (candidates.isEmpty()) {
-        Text(
-          text = "近くの候補は見つかりませんでした（名前を入力するか、名前を付けずに足せます）。",
-          style = MaterialTheme.typography.bodySmall,
-          color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
-      } else {
+      else -> {
+        if (candidates.isEmpty()) {
+          Text(
+            text = "近くの施設は見つかりませんでした。",
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+          )
+        }
         candidates.forEach { poi ->
-          Row(
-            modifier = Modifier
-              .fillMaxWidth()
-              .clickable { onSelect(poi) },
-            verticalAlignment = Alignment.CenterVertically,
-          ) {
-            RadioButton(
-              selected = selected?.googlePlaceId == poi.googlePlaceId,
-              onClick = { onSelect(poi) },
-            )
-            Column(modifier = Modifier.padding(start = PathlySpacing.xs)) {
-              Text(poi.name ?: "（名称不明）", style = MaterialTheme.typography.bodyMedium)
-              poi.category?.let {
-                Text(it.label, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-              }
-            }
-          }
+          ChoiceRow(
+            selected = (choice as? HereChoice.Facility)?.result?.googlePlaceId == poi.googlePlaceId,
+            title = poi.name ?: "（名称不明）",
+            subtitle = poi.category?.label,
+            onClick = { onChoose(HereChoice.Facility(poi)) },
+          )
         }
       }
-      Spacer(modifier = Modifier.height(PathlySpacing.xs))
-      UserNameField(name = name, onNameChange = onNameChange, googleName = googleName)
+    }
+    Row(
+      modifier = Modifier
+        .fillMaxWidth()
+        .heightIn(min = CHOICE_ROW_MIN_HEIGHT)
+        .selectable(selected = choice == HereChoice.New, role = Role.RadioButton, onClick = { onChoose(HereChoice.New) }),
+      verticalAlignment = Alignment.CenterVertically,
+    ) {
+      RadioButton(selected = choice == HereChoice.New, onClick = null)
+      Text("新しい場所", style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(start = PathlySpacing.xs))
+    }
+    OutlinedTextField(
+      value = newPlaceName,
+      onValueChange = onNewPlaceNameChange,
+      label = { Text("新しい場所の名前（任意）") },
+      singleLine = true,
+      // 字下げは行の名前の始まり（ラジオの幅＋間）にそろえ、新しい場所の行の名前欄だと分かるようにする。
+      // 名前を付けようとした時点で新しい場所を作るつもりだと分かるので、打つ前のフォーカスで選ぶ。
+      modifier = Modifier
+        .fillMaxWidth()
+        .padding(start = CHOICE_RADIO_SIZE + PathlySpacing.xs)
+        .onFocusChanged { if (it.isFocused) onChoose(HereChoice.New) },
+    )
+  }
+}
+
+/**
+ * 畳んだシートの戻すボタンの文言。地図を広く見ながら選べるようシートは畳めるが、戻す手段が無いと
+ * 見えないシートが開いたまま残って操作を見失うので、畳んだら必ずこのボタンを出す。
+ */
+internal const val MANUAL_STOP_RESTORE_LABEL = "▲ 立ち寄りの入力に戻る"
+
+/** 選ぶ行の押せる高さ（Material の最小のタッチ領域）。ラジオ自体は押さず行で選ぶので、行にこの高さを持たせる。 */
+private val CHOICE_ROW_MIN_HEIGHT = 48.dp
+
+/** ラジオの大きさ（`RadioButton` に onClick を渡さないときの大きさ）。名前欄の字下げに使う。 */
+private val CHOICE_RADIO_SIZE = 20.dp
+
+/** ラジオで 1 つ選ぶ行（名前と、その下に薄字の補足）。 */
+@Composable
+private fun ChoiceRow(selected: Boolean, title: String, subtitle: String?, onClick: () -> Unit) {
+  Row(
+    modifier = Modifier
+      .fillMaxWidth()
+      .heightIn(min = CHOICE_ROW_MIN_HEIGHT)
+      .selectable(selected = selected, role = Role.RadioButton, onClick = onClick)
+      .padding(vertical = PathlySpacing.xs),
+    verticalAlignment = Alignment.CenterVertically,
+  ) {
+    RadioButton(selected = selected, onClick = null)
+    Column(modifier = Modifier.padding(start = PathlySpacing.xs)) {
+      Text(title, style = MaterialTheme.typography.bodyMedium)
+      subtitle?.let {
+        Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+      }
     }
   }
 }

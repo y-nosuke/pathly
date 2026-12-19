@@ -23,6 +23,7 @@ import com.pathly.domain.place.StopFact
 import com.pathly.domain.place.Wish
 import com.pathly.domain.place.WishFulfillment
 import com.pathly.domain.place.WishFulfillmentSource
+import com.pathly.domain.query.NearbyPlace
 import com.pathly.domain.query.PlaceAllocationQueries
 import com.pathly.domain.query.PlaceStopsQueries
 import com.pathly.domain.shared.Coordinate
@@ -279,6 +280,13 @@ class RoomPlaceAllocationQueries @Inject constructor(private val dao: PlaceAggre
     return dao.anchorsInBounds(bounds.minLatitude, bounds.maxLatitude, bounds.minLongitude, bounds.maxLongitude)
       .firstOrNull { Geo.distanceMeters(it.latitude, it.longitude, center.latitude, center.longitude) <= radiusMeters }
       ?.let { PlaceId(it.id) }
+  }
+
+  override suspend fun loadPlacesWithin(center: Coordinate, radiusMeters: Double): List<NearbyPlace> {
+    val bounds = Geo.boundsAround(center.latitude, center.longitude, radiusMeters)
+    return dao.namedAnchorsInBounds(bounds.minLatitude, bounds.maxLatitude, bounds.minLongitude, bounds.maxLongitude)
+      .map { NearbyPlace(it.id, it.name, Geo.distanceMeters(it.latitude, it.longitude, center.latitude, center.longitude)) }
+      .filter { it.distanceMeters <= radiusMeters }
   }
 
   override suspend fun loadPlaceHolding(googlePlaceId: String): PlaceId? = dao.placeIdHolding(googlePlaceId)?.let(::PlaceId)

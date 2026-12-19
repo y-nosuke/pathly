@@ -186,6 +186,7 @@ class Recording(
    * すでに立ち寄り中（検出・手で始めたもののどちらでも）なら、到着はそのままに場所だけ選び直す。やめた立ち寄り中は引き継がない。
    *
    * @param createdPlace [placeId] の場所を、この立ち寄り中のために新しく作ったか（選び直す・やめるときに片付ける）。
+   *   手で始めた立ち寄り中で同じ場所を選び直したときは、前の印を引き継ぐ（このために作った場所を、選び直しただけで片付け漏らさない）。
    */
   fun startStay(placeId: PlaceId, createdPlace: Boolean, anchor: Coordinate, pressedAt: Instant) {
     val manual = manualStay?.takeUnless { it.dismissed }
@@ -205,7 +206,7 @@ class Recording(
       arrival = arrival,
       anchor = manual?.anchor ?: anchor,
       lastInside = maxOf(manual?.lastInside ?: arrival, pressedAt),
-      createdPlace = createdPlace,
+      createdPlace = if (manual?.placeId == placeId) manual.createdPlace || createdPlace else createdPlace,
       outsideSince = null,
       note = manual?.note,
       dismissed = false,
