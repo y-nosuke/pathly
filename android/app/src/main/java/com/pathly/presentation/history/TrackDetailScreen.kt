@@ -113,8 +113,16 @@ fun TrackDetailScreen(
   val canPick = track.points.size >= 2
   val showAddStopToolbar = normalMode && !state.selectionMode && sheets.list.detent != SheetDetent.FULL && (canPick || track.isActive)
 
-  // 地図のカメラ。上のバーの「このエリアで探す」が、映っている範囲と中心を読む。
+  // 地図のカメラ。場所を選ぶシートの「このエリアで探す」が、映っている範囲と中心を読む。
   val cameraPositionState = rememberCameraPositionState()
+  val searchPickerArea: () -> Unit = {
+    val picker = state.placePicker
+    val area = cameraPositionState.projection?.visibleRegion?.latLngBounds?.toGeoBounds()
+    if (picker != null && area != null) {
+      val center = cameraPositionState.position.target
+      picker.searchArea(area, Coordinate(center.latitude, center.longitude))
+    }
+  }
 
   Box(modifier = modifier.fillMaxSize()) {
     // ---- 地図（全面／edge-to-edge。シートは地図の上に重ねる）----
@@ -159,15 +167,6 @@ fun TrackDetailScreen(
       onReanalyze = reanalysis.onStart,
       onToggleTuning = { state.tuningMode = !state.tuningMode },
       onOpenDebugInfo = { state.debugInfoOpen = true },
-      // 場所を選ぶシートの間に地図を指で動かしたら「このエリアで探す」（映っている範囲・地図の中心で引き直す）。
-      onSearchArea = state.placePicker?.takeIf { it.canSearchArea }?.let { picker ->
-        {
-          cameraPositionState.projection?.visibleRegion?.latLngBounds?.toGeoBounds()?.let { area ->
-            val center = cameraPositionState.position.target
-            picker.searchArea(area, Coordinate(center.latitude, center.longitude))
-          }
-        }
-      },
       modifier = Modifier.align(Alignment.TopCenter),
     )
 
@@ -232,6 +231,7 @@ fun TrackDetailScreen(
       manualStop = manualStop,
       infoWindow = infoWindow,
       liveStop = currentStop,
+      onSearchPickerArea = searchPickerArea,
     )
 
     // スナックバー（最前面）。シート/オーバーレイの上に出す。

@@ -133,18 +133,13 @@ class StopPlacePickerStateTest {
   }
 
   @Test
-  fun searchThisArea_appearsAfterMovingTheMap_andReplacesTheListButKeepsTheCurrentAndChosen() {
+  fun searchThisArea_replacesTheListButKeepsTheCurrentAndChosen() {
     val state = opened(current).apply {
       onNearbyPlacesLoaded(listOf(luup))
       onFacilitiesLoaded(listOf(cafe))
     }
-    assertFalse(state.canSearchArea)
-    state.onMapMovedByGesture()
-    assertTrue(state.canSearchArea)
-
     val area = GeoBounds(35.008, 138.99, 35.011, 139.01)
     state.searchArea(area, Coordinate(35.009, 139.0))
-    assertFalse(state.canSearchArea)
     assertNull("引き直している間は施設を読込中にする", state.facilities)
 
     val far = place(uuid(6), "遠くの店", lat = 35.009)
@@ -161,7 +156,6 @@ class StopPlacePickerStateTest {
   @Test
   fun searchThisArea_beforeTheFirstLoadsArrive_isNotOverwrittenByThem() {
     val state = opened(current)
-    state.onMapMovedByGesture()
     state.searchArea(GeoBounds(35.008, 138.99, 35.011, 139.01), Coordinate(35.009, 139.0))
     val far = place(uuid(6), "遠くの店", lat = 35.009)
     val farFacility = PlaceSearchResult("g-far", "遠くの施設", null, null, 35.009, 139.0)

@@ -15,6 +15,7 @@ import com.pathly.testing.uuid
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -138,5 +139,6 @@ class LiveStopUseCaseTest {
 
     assertEquals(pointed, places[places.created()]?.anchor)
     assertEquals(PlaceId(places.created()), stay.placeId)
+    assertNotNull("自分で空き地点を指したので、近くの施設へ自動で紐付けない", places[places.created()]?.resolution)
   }
 }

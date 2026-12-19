@@ -21,6 +21,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
@@ -32,6 +33,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.platform.testTag
@@ -101,6 +103,10 @@ class FloatingSheetState internal constructor(
   /** 現在の段。地図の下パディングなど、確定値で判断したいときに読む。 */
   var detent: SheetDetent by mutableStateOf(initialDetent)
     private set
+
+  /** 畳んだときに出している帯（[FloatingSheet] の folded）の高さ。右下の操作をその上に置く（無ければ戻すボタンの高さ）。 */
+  var foldedHeight: Dp? by mutableStateOf(null)
+    internal set
 
   /**
    * 現在の高さ（px）。**シートの内側で読むこと**。外側で読むと、ドラッグやアニメの
@@ -225,6 +231,7 @@ fun FloatingSheetState.heightOf(detent: SheetDetent): Dp {
  * 呼び出し側の Box で `.align(Alignment.BottomCenter)` して使う。
  *
  * [restoreLabel] を渡すと、畳みきった（[SheetDetent.HIDDEN]）ときに戻すためのボタンを出す。
+ * [folded] を渡すと、戻すボタンの代わりにそれを出す（畳んだまま確定できる小さな帯など。戻す手段は [folded] が持つ）。
  * 畳めるシートは戻す手段が無いと操作を見失うので、[FloatingSheetState.allowHidden] が
  * true のシートでは基本的に指定する。つまみの行の右端の「畳む」ボタンも、戻すボタンがあるときだけ出す。
  */
@@ -235,6 +242,7 @@ fun FloatingSheet(
   restoreLabel: String? = null,
   // ハーフを一時的に上げているとき、下へ引く・▼ で戻す先（畳む代わりに、まずこの高さへ縮める）。
   lowerTo: SheetLowerTo? = null,
+  folded: (@Composable () -> Unit)? = null,
   content: @Composable ColumnScope.() -> Unit,
 ) {
   val density = LocalDensity.current
@@ -242,7 +250,11 @@ fun FloatingSheet(
   // 高さの読み取りはここ（シートの内側）だけに閉じ込める。
   val heightPx = state.currentHeightPx()
   Column(modifier = modifier, horizontalAlignment = Alignment.CenterHorizontally) {
-    if (restoreLabel != null && state.detent == SheetDetent.HIDDEN) {
+    if (folded != null && state.detent == SheetDetent.HIDDEN) {
+      Box(modifier = Modifier.onSizeChanged { state.foldedHeight = with(density) { it.height.toDp() } }) { folded() }
+      // 帯が消えたら（戻した・閉じた）高さも忘れる（同じ状態を帯の無いシートが使っても、操作が浮いたままにならないように）。
+      DisposableEffect(state) { onDispose { state.foldedHeight = null } }
+    } else if (restoreLabel != null && state.detent == SheetDetent.HIDDEN) {
       Surface(
         onClick = { state.settleTo(SheetDetent.PEEK) },
         shape = PathlyShapes.pill,

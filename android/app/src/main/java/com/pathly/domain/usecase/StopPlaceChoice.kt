@@ -1,6 +1,7 @@
 package com.pathly.domain.usecase
 
 import com.pathly.domain.shared.Coordinate
+import com.pathly.domain.shared.PlaceName
 import kotlin.uuid.Uuid
 
 /**
@@ -18,5 +19,11 @@ sealed interface StopPlaceChoice {
    * 新しい場所（名前は任意）。近くに場所があっても寄せない。作る地点は [at]（地図の空き地点を指したとき）、無ければ
    * 立ち寄りの地点（「今ここ」なら押した地点、選び直しなら前の場所の地点）。
    */
-  data class New(val name: String?, val at: Coordinate? = null) : StopPlaceChoice
+  data class New(val name: String?, val at: Coordinate? = null) : StopPlaceChoice {
+    /**
+     * 自分で決めた新しい場所か（名前を入れた・地図の空き地点を指した）。そうなら、確定したあとに近くの施設へ自動で
+     * 紐付けない（未命名なら未命名のまま。「地図で指して足す」と同じ）。何も選ばずに確定したときだけ、検出の立ち寄りと同じく紐付ける。
+     */
+    val decidedByUser: Boolean get() = PlaceName.of(name) != null || at != null
+  }
 }

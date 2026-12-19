@@ -3,11 +3,15 @@ package com.pathly.presentation.stops
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotSelected
 import androidx.compose.ui.test.assertIsSelected
+import androidx.compose.ui.test.hasAnyAncestor
+import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isSelectable
 import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextInput
@@ -47,6 +51,9 @@ class StopPlacePickerSheetTest {
     override suspend fun stopPlacesInArea(area: GeoBounds, center: Coordinate, origin: Coordinate) = inArea
   }
 
+  /** 畳んだときの帯の中の [text]（畳んだシートの中身も木には残るので、帯の中に絞る）。 */
+  private fun inFoldedBar(text: String) = hasText(text) and hasAnyAncestor(hasTestTag(STOP_PLACE_FOLDED_BAR_TAG))
+
   private fun setSheet(
     nearby: List<NearbyPlace>,
     onConfirm: (StopPlaceChoice) -> Unit,
@@ -55,6 +62,8 @@ class StopPlacePickerSheetTest {
     state: StopPlacePickerState = StopPlacePickerState(origin),
     facilities: (Double, Double) -> List<PlaceSearchResult> = { _, _ -> listOf(facility) },
     inArea: List<NearbyPlace> = emptyList(),
+    // 「このエリアで探す」を押したときに地図に映っている範囲と中心（画面がカメラから読むもの）。
+    mapArea: Pair<GeoBounds, Coordinate>? = null,
   ): StopPlacePickerState {
     composeTestRule.setContent {
       PathlyAndroidTheme {
@@ -66,6 +75,7 @@ class StopPlacePickerSheetTest {
           onFetchFacilities = { lat, lng -> facilities(lat, lng) },
           onConfirm = { choice, _ -> onConfirm(choice) },
           onCancel = {},
+          onSearchArea = { mapArea?.let { (area, center) -> state.searchArea(area, center) } },
           sheetState = rememberFloatingSheetState(peekFraction = 0.9f),
         )
       }
@@ -90,16 +100,36 @@ class StopPlacePickerSheetTest {
   }
 
   @Test
-  fun foldedSheet_showsRestoreButton_andComesBack() {
+  fun foldedSheet_showsTheChoiceAndConfirm_andComesBack() {
     setSheet(listOf(nearbyShop), onConfirm = {})
 
-    // 地図を広く見るために畳める。畳んだら戻すボタンを出し、見えないシートが開いたまま残らないようにする。
+    // 地図を広く見るために畳める。畳んだら、選んでいる場所・戻す・確定だけの帯にする。
     composeTestRule.onNodeWithContentDescription("シートを畳む").performClick()
-    composeTestRule.onNodeWithText(MANUAL_STOP_RESTORE_LABEL).assertIsDisplayed().performClick()
+    composeTestRule.onNodeWithTag(STOP_PLACE_FOLDED_BAR_TAG).assertIsDisplayed()
+    composeTestRule.onNode(inFoldedBar("選んでいる場所")).assertIsDisplayed()
+    composeTestRule.onNode(inFoldedBar("スタバ 渋谷店")).assertIsDisplayed()
+    composeTestRule.onNode(inFoldedBar(STOP_PLACE_RESTORE_LABEL)).performClick()
     composeTestRule.waitUntil(timeoutMillis = 5_000) {
-      composeTestRule.onAllNodesWithText(MANUAL_STOP_RESTORE_LABEL).fetchSemanticsNodes().isEmpty()
+      composeTestRule.onAllNodesWithTag(STOP_PLACE_FOLDED_BAR_TAG).fetchSemanticsNodes().isEmpty()
     }
-    composeTestRule.onNodeWithText("スタバ 渋谷店").assertIsDisplayed()
+    composeTestRule.onNodeWithText("登録済み・12m").assertIsDisplayed()
+  }
+
+  @Test
+  fun foldedSheet_pickOnTheMap_thenConfirmWithoutOpeningTheSheet() {
+    var started: StopPlaceChoice? = null
+    val state = setSheet(listOf(nearbyShop), onConfirm = { started = it })
+    composeTestRule.onNodeWithContentDescription("シートを畳む").performClick()
+
+    // 畳んだまま地図の施設をタップして選び直し、帯の確定でそのまま立ち寄り中にする。
+    composeTestRule.runOnIdle {
+      state.pickOnMap(ManualStopTarget(35.7, 139.7, ManualStopOrigin.Poi("テスト動物園", "gp-zoo")))
+    }
+    composeTestRule.onNodeWithTag(STOP_PLACE_FOLDED_BAR_TAG).assertIsDisplayed()
+    composeTestRule.onNode(inFoldedBar("テスト動物園")).assertIsDisplayed()
+    composeTestRule.onNode(inFoldedBar("立ち寄り中にする")).performClick()
+
+    assertEquals(StopPlaceChoice.Facility("gp-zoo", "テスト動物園", 35.7, 139.7), started)
   }
 
   @Test
@@ -205,9 +235,11 @@ class StopPlacePickerSheetTest {
       onConfirm = {},
       facilities = { lat, _ -> if (lat > 35.005) listOf(farFacility) else listOf(facility) },
       inArea = listOf(far),
+      mapArea = GeoBounds(35.008, 138.99, 35.011, 139.01) to Coordinate(35.009, 139.0),
     )
 
-    composeTestRule.runOnIdle { state.searchArea(GeoBounds(35.008, 138.99, 35.011, 139.01), Coordinate(35.009, 139.0)) }
+    // 「このエリアで探す」は一覧の見出しの右にいつも出ている（地図を動かす前から）。
+    composeTestRule.onNodeWithText(SEARCH_THIS_AREA_LABEL).assertIsDisplayed().performClick()
     composeTestRule.waitUntil(timeoutMillis = 5_000) { state.areaRequest == null && state.facilities != null }
 
     composeTestRule.onNodeWithText("遠くの店").assertIsDisplayed()

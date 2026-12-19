@@ -183,7 +183,7 @@ class StopEditUseCaseTest {
   }
 
   @Test
-  fun reassign_toANewPlaceAtThePointedSpot_isNotJoinedToNearbyPlaces_andGetsItsNameLater() = runTest {
+  fun reassign_toANewPlaceAtThePointedSpot_isNotJoinedToNearbyPlaces_norLinkedToAFacilityLater() = runTest {
     tracks.put(testTrack(stops = listOf(testStop(uuid(1), uuid(10), arrivalMin = 90))))
     places.put(testPlace(uuid(10)))
     val pointed = Coordinate(35.0005, 139.0005)
@@ -195,8 +195,8 @@ class StopEditUseCaseTest {
     val created = checkNotNull(places[places.created()])
     assertEquals(PlaceId(places.created()), tracks.loadStopsOf(uuid(1)).single().placeId)
     assertEquals(pointed, created.anchor)
-    // 名前が無いので、検出の立ち寄りと同じく後で自動で名前を引く（解決の記録を付けない）。
-    assertNull(created.resolution)
+    // 自分で空き地点を指したので、名前が無くても近くの施設へ自動で紐付けない（解決の記録を付ける）。
+    assertNotNull(created.resolution)
   }
 
   // ---- 期間・メモ ----

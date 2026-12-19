@@ -139,6 +139,8 @@ internal fun ManualStopHost(
   infoWindow: MapInfoWindowState? = null,
   sheetState: FloatingSheetState? = null,
   liveStop: StopView? = null,
+  // 場所を選ぶシートの「このエリアで探す」（地図に映っている範囲で引き直す。カメラは画面が持つ）。
+  onSearchPickerArea: () -> Unit = {},
 ) {
   target?.let { t ->
     infoWindow?.let { CloseInfoWindowWithSheet(it) }
@@ -167,6 +169,7 @@ internal fun ManualStopHost(
           onAdded()
         },
         onCancel = onCancel,
+        onSearchArea = onSearchPickerArea,
         modifier = modifier,
         sheetState = sheet,
       )

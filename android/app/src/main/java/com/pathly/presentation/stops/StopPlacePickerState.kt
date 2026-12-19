@@ -50,10 +50,6 @@ class StopPlacePickerState(val origin: Coordinate) {
   var placesLoaded by mutableStateOf(false)
     private set
 
-  /** 地図を指で動かしたあと（「このエリアで探す」を出す）。押すか、もう一度開くまで出し続ける。 */
-  var canSearchArea by mutableStateOf(false)
-    private set
-
   /** 「このエリアで探す」の頼み（シートが引く）。 */
   var areaRequest by mutableStateOf<AreaRequest?>(null)
     private set
@@ -201,14 +197,8 @@ class StopPlacePickerState(val origin: Coordinate) {
     nearbyPrompt = null
   }
 
-  /** 地図を指で動かした。 */
-  fun onMapMovedByGesture() {
-    canSearchArea = true
-  }
-
   /** 「このエリアで探す」を押した（[area] は地図に映っている範囲、[center] は地図の中心）。 */
   fun searchArea(area: GeoBounds, center: Coordinate) {
-    canSearchArea = false
     areaSearched = true
     areaRequest = AreaRequest(area, center)
     fetchedFacilities = null

@@ -77,7 +77,7 @@ class LiveStopUseCase @Inject constructor(
             facility = null,
             name = placeName,
             newPlace = true,
-            markResolved = placeName != null,
+            markResolved = place.decidedByUser,
           )
         }
       }

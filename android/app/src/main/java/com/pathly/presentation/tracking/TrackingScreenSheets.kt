@@ -216,5 +216,6 @@ internal fun BoxScope.TrackingScreenManualStopSheet(
     infoWindow = screen.infoWindow,
     sheetState = screen.manualSheetState,
     liveStop = liveStop,
+    onSearchPickerArea = screen::searchPickerArea,
   )
 }

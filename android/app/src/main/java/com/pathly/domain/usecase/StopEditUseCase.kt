@@ -96,7 +96,7 @@ class StopEditUseCase @Inject constructor(
         is StopPlaceChoice.New -> {
           val anchor = choice.at ?: checkNotNull(load(places, stop.placeId)) { "立ち寄りの場所 ${stop.placeId.value} が無い" }.anchor
           val name = PlaceName.of(choice.name)
-          allocation.forUser(this, anchor, facility = null, name, newPlace = true, markResolved = name != null)
+          allocation.forUser(this, anchor, facility = null, name, newPlace = true, markResolved = choice.decidedByUser)
         }
       }.placeId
       val oldPlaceId = track.reassignStop(StopId(stopId), newPlaceId) ?: return@run

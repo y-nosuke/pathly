@@ -1,10 +1,8 @@
 package com.pathly.presentation.tracking
 
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
@@ -15,7 +13,6 @@ import com.google.android.gms.maps.model.LatLng
 import com.pathly.domain.place.PlaceSearchResult
 import com.pathly.presentation.common.toLatLngBounds
 import com.pathly.presentation.places.PlaceSheetTarget
-import com.pathly.presentation.stops.SearchThisAreaButton
 import com.pathly.ui.theme.PathlySpacing
 
 /**
@@ -50,7 +47,6 @@ internal fun BoxScope.TrackingScreenTopArea(
   onOpenBatterySettings: () -> Unit,
   onOpenLocationSettings: () -> Unit,
   regionChips: @Composable () -> Unit,
-  onSearchArea: (() -> Unit)? = null,
 ) {
   if (screen.mapSearchOpen) return
   val show by mapPlaces.show.collectAsStateWithLifecycle()
@@ -77,12 +73,6 @@ internal fun BoxScope.TrackingScreenTopArea(
     ) {
       if (recording.isTracking) RecordingStatusPill(startTime = recording.currentTrack?.startTime)
       if (screen.isLocating) LocatingPill()
-    }
-    // 場所を選ぶシートの間に地図を指で動かしたら、ピルの下の真ん中に「このエリアで探す」（ピル・チップと重ねない）。
-    onSearchArea?.let { onClick ->
-      Box(modifier = Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
-        SearchThisAreaButton(onClick = onClick)
-      }
     }
     regionChips()
     TrackingNotices(

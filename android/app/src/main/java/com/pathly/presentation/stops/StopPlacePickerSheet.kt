@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -16,6 +17,7 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.RadioButton
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -24,7 +26,9 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.pathly.domain.gateway.PlacePrediction
 import com.pathly.domain.place.PlaceSearchResult
@@ -36,9 +40,12 @@ import com.pathly.presentation.common.FloatingSheetState
 import com.pathly.presentation.common.NearbyConfirmPurpose
 import com.pathly.presentation.common.NearbyPlaceConfirmDialog
 import com.pathly.presentation.common.PlaceNameSearchField
+import com.pathly.presentation.common.SheetDetent
 import com.pathly.presentation.common.SheetFormLayout
 import com.pathly.presentation.common.SheetHeader
 import com.pathly.presentation.common.formatKm
+import com.pathly.ui.theme.PathlyElevation
+import com.pathly.ui.theme.PathlyShapes
 import com.pathly.ui.theme.PathlySpacing
 import com.pathly.util.DateFormatters
 import kotlinx.coroutines.launch
@@ -77,6 +84,7 @@ internal fun StopPlacePickerSheet(
   onFetchFacilities: suspend (Double, Double) -> List<PlaceSearchResult>,
   onConfirm: (choice: StopPlaceChoice, openedAt: Date) -> Unit,
   onCancel: () -> Unit,
+  onSearchArea: () -> Unit,
   sheetState: FloatingSheetState,
   modifier: Modifier = Modifier,
   onSearchPredictions: (suspend (String) -> List<PlacePrediction>)? = null,
@@ -85,23 +93,26 @@ internal fun StopPlacePickerSheet(
   val openedAt = remember(state) { Date() }
   StopPlacePickerLoads(state, current, manualStop, onFetchFacilities)
 
-  FloatingSheet(state = sheetState, modifier = modifier, restoreLabel = MANUAL_STOP_RESTORE_LABEL) {
+  val confirmLabel = when (purpose) {
+    StopPlacePickPurpose.StartHere -> "立ち寄り中にする"
+    is StopPlacePickPurpose.ReassignLive -> "この場所にする"
+    StopPlacePickPurpose.ReassignStop -> "この場所に直す"
+  }
+  val actions: @Composable () -> Unit = {
+    TextButton(onClick = onCancel) { Text("やめる") }
+    // 近くの場所を引き終えるまでは確定できない（既定が決まる前に押して、黙って新しい場所にしないため）。
+    Button(enabled = state.placesLoaded, onClick = { onConfirm(state.toStopPlaceChoice(), openedAt) }) { Text(confirmLabel) }
+  }
+
+  FloatingSheet(
+    state = sheetState,
+    modifier = modifier,
+    restoreLabel = MANUAL_STOP_RESTORE_LABEL,
+    // 畳んで地図を広く使ったまま、地図のタップで選んでそのまま確定できるよう、選んでいる場所と確定のボタンだけの帯にする。
+    folded = { StopPlacePickerFoldedBar(state, onRestore = { sheetState.settleTo(SheetDetent.PEEK) }, actions = actions) },
+  ) {
     SheetHeader(title = if (purpose == StopPlacePickPurpose.StartHere) ADD_HERE_NAME else "場所を選び直す")
-    SheetFormLayout(
-      actions = {
-        TextButton(onClick = onCancel) { Text("やめる") }
-        // 近くの場所を引き終えるまでは確定できない（既定が決まる前に押して、黙って新しい場所にしないため）。
-        Button(enabled = state.placesLoaded, onClick = { onConfirm(state.toStopPlaceChoice(), openedAt) }) {
-          Text(
-            when (purpose) {
-              StopPlacePickPurpose.StartHere -> "立ち寄り中にする"
-              is StopPlacePickPurpose.ReassignLive -> "この場所にする"
-              StopPlacePickPurpose.ReassignStop -> "この場所に直す"
-            },
-          )
-        }
-      },
-    ) {
+    SheetFormLayout(actions = { actions() }) {
       Column(verticalArrangement = Arrangement.spacedBy(PathlySpacing.md)) {
         // 何が起きるかは、選ぶ前に読めるよう先頭に置く（選択肢と名前欄が並ぶので、下だとハーフで見えない）。
         Text(
@@ -113,7 +124,7 @@ internal fun StopPlacePickerSheet(
           style = MaterialTheme.typography.bodySmall,
           color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
-        StopPlaceChoices(state)
+        StopPlaceChoices(state, onSearchArea)
         if (onSearchPredictions != null && onFetchPrediction != null) {
           PlaceNameSearchField(
             onSearchPredictions = onSearchPredictions,
@@ -172,6 +183,45 @@ private fun StopPlacePickerLoads(
   }
 }
 
+/**
+ * 畳んだときの帯: 選んでいる場所・シートを戻す・確定（→ docs/specs/stops.md の「場所を選ぶシート」）。
+ * 地図を広く使ったまま、地図のタップで選び直して、そのまま確定できる。
+ */
+@Composable
+private fun StopPlacePickerFoldedBar(state: StopPlacePickerState, onRestore: () -> Unit, actions: @Composable () -> Unit) {
+  Surface(
+    modifier = Modifier.fillMaxWidth().testTag(STOP_PLACE_FOLDED_BAR_TAG),
+    shape = PathlyShapes.sheetTop,
+    color = MaterialTheme.colorScheme.surface,
+    shadowElevation = PathlyElevation.sheet,
+  ) {
+    Column(
+      modifier = Modifier
+        .navigationBarsPadding()
+        .padding(horizontal = PathlySpacing.lg, vertical = PathlySpacing.sm),
+    ) {
+      Row(verticalAlignment = Alignment.CenterVertically) {
+        Column(modifier = Modifier.weight(1f)) {
+          Text("選んでいる場所", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+          Text(state.choiceLabel(), style = MaterialTheme.typography.bodyLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
+        TextButton(onClick = onRestore) { Text(STOP_PLACE_RESTORE_LABEL) }
+      }
+      Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) { actions() }
+    }
+  }
+}
+
+/** 選んでいる場所の名前（畳んだときの帯）。何も選んでいなければ新しい場所（確定するとそうなる → [StopPlacePickerState.toStopPlaceChoice]）。 */
+private fun StopPlacePickerState.choiceLabel(): String = when (val c = choice) {
+  is PlaceChoice.Existing -> c.place.name ?: "名前の無い場所"
+  is PlaceChoice.Facility -> c.result.name ?: "（名称不明）"
+  PlaceChoice.New, null -> newPlaceName.trim().ifEmpty { "新しい場所" } + if (newPlaceAt != null) "（地図で指した地点）" else ""
+}
+
+internal const val STOP_PLACE_FOLDED_BAR_TAG = "stopPlaceFoldedBar"
+internal const val STOP_PLACE_RESTORE_LABEL = "▲ 一覧を出す"
+
 /** 施設の候補（ネット）。引けなければ空にする（読み込み中のまま止まらないように。新しい場所・登録済みの場所は選べる）。 */
 private suspend fun fetchFacilitiesOrEmpty(
   onFetchFacilities: suspend (Double, Double) -> List<PlaceSearchResult>,
@@ -189,9 +239,13 @@ private suspend fun fetchFacilitiesOrEmpty(
  * 名前欄は新しい場所の行だけにあり、フォーカスした時点で新しい場所が選ばれる（施設・登録済みの場所に名前を足して黙って捨てられる道を作らない）。
  */
 @Composable
-private fun StopPlaceChoices(state: StopPlacePickerState) {
+private fun StopPlaceChoices(state: StopPlacePickerState, onSearchArea: () -> Unit) {
   val choice = state.choice
-  Text("場所", style = MaterialTheme.typography.labelLarge)
+  Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+    Text("場所", style = MaterialTheme.typography.labelLarge, modifier = Modifier.weight(1f))
+    // 地図を動かして、映っている範囲で候補を引き直す（説明と一覧のそばに置く。地図の上には出さない）。
+    SearchThisAreaButton(onClick = onSearchArea, enabled = state.areaRequest == null)
+  }
   Column(modifier = Modifier.selectableGroup()) {
     state.places.forEach { place ->
       ChoiceRow(

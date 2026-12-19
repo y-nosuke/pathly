@@ -12,7 +12,7 @@ import com.pathly.domain.settings.MapPlaceFilter
 import com.pathly.presentation.common.FloatingSheetState
 import com.pathly.presentation.common.MapTopBarInset
 import com.pathly.presentation.common.displayName
-import com.pathly.presentation.common.heightOf
+import com.pathly.presentation.common.mapContentInset
 import com.pathly.presentation.common.mapControlsInset
 import com.pathly.presentation.common.mapPaddingAboveFloatingToolbar
 import com.pathly.presentation.common.toLatLngBounds
@@ -99,7 +99,7 @@ internal fun TrackingScreenMap(
     // 立ち寄りを足す浮かぶツールバーが出ている間は、Google のロゴがその上に来るよう空ける。
     contentPadding = PaddingValues(
       top = MapTopBarInset,
-      bottom = activeSheet?.let { if (showAddStopToolbar) it.mapPaddingAboveFloatingToolbar() else it.heightOf(it.detent) } ?: 0.dp,
+      bottom = activeSheet?.let { if (showAddStopToolbar) it.mapPaddingAboveFloatingToolbar() else it.mapContentInset() } ?: 0.dp,
     ),
     // 右下の現在地ボタンはシートの上端に沿わせる。畳んだシートは戻すボタンの上。
     controlsBottomInset = activeSheet?.mapControlsInset() ?: 0.dp,

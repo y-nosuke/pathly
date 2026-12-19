@@ -89,7 +89,7 @@
 | **紐付け**（Google 施設）    | link                        | 既存の場所を、選んだ Google 施設に結びつける（施設情報・座標を採用）                                                                                             | `linkPlaceToGoogle`                                                                   |
 | **付け替え**（この訪問だけ） | reassign                    | 誤検知の立ち寄りを、この訪問だけ別の場所へ移す（[ADR-0007](../adr/0007-reassign-stop-this-visit-only.md)）                                                       | `StopEditUseCase.reassign` / `Track.reassignStop`                                     |
 | **場所を選ぶシート**         | stop place picker           | 「今ここを立ち寄り」・「場所を選び直す」で、登録済みの場所・施設・新しい場所のどれか 1 つを、一覧か地図のタップで選ぶシート（[stops.md](stops.md)）              | `StopPlacePickerSheet` / `StopPlacePickerState` / `StopPlaceChoice`                   |
-| 　└ このエリアで探す         | search this area            | シートが出ている間に地図を動かすと出る。地図の中心のまわりで候補を引き直す                                                                                       | `StopPlaceCandidatesUseCase.inArea` / `SearchThisAreaButton`                          |
+| 　└ このエリアで探す         | search this area            | 場所を選ぶシートの見出しの右のボタン。地図に映っている範囲・地図の中心のまわりで候補を引き直す                                                                   | `StopPlaceCandidatesUseCase.inArea` / `SearchThisAreaButton`                          |
 | **記録なしで行った**         | unrecorded visit            | 記録を取っていないときに行った行きたいを、場所の編集で「行きたいで行った」として終える。行った日は任意（[ADR-0064](../adr/0064-fulfill-wish-without-record.md)） | `Place.fulfillWithoutRecord` / `UnrecordedVisit` / `WishFulfillmentSource.UNRECORDED` |
 
 ---

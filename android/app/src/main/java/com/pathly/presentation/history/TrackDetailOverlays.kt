@@ -202,6 +202,8 @@ internal fun BoxScope.TrackDetailModePanels(
   manualStop: ManualStopUi,
   infoWindow: MapInfoWindowState,
   liveStop: StopView?,
+  // 場所を選ぶシートの「このエリアで探す」（地図に映っている範囲で引き直す。カメラは画面が持つ）。
+  onSearchPickerArea: () -> Unit = {},
 ) {
   // ---- 補正の調整（デバッグ）: 地図の上に固定高さのパネルで出す ----
   if (state.tuningMode) {
@@ -234,7 +236,7 @@ internal fun BoxScope.TrackDetailModePanels(
   }
 
   // 手動追加: 地点を指す前は案内、指したあとは入力＋区間調整のシートを出す。
-  ManualAddPanels(editPoints, state, placeEdit, manualStop, infoWindow, liveStop)
+  ManualAddPanels(editPoints, state, placeEdit, manualStop, infoWindow, liveStop, onSearchPickerArea)
 
   // 期間の編集: 地図を見ながら滞在区間を調整する（手動追加と同じレンジUI）。
   state.durationEditStop?.let { stop ->
@@ -272,6 +274,7 @@ private fun BoxScope.ManualAddPanels(
   manualStop: ManualStopUi,
   infoWindow: MapInfoWindowState,
   liveStop: StopView?,
+  onSearchPickerArea: () -> Unit,
 ) {
   if (state.manualMode && state.manualPick == null) {
     ManualPickPrompt(
@@ -306,5 +309,6 @@ private fun BoxScope.ManualAddPanels(
     modifier = Modifier.align(Alignment.BottomCenter),
     infoWindow = infoWindow,
     liveStop = liveStop,
+    onSearchPickerArea = onSearchPickerArea,
   )
 }
