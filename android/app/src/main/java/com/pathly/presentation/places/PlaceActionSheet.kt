@@ -46,6 +46,7 @@ import com.pathly.presentation.common.FloatingSheetState
 import com.pathly.presentation.common.SheetDetent
 import com.pathly.presentation.common.SheetFormLayout
 import com.pathly.presentation.common.SheetHeader
+import com.pathly.presentation.common.displayName
 import com.pathly.presentation.common.rememberFloatingSheetState
 import com.pathly.ui.theme.PathlySpacing
 import kotlinx.coroutines.flow.Flow
@@ -238,7 +239,7 @@ internal fun PlaceActionSheet(
       target is PlaceSheetTarget.NewPoi -> NewPlaceEditor(
         latLng = target.poi.latLng,
         googlePlaceId = target.poi.placeId,
-        initialName = target.poi.name,
+        initialName = target.poi.displayName,
         knownDetails = null,
         registered = registered,
         onFetchPoiDetails = onFetchPoiDetails,

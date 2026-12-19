@@ -16,7 +16,6 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -34,11 +33,10 @@ import com.pathly.domain.place.PlaceSearchResult
 import com.pathly.ui.theme.PathlySpacing
 
 /**
- * 座標の近くの POI 候補を Nearby 検索して、ラジオで選ぶ（任意で自分でも入力／名前でも検索する）汎用ダイアログ。
- * 立ち寄りの選び直し（[StopReassignDialog]）と、場所詳細の「Googleで情報を取得」で共用する。
+ * 座標の近くの POI 候補を Nearby 検索して、ラジオで選ぶ（名前でも検索できる）ダイアログ。
+ * 場所詳細の「Googleで情報を取得」で使う（立ち寄りの選び直しは場所を選ぶシート → `StopPlacePickerSheet`）。
  *
  * @param reloadKey これが変わると候補を取り直す（LaunchedEffect のキー）。
- * @param allowCustomName 自分で名前を入力する導線を出すか（選び直しは true）。
  * @param onSearchPredictions キーワード検索の候補取得。[onFetchPrediction] と両方あるとき、座標の候補に
  *   出ないときの**名前で検索**フォールバックを表示する（座標がずれて周辺に出ない施設用）。
  * @param onFetchPrediction 検索候補を確定して座標つきの [PlaceSearchResult] にする。
@@ -52,16 +50,14 @@ fun NearbyCandidatePickerDialog(
   currentLabel: String?,
   description: String?,
   confirmLabel: String,
-  allowCustomName: Boolean,
   onFetchCandidates: suspend (Double, Double) -> List<PlaceSearchResult>,
-  onConfirm: (chosen: PlaceSearchResult?, customName: String?) -> Unit,
+  onConfirm: (chosen: PlaceSearchResult) -> Unit,
   onDismiss: () -> Unit,
   onSearchPredictions: (suspend (String) -> List<PlacePrediction>)? = null,
   onFetchPrediction: (suspend (String) -> PlaceSearchResult?)? = null,
 ) {
   var candidates by remember { mutableStateOf<List<PlaceSearchResult>?>(null) } // null=読込中
   var selected by remember { mutableStateOf<PlaceSearchResult?>(null) }
-  var customName by remember { mutableStateOf("") }
 
   // 名前で検索（フォールバック）。入力欄と候補の見せ方は共通部品に任せる。
   val searchEnabled = onSearchPredictions != null && onFetchPrediction != null
@@ -69,8 +65,6 @@ fun NearbyCandidatePickerDialog(
   LaunchedEffect(reloadKey) {
     candidates = onFetchCandidates(latitude, longitude)
   }
-
-  val canConfirm = selected != null || (allowCustomName && customName.isNotBlank())
 
   AlertDialog(
     onDismissRequest = onDismiss,
@@ -95,9 +89,7 @@ fun NearbyCandidatePickerDialog(
           else -> {
             if (list.isEmpty()) {
               Text(
-                if (allowCustomName) {
-                  "近くの候補は見つかりませんでした（名前を入力して直せます）。"
-                } else if (searchEnabled) {
+                if (searchEnabled) {
                   "近くに施設が見つかりませんでした（下の「名前で検索」で探せます）。"
                 } else {
                   "近くに施設が見つかりませんでした（オンライン・座標を確認）。"
@@ -116,19 +108,13 @@ fun NearbyCandidatePickerDialog(
                   Row(
                     modifier = Modifier
                       .fillMaxWidth()
-                      .clickable {
-                        selected = poi
-                        customName = ""
-                      }
+                      .clickable { selected = poi }
                       .padding(vertical = PathlySpacing.sm),
                     verticalAlignment = Alignment.CenterVertically,
                   ) {
                     RadioButton(
                       selected = selected?.googlePlaceId == poi.googlePlaceId,
-                      onClick = {
-                        selected = poi
-                        customName = ""
-                      },
+                      onClick = { selected = poi },
                     )
                     Column(modifier = Modifier.padding(start = PathlySpacing.xs)) {
                       Text(poi.name ?: "（名称不明）", style = MaterialTheme.typography.bodyMedium)
@@ -139,20 +125,6 @@ fun NearbyCandidatePickerDialog(
                   }
                 }
               }
-            }
-
-            if (allowCustomName) {
-              Spacer(modifier = Modifier.height(PathlySpacing.sm))
-              OutlinedTextField(
-                value = customName,
-                onValueChange = {
-                  customName = it
-                  if (it.isNotEmpty()) selected = null
-                },
-                singleLine = true,
-                label = { Text("自分で入力（任意）") },
-                modifier = Modifier.fillMaxWidth(),
-              )
             }
 
             if (searchEnabled) {
@@ -167,7 +139,6 @@ fun NearbyCandidatePickerDialog(
                   candidates = listOf(result) +
                     (candidates?.filterNot { it.googlePlaceId == result.googlePlaceId } ?: emptyList())
                   selected = result
-                  customName = ""
                 },
               )
             }
@@ -177,8 +148,8 @@ fun NearbyCandidatePickerDialog(
     },
     confirmButton = {
       TextButton(
-        enabled = canConfirm,
-        onClick = { onConfirm(selected, customName.trim().ifBlank { null }) },
+        enabled = selected != null,
+        onClick = { selected?.let(onConfirm) },
       ) {
         Text(confirmLabel)
       }

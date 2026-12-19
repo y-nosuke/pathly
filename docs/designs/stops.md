@@ -148,9 +148,10 @@
 | 再解析                   | `domain/usecase/DetectMissingStopsUseCase.kt`（候補）/ `StopEditUseCase.addCandidates`                                              |
 | 手動追加                 | `domain/usecase/AddManualStopUseCase.kt` ＋ `presentation/stops/ManualStopSheet.kt`                                                 |
 | 手動追加・付け替えの部品 | `presentation/stops/ManualStopActions.kt`（確認待ち・結果の一言まで含めて記録画面と経路詳細で共有）                                 |
-| 手動追加・付け替えの UI  | `presentation/stops/ManualStopHost.kt`（`ManualStopUi`・追加のシートと近接確認・選び直しのつなぎ込み）                              |
+| 手動追加・付け替えの UI  | `presentation/stops/ManualStopHost.kt`（`ManualStopUi`・追加のシート・場所を選ぶシートと近接確認のつなぎ込み）                      |
 | 施設の名前検索           | `presentation/common/PlaceNameSearchField.kt`（追加シート・選び直し・場所詳細の紐付けで共用）                                       |
-| 付け替え                 | `StopEditUseCase.reassign` ＋ `presentation/stops/StopReassignDialog.kt`                                                            |
+| 付け替え                 | `StopEditUseCase.reassign`（`StopPlaceChoice`）＋ `presentation/stops/StopPlacePickerSheet.kt`・`StopPlacePickerState.kt`           |
+| 場所を選ぶシートの候補   | `domain/usecase/StopPlaceCandidatesUseCase.kt`（近くの登録済み・このエリア・施設を持つ場所・隠れた場所）                            |
 | 期間の編集               | `StopEditUseCase.changePeriod` ＋ `presentation/stops/StopDurationSheet.kt`（区間UIは `ManualStopRange.kt` と共用）                 |
 | 統合                     | `StopEditUseCase.merge` ＋ `presentation/history/TrackDetailSheet.kt` の選択バー（「まとめる」）                                    |
 | 画面                     | `presentation/history/`（`TrackDetailScreen` / `TrackDetailMapLayer` / `TrackDetailSheet` / `TrackDetailDialogs`）                  |

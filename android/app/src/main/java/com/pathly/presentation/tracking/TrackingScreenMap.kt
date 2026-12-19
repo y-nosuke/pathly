@@ -11,6 +11,7 @@ import com.pathly.domain.query.RegisteredPlace
 import com.pathly.domain.settings.MapPlaceFilter
 import com.pathly.presentation.common.FloatingSheetState
 import com.pathly.presentation.common.MapTopBarInset
+import com.pathly.presentation.common.displayName
 import com.pathly.presentation.common.heightOf
 import com.pathly.presentation.common.mapControlsInset
 import com.pathly.presentation.common.mapPaddingAboveFloatingToolbar
@@ -64,7 +65,7 @@ internal fun TrackingScreenMap(
     infoWindow = screen.infoWindow,
     // 施設は確定しているので、名前と placeId を持ったまま渡す（候補の選び直しは出さない）。通常は場所シート（POI登録）。
     onPoiClick = { poi ->
-      screen.onMapTap(isTracking, ManualStopTarget(poi.latLng.latitude, poi.latLng.longitude, ManualStopOrigin.Poi(poi.name, poi.placeId))) {
+      screen.onMapTap(isTracking, ManualStopTarget(poi.latLng.latitude, poi.latLng.longitude, ManualStopOrigin.Poi(poi.displayName, poi.placeId))) {
         screen.placeSheetTarget = PlaceSheetTarget.NewPoi(poi)
       }
     },
@@ -82,14 +83,14 @@ internal fun TrackingScreenMap(
         stop.place.longitude,
         ManualStopOrigin.ExistingPlace(stop.place.id, stop.place.displayName),
       )
-      screen.onMapTap(isTracking, target, focusInNormal = false) { screen.reassignTarget = stop }
+      screen.onMapTap(isTracking, target, focusInNormal = false) { screen.reassign(stop) }
     },
     modifier = Modifier.fillMaxSize(),
     registeredPlaces = registeredPlaces,
     // 手動追加・滞在時間の編集で選んでいる滞在区間。
     manualHighlight = screen.highlightedRange,
-    // 手動追加で指した地点の青いピン。
-    manualPickTarget = screen.manualTarget?.let { LatLng(it.latitude, it.longitude) },
+    // 手動追加で指した地点・場所を選ぶシートで選んだ場所の青いピン。
+    manualPickTarget = screen.pickTargetLatLng,
     // 検索で選んだ場所の印（地図の上に施設アイコンが無いこともあるので示す）。未登録なら青いピン、登録済みならその場所の丸い印。
     searchResult = searchResult.takeIf { screen.manualTarget == null },
     searchPick = searchPick,

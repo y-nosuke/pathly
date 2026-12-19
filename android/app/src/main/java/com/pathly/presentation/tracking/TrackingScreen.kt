@@ -175,6 +175,7 @@ fun TrackingScreen(
       onOpenBatterySettings = onOpenSettings,
       onOpenLocationSettings = viewModel.recording::openLocationSettings,
       regionChips = regionChips,
+      onSearchArea = if (screen.placePicker?.canSearchArea == true) screen::searchPickerArea else null,
     )
 
     // 権限がない場合のオーバーレイ（中央）
@@ -260,7 +261,6 @@ fun TrackingScreen(
     uiState = uiState,
     stopEdit = viewModel.stopEdit,
     placeEdit = viewModel.placeEdit,
-    manualStop = viewModel.manualStop,
     onRenameTrack = viewModel::renameTrack,
     onStopConfirmed = {
       recording.currentTrackId?.let(planCompletePromptViewModel::onTrackingStopped)
@@ -311,7 +311,13 @@ private fun TrackingScreenEffects(
   LaunchedEffect(screen.cameraPositionState) {
     val camera = screen.cameraPositionState
     snapshotFlow { camera.isMoving && camera.cameraMoveStartedReason == CameraMoveStartedReason.GESTURE }
-      .collect { byGesture -> if (byGesture) screen.sheetHeightFloor = 0.dp }
+      .collect { byGesture ->
+        if (byGesture) {
+          screen.sheetHeightFloor = 0.dp
+          // 場所を選ぶシートが出ていれば「このエリアで探す」を出す。
+          screen.placePicker?.onMapMovedByGesture()
+        }
+      }
   }
 
   // システムバックは、画面（アプリ）を抜ける前に、出ているものを 1 つずつ閉じる: 立ち寄りを足すシート → 地図で指すモード。

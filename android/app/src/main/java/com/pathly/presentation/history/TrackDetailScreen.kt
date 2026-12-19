@@ -15,8 +15,10 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.unit.dp
+import com.google.maps.android.compose.rememberCameraPositionState
 import com.pathly.domain.query.StopView
 import com.pathly.domain.query.TrackView
+import com.pathly.domain.shared.Coordinate
 import com.pathly.presentation.common.MapRegisteredPlaces
 import com.pathly.presentation.common.SheetDetent
 import com.pathly.presentation.common.SwipeDismissSnackbarHost
@@ -24,6 +26,7 @@ import com.pathly.presentation.common.mapControlsInset
 import com.pathly.presentation.common.mapPaddingAboveFloatingToolbar
 import com.pathly.presentation.common.rememberLocationPermitted
 import com.pathly.presentation.common.rememberMapInfoWindowState
+import com.pathly.presentation.common.toGeoBounds
 import com.pathly.presentation.places.PlaceEditHost
 import com.pathly.presentation.places.PlaceEditUi
 import com.pathly.presentation.stops.AddStopToolbar
@@ -110,6 +113,9 @@ fun TrackDetailScreen(
   val canPick = track.points.size >= 2
   val showAddStopToolbar = normalMode && !state.selectionMode && sheets.list.detent != SheetDetent.FULL && (canPick || track.isActive)
 
+  // 地図のカメラ。上のバーの「このエリアで探す」が、映っている範囲と中心を読む。
+  val cameraPositionState = rememberCameraPositionState()
+
   Box(modifier = modifier.fillMaxSize()) {
     // ---- 地図（全面／edge-to-edge。シートは地図の上に重ねる）----
     if (track.points.isEmpty()) {
@@ -126,6 +132,7 @@ fun TrackDetailScreen(
         state = state,
         infoWindow = infoWindow,
         showMyLocation = hasLocationPermission,
+        cameraPositionState = cameraPositionState,
         editPoints = editPoints,
         // 浮かぶツールバーが出ている間は、Google のロゴがその上に来るよう空ける。
         bottomPadding = if (showAddStopToolbar) {
@@ -133,12 +140,8 @@ fun TrackDetailScreen(
         } else {
           state.mapBottomPadding(candidateMode, candidateOverlayHeight, sheets)
         },
-        // 通常モードの立ち寄りピン: 一覧の該当行を強調＆スクロール＋「選び直し」を出す（記録画面と統一）。
-        onStopSelected = { stop ->
-          state.focusOnStop(stop)
-          if (sheets.list.detent == SheetDetent.HIDDEN) sheets.list.settleTo(SheetDetent.PEEK)
-          state.reassignTarget = stop
-        },
+        // 通常モードの立ち寄りピン: 一覧の該当行を強調＋「場所を選び直す」のシートを出す（記録画面と統一）。
+        onStopSelected = state::reassign,
       )
     }
 
@@ -156,6 +159,15 @@ fun TrackDetailScreen(
       onReanalyze = reanalysis.onStart,
       onToggleTuning = { state.tuningMode = !state.tuningMode },
       onOpenDebugInfo = { state.debugInfoOpen = true },
+      // 場所を選ぶシートの間に地図を指で動かしたら「このエリアで探す」（映っている範囲・地図の中心で引き直す）。
+      onSearchArea = state.placePicker?.takeIf { it.canSearchArea }?.let { picker ->
+        {
+          cameraPositionState.projection?.visibleRegion?.latLngBounds?.toGeoBounds()?.let { area ->
+            val center = cameraPositionState.position.target
+            picker.searchArea(area, Coordinate(center.latitude, center.longitude))
+          }
+        }
+      },
       modifier = Modifier.align(Alignment.TopCenter),
     )
 
@@ -254,8 +266,6 @@ fun TrackDetailScreen(
     reanalysis = reanalysis,
     sameFacility = sameFacility,
     placeEdit = placeEdit,
-    manualStop = manualStop,
-    infoWindow = infoWindow,
   )
 
   TrackDetailLeaveDialog(track, state, onRenameTrack, onBackClick)

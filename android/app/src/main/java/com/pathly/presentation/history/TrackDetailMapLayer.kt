@@ -6,12 +6,17 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.Dp
 import com.google.android.gms.maps.model.LatLng
+import com.google.maps.android.compose.CameraMoveStartedReason
+import com.google.maps.android.compose.CameraPositionState
+import com.google.maps.android.compose.rememberCameraPositionState
 import com.pathly.R
 import com.pathly.domain.query.StopView
 import com.pathly.domain.query.TrackView
@@ -23,6 +28,7 @@ import com.pathly.presentation.common.MapInfoWindowState
 import com.pathly.presentation.common.MapRegisteredPlaces
 import com.pathly.presentation.common.MapRoundButton
 import com.pathly.presentation.common.MapTopBarInset
+import com.pathly.presentation.common.displayName
 import com.pathly.presentation.common.requestCurrentLatLng
 import com.pathly.presentation.common.stopSegmentPoints
 import com.pathly.presentation.places.PlaceSheetTarget
@@ -52,11 +58,18 @@ internal fun TrackDetailMapLayer(
   bottomPadding: Dp,
   onStopSelected: (StopView) -> Unit,
   showMyLocation: Boolean = false,
+  // 「このエリアで探す」（上のバー）が映っている範囲と中心を読むため、カメラは画面が持つ。
+  cameraPositionState: CameraPositionState = rememberCameraPositionState(),
   modifier: Modifier = Modifier,
   // 手動追加・期間の編集で区間を選んでいる軌跡の点（シートと同じもの。記録中は選び始めた時点で固定している）。
   editPoints: List<GpsPoint> = track.smoothedPoints,
 ) {
   val manualPoints = editPoints
+  // 場所を選ぶシートが出ている間に地図を指で動かしたら、「このエリアで探す」を出す。
+  LaunchedEffect(cameraPositionState) {
+    snapshotFlow { cameraPositionState.isMoving && cameraPositionState.cameraMoveStartedReason == CameraMoveStartedReason.GESTURE }
+      .collect { byGesture -> if (byGesture) state.placePicker?.onMapMovedByGesture() }
+  }
   val tuningMode = state.tuningMode
   val manualMode = state.manualMode
   val candidateMode = candidates.isNotEmpty()
@@ -106,6 +119,7 @@ internal fun TrackDetailMapLayer(
   }
 
   TrackMapView(
+    cameraPositionState = cameraPositionState,
     track = track,
     displayPoints = displayPoints,
     infoWindow = infoWindow,
@@ -114,7 +128,8 @@ internal fun TrackDetailMapLayer(
     currentStopSegment = currentStopSegment,
     candidates = if (!manualMode) candidates else emptyList(),
     showRawOverlay = tuningMode,
-    manualPickTarget = if (manualMode) state.manualPick?.let { LatLng(it.latitude, it.longitude) } else null,
+    // 手動追加で指した地点・場所を選ぶシートで選んだ場所の青いピン。
+    manualPickTarget = if (manualMode) state.pickTargetLatLng else null,
     highlightPoints = rangeHighlight,
     stopSegments = stopSegments,
     // この経路の立ち寄り（確定＝紫番号／滞在中＝ティール）と同じ場所は登録済みピンを二重に出さない。
@@ -134,7 +149,7 @@ internal fun TrackDetailMapLayer(
     showMyLocation = showMyLocation,
     onPoiClick = { poi ->
       if (manualMode) {
-        state.pickManual(ManualStopTarget(poi.latLng.latitude, poi.latLng.longitude, ManualStopOrigin.Poi(poi.name, poi.placeId)))
+        state.pickManual(ManualStopTarget(poi.latLng.latitude, poi.latLng.longitude, ManualStopOrigin.Poi(poi.displayName, poi.placeId)))
       } else {
         state.placeSheetTarget = PlaceSheetTarget.NewPoi(poi)
         state.focusOn(poi.latLng)

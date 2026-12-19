@@ -3,7 +3,6 @@ package com.pathly.domain.usecase
 import com.pathly.domain.place.FacilityLink
 import com.pathly.domain.place.FakePlaceRepository
 import com.pathly.domain.place.Place
-import com.pathly.domain.place.PlaceSearchResult
 import com.pathly.domain.place.PlaceSource
 import com.pathly.domain.place.Priority
 import com.pathly.domain.place.ResolvePlaceName
@@ -129,7 +128,7 @@ class StopEditUseCaseTest {
     places.put(testPlace(uuid(20), facility = FacilityLink("g-1", "売店")))
     // 行きたいが戻るので、前の場所は使われている（検出由来でも片付けない）。
 
-    useCase.reassign(uuid(1), uuid(1), chosen = facility(), customName = null)
+    useCase.reassign(uuid(1), uuid(1), StopPlaceChoice.Facility("g-1", "売店", 35.0, 139.0))
 
     assertEquals(PlaceId(uuid(20)), tracks.loadStopsOf(uuid(1)).single().placeId)
     assertEquals(listOf(StopsChanged(setOf(PlaceId(uuid(10)), PlaceId(uuid(20))))), stopsChanged())
@@ -144,9 +143,9 @@ class StopEditUseCaseTest {
     tracks.put(testTrack(stops = listOf(testStop(uuid(1), uuid(10), arrivalMin = 90))))
     places.put(testPlace(uuid(10)).withSource(PlaceSource.DETECTED))
 
-    useCase.reassign(uuid(1), uuid(1), chosen = null, customName = "  売店 ")
+    useCase.reassign(uuid(1), uuid(1), StopPlaceChoice.New("  売店 "))
 
-    // 名前だけなら、前の場所のアンカーで新しい場所を作る（座標で寄せない）。
+    // 新しい場所は、前の場所のアンカーで作る（座標で寄せない）。
     val created = checkNotNull(places[places.created()])
     assertEquals(PlaceId(places.created()), tracks.loadStopsOf(uuid(1)).single().placeId)
     assertEquals("売店", created.name?.value)
@@ -156,10 +155,48 @@ class StopEditUseCaseTest {
   }
 
   @Test
-  fun reassign_nothingChosen_isNoOp() = runTest {
+  fun reassign_toTheCurrentPlace_isNoOp() = runTest {
     tracks.put(testTrack(stops = listOf(testStop(uuid(1), uuid(10), arrivalMin = 90))))
-    useCase.reassign(uuid(1), uuid(1), chosen = null, customName = "  ")
+    places.put(testPlace(uuid(10)).withSource(PlaceSource.DETECTED))
+
+    // シートの既定（いまの場所）のまま確定しても何も変えない。検出の場所を自分で選んだ印（USER）にもしない。
+    useCase.reassign(uuid(1), uuid(1), StopPlaceChoice.Existing(uuid(10)))
+
     assertEquals(0, tracks.saveCount)
+    assertEquals(PlaceSource.DETECTED, places[uuid(10)]?.source)
+  }
+
+  @Test
+  fun reassign_toARegisteredPlace_keepsItsNameAndFacility() = runTest {
+    tracks.put(testTrack(stops = listOf(testStop(uuid(1), uuid(10), arrivalMin = 90))))
+    places.put(testPlace(uuid(10)).withSource(PlaceSource.DETECTED))
+    places.put(testPlace(uuid(20), name = "駅前の店", facility = FacilityLink("g-2", "駅前ストア")).withSource(PlaceSource.DETECTED))
+
+    // 地図の登録済みの場所のマーカー・一覧の登録済みの場所を選んだ。
+    useCase.reassign(uuid(1), uuid(1), StopPlaceChoice.Existing(uuid(20)))
+
+    assertEquals(PlaceId(uuid(20)), tracks.loadStopsOf(uuid(1)).single().placeId)
+    assertEquals("駅前の店", places[uuid(20)]?.name?.value)
+    assertEquals("g-2", places[uuid(20)]?.facility?.googlePlaceId)
+    // 自分で選んだので、自動の回収から守る。
+    assertEquals(PlaceSource.USER, places[uuid(20)]?.source)
+  }
+
+  @Test
+  fun reassign_toANewPlaceAtThePointedSpot_isNotJoinedToNearbyPlaces_andGetsItsNameLater() = runTest {
+    tracks.put(testTrack(stops = listOf(testStop(uuid(1), uuid(10), arrivalMin = 90))))
+    places.put(testPlace(uuid(10)))
+    val pointed = Coordinate(35.0005, 139.0005)
+    // 指した地点のすぐ近くに場所があっても寄せない。
+    places.put(testPlace(uuid(20), anchor = pointed))
+
+    useCase.reassign(uuid(1), uuid(1), StopPlaceChoice.New(name = null, at = pointed))
+
+    val created = checkNotNull(places[places.created()])
+    assertEquals(PlaceId(places.created()), tracks.loadStopsOf(uuid(1)).single().placeId)
+    assertEquals(pointed, created.anchor)
+    // 名前が無いので、検出の立ち寄りと同じく後で自動で名前を引く（解決の記録を付けない）。
+    assertNull(created.resolution)
   }
 
   // ---- 期間・メモ ----
@@ -312,8 +349,6 @@ class StopEditUseCaseTest {
       pointCount = 5,
     ),
   )
-
-  private fun facility() = PlaceSearchResult("g-1", "売店", null, null, 35.0, 139.0)
 
   private fun Place.withSource(source: PlaceSource) = Place(
     id = id,

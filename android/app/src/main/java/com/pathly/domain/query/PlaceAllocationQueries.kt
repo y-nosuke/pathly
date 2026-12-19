@@ -1,6 +1,7 @@
 package com.pathly.domain.query
 
 import com.pathly.domain.shared.Coordinate
+import com.pathly.domain.shared.GeoBounds
 import com.pathly.domain.shared.PlaceId
 
 /**
@@ -17,6 +18,14 @@ interface PlaceAllocationQueries {
    * 先頭が [loadFirstPlaceWithin] の返すもの。距離はアンカーで測る（→ adr/0023）。
    */
   suspend fun loadPlacesWithin(center: Coordinate, radiusMeters: Double): List<NearbyPlace>
+
+  /**
+   * [area] の中にある場所（立ち寄りの場所を選ぶシートの「このエリアで探す」）。距離は [from] から測る。並びは決めない。
+   */
+  suspend fun loadPlacesInArea(area: GeoBounds, from: Coordinate): List<NearbyPlace>
+
+  /** [googlePlaceId] の施設を紐付けている場所を、[from] からの距離を添えて（地図の施設を押したときに登録済みの場所を選ぶ）。無ければ null。 */
+  suspend fun loadNearbyPlaceHolding(googlePlaceId: String, from: Coordinate): NearbyPlace?
 
   /** [googlePlaceId] の施設を紐付けている場所（施設は 1 つの場所にしか付かない → adr/0025）。無ければ null。 */
   suspend fun loadPlaceHolding(googlePlaceId: String): PlaceId?

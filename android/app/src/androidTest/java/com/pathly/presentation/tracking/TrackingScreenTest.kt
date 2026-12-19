@@ -54,7 +54,7 @@ import com.pathly.domain.query.StopView
 import com.pathly.domain.query.TrackView
 import com.pathly.domain.settings.MapPlaceFilter
 import com.pathly.domain.shared.GeoBounds
-import com.pathly.domain.usecase.LiveStopPlace
+import com.pathly.domain.usecase.StopPlaceChoice
 import com.pathly.presentation.history.SameFacilityReview
 import com.pathly.presentation.places.PlaceDeleteUndo
 import com.pathly.presentation.places.PlaceEditActions
@@ -1092,8 +1092,44 @@ class TrackingScreenTest {
     composeTestRule.onNodeWithText("今から立ち寄り中にします", substring = true).assertIsDisplayed()
     composeTestRule.onNodeWithText("立ち寄り中にする").performClick()
     // 近くに登録済みの場所が無く、何も選ばずに始めた → 新しい場所（名前は後で自動で付く）。
-    verify { manualStop.startStopHere(35.0, 139.0, any(), LiveStopPlace.New(null)) }
+    verify { manualStop.startStopHere(35.0, 139.0, any(), StopPlaceChoice.New(null)) }
     verify(exactly = 0) { manualStop.addManualStopWithNearbyCheck(any(), any(), any(), any(), any(), any(), any(), any()) }
+  }
+
+  @Test
+  fun trackingScreen_reassignStop_opensThePlacePickerSheet_andReassignsOnlyThatVisit() {
+    coEvery { placeEdit.nearbyPois(any(), any()) } returns emptyList()
+    recordingFlow.value = RecordingControlState(
+      hasLocationPermission = true,
+      isTracking = true,
+      currentLocation = LocationInfo(latitude = 35.0, longitude = 139.0, accuracy = 5f, timestamp = "10:00"),
+      currentTrack = TrackView(
+        id = uuid(1),
+        startTime = Date(1_700_000_000_000L),
+        endTime = null,
+        isActive = true,
+        createdAt = Date(0L),
+        updatedAt = Date(0L),
+      ),
+    )
+    uiStateFlow.value = TrackingState(stops = listOf(stop(id = uuid(1), name = "動物園", minutesFromStart = 0)))
+    setTrackingContent()
+
+    // 確定した立ち寄りの ⋮ の「場所を選び直す」は、ダイアログではなく地図を見ながら選ぶシート（→ docs/specs/stops.md の「場所を選ぶシート」）。
+    composeTestRule.onNodeWithContentDescription("操作").performClick()
+    composeTestRule.onNodeWithText("場所を選び直す").performClick()
+    composeTestRule.onNodeWithText("地図の施設・場所をタップしても選べます", substring = true).assertIsDisplayed()
+    // 記録のシートは下がる（場所を選ぶシートだけが出る）。
+    composeTestRule.onNodeWithText("いまの場所").assertIsDisplayed()
+    composeTestRule.waitUntil(timeoutMillis = 5_000) {
+      composeTestRule.onAllNodesWithText("この場所に直す").fetchSemanticsNodes().isNotEmpty()
+    }
+    composeTestRule.onNodeWithText("新しい場所の名前（任意）").performClick()
+    composeTestRule.onNodeWithText("新しい場所の名前（任意）").performTextInput("売店")
+    composeTestRule.onNodeWithText("この場所に直す").performClick()
+
+    verify { manualStop.reassignStop(uuid(1), StopPlaceChoice.New("売店")) }
+    composeTestRule.onNodeWithText("この場所に直す").assertDoesNotExist()
   }
 
   /** 記録中の経路の立ち寄り（[minutesFromStart] 分後に着いて 30 分いた）。 */

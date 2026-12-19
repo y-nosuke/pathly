@@ -16,6 +16,7 @@ import com.pathly.domain.usecase.PlaceEditUseCase
 import com.pathly.domain.usecase.RecordingUseCase
 import com.pathly.domain.usecase.ResolvePlaceNameUseCase
 import com.pathly.domain.usecase.StopEditUseCase
+import com.pathly.domain.usecase.StopPlaceCandidatesUseCase
 import com.pathly.domain.usecase.TrackEditUseCase
 import com.pathly.presentation.common.failureMessage
 import com.pathly.presentation.places.PlaceEditActions
@@ -48,6 +49,7 @@ class TrackingViewModel @Inject constructor(
   private val stopQueries: StopQueries,
   private val recordingQueries: RecordingQueries,
   private val liveStopUseCase: LiveStopUseCase,
+  private val stopPlaceCandidates: StopPlaceCandidatesUseCase,
   appSettings: AppSettings,
   private val placeEditUseCase: PlaceEditUseCase,
   private val resolvePlaceName: ResolvePlaceNameUseCase,
@@ -113,6 +115,7 @@ class TrackingViewModel @Inject constructor(
     addManualStopUseCase = addManualStopUseCase,
     stopEditUseCase = stopEditUseCase,
     liveStopUseCase = liveStopUseCase,
+    stopPlaceCandidates = stopPlaceCandidates,
     trackId = { recording.state.value.currentTrackId },
     shownOnMap = ::shownOnMap,
     onMessage = ::showMessage,

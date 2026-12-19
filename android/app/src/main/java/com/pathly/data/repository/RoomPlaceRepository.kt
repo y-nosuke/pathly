@@ -1,6 +1,7 @@
 package com.pathly.data.repository
 
 import com.pathly.data.local.dao.GooglePlaceCategoryDao
+import com.pathly.data.local.dao.NamedPlaceAnchorRow
 import com.pathly.data.local.dao.PlaceAggregateDao
 import com.pathly.data.local.dao.idOf
 import com.pathly.data.local.entity.GooglePlaceEntity
@@ -28,6 +29,7 @@ import com.pathly.domain.query.PlaceAllocationQueries
 import com.pathly.domain.query.PlaceStopsQueries
 import com.pathly.domain.shared.Coordinate
 import com.pathly.domain.shared.Geo
+import com.pathly.domain.shared.GeoBounds
 import com.pathly.domain.shared.Note
 import com.pathly.domain.shared.PlaceId
 import com.pathly.domain.shared.PlaceName
@@ -285,12 +287,30 @@ class RoomPlaceAllocationQueries @Inject constructor(private val dao: PlaceAggre
   override suspend fun loadPlacesWithin(center: Coordinate, radiusMeters: Double): List<NearbyPlace> {
     val bounds = Geo.boundsAround(center.latitude, center.longitude, radiusMeters)
     return dao.namedAnchorsInBounds(bounds.minLatitude, bounds.maxLatitude, bounds.minLongitude, bounds.maxLongitude)
-      .map { NearbyPlace(it.id, it.name, Geo.distanceMeters(it.latitude, it.longitude, center.latitude, center.longitude)) }
+      .map { it.toNearbyPlace(center) }
       .filter { it.distanceMeters <= radiusMeters }
   }
 
+  override suspend fun loadPlacesInArea(area: GeoBounds, from: Coordinate): List<NearbyPlace> {
+    // 東経 180 度をまたぐ範囲は、東と西の 2 つに分けて引く。
+    val lngRanges = if (area.crossesAntimeridian) listOf(area.west to 180.0, -180.0 to area.east) else listOf(area.west to area.east)
+    return lngRanges.flatMap { (west, east) -> dao.namedAnchorsInBounds(area.south, area.north, west, east) }
+      .map { it.toNearbyPlace(from) }
+  }
+
+  override suspend fun loadNearbyPlaceHolding(googlePlaceId: String, from: Coordinate): NearbyPlace? = dao.namedAnchorHolding(googlePlaceId)?.toNearbyPlace(from)
+
   override suspend fun loadPlaceHolding(googlePlaceId: String): PlaceId? = dao.placeIdHolding(googlePlaceId)?.let(::PlaceId)
 }
+
+private fun NamedPlaceAnchorRow.toNearbyPlace(from: Coordinate) = NearbyPlace(
+  placeId = id,
+  name = name,
+  latitude = latitude,
+  longitude = longitude,
+  distanceMeters = Geo.distanceMeters(latitude, longitude, from.latitude, from.longitude),
+  googlePlaceId = googlePlaceId,
+)
 
 /** `IN (...)` に渡す値の数を、SQLite の変数の上限より十分小さく分けて問い合わせる。 */
 private suspend fun <T> List<Uuid>.chunkedQuery(query: suspend (List<Uuid>) -> List<T>): List<T> = if (size <= IN_CHUNK) query(this) else chunked(IN_CHUNK).flatMap { query(it) }

@@ -1,12 +1,15 @@
 package com.pathly.presentation.history
 
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import com.pathly.BuildConfig
@@ -18,6 +21,7 @@ import com.pathly.presentation.common.MapRegisteredPlaces
 import com.pathly.presentation.common.MapRoundButton
 import com.pathly.presentation.common.MapTopBar
 import com.pathly.presentation.common.RegisteredPlacesLayerButton
+import com.pathly.presentation.stops.SearchThisAreaButton
 import com.pathly.presentation.tracking.RecordingStatusPill
 import com.pathly.util.DateFormatters
 
@@ -45,6 +49,7 @@ internal fun TrackDetailTopBar(
   onToggleTuning: () -> Unit,
   onOpenDebugInfo: () -> Unit,
   modifier: Modifier = Modifier,
+  onSearchArea: (() -> Unit)? = null,
 ) {
   MapTopBar(
     modifier = modifier,
@@ -90,6 +95,12 @@ internal fun TrackDetailTopBar(
     status = {
       if (track.isActive) {
         Row { RecordingStatusPill(startTime = track.startTime) }
+      }
+      // 場所を選ぶシートの間に地図を指で動かしたら、ピルの下の真ん中に（ピルと重ねない）。
+      onSearchArea?.let { onClick ->
+        Box(modifier = Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+          SearchThisAreaButton(onClick = onClick)
+        }
       }
     },
   )

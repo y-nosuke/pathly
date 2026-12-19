@@ -298,6 +298,7 @@ private fun BoxScope.ManualAddPanels(
     manualStop = manualStop,
     placeEdit = placeEdit,
     target = if (state.manualMode) state.manualPick else null,
+    picker = state.placePicker,
     points = points,
     onAdded = state::exitManual,
     onCancel = state::cancelManualPick,

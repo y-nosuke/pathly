@@ -3,10 +3,9 @@ package com.pathly.domain.usecase
 import com.pathly.domain.place.FacilityLink
 import com.pathly.domain.place.PlaceAllocation
 import com.pathly.domain.place.PlaceRepository
-import com.pathly.domain.place.PlaceSearchResult
-import com.pathly.domain.place.toFacilityLink
 import com.pathly.domain.shared.Coordinate
 import com.pathly.domain.shared.Note
+import com.pathly.domain.shared.PlaceId
 import com.pathly.domain.shared.PlaceName
 import com.pathly.domain.shared.StayPeriod
 import com.pathly.domain.shared.StopId
@@ -66,22 +65,39 @@ class StopEditUseCase @Inject constructor(
   }
 
   /**
-   * 誤検知の訂正: この訪問だけを、選んだ施設（[chosen]）か、名前だけ入れた新しい場所（[customName]）へ付け替える。
-   * どちらも無い・同じ場所なら何もしない。付け替えで使われなくなった前の場所が検出由来なら、`StopsChanged` を受けたポリシーが回収する。
+   * 誤検知の訂正: この訪問だけを、選んだ場所（[choice]）へ付け替える（→ docs/specs/stops.md の「場所を選ぶシート」）。
+   * - [StopPlaceChoice.Existing]: その場所（作らない・名前も施設も変えない）。今の場所のままなら何もしない。
+   * - [StopPlaceChoice.Facility]: 施設の同一性で寄せ、無ければ施設の座標で作る。
+   * - [StopPlaceChoice.New]: 近くに場所があっても寄せずに新しく作る。地点は指した地点、無ければ前の場所のアンカー。名前が無ければ、
+   *   検出の立ち寄りと同じく後で自動で名前を引けるように解決の記録を付けない。
+   *
+   * 付け替えで使われなくなった前の場所が検出由来なら、`StopsChanged` を受けたポリシーが回収する。
    */
-  suspend fun reassign(trackId: Uuid, stopId: Uuid, chosen: PlaceSearchResult?, customName: String?) {
-    val name = customName?.trim()?.ifBlank { null }
-    if (chosen == null && name == null) return
+  suspend fun reassign(trackId: Uuid, stopId: Uuid, choice: StopPlaceChoice) {
     unitOfWork.run {
       val track = load(tracks, TrackId(trackId)) ?: return@run
       val stop = track.stops.firstOrNull { it.id == StopId(stopId) } ?: return@run
-      val newPlaceId = if (chosen != null) {
-        // 施設を選んだ: 施設の同一性で寄せる（隣の店と分ける）。作るときのアンカーは施設の座標。
-        allocation.forUser(this, Coordinate(chosen.latitude, chosen.longitude), chosen.toFacilityLink(), name = null, newPlace = false, markResolved = true)
-      } else {
-        // 名前だけ入れた: 前の場所のアンカーで、その名前の新しい場所を作る（座標で寄せず、隣と分ける）。
-        val anchor = checkNotNull(load(places, stop.placeId)) { "立ち寄りの場所 ${stop.placeId.value} が無い" }.anchor
-        allocation.forUser(this, anchor, facility = null, PlaceName.of(name), newPlace = true, markResolved = true)
+      val newPlaceId = when (choice) {
+        // 今の場所のまま（シートの既定）なら何もしない。検出の場所を自分で選んだ印にすると、使われなくなったときに回収されなくなるため。
+        is StopPlaceChoice.Existing -> {
+          if (PlaceId(choice.placeId) == stop.placeId) return@run
+          allocation.forExisting(this, PlaceId(choice.placeId))
+        }
+
+        is StopPlaceChoice.Facility -> allocation.forUser(
+          this,
+          anchor = Coordinate(choice.latitude, choice.longitude),
+          facility = FacilityLink(googlePlaceId = choice.googlePlaceId, name = choice.name),
+          name = null,
+          newPlace = false,
+          markResolved = true,
+        )
+
+        is StopPlaceChoice.New -> {
+          val anchor = choice.at ?: checkNotNull(load(places, stop.placeId)) { "立ち寄りの場所 ${stop.placeId.value} が無い" }.anchor
+          val name = PlaceName.of(choice.name)
+          allocation.forUser(this, anchor, facility = null, name, newPlace = true, markResolved = name != null)
+        }
       }.placeId
       val oldPlaceId = track.reassignStop(StopId(stopId), newPlaceId) ?: return@run
       save(tracks, track)
