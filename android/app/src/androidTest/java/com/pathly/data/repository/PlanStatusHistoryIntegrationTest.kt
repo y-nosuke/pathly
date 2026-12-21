@@ -15,7 +15,7 @@ import com.pathly.domain.query.PlanGroup
 import com.pathly.domain.query.newPlanDetail
 import com.pathly.domain.query.withDates
 import com.pathly.domain.query.withPlacesAdded
-import com.pathly.domain.query.withTitleAndNote
+import com.pathly.domain.query.withTitle
 import com.pathly.domain.shared.TrackId
 import com.pathly.domain.shared.newUuid
 import com.pathly.domain.usecase.RecordingUseCase
@@ -188,13 +188,13 @@ class PlanStatusHistoryIntegrationTest {
     plans.savePlan(plans.loadPlan(planId)!!, null)
     assertEquals(1, database.planDao().getVersions(planId).size)
 
-    plans.savePlan(plans.loadPlan(planId)!!.withTitleAndNote("鎌倉散歩", null), null)
+    plans.savePlan(plans.loadPlan(planId)!!.withTitle("鎌倉散歩"), null)
     versions = database.planDao().getVersions(planId)
     assertEquals(2, versions.size)
     assertEquals("鎌倉散歩", PlanVersionCodec.decode(versions.last().json)!!.title)
 
     // 下書きは版にしない。
-    plans.saveDraft(null, plans.loadPlan(planId)!!.withTitleAndNote("下書き", null))
+    plans.saveDraft(null, plans.loadPlan(planId)!!.withTitle("下書き"))
     assertEquals(2, database.planDao().getVersions(planId).size)
   }
 
@@ -204,7 +204,7 @@ class PlanStatusHistoryIntegrationTest {
     val planId = plans.savePlan(newPlanDetail("鎌倉").withPlacesAdded(1, listOf(place(a))) { uuid(nextId--) }, null)
     // 後で場所の名前を直しても、版はその時の名前で読む（→ docs/specs/plans.md の「版を見る」）。
     database.placeDao().update(database.placeDao().getById(a)!!.copy(name = "八幡宮"))
-    plans.savePlan(plans.loadPlan(planId)!!.withTitleAndNote("鎌倉散歩", null), null)
+    plans.savePlan(plans.loadPlan(planId)!!.withTitle("鎌倉散歩"), null)
     plans.setPlanStatus(planId, PlanStatus.CANCELLED)
 
     val log = plans.loadHistory(planId)

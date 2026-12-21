@@ -41,7 +41,11 @@ import kotlin.uuid.Uuid
 
 /** 計画の詳細で開いているダイアログ・全画面の選び。 */
 internal sealed interface PlanDialog {
+  /** 見出しから開く名前。 */
   data object Title : PlanDialog
+
+  /** シートの要約の下から開く計画のメモ。 */
+  data object Note : PlanDialog
   data object Dates : PlanDialog
 
   /** 登録済みの場所から選んで [day] 日目に足す。 */

@@ -682,11 +682,34 @@ class PlanDetailViewModelTest {
 
     vm.redo()
     assertEquals(listOf("昼食"), vm.titles)
-    vm.updateTitleAndNote("鎌倉と江の島", null)
+    vm.updateTitle("鎌倉と江の島")
     assertFalse("新しい操作で進める先は捨てる", vm.edit.canRedo)
     vm.undo()
     assertEquals("鎌倉", vm.edit.detail.plan.title)
     assertEquals(listOf("昼食"), vm.titles)
+  }
+
+  /** 名前のダイアログ 1 回・メモのダイアログ 1 回を、それぞれ 1 つの操作として戻す（→ docs/specs/plans.md の「一つ戻す・進める」）。 */
+  @Test
+  fun titleAndNote_areUndoneOneAtATime() = runTest(testDispatcher) {
+    val vm = viewModel()
+    advanceUntilIdle()
+
+    vm.updateNote("  紅葉が見頃  ")
+    assertEquals("紅葉が見頃", vm.edit.detail.plan.note)
+    vm.updateTitle("鎌倉と江の島")
+
+    vm.undo()
+    assertEquals("鎌倉", vm.edit.detail.plan.title)
+    assertEquals("紅葉が見頃", vm.edit.detail.plan.note)
+    vm.undo()
+    assertEquals(null, vm.edit.detail.plan.note)
+    assertFalse(vm.edit.canUndo)
+
+    // 空で決めればメモを消す。
+    vm.redo()
+    vm.updateNote(" ")
+    assertEquals(null, vm.edit.detail.plan.note)
   }
 
   @Test
@@ -694,7 +717,8 @@ class PlanDetailViewModelTest {
     val vm = viewModel()
     advanceUntilIdle()
 
-    vm.updateTitleAndNote("鎌倉", null)
+    vm.updateTitle("鎌倉")
+    vm.updateNote(null)
     vm.removeItem(uuid(99))
     vm.setDates(null, 3)
 
@@ -840,7 +864,8 @@ class PlanDetailViewModelTest {
     advanceUntilIdle()
 
     // 保存の前の条件を取ってから保存し、前と比べて新しく当たれば聞く（比べ方は PlanCompletionTest）。
-    vm.updateTitleAndNote("鎌倉散歩", "メモ")
+    vm.updateTitle("鎌倉散歩")
+    vm.updateNote("メモ")
     vm.save()
     advanceUntilIdle()
     assertEquals(completePrompt, vm.status.completionPrompt.value)
@@ -857,7 +882,7 @@ class PlanDetailViewModelTest {
     coVerify(exactly = 0) { completion.answer(any(), any(), any()) }
 
     // 「もう聞かない」に付けて「まだ続ける」。
-    vm.updateTitleAndNote("鎌倉", null)
+    vm.updateTitle("鎌倉")
     vm.save()
     advanceUntilIdle()
     vm.status.answerCompletion(complete = false, stopAsking = true)
@@ -951,7 +976,7 @@ class PlanDetailViewModelTest {
     val vm = viewModel()
     advanceUntilIdle()
     savedDetailFlow.value = savedAB
-    vm.updateTitleAndNote("鎌倉と江の島", null)
+    vm.updateTitle("鎌倉と江の島")
     advanceUntilIdle()
 
     savedDetailFlow.value = savedB
@@ -973,7 +998,7 @@ class PlanDetailViewModelTest {
     val vm = viewModel()
     advanceUntilIdle()
     savedDetailFlow.value = savedAB
-    vm.updateTitleAndNote("鎌倉と江の島", null)
+    vm.updateTitle("鎌倉と江の島")
     advanceUntilIdle()
 
     // A を B にまとめた（A の行は B を指す）。

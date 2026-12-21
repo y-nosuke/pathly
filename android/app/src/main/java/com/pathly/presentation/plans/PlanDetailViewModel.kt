@@ -20,9 +20,10 @@ import com.pathly.domain.query.withItemMovedToDay
 import com.pathly.domain.query.withItemRemoved
 import com.pathly.domain.query.withItemUpdated
 import com.pathly.domain.query.withMemoAdded
+import com.pathly.domain.query.withNote
 import com.pathly.domain.query.withOrder
 import com.pathly.domain.query.withPlacesAdded
-import com.pathly.domain.query.withTitleAndNote
+import com.pathly.domain.query.withTitle
 import com.pathly.domain.shared.UndoToken
 import com.pathly.domain.shared.newUuid
 import com.pathly.domain.usecase.PlaceEditUseCase
@@ -271,7 +272,11 @@ class PlanDetailViewModel @Inject constructor(
     savedStateHandle[KEY_SELECTED_DAY] = day
   }
 
-  fun updateTitleAndNote(title: String, note: String?) = change { it.withTitleAndNote(title.trim().ifEmpty { NEW_PLAN_TITLE }, note?.trim()) }
+  /** 名前を変える（見出しのダイアログ 1 回で 1 つの操作）。空なら「新しい計画」のまま。 */
+  fun updateTitle(title: String) = change { it.withTitle(title.trim().ifEmpty { NEW_PLAN_TITLE }) }
+
+  /** 計画のメモを変える（シートのメモのダイアログ 1 回で 1 つの操作）。空なら消す。 */
+  fun updateNote(note: String?) = change { it.withNote(note?.trim()) }
 
   /** [startDate] と [dayCount] にしたとき、日付の外になる結び付いた経路（今結び付いて見えているもの。日付なしなら無い）。 */
   fun tracksOutside(startDate: LocalDate?, dayCount: Int): List<TrackView> {

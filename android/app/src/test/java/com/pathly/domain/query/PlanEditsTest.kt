@@ -124,7 +124,7 @@ class PlanEditsTest {
 
     assertTrue(a.sameContentAs(sameButOtherIds))
     assertFalse(a.sameContentAs(reordered))
-    assertFalse(a.sameContentAs(a.withTitleAndNote("別の名前", null)))
+    assertFalse(a.sameContentAs(a.withTitle("別の名前")))
   }
 
   // ---- ほかの画面での変化を当てる（→ docs/specs/plans.md の「計画で使っている場所」） ----
@@ -133,7 +133,7 @@ class PlanEditsTest {
   fun withSavedChanges_removesRowsDeletedOutside_andKeepsOtherEdits() {
     val before = plan(2, item(uuid(1), 1, 0), item(uuid(2), 1, 1))
     // 編集中: 名前を変え、メモを足した。
-    val editing = before.withTitleAndNote("直した名前", null).withMemoAdded(2, "昼ごはん", null, null, uuid(50))
+    val editing = before.withTitle("直した名前").withMemoAdded(2, "昼ごはん", null, null, uuid(50))
     // ほかの画面で場所 2 を消した。
     val after = plan(2, item(uuid(1), 1, 0))
 
@@ -171,9 +171,9 @@ class PlanEditsTest {
   @Test
   fun withSavedChanges_withoutRowChanges_returnsTheSame() {
     val before = plan(1, item(uuid(1), 1, 0))
-    val editing = before.withTitleAndNote("直した名前", null)
+    val editing = before.withTitle("直した名前")
 
-    assertSame(editing, editing.withSavedChanges(before, before.withTitleAndNote("ほかの名前", null)))
+    assertSame(editing, editing.withSavedChanges(before, before.withTitle("ほかの名前")))
   }
 
   @Test

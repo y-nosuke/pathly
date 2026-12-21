@@ -21,7 +21,7 @@ import java.util.Date
 
 /**
  * 計画の詳細の上のバーの見出しと ⋮（→ docs/designs/ui-direction.md の「⋮ に入れるもの」・docs/specs/plans.md）。
- * 名前とメモは見出しのタップが入口なので ⋮ に重ねない。
+ * 名前は見出しのタップが入口なので ⋮ に重ねない。
  */
 @RunWith(AndroidJUnit4::class)
 class PlanDetailTopBarTest {
@@ -64,20 +64,20 @@ class PlanDetailTopBarTest {
   }
 
   @Test
-  fun menu_hasNoTitleAndNote() {
+  fun menu_hasNoTitle() {
     setBar()
 
     composeTestRule.onNodeWithContentDescription("その他の操作").performClick()
     composeTestRule.onNodeWithTag("planMenuDates").assertIsDisplayed()
     composeTestRule.onNodeWithTag("planMenuDelete").assertIsDisplayed()
-    composeTestRule.onNode(hasText("名前とメモ") and hasAnyAncestor(hasTestTag("mapOverflowMenu"))).assertDoesNotExist()
+    composeTestRule.onNode(hasText("名前") and hasAnyAncestor(hasTestTag("mapOverflowMenu"))).assertDoesNotExist()
   }
 
   @Test
-  fun titleClick_opensTitleAndNote() {
+  fun titleClick_opensTitle() {
     setBar()
 
-    // 見出し（押せると分かるよう鉛筆を添える）を押すと名前とメモを開く。
+    // 見出し（押せると分かるよう鉛筆を添える）を押すと名前を開く。
     composeTestRule.onNodeWithTag("mapBackTitleEditIcon", useUnmergedTree = true).assertIsDisplayed()
     composeTestRule.onNodeWithText("鎌倉散歩").performClick()
     composeTestRule.runOnIdle { assertEquals(PlanDialog.Title, screen.dialog) }

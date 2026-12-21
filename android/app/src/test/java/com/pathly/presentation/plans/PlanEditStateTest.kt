@@ -4,7 +4,7 @@ import com.pathly.domain.query.PlanPlace
 import com.pathly.domain.query.StoredPlanDraft
 import com.pathly.domain.query.newPlanDetail
 import com.pathly.domain.query.withPlacesAdded
-import com.pathly.domain.query.withTitleAndNote
+import com.pathly.domain.query.withTitle
 import com.pathly.testing.uuid
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -22,7 +22,7 @@ import kotlin.uuid.Uuid
  */
 class PlanEditStateTest {
   private val base = newPlanDetail("鎌倉散歩", Date(0))
-  private val changed = base.withTitleAndNote("鎌倉と江の島", null)
+  private val changed = base.withTitle("鎌倉と江の島")
 
   @Test
   fun newPlan_withoutChanges_hidesTheActions() {
@@ -69,7 +69,7 @@ class PlanEditStateTest {
   @Test
   fun undo_keepsOnlyTheLatestOperationsUpToTheLimit() {
     var edit = PlanEditState(base, saved = base, persisted = base)
-    repeat(PlanEditState.UNDO_LIMIT + 5) { i -> edit = edit.edited(edit.snapshot.copy(detail = base.withTitleAndNote("版 $i", null))) }
+    repeat(PlanEditState.UNDO_LIMIT + 5) { i -> edit = edit.edited(edit.snapshot.copy(detail = base.withTitle("版 $i"))) }
     assertEquals(PlanEditState.UNDO_LIMIT, edit.undoStack.size)
 
     repeat(PlanEditState.UNDO_LIMIT) { edit = edit.undone() }
@@ -83,7 +83,7 @@ class PlanEditStateTest {
   @Test
   fun changes_whileSaving_areIgnored() {
     val saving = PlanEditState(base, saved = base, persisted = base).withSaving(true)
-    assertSame(saving, saving.contentChanged { it.withTitleAndNote("鎌倉と江の島", null) })
+    assertSame(saving, saving.contentChanged { it.withTitle("鎌倉と江の島") })
     assertSame(saving, saving.withTrackLinked(uuid(1), linked = true))
   }
 
@@ -135,7 +135,7 @@ class PlanEditStateTest {
   @Test
   fun writingADraft_keepsEditsMadeWhileWriting() {
     val written = PlanEditState(base, saved = base, persisted = base).contentChanged { changed }
-    val later = written.contentChanged { it.withTitleAndNote("さらに変えた", null) }
+    val later = written.contentChanged { it.withTitle("さらに変えた") }
 
     val after = later.draftWritten(written.snapshot, draftId = uuid(5), at = Date(10))
     assertEquals("さらに変えた", after.detail.plan.title)
@@ -198,7 +198,7 @@ class PlanEditStateTest {
   @Test
   fun savedChanged_whileEditing_keepsTheEditsAndDropsTheDeletedRow_alsoFromUndo() {
     val edit = PlanEditState(withAB, saved = withAB, persisted = withAB)
-      .contentChanged { it.withTitleAndNote("鎌倉と江の島", null) }
+      .contentChanged { it.withTitle("鎌倉と江の島") }
       .withSavedChanged(withB)
 
     assertEquals("鎌倉と江の島", edit.detail.plan.title)
