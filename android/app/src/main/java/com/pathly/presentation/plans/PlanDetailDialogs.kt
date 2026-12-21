@@ -108,6 +108,8 @@ internal fun PlanDetailDialogs(
       },
       onDiscard = {
         close()
+        // 閉じる途中で画面が隠れても、捨てた中身を下書きに残さない。
+        viewModel.leaveWithoutSaving()
         onBack()
       },
       onDismiss = close,

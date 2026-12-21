@@ -25,6 +25,7 @@ import com.pathly.domain.query.TrackQueries
 import com.pathly.domain.query.TrackStart
 import com.pathly.domain.query.TrackView
 import com.pathly.domain.query.TrackVisit
+import com.pathly.domain.shared.UndoToken
 import com.pathly.domain.usecase.PlaceEditUseCase
 import com.pathly.domain.usecase.PlanCompletionUseCase
 import com.pathly.domain.usecase.PlanEditUseCase
@@ -966,7 +967,7 @@ class PlanDetailViewModelTest {
     val edit = (vm.state.value as PlanDetailState.Loaded).edit
     assertEquals(listOf(uuid(51)), edit.detail.items.map { it.id })
     assertFalse(edit.canSave)
-    assertEquals(null, vm.outsideChangeMessage.value)
+    assertEquals(null, vm.returnMessage.value)
   }
 
   @Test
@@ -988,7 +989,7 @@ class PlanDetailViewModelTest {
     advanceUntilIdle()
 
     // 画面が裏にあっても消えないよう、戻ったときに出す一言として残る。
-    assertEquals(PlanDetailViewModel.OUTSIDE_CHANGE_MESSAGE, vm.outsideChangeMessage.value)
+    assertEquals(PlanDetailViewModel.OUTSIDE_CHANGE_MESSAGE, vm.returnMessage.value)
     coVerify { planEdit.savePlan(match { d -> d.plan.title == "鎌倉と江の島" && d.items.map { it.id } == listOf(uuid(51)) }, any(), any(), any()) }
   }
 
@@ -1008,5 +1009,149 @@ class PlanDetailViewModelTest {
     val edit = (vm.state.value as PlanDetailState.Loaded).edit
     assertEquals(listOf(placeB.placeId, placeB.placeId), edit.detail.items.map { it.place?.placeId })
     assertEquals("鎌倉と江の島", edit.detail.plan.title)
+  }
+
+  // ↓ 画面が隠れたら黙って下書きに残す（→ docs/specs/plans.md の「保存と下書き」・#421）。
+
+  @Test
+  fun hiddenWithChanges_keepsADraftQuietly_andKeepsTheHistory() = runTest(testDispatcher) {
+    coEvery { planEdit.saveDraft(any(), any(), any(), any()) } returns uuid(5)
+    val vm = viewModel()
+    advanceUntilIdle()
+    vm.addMemo(1, "昼食", null, null)
+    val events = events(vm)
+    runCurrent()
+
+    vm.keepDraftWhenHidden()
+    advanceUntilIdle()
+
+    coVerify(exactly = 1) { planEdit.saveDraft(null, any(), emptySet(), emptySet()) }
+    assertEquals("黙って残す", emptyList<PlanDetailEvent>(), events)
+    assertEquals(uuid(5), vm.edit.draftId)
+    assertFalse("残した後は戻るときに聞かない", vm.edit.hasUnsavedChanges)
+    assertTrue("一つ戻すの控えは消さない", vm.edit.canUndo)
+
+    // 続けて隠れても、変えていなければもう書かない。
+    vm.keepDraftWhenHidden()
+    advanceUntilIdle()
+    coVerify(exactly = 1) { planEdit.saveDraft(any(), any(), any(), any()) }
+  }
+
+  @Test
+  fun hiddenWithoutChanges_writesNoDraft() = runTest(testDispatcher) {
+    val vm = viewModel()
+    advanceUntilIdle()
+
+    vm.keepDraftWhenHidden()
+    advanceUntilIdle()
+
+    coVerify(exactly = 0) { planEdit.saveDraft(any(), any(), any(), any()) }
+  }
+
+  @Test
+  fun hiddenWhileLeavingWithoutSaving_writesNoDraft() = runTest(testDispatcher) {
+    val vm = viewModel()
+    advanceUntilIdle()
+    vm.addMemo(1, "昼食", null, null)
+
+    // 戻るときに聞いて［捨てる］を選んだ後、閉じる途中で隠れる。
+    vm.leaveWithoutSaving()
+    vm.keepDraftWhenHidden()
+    advanceUntilIdle()
+
+    coVerify(exactly = 0) { planEdit.saveDraft(any(), any(), any(), any()) }
+  }
+
+  @Test
+  fun hiddenAfterDeletingThePlan_writesNoDraft() = runTest(testDispatcher) {
+    coEvery { planEdit.deletePlan(uuid(1)) } returns UndoToken(1)
+    val vm = viewModel()
+    advanceUntilIdle()
+    vm.addMemo(1, "昼食", null, null)
+
+    vm.deletePlan()
+    advanceUntilIdle()
+    vm.keepDraftWhenHidden()
+    advanceUntilIdle()
+
+    coVerify(exactly = 0) { planEdit.saveDraft(any(), any(), any(), any()) }
+  }
+
+  @Test
+  fun savingWhileTheHiddenDraftIsBeingWritten_savesWithThatDraft() = runTest(testDispatcher) {
+    val written = CompletableDeferred<Uuid>()
+    coEvery { planEdit.saveDraft(any(), any(), any(), any()) } coAnswers { written.await() }
+    coEvery { planEdit.savePlan(any(), any(), any(), any()) } returns uuid(1)
+    val vm = viewModel()
+    advanceUntilIdle()
+    vm.addMemo(1, "昼食", null, null)
+
+    vm.keepDraftWhenHidden()
+    runCurrent()
+    // 下書きを書き終える前に戻ってきて「保存」を押す。
+    vm.save()
+    runCurrent()
+    coVerify(exactly = 0) { planEdit.savePlan(any(), any(), any(), any()) }
+
+    written.complete(uuid(5))
+    advanceUntilIdle()
+
+    coVerify { planEdit.savePlan(any(), uuid(5), any(), any()) }
+  }
+
+  @Test
+  fun hiddenDraftThatFails_isToldOnReturn() = runTest(testDispatcher) {
+    coEvery { planEdit.saveDraft(any(), any(), any(), any()) } throws IllegalStateException("disk")
+    val vm = viewModel()
+    advanceUntilIdle()
+    vm.addMemo(1, "昼食", null, null)
+
+    vm.keepDraftWhenHidden()
+    advanceUntilIdle()
+
+    assertEquals("画面が裏にある間は events を受ける人がいないので、戻ったときに出す", PlanDetailViewModel.HIDDEN_DRAFT_FAILED, vm.returnMessage.value)
+    assertTrue("変更は画面に残る", vm.edit.hasUnsavedChanges)
+  }
+
+  @Test
+  fun hiddenWhileSaving_keepsADraftOnlyIfTheSaveFails() = runTest(testDispatcher) {
+    val saving = CompletableDeferred<Uuid>()
+    coEvery { planEdit.savePlan(any(), any(), any(), any()) } coAnswers { saving.await() }
+    coEvery { planEdit.saveDraft(any(), any(), any(), any()) } returns uuid(5)
+    val vm = viewModel()
+    advanceUntilIdle()
+    vm.addMemo(1, "昼食", null, null)
+
+    vm.save()
+    runCurrent()
+    vm.keepDraftWhenHidden()
+    runCurrent()
+    coVerify(exactly = 0) { planEdit.saveDraft(any(), any(), any(), any()) }
+
+    saving.completeExceptionally(IllegalStateException("disk"))
+    advanceUntilIdle()
+
+    coVerify(exactly = 1) { planEdit.saveDraft(any(), any(), any(), any()) }
+  }
+
+  @Test
+  fun discardingWhileTheHiddenDraftIsBeingWritten_deletesThatDraft() = runTest(testDispatcher) {
+    val written = CompletableDeferred<Uuid>()
+    coEvery { planEdit.saveDraft(any(), any(), any(), any()) } coAnswers { written.await() }
+    val vm = viewModel()
+    advanceUntilIdle()
+    vm.addMemo(1, "昼食", null, null)
+
+    vm.keepDraftWhenHidden()
+    runCurrent()
+    // 下書きを書き終える前に戻ってきて「下書きを捨てる」を押す。
+    vm.discardDraft()
+    runCurrent()
+    written.complete(uuid(5))
+    advanceUntilIdle()
+
+    coVerify { planEdit.deleteDraft(uuid(5)) }
+    assertEquals(null, vm.edit.draftId)
+    assertFalse(vm.edit.hasUnsavedChanges)
   }
 }

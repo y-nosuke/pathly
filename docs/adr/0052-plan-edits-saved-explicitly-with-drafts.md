@@ -5,6 +5,7 @@
 
 関連: 計画のデータは [0050](0050-plans-as-ordered-items-with-optional-dates.md)、画面は [0051](0051-plan-tab-and-overlay-on-maps.md)。
 仕様は [specs/plans.md](../specs/plans.md) の「保存と下書き」。#271 のスマホでの確認で決めた。
+画面が見えなくなったときに黙って下書きに残すのは [0080](0080-plan-draft-kept-when-screen-hidden.md)（#421）。
 
 ## Context（背景）
 

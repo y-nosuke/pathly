@@ -1,6 +1,7 @@
 package com.pathly.presentation.plans
 
 import androidx.activity.compose.BackHandler
+import androidx.activity.compose.LocalActivity
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.SnackbarHostState
@@ -13,6 +14,8 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.google.android.gms.maps.model.LatLng
 import com.pathly.domain.query.PlanStatusRules
@@ -48,6 +51,12 @@ fun PlanDetailRoute(
   val selectedDay by viewModel.selectedDay.collectAsStateWithLifecycle()
   val snackbarHostState = remember { SnackbarHostState() }
   val scope = rememberCoroutineScope()
+  // 画面が見えなくなったら（タブで移る・アプリを裏に回す・ほかの画面を開く）、変えた中身を黙って下書きに残す
+  // （→ docs/specs/plans.md の「保存と下書き」）。画面を回すなどで作り直すだけのときは残さない（ViewModel は続く）。
+  val activity = LocalActivity.current
+  LifecycleEventEffect(Lifecycle.Event.ON_STOP) {
+    if (activity?.isChangingConfigurations != true) viewModel.keepDraftWhenHidden()
+  }
   LaunchedEffect(viewModel) {
     viewModel.events.collect { event ->
       // スナックバーは出している間待つので、別に出す（待っている間に「画面を離れる」を取りこぼさないように）。
@@ -75,11 +84,12 @@ fun PlanDetailRoute(
     viewModel.history.consumePendingMessage()
     scope.launch { snackbarHostState.showSnackbar(message) }
   }
-  // 開いたまま、ほかの画面で場所を消した・まとめたので行を合わせたときの一言（→ docs/specs/plans.md の「計画で使っている場所」）。
-  val outsideChangeMessage by viewModel.outsideChangeMessage.collectAsStateWithLifecycle()
-  LaunchedEffect(outsideChangeMessage) {
-    val message = outsideChangeMessage ?: return@LaunchedEffect
-    viewModel.consumeOutsideChangeMessage()
+  // ほかの画面にいる間のことを、戻ったときに出す一言: 場所を消した・まとめたので行を合わせた（→ docs/specs/plans.md の「計画で使っている場所」）・
+  // 隠れたときに下書きに残せなかった（→ 同じく「保存と下書き」）。
+  val returnMessage by viewModel.returnMessage.collectAsStateWithLifecycle()
+  LaunchedEffect(returnMessage) {
+    val message = returnMessage ?: return@LaunchedEffect
+    viewModel.consumeReturnMessage()
     scope.launch { snackbarHostState.showSnackbar(message) }
   }
   when (val s = state) {
