@@ -16,6 +16,7 @@ import androidx.compose.ui.unit.dp
 import com.google.android.gms.maps.model.LatLng
 import com.pathly.domain.query.StopView
 import com.pathly.domain.query.TrackView
+import com.pathly.domain.shared.Coordinate
 import com.pathly.domain.shared.SmoothingParams
 import com.pathly.presentation.common.FloatingSheetState
 import com.pathly.presentation.common.SheetDetent
@@ -23,8 +24,10 @@ import com.pathly.presentation.common.heightOf
 import com.pathly.presentation.common.rememberFloatingSheetState
 import com.pathly.presentation.places.PLACE_SHEET_PEEK_FRACTION
 import com.pathly.presentation.places.PlaceSheetTarget
-import com.pathly.presentation.stops.ManualStopOrigin
 import com.pathly.presentation.stops.ManualStopTarget
+import com.pathly.presentation.stops.StopPlacePickerState
+import com.pathly.presentation.stops.picksPlace
+import com.pathly.presentation.stops.reassignTarget
 import kotlin.uuid.Uuid
 
 /**
@@ -48,9 +51,6 @@ internal class TrackDetailScreenState(nameEditState: MutableState<String?> = mut
 
   /** メモ編集中の立ち寄り（stop 単位。名前編集 [editingStop] とは別ダイアログ）。 */
   var editingNoteStop by mutableStateOf<StopView?>(null)
-
-  /** 「場所を選び直す」対象の立ち寄り（誤検知の訂正・この訪問だけ付け替え）。 */
-  var reassignTarget by mutableStateOf<StopView?>(null)
 
   /** 経路の名前を編集中か（見出しタップ／チップから開く）。 */
   var renamingTrack by mutableStateOf(false)
@@ -135,9 +135,21 @@ internal class TrackDetailScreenState(nameEditState: MutableState<String?> = mut
     get() = manualPickState
     set(value) {
       // 地点が変わったら、前の地点で選んでいた区間は捨てる。
-      if (value != manualPickState) manualRange = null
+      if (value == manualPickState) return
+      manualRange = null
       manualPickState = value
+      // 「今ここ」・場所の選び直しは、場所を選ぶシートの状態を開くたびに作り直す（地図のタップはここに渡す）。
+      placePicker = value?.takeIf { it.origin.picksPlace }?.let { StopPlacePickerState(Coordinate(it.latitude, it.longitude)) }
     }
+
+  /** 場所を選ぶシート（「今ここ」・場所の選び直し）の状態。出ている間は地図のタップがシートでの選択になる。 */
+  var placePicker by mutableStateOf<StopPlacePickerState?>(null)
+    private set
+
+  /** 地図に出す青いピン: 場所を選ぶシートで選んだ場所、無ければ手動追加で指した地点。 */
+  val pickTargetLatLng: LatLng?
+    get() = placePicker?.pickedCoordinate?.let { LatLng(it.latitude, it.longitude) }
+      ?: manualPick?.let { LatLng(it.latitude, it.longitude) }
 
   /** 手動追加で選んでいる滞在区間（到着〜出発の点インデックス）。地図に青くハイライトする。 */
   var manualRange by mutableStateOf<Pair<Int, Int>?>(null)
@@ -160,10 +172,20 @@ internal class TrackDetailScreenState(nameEditState: MutableState<String?> = mut
     fitNonce++
   }
 
-  /** 手動追加モードで地点を指す（地図もそこへ寄せる）。 */
+  /**
+   * 手動追加モードで地点を指す（地図もそこへ寄せる）。場所を選ぶシートが出ている間は、指したものをシートで選ぶ
+   * （→ docs/specs/map.md の「場所を選んでいる間」）。
+   */
   fun pickManual(target: ManualStopTarget) {
-    manualPick = target
+    val picker = placePicker
+    if (picker != null) picker.pickOnMap(target) else manualPick = target
     focusOn(LatLng(target.latitude, target.longitude))
+  }
+
+  /** 確定した立ち寄り [stop] の「場所を選び直す」（誤検知の訂正）。場所を選ぶシートを出し、その場所へ地図を寄せる。 */
+  fun reassign(stop: StopView) {
+    focusOnStop(stop)
+    startManualAt(stop.reassignTarget())
   }
 
   fun startManual() {
@@ -174,15 +196,17 @@ internal class TrackDetailScreenState(nameEditState: MutableState<String?> = mut
   /** 地点が決まっている手動追加（「今ここを立ち寄り」）を、地図で指すモードを通らずに始める。 */
   fun startManualAt(target: ManualStopTarget) {
     manualMode = true
-    pickManual(target)
+    // 地図のタップとしてではなく、指す対象そのものを替える（場所を選ぶシートが出ていても、そのシートで選ばない）。
+    manualPick = target
+    focusOn(LatLng(target.latitude, target.longitude))
   }
 
   /**
-   * 指した地点の立ち寄りシートをやめる。地図で指して始めたときは地点選択（マップ）に戻すだけ、「今ここ」から始めたときは
-   * 地点選択を通っていないので手動追加ごと抜ける。
+   * 指した地点の立ち寄りシートをやめる。地図で指して始めたときは地点選択（マップ）に戻すだけ、「今ここ」・場所の選び直しから
+   * 始めたときは地点選択を通っていないので手動追加ごと抜ける。
    */
   fun cancelManualPick() {
-    if (manualPick?.origin == ManualStopOrigin.CurrentLocation) exitManual() else manualPick = null
+    if (manualPick?.origin?.picksPlace == true) exitManual() else manualPick = null
   }
 
   fun exitManual() {

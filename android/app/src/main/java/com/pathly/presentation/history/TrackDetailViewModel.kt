@@ -29,6 +29,7 @@ import com.pathly.domain.usecase.PlaceEditUseCase
 import com.pathly.domain.usecase.ResolvePlaceNameUseCase
 import com.pathly.domain.usecase.StopCandidate
 import com.pathly.domain.usecase.StopEditUseCase
+import com.pathly.domain.usecase.StopPlaceCandidatesUseCase
 import com.pathly.domain.usecase.TrackEditUseCase
 import com.pathly.presentation.common.NearbyRegisterPrompt
 import com.pathly.presentation.common.NearbyStopPrompt
@@ -70,6 +71,7 @@ class TrackDetailViewModel @Inject constructor(
   private val stopQueries: StopQueries,
   private val recordingQueries: RecordingQueries,
   private val liveStopUseCase: LiveStopUseCase,
+  private val stopPlaceCandidates: StopPlaceCandidatesUseCase,
   private val trackQueries: TrackQueries,
   private val appSettings: AppSettings,
   private val placeEditUseCase: PlaceEditUseCase,
@@ -169,6 +171,7 @@ class TrackDetailViewModel @Inject constructor(
     addManualStopUseCase = addManualStopUseCase,
     stopEditUseCase = stopEditUseCase,
     liveStopUseCase = liveStopUseCase,
+    stopPlaceCandidates = stopPlaceCandidates,
     trackId = { loadedTrackId.value },
     shownOnMap = ::shownOnMap,
     onMessage = { _message.value = it },

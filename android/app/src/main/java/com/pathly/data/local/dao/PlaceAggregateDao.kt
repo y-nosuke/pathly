@@ -118,13 +118,22 @@ interface PlaceAggregateDao {
    * 「今ここを立ち寄り」のシートで寄せ先の候補を見せるのに使う（押したときに 1 度だけ引く）。
    */
   @Query(
-    "SELECT p.id AS id, p.latitude AS latitude, p.longitude AS longitude, COALESCE(p.name, g.name, g.address) AS name " +
+    "SELECT p.id AS id, p.latitude AS latitude, p.longitude AS longitude, COALESCE(p.name, g.name, g.address) AS name, " +
+      "g.googlePlaceId AS googlePlaceId " +
       "FROM places p LEFT JOIN google_places g ON g.placeId = p.id " +
       "WHERE p.latitude BETWEEN :minLatitude AND :maxLatitude " +
       "AND p.longitude BETWEEN :minLongitude AND :maxLongitude " +
       "ORDER BY p.createdAt, p.id",
   )
   suspend fun namedAnchorsInBounds(minLatitude: Double, maxLatitude: Double, minLongitude: Double, maxLongitude: Double): List<NamedPlaceAnchorRow>
+
+  /** [googlePlaceId] の施設を紐付けている場所を、[namedAnchorsInBounds] と同じ形で。無ければ null。 */
+  @Query(
+    "SELECT p.id AS id, p.latitude AS latitude, p.longitude AS longitude, COALESCE(p.name, g.name, g.address) AS name, " +
+      "g.googlePlaceId AS googlePlaceId " +
+      "FROM places p JOIN google_places g ON g.placeId = p.id WHERE g.googlePlaceId = :googlePlaceId LIMIT 1",
+  )
+  suspend fun namedAnchorHolding(googlePlaceId: String): NamedPlaceAnchorRow?
 
   /** [googlePlaceId] の施設を紐付けている場所の id。無ければ null。 */
   @Query("SELECT placeId FROM google_places WHERE googlePlaceId = :googlePlaceId LIMIT 1")
@@ -149,7 +158,7 @@ interface PlaceAggregateDao {
 data class PlaceAnchorRow(val id: Uuid, val latitude: Double, val longitude: Double)
 
 /** [PlaceAggregateDao.namedAnchorsInBounds] の 1 行。 */
-data class NamedPlaceAnchorRow(val id: Uuid, val latitude: Double, val longitude: Double, val name: String?)
+data class NamedPlaceAnchorRow(val id: Uuid, val latitude: Double, val longitude: Double, val name: String?, val googlePlaceId: String?)
 
 /** [PlaceAggregateDao.stopArrivals] の 1 行。 */
 data class StopArrivalRow(val id: Uuid, val placeId: Uuid, val arrivalTime: Date)

@@ -1,9 +1,12 @@
 package com.pathly.presentation.stops
 
 import com.pathly.domain.query.RegisteredPlace
+import com.pathly.domain.shared.Coordinate
 import com.pathly.domain.usecase.AddManualStopUseCase
 import com.pathly.domain.usecase.LiveStopUseCase
 import com.pathly.domain.usecase.StopEditUseCase
+import com.pathly.domain.usecase.StopPlaceCandidatesUseCase
+import com.pathly.domain.usecase.StopPlaceChoice
 import com.pathly.testing.uuid
 import io.mockk.coEvery
 import io.mockk.coVerify
@@ -26,6 +29,7 @@ class ManualStopActionsTest {
   private val useCase = mockk<AddManualStopUseCase>(relaxed = true)
   private val stopEditUseCase = mockk<StopEditUseCase>(relaxed = true)
   private val liveStopUseCase = mockk<LiveStopUseCase>(relaxed = true)
+  private val stopPlaceCandidates = mockk<StopPlaceCandidatesUseCase>(relaxed = true)
 
   private val messages = mutableListOf<String>()
   private val errors = mutableListOf<String>()
@@ -39,6 +43,7 @@ class ManualStopActionsTest {
     addManualStopUseCase = useCase,
     stopEditUseCase = stopEditUseCase,
     liveStopUseCase = liveStopUseCase,
+    stopPlaceCandidates = stopPlaceCandidates,
     trackId = { trackId },
     shownOnMap = { { false } },
     onMessage = { messages += it },
@@ -137,22 +142,30 @@ class ManualStopActionsTest {
 
   @Test
   fun `付け直しに失敗したら知らせる`() = runTest {
-    coEvery { stopEditUseCase.reassign(any(), any(), any(), any()) } throws IllegalStateException("boom")
+    coEvery { stopEditUseCase.reassign(any(), any(), any()) } throws IllegalStateException("boom")
 
-    actions().reassignStop(uuid(1), null, "手入力")
+    actions().reassignStop(uuid(1), StopPlaceChoice.New("手入力"))
     advanceUntilIdle()
 
-    coVerify { stopEditUseCase.reassign(uuid(7), uuid(1), null, "手入力") }
+    coVerify { stopEditUseCase.reassign(uuid(7), uuid(1), StopPlaceChoice.New("手入力")) }
     assertEquals(listOf("場所を選び直せませんでした"), errors)
   }
 
   @Test
-  fun `今ここ_近くの場所を読めなければ知らせて空にする`() = runTest {
-    coEvery { liveStopUseCase.nearbyPlaces(any(), any()) } throws IllegalStateException("db")
+  fun `場所を選ぶ_近くの場所を読めなければ知らせて空にする`() = runTest {
+    coEvery { stopPlaceCandidates.nearby(any()) } throws IllegalStateException("db")
 
-    val places = actions().nearbyPlacesForHere(35.0, 139.0)
+    val places = actions().nearbyStopPlaces(Coordinate(35.0, 139.0))
 
     assertEquals(emptyList<Any>(), places)
-    assertEquals(listOf("近くの登録済みの場所を読めませんでした"), errors)
+    assertEquals(listOf("登録済みの場所を読めませんでした"), errors)
+  }
+
+  @Test
+  fun `場所を選ぶ_空き地点の近くの隠れた場所は地図に見えていないものだけ`() = runTest {
+    coEvery { stopPlaceCandidates.hiddenNear(any(), any()) } answers { secondArg<(RegisteredPlace) -> Boolean>().let { shown -> nearby.takeUnless(shown) } }
+
+    // 地図に見えていない（shownOnMap が false）ので、近接確認の相手になる。
+    assertEquals(nearby, actions().hiddenPlaceNear(Coordinate(35.0, 139.0)))
   }
 }

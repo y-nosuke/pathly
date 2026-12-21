@@ -21,6 +21,7 @@ import com.google.android.gms.maps.model.LatLngBounds
 import com.google.maps.android.compose.CameraPositionState
 import com.google.maps.android.compose.rememberCameraPositionState
 import com.pathly.domain.query.StopView
+import com.pathly.domain.shared.Coordinate
 import com.pathly.domain.shared.GeoBounds
 import com.pathly.domain.shared.GpsPoint
 import com.pathly.presentation.common.DefaultMapLocation
@@ -35,6 +36,9 @@ import com.pathly.presentation.places.PLACE_SHEET_PEEK_FRACTION
 import com.pathly.presentation.places.PlaceSheetTarget
 import com.pathly.presentation.stops.ManualStopOrigin
 import com.pathly.presentation.stops.ManualStopTarget
+import com.pathly.presentation.stops.StopPlacePickerState
+import com.pathly.presentation.stops.picksPlace
+import com.pathly.presentation.stops.reassignTarget
 import kotlin.uuid.Uuid
 
 /**
@@ -79,7 +83,18 @@ internal class TrackingScreenState(
       manualTargetState = value
       manualRange = null
       manualPoints = trackPoints.value
+      // 「今ここ」・場所の選び直しは、場所を選ぶシートの状態を開くたびに作り直す（地図のタップはここに渡す）。
+      placePicker = value?.takeIf { it.origin.picksPlace }?.let { StopPlacePickerState(Coordinate(it.latitude, it.longitude)) }
     }
+
+  /** 場所を選ぶシート（「今ここ」・場所の選び直し）の状態。出ている間は地図のタップがシートでの選択になる。 */
+  var placePicker by mutableStateOf<StopPlacePickerState?>(null)
+    private set
+
+  /** 地図に出す青いピン: 場所を選ぶシートで選んだ場所、無ければ手動追加で指した地点。 */
+  val pickTargetLatLng: LatLng?
+    get() = placePicker?.pickedCoordinate?.let { LatLng(it.latitude, it.longitude) }
+      ?: manualTarget?.let { LatLng(it.latitude, it.longitude) }
 
   /** 手動追加で選んでいる滞在区間（到着〜出発の点インデックス）。地図に青くハイライトする。 */
   var manualRange by mutableStateOf<Pair<Int, Int>?>(null)
@@ -90,9 +105,6 @@ internal class TrackingScreenState(
    */
   var manualPoints by mutableStateOf(trackPoints.value)
     private set
-
-  /** 立ち寄りマーカーをタップして「場所を選び直す」対象（誤検知の訂正）。 */
-  var reassignTarget by mutableStateOf<StopView?>(null)
 
   // 記録のシートの立ち寄りの行から開く編集（経路詳細と同じ）: 場所の名前・訪問のメモ・滞在時間・経路の名前。
   var editingStop by mutableStateOf<StopView?>(null)
@@ -172,6 +184,20 @@ internal class TrackingScreenState(
     focusNonce++
   }
 
+  /** 確定した立ち寄り [stop] の「場所を選び直す」（誤検知の訂正）。場所を選ぶシートを出し、その場所へ地図を寄せる。 */
+  fun reassign(stop: StopView) {
+    manualTarget = stop.reassignTarget()
+    focusOn(stop)
+  }
+
+  /** 「このエリアで探す」: いま地図に映っている範囲と中心で、場所を選ぶシートの候補を引き直す。 */
+  fun searchPickerArea() {
+    val picker = placePicker ?: return
+    val area = visibleGeoBounds() ?: return
+    val center = cameraPositionState.position.target
+    picker.searchArea(area, Coordinate(center.latitude, center.longitude))
+  }
+
   /** [stop] の場所へ地図を寄せる。 */
   fun focusOn(stop: StopView) {
     focusOn(LatLng(stop.place.latitude, stop.place.longitude))
@@ -196,7 +222,9 @@ internal class TrackingScreenState(
     if (!isTracking) {
       // 記録が止まったら手動追加モードは自動で抜ける（立ち寄りを足すトラックが無い）。
       manualMode = false
-      // 記録中の経路の立ち寄りの編集はやめる（記録のシートが停止中に変わる）。
+      // 記録中の経路の立ち寄りの編集はやめる（記録のシートが停止中に変わる）。立ち寄りを足す・場所を選ぶシートも閉じる
+      // （足す先・付け替える先の記録中の経路が無くなる）。
+      manualTarget = null
       durationEditStop = null
       editingStop = null
       editingNoteStop = null
@@ -224,6 +252,12 @@ internal class TrackingScreenState(
     sheetHeightFloor = 0.dp
     if (mapSearchOpen) {
       mapSearchOpen = false
+      return
+    }
+    // 場所を選ぶシートが出ている間は、タップしたものをシートで選ぶ（場所シートは開かない → docs/specs/map.md の「場所を選んでいる間」）。
+    placePicker?.let { picker ->
+      picker.pickOnMap(manual)
+      focusOn(LatLng(manual.latitude, manual.longitude))
       return
     }
     val adding = isTracking && manualMode

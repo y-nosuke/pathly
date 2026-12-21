@@ -8,6 +8,10 @@
 SDK=${ANDROID_SDK_ROOT:-/c/Users/yoichi/AppData/Local/Android/Sdk}
 ADB="$SDK/platform-tools/adb"
 SERIAL=emulator-5554
+# gradle の install・connected のタスクを、エミュレータだけに向ける（呼び出し側の ANDROID_SERIAL より優先）。
+# 向けないと、つないでいる端末の全部（Wi-Fi のスマホも）に、作業中の開発版が入ってしまう。
+# スマホに入れるのは phone-check/install-dev.sh だけ（コミットした中身を、シリアルを指して入れる）。
+export ANDROID_SERIAL=$SERIAL
 export MSYS_NO_PATHCONV=1
 
 # 見張りの間隔（秒）と、ログが増えないまま止まったとみなすまでの分。

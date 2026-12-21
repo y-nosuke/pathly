@@ -65,9 +65,13 @@ fun MapFloatingToolbar(
   )
 }
 
-/** いま出ているシートに対して、右下の操作・浮かぶツールバーを置く下の余白（畳んだシートは戻すボタンの上）。 */
+/** いま出ているシートに対して、右下の操作・浮かぶツールバーを置く下の余白（畳んだシートは戻すボタンか、畳んだときの帯の上）。 */
 @Composable
-fun FloatingSheetState.mapControlsInset(): Dp = if (detent == SheetDetent.HIDDEN) SheetRestoreButtonInset else heightOf(detent)
+fun FloatingSheetState.mapControlsInset(): Dp = if (detent == SheetDetent.HIDDEN) foldedHeight ?: SheetRestoreButtonInset else heightOf(detent)
+
+/** いま出ているシートが地図の下を覆う高さ（地図の下の余白）。畳んだシートは、畳んだときの帯があればその分（Google のロゴを隠さない）。 */
+@Composable
+fun FloatingSheetState.mapContentInset(): Dp = if (detent == SheetDetent.HIDDEN) foldedHeight ?: 0.dp else heightOf(detent)
 
 /** 浮かぶツールバーの高さ（中身のボタン 48dp と上下の余白）。地図の下の余白を決めるのに使う。 */
 val MapFloatingToolbarHeight: Dp = 56.dp
