@@ -113,7 +113,7 @@ class PlaceAggregateTestKit(
   val mergePlaces: MergePlacesUseCase = MergePlacesUseCase(unitOfWork, places, planLinks, clock)
   val deletePlace = DeletePlaceUseCase(unitOfWork, places, placeStops, this.recordingQueries)
   val recording = RecordingUseCase(unitOfWork, tracks, recordings, recordedPoints, planLinks, PlanCompletionUseCase(planQueries, planEdit), clock)
-  val trackEdit = TrackEditUseCase(unitOfWork, tracks, clock)
+  val trackEdit = TrackEditUseCase(unitOfWork, tracks, places, allocation, clock)
 
   // 画面の読み出し（クエリ）と、起動時の作り直し。
   val trackQueries = RoomTrackQueries(database.gpsTrackDao(), database.gpsPointDao(), database.smoothedPointDao(), database.stopDao())

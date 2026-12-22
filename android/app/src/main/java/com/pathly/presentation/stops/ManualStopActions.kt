@@ -4,11 +4,18 @@ import com.pathly.domain.query.NearbyPlace
 import com.pathly.domain.query.RegisteredPlace
 import com.pathly.domain.shared.Coordinate
 import com.pathly.domain.shared.GeoBounds
+import com.pathly.domain.shared.PlaceId
+import com.pathly.domain.shared.PlaceName
+import com.pathly.domain.shared.StayPeriod
+import com.pathly.domain.shared.StopId
 import com.pathly.domain.usecase.AddManualStopUseCase
 import com.pathly.domain.usecase.LiveStopUseCase
+import com.pathly.domain.usecase.NewStop
+import com.pathly.domain.usecase.NewStopPlace
 import com.pathly.domain.usecase.StopEditUseCase
 import com.pathly.domain.usecase.StopPlaceCandidatesUseCase
 import com.pathly.domain.usecase.StopPlaceChoice
+import com.pathly.domain.usecase.TrackEdit
 import com.pathly.presentation.common.NearbyStopPrompt
 import com.pathly.presentation.common.failureMessage
 import kotlinx.coroutines.CancellationException
@@ -28,6 +35,8 @@ import kotlin.uuid.Uuid
  * - [trackId]: 立ち寄りを足す経路（記録中の経路・開いている経路）。無ければ何もしない。
  * - [shownOnMap]: 近接確認で「地図に見えている」とみなす場所（押した時点の条件で判断する）。
  * - [onMessage]・[onError]: 結果の一言と失敗を出す先。
+ * - [draft]: 足す・選び直すを、すぐ入れずに渡す先（経路詳細の下書き → adr/0080）。null（記録画面）ならすぐ入れる。
+ *   「今ここを立ち寄り」は記録中の集約への操作なので、どちらでもすぐ入れる。
  */
 class ManualStopActions internal constructor(
   private val scope: CoroutineScope,
@@ -39,6 +48,7 @@ class ManualStopActions internal constructor(
   private val shownOnMap: () -> (RegisteredPlace) -> Boolean,
   private val onMessage: (String) -> Unit,
   private val onError: (String) -> Unit,
+  private val draft: ((TrackEdit) -> Unit)? = null,
 ) : ManualStopUi {
   private val _nearbyStopPrompt = MutableStateFlow<NearbyStopPrompt?>(null)
 
@@ -58,6 +68,18 @@ class ManualStopActions internal constructor(
   }
 
   /**
+   * 下書きに立ち寄りを 1 件足す（経路詳細）。足した立ち寄りは保存のときに経路に入る。到着が出発より後なら足さない。
+   * 「足しました」は出さない（まだ入っていない。一覧に行が増えるので分かる）。
+   */
+  private fun addToDraft(draft: (TrackEdit) -> Unit, arrivalTime: Date, departureTime: Date, place: NewStopPlace) {
+    val period = runCatching { StayPeriod.of(arrivalTime, departureTime) }.getOrElse {
+      onError("到着が出発より後なので足せません")
+      return
+    }
+    draft(TrackEdit.AddStops(listOf(NewStop(StopId.new(), period, place))))
+  }
+
+  /**
    * 手動で立ち寄りを追加する。近くに既存の場所があれば追加せず確認待ちにする。
    * 「登録済みの場所」を地図に表示中なら、ユーザーは既存を見たうえでの操作なので確認しない。
    */
@@ -72,6 +94,26 @@ class ManualStopActions internal constructor(
     pointedOnMap: Boolean,
   ) {
     val isShownOnMap = shownOnMap()
+    val draft = draft
+    if (draft != null) {
+      if (trackId() == null) return
+      scope.launch {
+        val nearby = try {
+          addManualStopUseCase.findHiddenNearby(latitude, longitude, googlePlaceId, isShownOnMap)
+        } catch (e: CancellationException) {
+          throw e
+        } catch (e: Exception) {
+          onError(failureMessage("立ち寄りを足せませんでした", e))
+          return@launch
+        }
+        if (nearby != null) {
+          _nearbyStopPrompt.value = NearbyStopPrompt(nearby, latitude, longitude, arrivalTime, departureTime, name)
+        } else {
+          addToDraft(draft, arrivalTime, departureTime, NewStopPlace.manual(latitude, longitude, name, googlePlaceId, googleName, pointedOnMap))
+        }
+      }
+      return
+    }
     launchAdd { trackId ->
       val result = addManualStopUseCase.addWithNearbyCheck(
         trackId,
@@ -107,6 +149,11 @@ class ManualStopActions internal constructor(
   override fun confirmNearbyStopNew() {
     val prompt = _nearbyStopPrompt.value ?: return
     _nearbyStopPrompt.value = null
+    draft?.let { draft ->
+      val place = NewStopPlace.Pointed(Coordinate(prompt.latitude, prompt.longitude), PlaceName.of(prompt.name), facility = null, newPlace = true)
+      addToDraft(draft, prompt.arrivalTime, prompt.departureTime, place)
+      return
+    }
     launchAdd { trackId ->
       addManualStopUseCase.addAsNew(trackId, prompt.latitude, prompt.longitude, prompt.arrivalTime, prompt.departureTime, prompt.name)
       true
@@ -119,6 +166,10 @@ class ManualStopActions internal constructor(
 
   /** 地図の登録済みマーカーを選んで、既存 place にこの訪問を紐付ける（新規 place を作らない）。 */
   override fun addManualStopForPlace(placeId: Uuid, arrivalTime: Date, departureTime: Date) {
+    draft?.let { draft ->
+      addToDraft(draft, arrivalTime, departureTime, NewStopPlace.Existing(PlaceId(placeId)))
+      return
+    }
     launchAdd { trackId ->
       addManualStopUseCase.addForExistingPlace(trackId, placeId, arrivalTime, departureTime)
       true
@@ -172,6 +223,10 @@ class ManualStopActions internal constructor(
 
   /** 誤検知の訂正: この訪問だけを、場所を選ぶシートで選んだ場所へ付け替える。 */
   override fun reassignStop(stopId: Uuid, choice: StopPlaceChoice) {
+    draft?.let { draft ->
+      draft(TrackEdit.ReassignStop(StopId(stopId), choice))
+      return
+    }
     val id = trackId() ?: return
     scope.launch {
       try {

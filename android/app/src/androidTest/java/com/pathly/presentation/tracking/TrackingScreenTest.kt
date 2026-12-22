@@ -1058,7 +1058,7 @@ class TrackingScreenTest {
     composeTestRule.onNodeWithText("立ち寄り中をやめる").performClick()
     verify { stopEdit.dismissLiveStop() }
 
-    // 確定した立ち寄りの行は経路詳細と同じ。削除はスナックバーの「取り消す」つき。
+    // 確定した立ち寄りの行は経路詳細と同じ並び。記録画面では削除がすぐ入り、スナックバーの「取り消す」がつく。
     composeTestRule.onAllNodesWithContentDescription("操作")[1].performClick()
     composeTestRule.onNodeWithText("削除").performClick()
     verify { stopEdit.deleteStops(listOf(uuid(1))) }

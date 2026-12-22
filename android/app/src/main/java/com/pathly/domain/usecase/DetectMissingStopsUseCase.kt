@@ -13,6 +13,7 @@ import com.pathly.domain.shared.StayPeriod
 import com.pathly.domain.shared.TrackId
 import com.pathly.domain.shared.UnitOfWork
 import com.pathly.domain.track.TrackRepository
+import java.time.Instant
 import javax.inject.Inject
 import javax.inject.Singleton
 import kotlin.uuid.Uuid
@@ -76,6 +77,8 @@ class DetectMissingStopsUseCase @Inject constructor(
   }
 
   /** 検出した候補と既存の立ち寄りの滞在の時間帯が重なるか（重なれば同じ訪問とみなす）。 */
-  private fun overlaps(candidate: DetectedStop, existing: StayPeriod): Boolean = candidate.arrivalTime.time < existing.departure.toEpochMilli() &&
-    existing.arrival.toEpochMilli() < candidate.departureTime.time
+  private fun overlaps(candidate: DetectedStop, existing: StayPeriod): Boolean = candidate.overlaps(existing.arrival, existing.departure)
 }
+
+/** 立ち寄りの時間帯 [arrival]〜[departure] と重なるか（重なる候補は「一覧に有る」とみなす）。 */
+internal fun DetectedStop.overlaps(arrival: Instant, departure: Instant): Boolean = arrivalTime.time < departure.toEpochMilli() && arrival.toEpochMilli() < departureTime.time

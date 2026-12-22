@@ -93,6 +93,8 @@ internal fun TrackDetailSheet(
   // 記録中の経路の立ち寄り中（まだ保存していない）。一覧は古い順なので最後に出す。⋮ は保存前でもできることだけ。
   liveStop: StopView? = null,
   liveActions: LiveStopActions = LiveStopActions(),
+  // 場所が保存のときに決まる立ち寄り（経路詳細の下書きで足した・選び直した → adr/0080）。場所への操作（旗・名前）は出さない。
+  pendingPlaceStopIds: Set<Uuid> = emptySet(),
 ) {
   val listState = rememberLazyListState()
   // 地図のピン／行タップで選ばれた立ち寄りを、一覧の見える位置へ寄せる（地図↔一覧の連動）。
@@ -154,6 +156,7 @@ internal fun TrackDetailSheet(
           onEnterSelection = { onEnterSelection(stop) },
           wishlistFlag = wishlistFlags[stop.place.id] ?: WishlistFlag.NONE,
           onToggleWishlist = { onToggleWishlist(stop) },
+          placePending = stop.id in pendingPlaceStopIds,
         )
       }
       // 選んでまとめて消す間は、まだ保存していない立ち寄り中は出さない（選べないため）。
@@ -343,6 +346,8 @@ internal fun StopRow(
   // 立ち寄り中（まだ保存していない）の行。頭はティールの丸、時刻は「滞在中」、長押しの選択は無し。⋮ は保存前でもできることだけ
   // （到着時刻を編集・立ち寄り中をやめる。[onEditDuration] が到着時刻の編集、[onDelete] がやめる）。
   live: Boolean = false,
+  // 場所が保存のときに決まる（まだ無い）行。場所への操作（行きたいの旗・場所の名前）は出さない（→ adr/0080）。
+  placePending: Boolean = false,
 ) {
   val title = stop.place.displayName
   val note = stop.note?.takeIf { it.isNotBlank() }
@@ -405,7 +410,7 @@ internal fun StopRow(
     if (!selectionMode) {
       // 気に入った場所をその場で「行きたい」へ（ワンタップ・もう一度で外す）。場所タブの一覧の旗と同じ見た目。
       // 同じ場所への立ち寄りが何行あっても、旗は場所単位なので全部そろって変わる。
-      WishlistFlagButton(flag = wishlistFlag, onClick = onToggleWishlist)
+      if (!placePending) WishlistFlagButton(flag = wishlistFlag, onClick = onToggleWishlist)
       // ほかの操作はまとめてオーバーフローメニューに（行の横幅を圧迫して場所名が潰れるのを防ぐ）。
       Box {
         var menuOpen by remember { mutableStateOf(false) }
@@ -424,13 +429,15 @@ internal fun StopRow(
               onEditNote()
             },
           )
-          DropdownMenuItem(
-            text = { Text("名前を編集") },
-            onClick = {
-              menuOpen = false
-              onEdit()
-            },
-          )
+          if (!placePending) {
+            DropdownMenuItem(
+              text = { Text("名前を編集") },
+              onClick = {
+                menuOpen = false
+                onEdit()
+              },
+            )
+          }
           // 区切り方が実態とずれたとき用（信号待ちで切れる・屋内で座標が固まる）。
           if (canEditDuration) {
             DropdownMenuItem(

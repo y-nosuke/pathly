@@ -53,3 +53,26 @@ data class SameFacilityReview(
   val onDismiss: () -> Unit = {},
   val onMerge: (SameFacilityPending) -> Unit = {},
 )
+
+/**
+ * 経路への編集の下書き（→ adr/0080）。名前・お気に入り・立ち寄りの編集は溜めておき、シートの下端の［保存］で 1 回の書き込みで入れる。
+ * 下端の操作の行には、一つ戻す・進める（↶ ↷）と［保存］を並べる（計画の詳細と同じ形）。
+ *
+ * @property hasChanges 保存済みの姿と違うか（［保存］を押せるか・戻るときに聞くか）。
+ * @property pendingPlaceStopIds 場所が保存のときに決まる立ち寄り（場所への操作は出さない）。
+ * @property onSave 保存する。書き終えたら、書けたかを添えて onDone を呼ぶ。
+ */
+data class TrackEditUi(
+  val hasChanges: Boolean = false,
+  val isSaving: Boolean = false,
+  val canUndo: Boolean = false,
+  val canRedo: Boolean = false,
+  val pendingPlaceStopIds: Set<Uuid> = emptySet(),
+  val onSave: (onDone: (saved: Boolean) -> Unit) -> Unit = { it(true) },
+  val onUndo: () -> Unit = {},
+  val onRedo: () -> Unit = {},
+  val onDiscard: () -> Unit = {},
+) {
+  /** 下端の操作の行を出すか（押せるものがあるときだけ。書いている間も出したまま「保存中…」）。 */
+  val showsActions: Boolean get() = hasChanges || canUndo || canRedo || isSaving
+}

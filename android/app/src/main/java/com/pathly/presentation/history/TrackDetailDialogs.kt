@@ -130,6 +130,8 @@ internal fun StopNoteDialog(
   stop: StopView,
   onDismiss: () -> Unit,
   onConfirm: (String?) -> Unit,
+  // 画面の［保存］まで待つなら「決める」、このダイアログで入るなら「保存」（→ docs/designs/ui.md の「ボタンとダイアログ」）。
+  confirmLabel: String = "保存",
 ) {
   var text by remember(stop.id) { mutableStateOf(stop.note ?: "") }
   // 開いたらすぐ入力できるよう、メモ欄にフォーカスして IME を出す。
@@ -158,7 +160,7 @@ internal fun StopNoteDialog(
       }
     },
     confirmButton = {
-      TextButton(onClick = { onConfirm(text) }) { Text("保存") }
+      TextButton(onClick = { onConfirm(text) }) { Text(confirmLabel) }
     },
     dismissButton = {
       TextButton(onClick = onDismiss) { Text("やめる") }
@@ -208,6 +210,7 @@ internal fun TrackDetailDialogs(
   stops: List<StopView>,
   state: TrackDetailScreenState,
   stopActions: TrackStopActions,
+  onRenameTrack: (name: String) -> Unit,
   reanalysis: StopReanalysis,
   sameFacility: SameFacilityReview,
   placeEdit: PlaceEditUi,
@@ -221,14 +224,13 @@ internal fun TrackDetailDialogs(
 
   if (state.renamingTrack) {
     RenameTrackDialog(
-      initialName = state.trackName(track),
+      initialName = track.name.orEmpty(),
       defaultName = DateFormatters.date(track.startTime),
-      // 名前は経路詳細の［保存］で確定する。ダイアログは決めるだけ。
+      // 名前は経路詳細の［保存］で確定する。ダイアログは決めるだけ（書いている間に決めた名前は ViewModel が受け付けない）。
       confirmLabel = "決める",
       onDismiss = { state.renamingTrack = false },
       onConfirm = { name ->
-        // 書いている間に決めた名前は受け付けない（書き終えると、保存した名前が入って消えてしまう）。
-        if (!state.isSavingName) state.nameEdit = name
+        onRenameTrack(name)
         state.renamingTrack = false
       },
     )
@@ -253,6 +255,8 @@ internal fun TrackDetailDialogs(
         if (stop.isLive) stopActions.onEditLiveNote(note) else stopActions.onEditNote(stop.id, note)
         state.editingNoteStop = null
       },
+      // 確定した立ち寄りのメモは経路の［保存］まで待つ。立ち寄り中のメモは記録中の集約に入るので、すぐ入る。
+      confirmLabel = if (stop.isLive) "保存" else "決める",
     )
   }
 

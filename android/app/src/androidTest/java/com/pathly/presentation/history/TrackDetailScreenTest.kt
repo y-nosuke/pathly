@@ -1,7 +1,10 @@
 package com.pathly.presentation.history
 
+import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertCountEquals
@@ -13,7 +16,6 @@ import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
-import androidx.compose.ui.test.junit4.StateRestorationTester
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.longClick
 import androidx.compose.ui.test.onAllNodesWithContentDescription
@@ -36,6 +38,8 @@ import com.pathly.domain.query.StopView
 import com.pathly.domain.query.TrackView
 import com.pathly.domain.settings.MapPlaceFilter
 import com.pathly.domain.shared.GpsPoint
+import com.pathly.domain.shared.StopId
+import com.pathly.domain.usecase.TrackEdit
 import com.pathly.presentation.common.MapRegisteredPlaces
 import com.pathly.presentation.places.PlaceEditUi
 import com.pathly.presentation.stops.ManualStopOrigin
@@ -534,7 +538,7 @@ class TrackDetailScreenTest {
       }
     }
 
-    // 確認ダイアログは出さず、「操作」メニュー→「削除」で即座に削除（取り消しはスナックバーから）。
+    // 確認ダイアログは出さず、「操作」メニュー→「削除」で下書きに溜める（戻すのは一つ戻す → adr/0080）。
     composeTestRule.onNodeWithContentDescription("操作").performClick()
     composeTestRule.onNodeWithText("削除").performClick()
 
@@ -728,9 +732,9 @@ class TrackDetailScreenTest {
 
     composeTestRule.onNodeWithContentDescription("操作").performClick()
     composeTestRule.onNodeWithText("滞在時間を編集").performClick()
-    composeTestRule.onNodeWithText("保存").performClick()
+    composeTestRule.onNodeWithText("決める").performClick()
 
-    // 触らずに保存すれば、保存済みの時刻に最も近い軌跡点の時刻がそのまま渡る。
+    // 触らずに決めれば（立ち寄り中でなければ、確定は下書きへの「決める」）、保存済みの時刻に最も近い軌跡点の時刻がそのまま渡る。
     val points = track.smoothedPoints
     verify { onUpdateStopDuration(uuid(1), points.first().timestamp, points.last().timestamp) }
   }
@@ -778,26 +782,63 @@ class TrackDetailScreenTest {
     composeTestRule.onNodeWithText("スライダーで大まかに、＋/− で1点ずつ微調整できます。").assertIsDisplayed()
   }
 
+  /**
+   * ViewModel と同じく下書きを持って経路詳細を出す（→ adr/0080）。保存は [onSave] に溜めた操作を渡し、書けたかを返してもらう。
+   * 書けたら下書きを捨てる（保存した姿の読み直しは ViewModel の受け持ちなので、ここでは見ない）。
+   */
+  @Composable
+  private fun TrackDetailWithDraft(
+    track: TrackView,
+    stops: List<StopView> = emptyList(),
+    onBackClick: () -> Unit = mockOnBackClick,
+    onSave: (edits: List<TrackEdit>) -> Boolean = { true },
+  ) {
+    var draft by remember { mutableStateOf(TrackEditDraft()) }
+    val preview by produceState<TrackEditPreview?>(null, draft) { value = previewTrackEdits(track, stops, draft.edits, emptyList()) }
+    val add: (TrackEdit) -> Unit = { draft = draft.with(it) }
+    TrackDetailScreen(
+      track = preview?.applyTo(track) ?: track,
+      stops = preview?.stops ?: stops,
+      onBackClick = onBackClick,
+      mapContent = {},
+      onRenameTrack = { add(TrackEdit.Rename(it)) },
+      onToggleFavorite = { add(TrackEdit.ChangeFavorite(!(preview?.favorite ?: track.isFavorite))) },
+      stopActions = TrackStopActions(
+        onDelete = { ids -> add(TrackEdit.RemoveStops(ids.mapTo(HashSet(), ::StopId))) },
+        onMerge = { ids -> add(TrackEdit.MergeStops(ids.mapTo(HashSet(), ::StopId))) },
+      ),
+      edit = TrackEditUi(
+        hasChanges = preview?.hasChanges == true,
+        isSaving = draft.isSaving,
+        canUndo = draft.canUndo,
+        canRedo = draft.canRedo,
+        onSave = { onDone ->
+          val saved = onSave(draft.edits)
+          if (saved) draft = TrackEditDraft()
+          onDone(saved)
+        },
+        onUndo = { draft = draft.undone() },
+        onRedo = { draft = draft.redone() },
+        onDiscard = { draft = TrackEditDraft() },
+      ),
+    )
+  }
+
   @Test
-  fun trackDetailScreen_unnamedTrack_renameFromMenuDecidesThenSaves() {
-    val saved = mutableListOf<String>()
+  fun trackDetailScreen_unnamedTrack_renameDecidesThenSavesWithTheOtherEdits() {
+    val saved = mutableListOf<List<TrackEdit>>()
     val track = createSampleTrack()
 
     composeTestRule.setContent {
       PathlyAndroidTheme {
-        TrackDetailScreen(
-          track = track,
-          onBackClick = mockOnBackClick,
-          mapContent = {},
-          onRenameTrack = { name, onDone ->
-            saved += name
-            onDone(true)
-          },
-        )
+        TrackDetailWithDraft(track = track, onSave = {
+          saved += it
+          true
+        })
       }
     }
 
-    // 名前の変更が無いうちは［保存］の行を出さない。
+    // 変更が無いうちは［保存］の行を出さない。
     composeTestRule.onNodeWithTag("trackSave").assertDoesNotExist()
     // 名前の編集は見出しのタップ（未命名は色を付けた「名前を付ける」。⋮ には重ねない → adr/0078）。
     composeTestRule.onNodeWithText("名前を付ける").performClick()
@@ -807,33 +848,31 @@ class TrackDetailScreenTest {
     // 欄の名札は、名前が無いときに見出しになる日付。
     composeTestRule.onNode(hasSetTextAction()).assert(hasText(DateFormatters.date(track.startTime))).performTextInput("鎌倉さんぽ")
     composeTestRule.onNodeWithText("決める").performClick()
+    // ハートも下書きに溜まる（一覧のハートと違い、すぐは入らない）。
+    composeTestRule.onNodeWithContentDescription("お気に入りに入れる").performClick()
 
     // 決めただけではまだ入らない。見出しはすぐ決めた名前になり、シートの下端に［保存］が出る。
     assertTrue(saved.isEmpty())
     composeTestRule.onNodeWithText("鎌倉さんぽ").assertIsDisplayed()
     composeTestRule.onNodeWithTag("trackSave").performClick()
-    assertEquals(listOf("鎌倉さんぽ"), saved)
+    // 名前とハートを 1 回の保存で渡す。
+    assertEquals(listOf(listOf(TrackEdit.Rename("鎌倉さんぽ"), TrackEdit.ChangeFavorite(true))), saved)
     // 画面に残り、「保存しました」を出す。
     composeTestRule.onNodeWithText("保存しました").assertIsDisplayed()
   }
 
   @Test
-  fun trackDetailScreen_decidedNameNotSaved_backAsksAndSaveWritesThenLeaves() {
-    val saved = mutableListOf<String>()
+  fun trackDetailScreen_unsavedEdits_backAsksAndSaveWritesThenLeaves() {
+    val saved = mutableListOf<List<TrackEdit>>()
     var backed = false
     val track = createSampleTrack()
 
     composeTestRule.setContent {
       PathlyAndroidTheme {
-        TrackDetailScreen(
-          track = track,
-          onBackClick = { backed = true },
-          mapContent = {},
-          onRenameTrack = { name, onDone ->
-            saved += name
-            onDone(true)
-          },
-        )
+        TrackDetailWithDraft(track = track, onBackClick = { backed = true }, onSave = {
+          saved += it
+          true
+        })
       }
     }
 
@@ -841,7 +880,7 @@ class TrackDetailScreenTest {
     composeTestRule.onNode(hasSetTextAction()).performTextInput("鎌倉さんぽ")
     composeTestRule.onNodeWithText("決める").performClick()
 
-    // 保存していない名前があるまま戻ると聞く。［編集を続ける］なら戻らない。
+    // 保存していない変更があるまま戻ると聞く。［編集を続ける］なら戻らない。
     composeTestRule.onNodeWithContentDescription("戻る").performClick()
     composeTestRule.onNodeWithText("保存していない変更があります").assertIsDisplayed()
     composeTestRule.onNodeWithTag("unsavedKeepEditing").performClick()
@@ -850,24 +889,46 @@ class TrackDetailScreenTest {
     // ［保存］なら、書き終えてから戻る。
     composeTestRule.onNodeWithContentDescription("戻る").performClick()
     composeTestRule.onNodeWithTag("unsavedSave").performClick()
-    assertEquals(listOf("鎌倉さんぽ"), saved)
+    assertEquals(listOf(listOf(TrackEdit.Rename("鎌倉さんぽ"))), saved)
     assertTrue(backed)
   }
 
   @Test
-  fun trackDetailScreen_saveAndLeaveFails_staysWithDecidedName() {
+  fun trackDetailScreen_unsavedStopEdits_backAndDiscard_leavesWithoutSaving() {
+    val saved = mutableListOf<List<TrackEdit>>()
+    var backed = false
+    val track = createSampleTrack()
+    val stops = listOf(sampleStop(placeId = uuid(9), name = "テストカフェ"))
+
+    composeTestRule.setContent {
+      PathlyAndroidTheme {
+        TrackDetailWithDraft(track = track, stops = stops, onBackClick = { backed = true }, onSave = {
+          saved += it
+          true
+        })
+      }
+    }
+
+    composeTestRule.onNodeWithContentDescription("操作").performClick()
+    composeTestRule.onNodeWithText("削除").performClick()
+    composeTestRule.onNodeWithText("テストカフェ").assertDoesNotExist()
+
+    composeTestRule.onNodeWithContentDescription("戻る").performClick()
+    composeTestRule.onNodeWithTag("unsavedDiscard").performClick()
+
+    assertTrue(backed)
+    assertTrue(saved.isEmpty())
+  }
+
+  @Test
+  fun trackDetailScreen_saveFails_staysWithEdits() {
     var backed = false
     val track = createSampleTrack()
 
     composeTestRule.setContent {
       PathlyAndroidTheme {
-        TrackDetailScreen(
-          track = track,
-          onBackClick = { backed = true },
-          mapContent = {},
-          // 書けなかった。
-          onRenameTrack = { _, onDone -> onDone(false) },
-        )
+        // 書けなかった。
+        TrackDetailWithDraft(track = track, onBackClick = { backed = true }, onSave = { false })
       }
     }
 
@@ -880,28 +941,39 @@ class TrackDetailScreenTest {
     // 書けなかったら戻らず、決めた名前と［保存］が残る（もう一度保存できる）。
     assertFalse(backed)
     composeTestRule.onNodeWithText("鎌倉さんぽ").assertExists()
-    composeTestRule.onNodeWithTag("trackSave").assertExists()
+    composeTestRule.onNodeWithTag("trackSave").assertIsEnabled()
   }
 
   @Test
-  fun trackDetailScreen_decidedName_survivesRecreation() {
-    val restoration = StateRestorationTester(composeTestRule)
+  fun trackDetailScreen_deleteAndMerge_undoAndRedoWithoutSnackbar() {
     val track = createSampleTrack()
+    val stops = listOf(
+      sampleStop(id = uuid(1), placeId = uuid(9), name = "動物園"),
+      sampleStop(id = uuid(2), placeId = uuid(9), name = "動物園"),
+    )
 
-    restoration.setContent {
+    composeTestRule.setContent {
       PathlyAndroidTheme {
-        TrackDetailScreen(track = track, onBackClick = mockOnBackClick, mapContent = {})
+        TrackDetailWithDraft(track = track, stops = stops)
       }
     }
 
-    composeTestRule.onNodeWithText("名前を付ける").performClick()
-    composeTestRule.onNode(hasSetTextAction()).performTextInput("鎌倉さんぽ")
-    composeTestRule.onNodeWithText("決める").performClick()
+    // まとめても確認もスナックバーも出ず、一覧が 1 行になる。
+    composeTestRule.onAllNodesWithText("動物園")[0].performTouchInput { longClick() }
+    composeTestRule.onNodeWithText("すべて選ぶ").performClick()
+    composeTestRule.onNodeWithText("まとめる").performClick()
+    composeTestRule.onAllNodesWithText("動物園").assertCountEquals(1)
+    composeTestRule.onNodeWithText("取り消す").assertDoesNotExist()
 
-    // 別の経路を開いて戻る・タブを移って戻るときと同じく、画面を作り直しても決めた名前は消えない。
-    restoration.emulateSavedInstanceStateRestore()
-    composeTestRule.onNodeWithText("鎌倉さんぽ").assertExists()
-    composeTestRule.onNodeWithTag("trackSave").assertExists()
+    // 一つ戻すで 2 行に戻り、一つ進めるでまた 1 行になる。
+    composeTestRule.onNodeWithTag("trackUndo").performClick()
+    composeTestRule.onAllNodesWithText("動物園").assertCountEquals(2)
+    composeTestRule.onNodeWithTag("trackRedo").performClick()
+    composeTestRule.onAllNodesWithText("動物園").assertCountEquals(1)
+
+    // 戻して保存済みと同じになれば、保存は押せない（戻す・進めるがあるので行は出たまま）。
+    composeTestRule.onNodeWithTag("trackUndo").performClick()
+    composeTestRule.onNodeWithTag("trackSave").assertIsNotEnabled()
   }
 
   @Test

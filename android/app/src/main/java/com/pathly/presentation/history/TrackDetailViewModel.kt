@@ -22,15 +22,22 @@ import com.pathly.domain.query.TrackView
 import com.pathly.domain.settings.AppSettings
 import com.pathly.domain.settings.MapPlaceFilter
 import com.pathly.domain.settings.MapSurface
+import com.pathly.domain.shared.Note
+import com.pathly.domain.shared.StayPeriod
+import com.pathly.domain.shared.StopId
 import com.pathly.domain.usecase.AddManualStopUseCase
 import com.pathly.domain.usecase.DetectMissingStopsUseCase
 import com.pathly.domain.usecase.LiveStopUseCase
+import com.pathly.domain.usecase.NewStop
+import com.pathly.domain.usecase.NewStopPlace
 import com.pathly.domain.usecase.PlaceEditUseCase
 import com.pathly.domain.usecase.ResolvePlaceNameUseCase
 import com.pathly.domain.usecase.StopCandidate
 import com.pathly.domain.usecase.StopEditUseCase
 import com.pathly.domain.usecase.StopPlaceCandidatesUseCase
+import com.pathly.domain.usecase.TrackEdit
 import com.pathly.domain.usecase.TrackEditUseCase
+import com.pathly.domain.usecase.overlaps
 import com.pathly.presentation.common.NearbyRegisterPrompt
 import com.pathly.presentation.common.NearbyStopPrompt
 import com.pathly.presentation.common.failureMessage
@@ -41,6 +48,7 @@ import com.pathly.presentation.stops.ManualStopOrigin
 import com.pathly.presentation.stops.ManualStopTarget
 import com.pathly.presentation.stops.StopEditActions
 import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -49,6 +57,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
@@ -63,6 +72,10 @@ import kotlin.uuid.Uuid
  * 詳細画面の立ち寄り表示・編集と、補正後軌跡の表示。
  * 開いても自動検出はしない。検出は記録中（自動）と「再解析」（追加提案・非破壊）、
  * 命名は加えて「場所を取得」ボタンで行う。
+ *
+ * 経路への編集（名前・お気に入り・立ち寄りのメモ・期間・消す・まとめる・選び直す・足す）は下書き（[draft]）に溜め、［保存］で
+ * 1 回の書き込みで入れる（→ adr/0080）。画面に出すのは下書きを当てた姿（[preview]）。場所への操作（場所の名前・行きたい・
+ * 場所を取得）と、記録中の集約への操作（今ここ・立ち寄り中）はすぐ入る。
  */
 @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
 @HiltViewModel
@@ -87,8 +100,8 @@ class TrackDetailViewModel @Inject constructor(
   private val trackingController: TrackingController,
 ) : ViewModel() {
 
-  private val _stops = MutableStateFlow<List<StopView>>(emptyList())
-  val stops: StateFlow<List<StopView>> = _stops.asStateFlow()
+  /** 保存済みの立ち寄り（画面に出すのは下書きを当てた [preview]）。 */
+  private val savedStops = MutableStateFlow<List<StopView>>(emptyList())
 
   /** 「登録済みの場所」を地図に出すか（履歴詳細の画面別トグル）。 */
   val showRegisteredPlaces: StateFlow<Boolean> =
@@ -115,7 +128,7 @@ class TrackDetailViewModel @Inject constructor(
   private fun shownOnMap(): (RegisteredPlace) -> Boolean {
     val show = showRegisteredPlaces.value
     val filter = mapPlaceFilter.value
-    val stopPlaceIds = (stops.value.map { it.place.id } + listOfNotNull(currentStop.value?.place?.id)).toSet()
+    val stopPlaceIds = ((preview.value?.stops ?: savedStops.value).map { it.place.id } + listOfNotNull(currentStop.value?.place?.id)).toSet()
     return { place -> show && (place.placeId in stopPlaceIds || filter.matches(place)) }
   }
 
@@ -165,7 +178,22 @@ class TrackDetailViewModel @Inject constructor(
     onError = { _message.value = it },
   )
 
-  /** この経路に立ち寄りを手で足す・付け直す（記録画面と共有）。 */
+  private val _draft = MutableStateFlow(TrackEditDraft())
+
+  /** 溜めている編集と、一つ戻す・進める・保存中の状態。 */
+  val draft: StateFlow<TrackEditDraft> = _draft.asStateFlow()
+
+  /** 保存済みの経路と立ち寄りに下書きを当てた姿（画面に出すもの）。経路を読み込むまでは null。 */
+  val preview: StateFlow<TrackEditPreview?> = combine(
+    _displayTrack,
+    savedStops,
+    _draft.map { it.edits }.distinctUntilChanged(),
+    registeredPlaces,
+  ) { track, stops, edits, places ->
+    track?.let { previewTrackEdits(it, stops, edits, places) }
+  }.stateIn(viewModelScope, SharingStarted.Eagerly, null)
+
+  /** この経路に立ち寄りを手で足す・付け直す（記録画面と共有。足す・選び直すは下書きに溜める）。 */
   val manualStop = ManualStopActions(
     scope = viewModelScope,
     addManualStopUseCase = addManualStopUseCase,
@@ -176,6 +204,7 @@ class TrackDetailViewModel @Inject constructor(
     shownOnMap = ::shownOnMap,
     onMessage = { _message.value = it },
     onError = { _message.value = it },
+    draft = { edit(it) },
   )
 
   /** この経路の立ち寄りを直す・場所を取得する・同じ施設の確認待ち（記録画面と共有）。 */
@@ -189,6 +218,18 @@ class TrackDetailViewModel @Inject constructor(
     trackId = loadedTrackId,
     placeEdit = placeEdit,
     onError = { _message.value = it },
+  )
+
+  /**
+   * 立ち寄りの行・まとめて選んだときの操作。経路への編集（メモ・期間・消す・まとめる）は下書きに溜め、場所への操作（名前・行きたい・
+   * 場所を取得）と立ち寄り中の操作は記録画面と同じくすぐ入れる。消す・まとめるの取り消しは一つ戻す（↶）で行う。
+   */
+  val stopActions: TrackStopActions = stopEdit.actions.copy(
+    onEditNote = { stopId, note -> edit(TrackEdit.EditStopNote(StopId(stopId), Note.of(note))) },
+    onUpdateDuration = ::changeStopPeriod,
+    onDelete = { ids -> if (ids.isNotEmpty()) edit(TrackEdit.RemoveStops(ids.mapTo(HashSet(), ::StopId))) },
+    onMerge = ::mergeStops,
+    onUndo = {},
   )
 
   private var collectJob: Job? = null
@@ -215,29 +256,13 @@ class TrackDetailViewModel @Inject constructor(
 
     collectJob?.cancel()
     collectJob = viewModelScope.launch {
-      stopQueries.observeStopsOfTrack(trackId).collect { _stops.value = it }
+      stopQueries.observeStopsOfTrack(trackId).collect { savedStops.value = it }
     }
   }
 
-  /**
-   * 経路そのものの名前を付ける・直す（空なら未命名に戻す）。
-   *
-   * 表示中のトラックは読み込み時の一度きりで持っているので、保存後は手元の値も合わせる
-   * （再読込を待たずに見出しへ反映させるため）。[onDone] は書き終えてから、書けたか（true）を添えて呼ぶ
-   * （保存して画面を離れるとき、書き終える前に画面を閉じると ViewModel ごと止まって書けないため）。
-   */
-  fun renameTrack(name: String, onDone: (saved: Boolean) -> Unit = {}) {
-    val trackId = loadedTrackId.value ?: return
-    viewModelScope.launch {
-      try {
-        trackEditUseCase.rename(trackId, name)
-        _displayTrack.value = _displayTrack.value?.copy(name = name.trim().ifBlank { null })
-        onDone(true)
-      } catch (e: Exception) {
-        _message.value = failureMessage("名前を変えられませんでした", e)
-        onDone(false)
-      }
-    }
+  /** 経路の名前を決める（空なら未命名に戻す）。下書きに溜め、［保存］で入る。 */
+  fun renameTrack(name: String) {
+    edit(TrackEdit.Rename(name))
   }
 
   /**
@@ -249,16 +274,90 @@ class TrackDetailViewModel @Inject constructor(
     trackDeletionQueue.request(track)
   }
 
-  /** 経路のお気に入りを付け外しする（履歴の一覧のハートと同じ）。手元の値も合わせて、⋮ の文言をすぐ変える。 */
+  /** 経路のお気に入りを付け外しする（上のバーのハート）。下書きに溜め、［保存］で入る（一覧のハートはすぐ入る）。 */
   fun toggleFavorite() {
+    val current = preview.value ?: return
+    edit(TrackEdit.ChangeFavorite(!current.favorite))
+  }
+
+  /**
+   * 経路への編集を 1 つ下書きに足す。保存中は受け付けない。当てても姿が変わらない操作（同じ名前・同じ場所への選び直し・
+   * まとめられない立ち寄り・もう消えた立ち寄りへの操作など）は数えず（一つ戻すで空振りしないように）、[onUnchanged] を呼ぶ。
+   */
+  private fun edit(edit: TrackEdit, onUnchanged: () -> Unit = {}) {
     val track = _displayTrack.value ?: return
-    val favorite = !track.isFavorite
+    viewModelScope.launch {
+      val current = _draft.value
+      if (current.isSaving) return@launch
+      val next = current.with(edit)
+      val places = registeredPlaces.value
+      val before = previewTrackEdits(track, savedStops.value, current.edits, places)
+      val after = previewTrackEdits(track, savedStops.value, next.edits, places)
+      if (after.copy(hasChanges = false) == before.copy(hasChanges = false)) {
+        onUnchanged()
+      } else if (_draft.value == current) {
+        _draft.value = next
+      }
+    }
+  }
+
+  private fun changeStopPeriod(stopId: Uuid, arrivalTime: Date, departureTime: Date) {
+    // 到着が出発より後の期間は作れない（書かずに捨てる → StopEditUseCase.changePeriod と同じ）。
+    val period = runCatching { StayPeriod.of(arrivalTime, departureTime) }.getOrNull() ?: return
+    edit(TrackEdit.ChangeStopPeriod(StopId(stopId), period))
+  }
+
+  private fun mergeStops(stopIds: List<Uuid>) {
+    if (stopIds.size < 2) return
+    edit(TrackEdit.MergeStops(stopIds.mapTo(HashSet(), ::StopId))) { _message.value = "同じ場所への立ち寄りだけまとめられます" }
+  }
+
+  /** 一つ戻す（↶）。 */
+  fun undo() {
+    _draft.value = _draft.value.undone()
+  }
+
+  /** 一つ進める（↷）。 */
+  fun redo() {
+    _draft.value = _draft.value.redone()
+  }
+
+  /** 下書きを捨てる（戻るときに聞いて［捨てる］を選んだ）。 */
+  fun discardEdits() {
+    if (!_draft.value.isSaving) _draft.value = TrackEditDraft()
+  }
+
+  /**
+   * 下書きを 1 回の書き込みで保存する（→ adr/0080・adr/0066）。書いている間は「保存中…」で、編集を受け付けない。
+   * 書けたら、保存した姿を読み直してから下書きを捨てる（DB の値が流れてくるのを待つ間に、保存前の姿が一瞬見えないように）。
+   * 書けなかったら「保存できませんでした」を出し、下書きは残す（もう一度保存できる）。[onDone] には書けたかを渡す
+   * （保存して画面を離れるときは、書き終えてから離れる。先に離れると ViewModel ごと止まって書けない）。
+   */
+  fun saveEdits(onDone: (saved: Boolean) -> Unit = {}) {
+    val trackId = loadedTrackId.value ?: return
+    val draft = _draft.value
+    if (draft.isSaving) return
+    val shown = preview.value
+    if (draft.edits.isEmpty() || shown?.hasChanges != true) {
+      // 変わっていない（戻して保存済みと同じになった）なら書かずに下書きを捨てる。
+      _draft.value = TrackEditDraft()
+      onDone(true)
+      return
+    }
+    _draft.value = draft.copy(isSaving = true)
     viewModelScope.launch {
       try {
-        trackEditUseCase.setFavorite(track.id, favorite)
-        _displayTrack.value = _displayTrack.value?.copy(isFavorite = favorite)
+        trackEditUseCase.saveEdits(trackId, draft.edits)
+        savedStops.value = stopQueries.observeStopsOfTrack(trackId).first()
+        _displayTrack.value = _displayTrack.value?.copy(name = shown.name, isFavorite = shown.favorite)
+        _draft.value = TrackEditDraft()
+        onDone(true)
+      } catch (e: CancellationException) {
+        throw e
       } catch (e: Exception) {
-        _message.value = failureMessage("お気に入りを変えられませんでした", e)
+        _draft.value = _draft.value.copy(isSaving = false)
+        _message.value = failureMessage("保存できませんでした", e)
+        onDone(false)
       }
     }
   }
@@ -269,21 +368,26 @@ class TrackDetailViewModel @Inject constructor(
 
   /**
    * 再解析: その経路を検出し直し、**既存の立ち寄りに無い候補**を地図のピンと候補オーバーレイに出す（非破壊）。
-   * 実際の追加は [addStops] でユーザーが選んだ分だけ行う。
+   * 実際の追加は [addStops] でユーザーが選んだ分だけ行う。下書きで足した立ち寄りと重なる候補も外す（保存の前に 2 回足さないため）。
    */
   fun reanalyze() {
     val trackId = loadedTrackId.value ?: return
     viewModelScope.launch {
-      _reanalyzeCandidates.value = detectMissingStops(trackId)
+      val candidates = detectMissingStops(trackId)
+      val shown = preview.value?.stops.orEmpty()
+      _reanalyzeCandidates.value = candidates.filter { c -> shown.none { c.detected.overlaps(it.arrivalTime.toInstant(), it.departureTime.toInstant()) } }
     }
   }
 
-  /** 再解析の候補から選んだ立ち寄りだけを追加する。既存の立ち寄りには触れない。 */
+  /** 再解析の候補から選んだ立ち寄りだけを下書きに足す（［保存］で入る）。既存の立ち寄りには触れない。 */
   fun addStops(candidates: List<StopCandidate>) {
-    val trackId = loadedTrackId.value ?: return
     _reanalyzeCandidates.value = null
     if (candidates.isEmpty()) return
-    viewModelScope.launch { stopEditUseCase.addCandidates(trackId, candidates) }
+    val stops = candidates.mapNotNull { candidate ->
+      val d = candidate.detected
+      runCatching { StayPeriod.of(d.arrivalTime, d.departureTime) }.getOrNull()?.let { NewStop(StopId.new(), it, NewStopPlace.Detected(candidate)) }
+    }
+    if (stops.isNotEmpty()) edit(TrackEdit.AddStops(stops))
   }
 
   /** 再解析の候補表示を閉じる（追加しない）。 */

@@ -2,34 +2,28 @@ package com.pathly.presentation.history
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
-import com.pathly.domain.query.TrackView
 import com.pathly.presentation.common.UnsavedChangesDialog
 
-// 経路詳細のバック: 画面を抜ける戻る（保存していない名前の確認）と、各モード・選択のバック。
+// 経路詳細のバック: 画面を抜ける戻る（保存していない変更の確認）と、各モード・選択のバック。
 
 /**
  * 経路詳細のバックを登録する。画面を抜けるバックを先に登録し、各モード・選択のバックを後から登録するので、
  * モードの中ではそちらが先に効く（画面を抜けず、モードだけを抜ける）。
  *
- * 保存していない名前があるときだけ、画面を抜けるバックを受けて [TrackDetailScreenState.requestBack] で聞く。
- * 保存して見出しの名前が入ったら（ほかの画面で同じ名前に直したときも）、手元の名前は消す。
+ * 保存していない変更があるとき・書いている間だけ、画面を抜けるバックを受けて [TrackDetailScreenState.requestBack] で聞く。
  *
  * @param candidateMode 再解析の候補を選んでいるか。
  */
 @Composable
 internal fun TrackDetailBackHandlers(
-  track: TrackView,
+  edit: TrackEditUi,
   state: TrackDetailScreenState,
   candidateMode: Boolean,
   reanalysis: StopReanalysis,
   onBackClick: () -> Unit,
 ) {
-  LaunchedEffect(track.name) {
-    if (state.nameEdit != null && !state.hasNameChange(track)) state.nameEdit = null
-  }
-  BackHandler(enabled = state.hasNameChange(track) || state.savingToLeave || state.isSavingName) {
-    state.requestBack(track, onBackClick)
+  BackHandler(enabled = edit.hasChanges || state.savingToLeave || edit.isSaving) {
+    state.requestBack(edit, onBackClick)
   }
   // 選択モード中は、選択を解除する。
   BackHandler(enabled = state.selectionMode) { state.clearSelection() }
@@ -46,21 +40,20 @@ internal fun TrackDetailBackHandlers(
   }
 }
 
-/** 保存していない名前があるまま戻ろうとしたときに、保存するかを聞く。 */
+/** 保存していない変更があるまま戻ろうとしたときに、保存するかを聞く。 */
 @Composable
 internal fun TrackDetailLeaveDialog(
-  track: TrackView,
+  edit: TrackEditUi,
   state: TrackDetailScreenState,
-  onRenameTrack: (name: String, onDone: (saved: Boolean) -> Unit) -> Unit,
   onBackClick: () -> Unit,
 ) {
   if (!state.askingLeave) return
   UnsavedChangesDialog(
-    message = "保存しないと、決めた名前は経路に入りません。",
-    // 書き終えてから戻る（先に戻ると ViewModel ごと止まり、名前が入らない）。書けなかったら画面に残る
-    // （失敗はスナックバーで知らせる。決めた名前は残るので、もう一度保存できる）。
-    onSave = { state.saveAndLeave(track, onRenameTrack, onBackClick) },
-    onDiscard = { state.discardAndLeave(onBackClick) },
+    message = "保存しないと、変更は経路に入りません。",
+    // 書き終えてから戻る（先に戻ると ViewModel ごと止まり、変更が入らない）。書けなかったら画面に残る
+    // （失敗はスナックバーで知らせる。変更は残るので、もう一度保存できる）。
+    onSave = { state.saveAndLeave(edit, onBackClick) },
+    onDiscard = { state.discardAndLeave(edit, onBackClick) },
     onDismiss = { state.askingLeave = false },
   )
 }
