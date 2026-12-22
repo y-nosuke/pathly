@@ -535,21 +535,6 @@ class PlanDetailViewModelTest {
   }
 
   @Test
-  fun savingFromTheLeaveDialog_leaves() = runTest(testDispatcher) {
-    coEvery { planEdit.savePlan(any(), any(), any(), any()) } returns uuid(1)
-    val vm = viewModel()
-    advanceUntilIdle()
-    vm.addMemo(1, "昼食", null, null)
-
-    val event = async { vm.events.first() }
-    runCurrent()
-    vm.save(leave = true)
-    advanceUntilIdle()
-
-    assertEquals(PlanDetailEvent.Leave, event.await())
-  }
-
-  @Test
   fun pressingSaveTwice_savesOnce() = runTest(testDispatcher) {
     coEvery { planEdit.savePlan(any(), any(), any(), any()) } returns uuid(1)
     val vm = viewModel()
@@ -893,7 +878,7 @@ class PlanDetailViewModelTest {
   }
 
   @Test
-  fun saving_doesNotAsk_whenNothingNewIsMet_orWhenLeaving() = runTest(testDispatcher) {
+  fun saving_doesNotAsk_whenNothingNewIsMet() = runTest(testDispatcher) {
     coEvery { planEdit.savePlan(any(), any(), any(), any()) } returns uuid(1)
     val vm = viewModel()
     advanceUntilIdle()
@@ -903,14 +888,6 @@ class PlanDetailViewModelTest {
     vm.save()
     advanceUntilIdle()
     assertEquals(null, vm.status.completionPrompt.value)
-
-    // 戻るときの［保存］では確かめない（画面を離れるため）。
-    coEvery { completion.checkOnSave(uuid(1), any(), any()) } returns completePrompt
-    vm.setDates(null, 1)
-    vm.save(leave = true)
-    advanceUntilIdle()
-    assertEquals(null, vm.status.completionPrompt.value)
-    coVerify(exactly = 1) { completion.checkOnSave(any(), any(), any()) }
   }
 
   @Test
@@ -1049,17 +1026,109 @@ class PlanDetailViewModelTest {
   }
 
   @Test
-  fun hiddenWhileLeavingWithoutSaving_writesNoDraft() = runTest(testDispatcher) {
+  fun back_withChanges_keepsADraftWithoutAsking_andLeavesWithTheNotice() = runTest(testDispatcher) {
+    coEvery { planEdit.saveDraft(any(), any(), any(), any()) } returns uuid(5)
     val vm = viewModel()
     advanceUntilIdle()
     vm.addMemo(1, "昼食", null, null)
+    val events = events(vm)
+    runCurrent()
 
-    // 戻るときに聞いて［捨てる］を選んだ後、閉じる途中で隠れる。
-    vm.leaveWithoutSaving()
+    vm.back()
+    advanceUntilIdle()
+    // 一言を受けるのは backgroundScope の収集なので、それも回す。
+    runCurrent()
+    // 閉じる途中で隠れても、もう書かない。
     vm.keepDraftWhenHidden()
     advanceUntilIdle()
 
+    coVerify(exactly = 1) { planEdit.saveDraft(null, any(), emptySet(), emptySet()) }
+    assertEquals(listOf<PlanDetailEvent>(PlanDetailEvent.DraftKept("鎌倉", uuid(5))), events)
+  }
+
+  @Test
+  fun backAfterTheHiddenDraft_showsTheNoticeToo_butNotAfterTheDraftButton() = runTest(testDispatcher) {
+    coEvery { planEdit.saveDraft(any(), any(), any(), any()) } returns uuid(5)
+    val vm = viewModel()
+    advanceUntilIdle()
+    vm.addMemo(1, "昼食", null, null)
+    // タブで移って（隠れて残す）、戻ってきてそのまま戻る。
+    vm.keepDraftWhenHidden()
+    advanceUntilIdle()
+    val events = events(vm)
+    runCurrent()
+
+    vm.back()
+    advanceUntilIdle()
+    runCurrent()
+
+    coVerify(exactly = 1) { planEdit.saveDraft(any(), any(), any(), any()) }
+    assertEquals(listOf<PlanDetailEvent>(PlanDetailEvent.DraftKept("鎌倉", uuid(5))), events)
+
+    // 「下書き」を押して自分で残した後は、そのまま戻っても出さない。
+    val other = viewModel()
+    advanceUntilIdle()
+    other.addMemo(1, "夕食", null, null)
+    other.saveDraft()
+    advanceUntilIdle()
+    val otherEvents = events(other)
+    runCurrent()
+    other.back()
+    advanceUntilIdle()
+    runCurrent()
+    assertEquals(listOf<PlanDetailEvent>(PlanDetailEvent.Leave), otherEvents)
+  }
+
+  @Test
+  fun back_withoutChanges_leavesWithoutADraft() = runTest(testDispatcher) {
+    val vm = viewModel()
+    advanceUntilIdle()
+    val events = events(vm)
+    runCurrent()
+
+    vm.back()
+    advanceUntilIdle()
+    // 一言を受けるのは backgroundScope の収集なので、それも回す。
+    runCurrent()
+
     coVerify(exactly = 0) { planEdit.saveDraft(any(), any(), any(), any()) }
+    assertEquals(listOf<PlanDetailEvent>(PlanDetailEvent.Leave), events)
+  }
+
+  @Test
+  fun back_whenTheDraftCannotBeKept_staysWithTheChanges() = runTest(testDispatcher) {
+    coEvery { planEdit.saveDraft(any(), any(), any(), any()) } throws IllegalStateException("disk")
+    val vm = viewModel()
+    advanceUntilIdle()
+    vm.addMemo(1, "昼食", null, null)
+    val events = events(vm)
+    runCurrent()
+
+    vm.back()
+    advanceUntilIdle()
+    // 一言を受けるのは backgroundScope の収集なので、それも回す。
+    runCurrent()
+
+    assertEquals(listOf<PlanDetailEvent>(PlanDetailEvent.Failed("下書きに残せませんでした")), events)
+    assertTrue(vm.edit.hasUnsavedChanges)
+  }
+
+  @Test
+  fun pressingBackTwice_leavesOnce() = runTest(testDispatcher) {
+    coEvery { planEdit.saveDraft(any(), any(), any(), any()) } returns uuid(5)
+    val vm = viewModel()
+    advanceUntilIdle()
+    vm.addMemo(1, "昼食", null, null)
+    val events = events(vm)
+    runCurrent()
+
+    vm.back()
+    vm.back()
+    advanceUntilIdle()
+    runCurrent()
+
+    coVerify(exactly = 1) { planEdit.saveDraft(any(), any(), any(), any()) }
+    assertEquals(1, events.size)
   }
 
   @Test

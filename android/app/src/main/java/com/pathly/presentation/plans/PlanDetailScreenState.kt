@@ -54,7 +54,6 @@ internal sealed interface PlanDialog {
 
   /** 予定の行を [day] 日目に足す。 */
   data class NewMemo(val day: Int) : PlanDialog
-  data object Leave : PlanDialog
   data object DiscardDraft : PlanDialog
   data class EditItem(val itemId: Uuid) : PlanDialog
   data class MoveDay(val itemId: Uuid) : PlanDialog

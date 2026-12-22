@@ -30,6 +30,13 @@ internal class PlanDraftKeeping(
   var leaving = false
     private set
 
+  /**
+   * 今ある下書きは、聞かずに残したもの（隠れたとき・戻るとき）。戻るときに「下書きに残しました［捨てる］」を出すかに使う
+   * （隠れたときに残してから戻ってきて、そのまま戻っても出す）。「下書き」を押して残したら false。
+   */
+  var keptQuietly = false
+    private set
+
   // 保存を書いている間に画面が隠れた（保存できなかったら、そのとき残せなかった中身を下書きに残す）。
   private var hiddenWhileSaving = false
 
@@ -40,11 +47,15 @@ internal class PlanDraftKeeping(
     leaving = true
   }
 
-  /** 今の中身を下書きに書く（[shouldWrite] が順番が来たときの中身で書くかを決める）。書いたら true。 */
-  suspend fun writeDraft(shouldWrite: (PlanEditState) -> Boolean): Boolean = inTurn {
+  /**
+   * 今の中身を下書きに書く（[shouldWrite] が順番が来たときの中身で書くかを決める）。書いたら true。
+   * [quiet] は聞かずに残すとき（隠れた・戻る）。「下書き」を押して残すときは false。
+   */
+  suspend fun writeDraft(quiet: Boolean, shouldWrite: (PlanEditState) -> Boolean): Boolean = inTurn {
     val e = edit()
     if (e == null || e.isSaving || leaving || !shouldWrite(e)) return@inTurn false
     write(e)
+    keptQuietly = quiet
     true
   }
 
@@ -59,7 +70,7 @@ internal class PlanDraftKeeping(
     if (!e.hasUnsavedChanges) return
     scope.launch {
       try {
-        writeDraft { it.hasUnsavedChanges }
+        writeDraft(quiet = true) { it.hasUnsavedChanges }
       } catch (e: CancellationException) {
         throw e
       } catch (e: Exception) {

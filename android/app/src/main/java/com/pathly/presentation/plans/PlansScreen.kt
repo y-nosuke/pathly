@@ -46,7 +46,7 @@ import com.pathly.ui.theme.PathlySpacing
 import kotlin.uuid.Uuid
 
 /**
- * 計画の一覧（一覧の型 → docs/specs/plans.md）。詳細で消した計画の「取り消す」は、アプリ全体の器（PlanDeletionSnackbarEffect）が出す。
+ * 計画の一覧（一覧の型 → docs/specs/plans.md）。詳細で消した計画の「取り消す」・戻るときに残した下書きの「捨てる」は、アプリ全体の器（PlanLeaveNoticeSnackbarEffect）が出す。
  */
 @Composable
 fun PlansRoute(

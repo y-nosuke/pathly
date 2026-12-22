@@ -95,4 +95,4 @@
 | [0077](0077-uuid-ids-issued-by-the-app.md)                             | id は UUIDv7 にしてアプリが作ったときに振り、中の連番の行は INTEGER のままにする（0073 の id の振り方を置き換え）                         | Accepted           |
 | [0078](0078-operation-placement-by-target-and-one-entry.md)            | 脇役は何に対する操作かで置き場所を決め、⋮ には見えている入口と重なる操作を置かない（0038 の脇役・しまうの置き場所を置き換え）             | Accepted           |
 | [0079](0079-merge-places-pick-then-confirm.md)                         | 手で場所をまとめるときは、残す場所を選んでから［まとめる］で確定し、向きを図で見せる                                                      | Accepted           |
-| [0080](0080-plan-draft-kept-when-screen-hidden.md)                     | 計画の詳細が見えなくなったら、変えた中身を黙って下書きに残す（0052 の「下書きは自分で残す」を補う）                                       | Accepted           |
+| [0080](0080-plan-draft-kept-when-screen-hidden.md)                     | 計画の詳細は、どこから離れても変えた中身を聞かずに下書きに残す（0052 の戻るときに聞くを置き換え）                                         | Accepted           |
