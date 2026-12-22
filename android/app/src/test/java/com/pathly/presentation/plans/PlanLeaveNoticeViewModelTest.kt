@@ -1,5 +1,7 @@
 package com.pathly.presentation.plans
 
+import com.pathly.domain.query.PlanDetail
+import com.pathly.domain.query.PlanView
 import com.pathly.domain.shared.UndoToken
 import com.pathly.domain.usecase.PlanEditUseCase
 import com.pathly.testing.uuid
@@ -18,6 +20,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotEquals
 import org.junit.Before
 import org.junit.Test
+import java.util.Date
 
 /** 計画の詳細を離れたときの一言（→ docs/specs/plans.md の「保存と下書き」）。 */
 @OptIn(ExperimentalCoroutinesApi::class)
@@ -36,11 +39,26 @@ class PlanLeaveNoticeViewModelTest {
     Dispatchers.resetMain()
   }
 
+  private fun kept(before: PlanEditSnapshot?) = PlanDetailEvent.DraftKept("鎌倉", uuid(5), before)
+
   @Test
-  fun discardingTheKeptDraft_deletesThatDraft() = runTest(testDispatcher) {
+  fun discardingTheChanges_putsBackTheDraftBeforeThem() = runTest(testDispatcher) {
+    val detail = PlanDetail(PlanView(uuid(1), "鎌倉", null, null, 3, Date(0), Date(0)), emptyList())
     val vm = PlanLeaveNoticeViewModel(planEdit)
 
-    vm.draftKept("鎌倉", uuid(5))
+    vm.draftKept(kept(PlanEditSnapshot(detail, setOf(uuid(20)), setOf(uuid(30)))))
+    vm.act(vm.notice.value!!)
+    advanceUntilIdle()
+
+    coVerify(exactly = 1) { planEdit.saveDraft(uuid(5), detail, setOf(uuid(20)), setOf(uuid(30))) }
+    coVerify(exactly = 0) { planEdit.deleteDraft(any()) }
+  }
+
+  @Test
+  fun discardingTheChanges_deletesTheDraft_whenThereWasNoneBefore() = runTest(testDispatcher) {
+    val vm = PlanLeaveNoticeViewModel(planEdit)
+
+    vm.draftKept(kept(before = null))
     val notice = vm.notice.value as PlanLeaveNotice.DraftKept
     vm.act(notice)
     advanceUntilIdle()
@@ -65,9 +83,9 @@ class PlanLeaveNoticeViewModelTest {
   fun theSameTitleTwice_isShownAgain_andShownClearsOnlyThatOne() {
     val vm = PlanLeaveNoticeViewModel(planEdit)
 
-    vm.draftKept("鎌倉", uuid(5))
+    vm.draftKept(kept(before = null))
     val first = vm.notice.value!!
-    vm.draftKept("鎌倉", uuid(5))
+    vm.draftKept(kept(before = null))
     val second = vm.notice.value!!
     assertNotEquals(first, second)
 
@@ -81,7 +99,7 @@ class PlanLeaveNoticeViewModelTest {
   fun openingADetail_withdrawsTheDraftNotice_butKeepsTheDeletionUndo() {
     val vm = PlanLeaveNoticeViewModel(planEdit)
 
-    vm.draftKept("鎌倉", uuid(5))
+    vm.draftKept(kept(before = null))
     vm.detailOpened()
     assertEquals("開いた詳細の下書きを消さないように引っ込める", null, vm.notice.value)
 

@@ -148,7 +148,7 @@ claude.ai の Design（[Pathly 画面の型の案](https://claude.ai/artifact/XJ
   計画に経路を結び付けるのは計画への編集なので、計画の詳細では［保存］を待つ（→ [ADR-0059](../adr/0059-plan-track-links-saved-with-the-plan.md)）。
 - ②で**保存していない変更を捨てるときは聞く**（戻る・下書きを捨てる）。何手もかけた編集は取り消しのスナックバーでは戻せないため。
   ただし**下書きを持つ編集（計画の詳細）は、どこから離れても（戻る・タブで移る・アプリを裏に回す）聞かずに下書きに残し**、
-  戻ったときは「下書きに残しました［捨てる］」を出す（捨てるのは本人が選ぶ → [ADR-0080](../adr/0080-plan-draft-kept-when-screen-hidden.md)）。
+  戻ったときは「変更を下書きに残しました［変更を捨てる］」を出す（捨てるのは本人が選び、捨てるのは今回変えた分だけ → [ADR-0080](../adr/0080-plan-draft-kept-when-screen-hidden.md)）。
   下書きを持たない欄の編集（経路・場所の詳細）は戻るときに聞く。
 - ②の**［保存］は、入り終えるまで「保存中…」にして押せなくする**。その間も画面は押したときの姿のまま見せ、入らなかったら変更を残す
   （→ [ADR-0066](../adr/0066-edit-screens-save-in-one-transaction-with-saving-phase.md)。作りは [architecture.md](architecture.md) の「編集を溜めて保存する画面は…」）。

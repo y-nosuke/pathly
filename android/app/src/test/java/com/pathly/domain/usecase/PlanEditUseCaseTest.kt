@@ -170,6 +170,14 @@ class PlanEditUseCaseTest {
   }
 
   @Test
+  fun saveDraft_withAnIdNotWrittenYet_createsTheDraftWithThatId() = runTest {
+    assertEquals(uuid(7), useCase.saveDraft(uuid(7), detail(uuid(0), "新しい計画")))
+    assertEquals(uuid(7), useCase.saveDraft(uuid(7), detail(uuid(0), "鎌倉")))
+
+    assertEquals("鎌倉", drafts.all.single().content.title)
+  }
+
+  @Test
   fun saveDraft_overwritesTheDraftOfTheSavedPlan() = runTest {
     plans.put(testPlan(uuid(1)))
     drafts.save(PlanDraft.create(PlanId(uuid(1)), testContent("古い"), emptySet(), emptySet(), pat(0)))

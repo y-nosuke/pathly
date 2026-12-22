@@ -41,8 +41,8 @@ fun PlanDetailRoute(
   viewModel: PlanDetailViewModel,
   onBack: () -> Unit,
   onDeleted: (title: String, undoToken: UndoToken) -> Unit,
-  /** 戻るときに変えた中身を下書きに残して離れた（一覧で「下書きに残しました［捨てる］」を出して戻る）。 */
-  onDraftKept: (title: String, draftId: Uuid) -> Unit,
+  /** 戻るときに変えた中身を下書きに残して離れた（戻った先で「変更を下書きに残しました［変更を捨てる］」を出す）。 */
+  onDraftKept: (PlanDetailEvent.DraftKept) -> Unit,
   onOpenPlace: (placeId: Uuid) -> Unit,
   onOpenTrack: (trackId: Uuid) -> Unit,
   /** ⋮ の「変更の履歴」（保存済みの計画だけ）。 */
@@ -56,6 +56,7 @@ fun PlanDetailRoute(
   // 画面が見えなくなったら（タブで移る・アプリを裏に回す・ほかの画面を開く）、変えた中身を黙って下書きに残す
   // （→ docs/specs/plans.md の「保存と下書き」）。画面を回すなどで作り直すだけのときは残さない（ViewModel は続く）。
   val activity = LocalActivity.current
+  LifecycleEventEffect(Lifecycle.Event.ON_START) { viewModel.shown() }
   LifecycleEventEffect(Lifecycle.Event.ON_STOP) {
     if (activity?.isChangingConfigurations != true) viewModel.keepDraftWhenHidden()
   }
@@ -65,7 +66,7 @@ fun PlanDetailRoute(
       when (event) {
         is PlanDetailEvent.Deleted -> onDeleted(event.title, event.undoToken)
 
-        is PlanDetailEvent.DraftKept -> onDraftKept(event.title, event.draftId)
+        is PlanDetailEvent.DraftKept -> onDraftKept(event)
 
         PlanDetailEvent.Leave -> onBack()
 
@@ -168,7 +169,7 @@ private fun PlanDetailContent(
   val mapSearchMode by viewModel.placeAdding.mapSearchMode.collectAsStateWithLifecycle()
   val hasLocationPermission = rememberLocationPermitted()
 
-  // 戻るは ViewModel に任せる: 保存していない変更があれば、聞かずに下書きに残してから戻る（一覧で「下書きに残しました［捨てる］」
+  // 戻るは ViewModel に任せる: 保存していない変更があれば、聞かずに下書きに残してから戻る（戻った先で「変更を下書きに残しました［変更を捨てる］」
   // → docs/specs/plans.md の「保存と下書き」）。隠れたときに残した下書きがあるときも、同じく出して戻る。
   // 保存を書いている間の戻るは受け流す（書き終える前に抜けると ViewModel ごと止まり、保存が入らない → adr/0066）。
   val requestBack = { viewModel.back() }

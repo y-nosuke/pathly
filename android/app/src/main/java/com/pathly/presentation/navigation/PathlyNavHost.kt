@@ -130,7 +130,7 @@ fun PathlyNavHost(
   // 経路の削除の「取り消す」。経路詳細で消すと画面を戻るので、画面ではなくアプリ全体の器で出す。
   val snackbarHostState = remember { SnackbarHostState() }
   TrackDeletionSnackbarEffect(viewModel = hiltViewModel<TrackDeletionViewModel>(), snackbarHostState = snackbarHostState)
-  // 計画の削除の「取り消す」・戻るときに残した下書きの「捨てる」。詳細は一覧からも記録画面からも開くので、同じくアプリ全体の器で出す。
+  // 計画の削除の「取り消す」・戻るときに残した下書きの「変更を捨てる」。詳細は一覧からも記録画面からも開くので、同じくアプリ全体の器で出す。
   val planLeaveNotice = hiltViewModel<PlanLeaveNoticeViewModel>()
   PlanLeaveNoticeSnackbarEffect(viewModel = planLeaveNotice, snackbarHostState = snackbarHostState)
 
@@ -276,7 +276,7 @@ private fun NavGraphBuilder.plansGraph(navController: NavController, leaveNotice
         },
       ),
     ) {
-      // 戻るときに残した下書きの「捨てる」を出している間に詳細を開いたら、引っ込める（開いた下書きを消さないように）。
+      // 戻るときに残した下書きの「変更を捨てる」を出している間に詳細を開いたら、引っ込める（開いた下書きを消さないように）。
       LaunchedEffect(Unit) { leaveNotice.detailOpened() }
       PlanDetailRoute(
         viewModel = hiltViewModel<PlanDetailViewModel>(),
@@ -285,8 +285,8 @@ private fun NavGraphBuilder.plansGraph(navController: NavController, leaveNotice
           leaveNotice.deleted(title, undoToken)
           navController.popBackStack()
         },
-        onDraftKept = { title, draftId ->
-          leaveNotice.draftKept(title, draftId)
+        onDraftKept = { kept ->
+          leaveNotice.draftKept(kept)
           navController.popBackStack()
         },
         onOpenPlace = { placeId -> navController.navigate(Routes.placeDetail(placeId)) },

@@ -75,8 +75,8 @@ sealed interface PlanDetailEvent {
   /** 計画を消した（一覧に戻って取り消しを出す。[undoToken] で取り消す）。 */
   data class Deleted(val title: String, val undoToken: UndoToken) : PlanDetailEvent
 
-  /** 戻るときに変えた中身を下書きに残した（一覧に戻って「下書きに残しました［捨てる］」を出す。[draftId] を捨てる）。 */
-  data class DraftKept(val title: String, val draftId: Uuid) : PlanDetailEvent
+  /** 戻るときに変えた中身を下書きに残した（戻った先で［変更を捨てる］を出す。[draftId] を [before] に戻し、null なら下書きを消す）。 */
+  data class DraftKept(val title: String, val draftId: Uuid, val before: PlanEditSnapshot?) : PlanDetailEvent
 
   /** 画面を離れる（変えていない・一度も保存していない計画の下書きを捨てた）。 */
   data object Leave : PlanDetailEvent
@@ -183,9 +183,22 @@ class PlanDetailViewModel @Inject constructor(
     logger = logger,
     edit = { edit },
     write = { e ->
-      val draftId = planEdit.saveDraft(e.draftId, e.detail, e.unlinkTrackIds, e.linkTrackIds)
-      savedStateHandle[ARG_DRAFT_ID] = draftId.toString()
-      setEdit { it.draftWritten(e.snapshot, draftId, Date()) }
+      // 新しい計画の下書きの id は書く前に控える（隠れた直後に端末が画面の状態を控えるので、書き終えてからでは間に合わず、
+      // 裏で落とされて戻ったときに空の計画が開いてしまう）。
+      if (e.isNew && e.draftId == null) savedStateHandle[ARG_DRAFT_ID] = newUuid().toString()
+      try {
+        val draftId = planEdit.saveDraft(e.draftId ?: draftIdArg, e.detail, e.unlinkTrackIds, e.linkTrackIds)
+        savedStateHandle[ARG_DRAFT_ID] = draftId.toString()
+        setEdit { it.draftWritten(e.snapshot, draftId, Date()) }
+      } catch (failure: Exception) {
+        savedStateHandle[ARG_DRAFT_ID] = e.draftId?.toString()
+        throw failure
+      }
+    },
+    remove = { e ->
+      e.draftId?.let { planEdit.deleteDraft(it) }
+      savedStateHandle[ARG_DRAFT_ID] = null
+      setEdit { it.draftRemoved() }
     },
     onHiddenWriteFailed = { _returnMessage.value = HIDDEN_DRAFT_FAILED },
   )
@@ -398,9 +411,12 @@ class PlanDetailViewModel @Inject constructor(
   /** 画面が見えなくなった（タブで移る・アプリを裏に回す・ほかの画面を開く）。変えた中身を黙って下書きに残す。 */
   fun keepDraftWhenHidden() = drafts.hidden()
 
+  /** 画面がまた見えた（離れる合図が届かずに残っていれば、編集を続けられるようにする）。 */
+  fun shown() = drafts.shown()
+
   /**
    * 戻る（→ docs/specs/plans.md の「保存と下書き」）。最後に書いた中身から変えていれば、聞かずに下書きに残してから離れ、
-   * 一覧で「下書きに残しました［捨てる］」を出す（[PlanDetailEvent.DraftKept]）。隠れたときにもう聞かずに残していれば、書かずに同じく出す。
+   * 戻った先で「変更を下書きに残しました［変更を捨てる］」を出す（[PlanDetailEvent.DraftKept]）。隠れたときにもう聞かずに残していれば、書かずに同じく出す。
    * 変えていなければそのまま離れる。
    * 保存中は受け流す。残せなかったら離れずに「下書きに残せませんでした」を出す（変更は画面に残る）。
    */
@@ -414,7 +430,7 @@ class PlanDetailViewModel @Inject constructor(
       if (drafts.leaving || after.isSaving || after.hasUnsavedChanges) return@io
       drafts.leave()
       val draftId = after.draftId
-      _events.tryEmit(if (drafts.keptQuietly && draftId != null) PlanDetailEvent.DraftKept(after.detail.plan.title, draftId) else PlanDetailEvent.Leave)
+      _events.tryEmit(if (drafts.keptQuietly && draftId != null) PlanDetailEvent.DraftKept(after.detail.plan.title, draftId, drafts.beforeQuiet) else PlanDetailEvent.Leave)
     }
   }
 
