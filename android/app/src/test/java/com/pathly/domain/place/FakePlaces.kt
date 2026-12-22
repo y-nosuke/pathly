@@ -5,6 +5,7 @@ import com.pathly.domain.query.PlaceAllocationQueries
 import com.pathly.domain.query.PlaceStopsQueries
 import com.pathly.domain.shared.Coordinate
 import com.pathly.domain.shared.Geo
+import com.pathly.domain.shared.GeoBounds
 import com.pathly.domain.shared.PlaceId
 import com.pathly.domain.shared.TrackId
 import com.pathly.domain.shared.UnitOfWork
@@ -96,9 +97,24 @@ class FakePlaceAllocationQueries(private val places: FakePlaceRepository) : Plac
     .minWithOrNull(compareBy({ it.createdAt }, { it.id.value }))?.id
 
   override suspend fun loadPlacesWithin(center: Coordinate, radiusMeters: Double): List<NearbyPlace> = places.all
-    .map { NearbyPlace(it.id.value, it.name?.value ?: it.facility?.name ?: it.facility?.address, Geo.distanceMeters(it.anchor.latitude, it.anchor.longitude, center.latitude, center.longitude)) }
+    .map { it.toNearbyPlace(center) }
     .filter { it.distanceMeters <= radiusMeters }
     .sortedWith(compareBy({ places.all.first { p -> p.id.value == it.placeId }.createdAt }, { it.placeId }))
+
+  override suspend fun loadPlacesInArea(area: GeoBounds, from: Coordinate): List<NearbyPlace> = places.all
+    .filter { area.contains(it.anchor.latitude, it.anchor.longitude) }
+    .map { it.toNearbyPlace(from) }
+
+  override suspend fun loadNearbyPlaceHolding(googlePlaceId: String, from: Coordinate): NearbyPlace? = places.all.firstOrNull { it.facility?.googlePlaceId == googlePlaceId }?.toNearbyPlace(from)
+
+  private fun Place.toNearbyPlace(from: Coordinate) = NearbyPlace(
+    placeId = id.value,
+    name = name?.value ?: facility?.name ?: facility?.address,
+    latitude = anchor.latitude,
+    longitude = anchor.longitude,
+    distanceMeters = Geo.distanceMeters(anchor.latitude, anchor.longitude, from.latitude, from.longitude),
+    googlePlaceId = facility?.googlePlaceId,
+  )
 
   override suspend fun loadPlaceHolding(googlePlaceId: String): PlaceId? = places.all.firstOrNull { it.facility?.googlePlaceId == googlePlaceId }?.id
 }

@@ -260,7 +260,6 @@ fun TrackingScreen(
     uiState = uiState,
     stopEdit = viewModel.stopEdit,
     placeEdit = viewModel.placeEdit,
-    manualStop = viewModel.manualStop,
     onRenameTrack = viewModel::renameTrack,
     onStopConfirmed = {
       recording.currentTrackId?.let(planCompletePromptViewModel::onTrackingStopped)

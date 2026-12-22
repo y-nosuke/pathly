@@ -105,10 +105,7 @@ internal fun BoxScope.StopListSheet(
         state.durationEditStop = it
       },
       canEditDuration = track.smoothedPoints.size >= 2,
-      onReassignStop = {
-        state.focusOnStop(it)
-        state.reassignTarget = it
-      },
+      onReassignStop = state::reassign,
       onDeleteStop = { onDelete(listOf(it.id)) },
       onResolveNames = stopActions.onResolveNames,
       sameFacilityPendingCount = sameFacility.pending.size,

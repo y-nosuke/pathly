@@ -787,15 +787,14 @@ internal fun PlaceEditorDialogs(
       currentLabel = "現在: ${item.displayName}",
       description = "登録された座標の近くの施設から選んで、この場所に施設情報（住所・カテゴリ・座標）を紐付けます。あなたが付けた名前は変わりません。",
       confirmLabel = "この施設を選ぶ",
-      allowCustomName = false,
       onFetchCandidates = onFetchNearbyPois,
-      onConfirm = { chosen, _ ->
+      onConfirm = { chosen ->
         state.linkPickerOpen = false
         // 選んだ直後に、同じ施設をほかの場所がもう持っていないか確かめる（保存の後ではなく、ここで聞く）。
         // 持っていなければ、即保存せず「保存」で確定するため溜めるだけ。
         scope.launch {
           // 確かめられなかったら、選んだ施設を溜める（保存で断られれば、今までどおり「確認待ち」に残る）。
-          val holder = chosen?.let { runCatching { mergeActions?.onFindSameFacility?.invoke(it.googlePlaceId, item) }.getOrNull() }
+          val holder = runCatching { mergeActions?.onFindSameFacility?.invoke(chosen.googlePlaceId, item) }.getOrNull()
           if (holder != null) state.pickedSameFacility = holder else state.pendingLink = chosen
         }
       },

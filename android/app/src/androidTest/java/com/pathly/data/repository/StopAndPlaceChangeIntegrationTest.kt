@@ -17,7 +17,6 @@ import com.pathly.data.local.entity.StopEntity
 import com.pathly.data.local.entity.VisitedPlaceEntity
 import com.pathly.data.local.entity.WishlistEntity
 import com.pathly.data.local.entity.WishlistFulfillmentEntity
-import com.pathly.domain.place.PlaceSearchResult
 import com.pathly.domain.place.PlaceSource
 import com.pathly.domain.place.Priority
 import com.pathly.domain.place.WishFulfillmentSource
@@ -34,6 +33,7 @@ import com.pathly.domain.usecase.AddManualStopUseCase
 import com.pathly.domain.usecase.DeletePlaceUseCase
 import com.pathly.domain.usecase.MergePlacesUseCase
 import com.pathly.domain.usecase.StopEditUseCase
+import com.pathly.domain.usecase.StopPlaceChoice
 import com.pathly.domain.usecase.TrackEditUseCase
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
@@ -400,7 +400,7 @@ class StopAndPlaceChangeIntegrationTest {
     wish(wished, at = BASE)
     val stopId = insertStop(detected, arrival = BASE + HOUR, departure = BASE + 2 * HOUR)
 
-    stopEdit.reassign(trackId, stopId, PlaceSearchResult("g-wished", "本屋", null, null, LAT + 0.001, LNG), customName = null)
+    stopEdit.reassign(trackId, stopId, StopPlaceChoice.Facility("g-wished", "本屋", LAT + 0.001, LNG))
 
     assertNull("付け替えた先の行きたいは、入れた後の立ち寄りになったので終わる", database.wishlistDao().getByPlaceId(wished))
     assertEquals(1, database.wishlistFulfillmentDao().countByPlace(wished))
@@ -468,7 +468,7 @@ class StopAndPlaceChangeIntegrationTest {
     val other = insertPlace(PlaceSource.USER, latitude = LAT + 0.001)
     database.googlePlaceDao().upsert(GooglePlaceEntity(other, "g-other", "本屋"))
 
-    stopEdit.reassign(trackId, stopId, PlaceSearchResult("g-other", "本屋", null, null, LAT + 0.001, LNG), customName = null)
+    stopEdit.reassign(trackId, stopId, StopPlaceChoice.Facility("g-other", "本屋", LAT + 0.001, LNG))
 
     assertNotNull("誤検知の立ち寄りを付け替えると、行きたいに戻る", database.wishlistDao().getByPlaceId(wished))
     assertEquals(0, database.wishlistFulfillmentDao().countByPlace(wished))
@@ -806,12 +806,7 @@ class StopAndPlaceChangeIntegrationTest {
     database.googlePlaceDao().upsert(GooglePlaceEntity(target, "g-target", "本屋"))
     val stopId = insertStop(detected, arrival = BASE, departure = BASE + 10 * MINUTE)
 
-    stopEdit.reassign(
-      trackId,
-      stopId,
-      PlaceSearchResult("g-target", "本屋", null, null, LAT + 0.001, LNG),
-      customName = null,
-    )
+    stopEdit.reassign(trackId, stopId, StopPlaceChoice.Facility("g-target", "本屋", LAT + 0.001, LNG))
 
     assertEquals("同じ施設を持つ既存の場所へ付け替わる", target, stopOf(stopId).placeId)
     assertNull("参照の無くなった検出由来の場所は回収される", database.placeDao().getById(detected))
@@ -828,7 +823,7 @@ class StopAndPlaceChangeIntegrationTest {
     val oldUser = insertPlace(PlaceSource.USER)
     val stopId = insertStop(oldUser, arrival = BASE, departure = BASE + 10 * MINUTE)
 
-    stopEdit.reassign(trackId, stopId, chosen = null, customName = "  友人の家  ")
+    stopEdit.reassign(trackId, stopId, StopPlaceChoice.New("  友人の家  "))
 
     val newPlaceId = stopOf(stopId).placeId
     val newPlace = database.placeDao().getById(newPlaceId)!!

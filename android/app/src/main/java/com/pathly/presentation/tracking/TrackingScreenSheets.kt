@@ -60,10 +60,7 @@ internal fun recordTabActions(
       onEditNote = { stop -> screen.editingNoteStop = stop },
       onEditDuration = ::editDuration,
       canEditDuration = (recording.currentTrack?.smoothedPoints?.size ?: 0) >= 2,
-      onReassign = { stop ->
-        screen.focusOn(stop)
-        screen.reassignTarget = stop
-      },
+      onReassign = screen::reassign,
       onDelete = onDeleteStop,
       live = LiveStopActions(
         onEditNote = { stop -> screen.editingNoteStop = stop },
@@ -210,6 +207,7 @@ internal fun BoxScope.TrackingScreenManualStopSheet(
     manualStop = manualStop,
     placeEdit = placeEdit,
     target = screen.manualTarget,
+    picker = screen.placePicker,
     points = screen.manualPoints,
     onAdded = { screen.manualTarget = null },
     onCancel = { screen.manualTarget = null },
@@ -218,5 +216,6 @@ internal fun BoxScope.TrackingScreenManualStopSheet(
     infoWindow = screen.infoWindow,
     sheetState = screen.manualSheetState,
     liveStop = liveStop,
+    onSearchPickerArea = screen::searchPickerArea,
   )
 }

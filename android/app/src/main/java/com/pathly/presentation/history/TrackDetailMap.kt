@@ -17,6 +17,7 @@ import com.google.android.gms.maps.model.CameraPosition
 import com.google.android.gms.maps.model.LatLng
 import com.google.android.gms.maps.model.LatLngBounds
 import com.google.android.gms.maps.model.PointOfInterest
+import com.google.maps.android.compose.CameraPositionState
 import com.google.maps.android.compose.GoogleMap
 import com.google.maps.android.compose.MapProperties
 import com.google.maps.android.compose.MapType
@@ -82,9 +83,9 @@ internal fun TrackMapView(
   onMapClick: (LatLng) -> Unit = {},
   onStopClick: (StopView) -> Unit = {},
   onRegisteredPlaceClick: (RegisteredPlace) -> Unit = {},
+  // 地図のカメラ。映っている範囲を読みたい画面は自分で作って渡す。
+  cameraPositionState: CameraPositionState = rememberCameraPositionState(),
 ) {
-  val cameraPositionState = rememberCameraPositionState()
-
   // カメラ範囲はトラック読み込み時に一度だけ合わせる（スライダー操作では動かさない）
   LaunchedEffect(track.id) {
     val bounds = trackBounds(track.smoothedPoints, emptyList())

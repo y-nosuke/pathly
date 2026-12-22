@@ -16,7 +16,6 @@ set -u
 . "$(dirname "$0")/watch-lib.sh"
 . "$(dirname "$0")/emulator-lib.sh"
 
-export ANDROID_SERIAL=$SERIAL # gradle もエミュレータだけに入れる（Wi-Fi のスマホを巻き込まない）
 RESULTS="$ANDROID_DIR/app/build/outputs/androidTest-results/connected"
 
 avd_name() {

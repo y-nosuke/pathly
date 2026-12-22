@@ -21,6 +21,7 @@ import com.pathly.domain.usecase.PlaceEditUseCase
 import com.pathly.domain.usecase.RecordingUseCase
 import com.pathly.domain.usecase.ResolvePlaceNameUseCase
 import com.pathly.domain.usecase.StopEditUseCase
+import com.pathly.domain.usecase.StopPlaceCandidatesUseCase
 import com.pathly.domain.usecase.TrackEditUseCase
 import com.pathly.testing.uuid
 import io.mockk.coEvery
@@ -109,6 +110,7 @@ class TrackingViewModelTest {
     mockStopQueries,
     mockRecordingQueries,
     mockLiveStopUseCase,
+    mockk<StopPlaceCandidatesUseCase>(relaxed = true),
     mockAppSettings,
     mockPlaceEditUseCase,
     mockk<ResolvePlaceNameUseCase>(),

@@ -1,12 +1,14 @@
 package com.pathly.presentation.stops
 
-import com.pathly.domain.place.PlaceSearchResult
 import com.pathly.domain.query.NearbyPlace
 import com.pathly.domain.query.RegisteredPlace
+import com.pathly.domain.shared.Coordinate
+import com.pathly.domain.shared.GeoBounds
 import com.pathly.domain.usecase.AddManualStopUseCase
-import com.pathly.domain.usecase.LiveStopPlace
 import com.pathly.domain.usecase.LiveStopUseCase
 import com.pathly.domain.usecase.StopEditUseCase
+import com.pathly.domain.usecase.StopPlaceCandidatesUseCase
+import com.pathly.domain.usecase.StopPlaceChoice
 import com.pathly.presentation.common.NearbyStopPrompt
 import com.pathly.presentation.common.failureMessage
 import kotlinx.coroutines.CancellationException
@@ -32,6 +34,7 @@ class ManualStopActions internal constructor(
   private val addManualStopUseCase: AddManualStopUseCase,
   private val stopEditUseCase: StopEditUseCase,
   private val liveStopUseCase: LiveStopUseCase,
+  private val stopPlaceCandidates: StopPlaceCandidatesUseCase,
   private val trackId: () -> Uuid?,
   private val shownOnMap: () -> (RegisteredPlace) -> Boolean,
   private val onMessage: (String) -> Unit,
@@ -126,7 +129,7 @@ class ManualStopActions internal constructor(
    * 「今ここを立ち寄り」: その場で立ち寄り中にする（すでに立ち寄り中なら場所だけ選び直す）。[anchorLatitude]・[anchorLongitude] は
    * 押したときの現在地（離れたかの判定に使う・新しい場所のアンカー）、[arrivalTime] は押した時刻、[place] はシートで選んだ場所。
    */
-  override fun startStopHere(anchorLatitude: Double, anchorLongitude: Double, arrivalTime: Date, place: LiveStopPlace) {
+  override fun startStopHere(anchorLatitude: Double, anchorLongitude: Double, arrivalTime: Date, place: StopPlaceChoice) {
     val id = trackId() ?: return
     scope.launch {
       try {
@@ -147,21 +150,32 @@ class ManualStopActions internal constructor(
    * 近くの登録済みの場所（寄せる順）。引けなければ知らせて空を返す（シートは施設の候補と新しい場所だけで選べる）。
    * 黙って空にすると、近くに場所があるのに「無い」ように見え、新しい場所が重なってできるので、失敗は必ず出す。
    */
-  override suspend fun nearbyPlacesForHere(latitude: Double, longitude: Double): List<NearbyPlace> = try {
-    liveStopUseCase.nearbyPlaces(latitude, longitude)
+  override suspend fun nearbyStopPlaces(origin: Coordinate): List<NearbyPlace> = readOrReport(emptyList()) { stopPlaceCandidates.nearby(origin) }
+
+  /** 「このエリアで探す」。引けなければ知らせて空を返す。 */
+  override suspend fun stopPlacesInArea(area: GeoBounds, center: Coordinate, origin: Coordinate): List<NearbyPlace> = readOrReport(emptyList()) { stopPlaceCandidates.inArea(area, center, origin) }
+
+  /** 施設を紐付けている場所。引けなければ知らせて null（施設のまま選ぶ。確定すると施設の同一性で同じ場所に寄る）。 */
+  override suspend fun stopPlaceHolding(googlePlaceId: String, origin: Coordinate): NearbyPlace? = readOrReport(null) { stopPlaceCandidates.holding(googlePlaceId, origin) }
+
+  /** 空き地点の近くの、地図に見えていない場所。引けなければ知らせて null（聞かずに新しい場所のまま）。 */
+  override suspend fun hiddenPlaceNear(point: Coordinate): RegisteredPlace? = readOrReport(null) { stopPlaceCandidates.hiddenNear(point, shownOnMap()) }
+
+  private suspend fun <T> readOrReport(fallback: T, read: suspend () -> T): T = try {
+    read()
   } catch (e: CancellationException) {
     throw e
   } catch (e: Exception) {
-    onError(failureMessage("近くの登録済みの場所を読めませんでした", e))
-    emptyList()
+    onError(failureMessage("登録済みの場所を読めませんでした", e))
+    fallback
   }
 
-  /** 誤検知の訂正: この訪問だけを、選んだ候補／手入力名の場所へ付け替える。 */
-  override fun reassignStop(stopId: Uuid, chosen: PlaceSearchResult?, customName: String?) {
+  /** 誤検知の訂正: この訪問だけを、場所を選ぶシートで選んだ場所へ付け替える。 */
+  override fun reassignStop(stopId: Uuid, choice: StopPlaceChoice) {
     val id = trackId() ?: return
     scope.launch {
       try {
-        stopEditUseCase.reassign(id, stopId, chosen, customName)
+        stopEditUseCase.reassign(id, stopId, choice)
       } catch (e: Exception) {
         onError(failureMessage("場所を選び直せませんでした", e))
       }

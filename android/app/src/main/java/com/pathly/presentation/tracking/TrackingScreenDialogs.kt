@@ -6,9 +6,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.pathly.presentation.places.PlaceEditActions
 import com.pathly.presentation.places.PlaceSheetTarget
 import com.pathly.presentation.plans.PlanCompleteDialog
-import com.pathly.presentation.stops.ManualStopActions
 import com.pathly.presentation.stops.StopEditActions
-import com.pathly.presentation.stops.StopReassignHost
 
 /**
  * 記録の始め・終わりに聞くダイアログ: 中断された記録の再開/完了・今日の計画を結び付けるか・結び付いた計画を完了にするか。
@@ -51,7 +49,7 @@ internal fun TrackingPromptDialogs(
 }
 
 /**
- * 記録中の操作から開くダイアログ: 停止の確認（誤爆防止）・立ち寄りの行と経路の名前から開く編集・同じ施設の確認・場所の選び直し。
+ * 記録中の操作から開くダイアログ: 停止の確認（誤爆防止）・立ち寄りの行と経路の名前から開く編集・同じ施設の確認。
  *
  * @param onStopConfirmed 停止の確認で「停止」を選んだとき。
  */
@@ -62,7 +60,6 @@ internal fun TrackingScreenDialogs(
   uiState: TrackingState,
   stopEdit: StopEditActions,
   placeEdit: PlaceEditActions,
-  manualStop: ManualStopActions,
   onRenameTrack: (String) -> Unit,
   onStopConfirmed: () -> Unit,
 ) {
@@ -92,13 +89,5 @@ internal fun TrackingScreenDialogs(
     onDismissEditingStop = { screen.editingStop = null },
     onDismissEditingNote = { screen.editingNoteStop = null },
     onDismissRename = { screen.renamingTrack = false },
-  )
-
-  StopReassignHost(
-    stop = screen.reassignTarget,
-    manualStop = manualStop,
-    placeEdit = placeEdit,
-    onDismiss = { screen.reassignTarget = null },
-    infoWindow = screen.infoWindow,
   )
 }
