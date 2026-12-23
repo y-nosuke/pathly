@@ -30,7 +30,7 @@ import kotlinx.coroutines.launch
 /**
  * 立ち寄りの一覧のシート（通常モード）。隠しているときは、下部中央に復帰ボタンが出る。
  *
- * 経路への編集（名前・お気に入り・立ち寄りのメモ・期間・削除・まとめる・選び直す・足す）は下書きに溜まり、確認もスナックバーも出さない。
+ * 経路への編集（名前・お気に入り・立ち寄りのメモ・期間・削除・まとめる・選び直す・足す・行の場所の名前と行きたい）は下書きに溜まり、確認もスナックバーも出さない。
  * 変えたら、下端に一つ戻す・進める（↶ ↷）と［保存］の行を出す（計画の詳細と同じ形。保存しても画面に残り、書けたら「保存しました」を出す
  * → adr/0081）。
  *
@@ -59,6 +59,10 @@ internal fun BoxScope.StopListSheet(
     }
   }
 
+  val savedFlags = remember(mapPlaces.places) {
+    mapPlaces.places.associate { it.placeId to WishlistFlag.of(it.isWishlisted, it.fulfilledWishCount) }
+  }
+
   FloatingSheet(
     state = sheets.list,
     modifier = Modifier.align(Alignment.BottomCenter),
@@ -71,11 +75,10 @@ internal fun BoxScope.StopListSheet(
       selectionMode = state.selectionMode,
       selectedStopIds = state.selectedStopIds,
       highlightedStopId = state.highlightedStopId,
-      // 行きたいの状態は登録済みの場所の一覧（全場所・DB の変化で流れ直す）から引く。
-      wishlistFlags = remember(mapPlaces.places) {
-        mapPlaces.places.associate { it.placeId to WishlistFlag.of(it.isWishlisted, it.fulfilledWishCount) }
-      },
-      onToggleWishlist = { stopActions.onToggleWishlist(it.place.id) },
+      // 行きたいの状態は登録済みの場所の一覧（全場所・DB の変化で流れ直す）から引き、溜めている変更を重ねる。
+      savedWishlistFlags = savedFlags,
+      wishlistFlags = remember(savedFlags, edit.wishlistFlags) { savedFlags + edit.wishlistFlags },
+      onToggleWishlist = stopActions.onToggleWishlist,
       modifier = Modifier
         .weight(1f)
         .fillMaxWidth(),
@@ -128,7 +131,6 @@ internal fun BoxScope.StopListSheet(
         stopActions.onMerge(state.selectedStopIds.toList())
         state.clearSelection()
       },
-      pendingPlaceStopIds = edit.pendingPlaceStopIds,
     )
     // 変えたら、一つ戻す・進めると［保存］の行を下から出す（計画の詳細と同じ。変更が無いうちは一覧に場所を回す）。
     TrackEditActionsBar(edit = edit, onSave = onSave)

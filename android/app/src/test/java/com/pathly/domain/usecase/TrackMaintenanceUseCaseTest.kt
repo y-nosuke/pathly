@@ -10,6 +10,7 @@ import com.pathly.domain.shared.TrackId
 import com.pathly.domain.shared.testUnitOfWork
 import com.pathly.domain.track.FakeTrackRepository
 import com.pathly.domain.track.T0
+import com.pathly.domain.track.TrackBackedPlaceStopsQueries
 import com.pathly.domain.track.testTrack
 import com.pathly.testing.uuid
 import io.mockk.coEvery
@@ -87,7 +88,7 @@ class TrackMaintenanceUseCaseTest {
     val maintenance = TrackMaintenanceUseCase(unitOfWork, tracks, trackQueries, points)
     val clock = Clock.fixed(T0, ZoneOffset.UTC)
     val places = FakePlaceRepository()
-    val trackEdit = TrackEditUseCase(unitOfWork, tracks, places, testPlaceAllocation(places, clock), clock)
+    val trackEdit = TrackEditUseCase(unitOfWork, tracks, places, testPlaceAllocation(places, clock), TrackBackedPlaceStopsQueries(tracks), clock)
     tracks.put(testTrack(id = uuid(1)))
     points.smoothedPoints[TrackId(uuid(1))] = straight(uuid(1), every10s(6)).toMutableList()
     coEvery { trackQueries.loadFinishedTrackIdsWithoutDistance() } returns listOf(uuid(1))

@@ -2,6 +2,7 @@ package com.pathly.domain.usecase
 
 import com.pathly.domain.place.PlaceAllocation
 import com.pathly.domain.place.PlaceRepository
+import com.pathly.domain.query.PlaceStopsQueries
 import com.pathly.domain.shared.TrackId
 import com.pathly.domain.shared.UnitOfWork
 import com.pathly.domain.track.Track
@@ -22,6 +23,7 @@ class TrackEditUseCase @Inject constructor(
   private val tracks: TrackRepository,
   private val places: PlaceRepository,
   private val allocation: PlaceAllocation,
+  private val placeStops: PlaceStopsQueries,
   private val clock: Clock,
 ) {
 
@@ -43,7 +45,8 @@ class TrackEditUseCase @Inject constructor(
    * 経路詳細で溜めた編集 [edits] を、最新の経路に順に当てて 1 回の書き込みで保存する（→ adr/0081・adr/0066）。
    * 途中で失敗したら（書けない）どれも入らず、例外を投げる（画面は変更を残して「保存できませんでした」を出す）。
    * 記録中に検出で足された立ち寄りは、どの編集も指していないのでそのまま残る。対象の立ち寄り・選んだ場所がもう無い編集は飛ばす。
-   * 途中の編集で作ったのに最後にどの立ち寄りも使っていない場所は、同じ書き込みで消す。
+   * 途中の編集で作ったのに最後にどの立ち寄りも使っていない場所は、同じ書き込みで消す。立ち寄りの行から直した場所の名前・行きたいも
+   * 同じ書き込みで入れる（場所は触った項目だけを直す → [AllocatingTrackEditPlaces.finish]）。
    *
    * 経路が無ければ例外（ほかで消された）。
    */
@@ -55,7 +58,7 @@ class TrackEditUseCase @Inject constructor(
       val placeOf = AllocatingTrackEditPlaces(this, allocation, places)
       edits.forEach { it.applyTo(track, now, placeOf) }
       save(tracks, track)
-      placeOf.discardUnused(track)
+      placeOf.finish(track, now, placeStops)
     }
     logger.i("Saved ${edits.size} edits for track $trackId")
   }

@@ -316,7 +316,7 @@ class RoomTrackQueriesIntegrationTest {
     )
 
     // When
-    TrackEditUseCase(kit.unitOfWork, kit.tracks, kit.places, kit.allocation, kit.clock).delete(trackId)
+    TrackEditUseCase(kit.unitOfWork, kit.tracks, kit.places, kit.allocation, kit.placeStops, kit.clock).delete(trackId)
 
     // Then
     assertNull("トラックが削除される", database.gpsTrackDao().getTrackById(trackId))

@@ -19,10 +19,13 @@ import com.pathly.domain.query.StopQueries
 import com.pathly.domain.query.StopView
 import com.pathly.domain.query.TrackQueries
 import com.pathly.domain.query.TrackView
+import com.pathly.domain.query.WishlistFlag
 import com.pathly.domain.settings.AppSettings
 import com.pathly.domain.settings.MapPlaceFilter
 import com.pathly.domain.settings.MapSurface
 import com.pathly.domain.shared.Note
+import com.pathly.domain.shared.PlaceId
+import com.pathly.domain.shared.PlaceName
 import com.pathly.domain.shared.StayPeriod
 import com.pathly.domain.shared.StopId
 import com.pathly.domain.usecase.AddManualStopUseCase
@@ -35,6 +38,7 @@ import com.pathly.domain.usecase.ResolvePlaceNameUseCase
 import com.pathly.domain.usecase.StopCandidate
 import com.pathly.domain.usecase.StopEditUseCase
 import com.pathly.domain.usecase.StopPlaceCandidatesUseCase
+import com.pathly.domain.usecase.StopPlaceTarget
 import com.pathly.domain.usecase.TrackEdit
 import com.pathly.domain.usecase.TrackEditUseCase
 import com.pathly.domain.usecase.overlaps
@@ -47,10 +51,12 @@ import com.pathly.presentation.stops.ManualStopActions
 import com.pathly.presentation.stops.ManualStopOrigin
 import com.pathly.presentation.stops.ManualStopTarget
 import com.pathly.presentation.stops.StopEditActions
+import com.pathly.presentation.stops.isLive
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -61,6 +67,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.merge
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.takeWhile
 import kotlinx.coroutines.launch
@@ -73,9 +80,9 @@ import kotlin.uuid.Uuid
  * 開いても自動検出はしない。検出は記録中（自動）と「再解析」（追加提案・非破壊）、
  * 命名は加えて「場所を取得」ボタンで行う。
  *
- * 経路への編集（名前・お気に入り・立ち寄りのメモ・期間・消す・まとめる・選び直す・足す）は下書き（[draft]）に溜め、［保存］で
- * 1 回の書き込みで入れる（→ adr/0081）。画面に出すのは下書きを当てた姿（[preview]）。場所への操作（場所の名前・行きたい・
- * 場所を取得）と、記録中の集約への操作（今ここ・立ち寄り中）はすぐ入る。
+ * 経路への編集（名前・お気に入り・立ち寄りのメモ・期間・消す・まとめる・選び直す・足す）と、立ち寄りの行の場所の名前・行きたいは
+ * 下書き（[draft]）に溜め、［保存］で 1 回の書き込みで入れる（→ adr/0081）。画面に出すのは下書きを当てた姿（[preview]）。
+ * 場所を取得・同じ施設の確認・場所シートと、記録中の集約への操作（今ここ・立ち寄り中の行）はすぐ入る。
  */
 @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
 @HiltViewModel
@@ -107,8 +114,11 @@ class TrackDetailViewModel @Inject constructor(
   val showRegisteredPlaces: StateFlow<Boolean> =
     appSettings.showRegisteredPlaces(MapSurface.HISTORY)
 
+  /** 保存した直後に読み直した登録済みの場所（DB の変化が流れてくるのを待たずに、行の旗を保存した姿にする）。 */
+  private val reloadedPlaces = MutableSharedFlow<List<RegisteredPlace>>(extraBufferCapacity = 1)
+
   /** 地図に出す登録済みの場所（全 place）。トグルON時に描画する。 */
-  val registeredPlaces: StateFlow<List<RegisteredPlace>> = placeQueries.observeRegisteredPlaces()
+  val registeredPlaces: StateFlow<List<RegisteredPlace>> = merge(placeQueries.observeRegisteredPlaces(), reloadedPlaces)
     .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
   fun toggleShowRegisteredPlaces() {
@@ -221,15 +231,18 @@ class TrackDetailViewModel @Inject constructor(
   )
 
   /**
-   * 立ち寄りの行・まとめて選んだときの操作。経路への編集（メモ・期間・消す・まとめる）は下書きに溜め、場所への操作（名前・行きたい・
-   * 場所を取得）と立ち寄り中の操作は記録画面と同じくすぐ入れる。消す・まとめるの取り消しは一つ戻す（↶）で行う。
+   * 立ち寄りの行・まとめて選んだときの操作。行の操作（場所の名前・行きたい・メモ・期間・消す・まとめる）は下書きに溜め、
+   * 場所を取得と、立ち寄り中の行の操作は記録画面と同じくすぐ入れる。消す・まとめるの取り消しは一つ戻す（↶）で行う。
    */
   val stopActions: TrackStopActions = stopEdit.actions.copy(
+    onEditPlaceName = { stop, name -> if (stop.isLive) stopEdit.updatePlaceName(stop.place.id, name) else targetOf(stop)?.let { edit(TrackEdit.RenamePlace(it, PlaceName.of(name))) } },
+    onToggleWishlist = { stop -> if (stop.isLive) stopEdit.toggleWishlist(stop.place.id) else toggleWish(stop) },
     onEditNote = { stopId, note -> edit(TrackEdit.EditStopNote(StopId(stopId), Note.of(note))) },
     onUpdateDuration = ::changeStopPeriod,
     onDelete = { ids -> if (ids.isNotEmpty()) edit(TrackEdit.RemoveStops(ids.mapTo(HashSet(), ::StopId))) },
     onMerge = ::mergeStops,
     onUndo = {},
+    onResolveNames = { if (savedBeforeResolving()) stopEdit.resolveNames() },
   )
 
   private var collectJob: Job? = null
@@ -301,6 +314,40 @@ class TrackDetailViewModel @Inject constructor(
     }
   }
 
+  /** 行の旗。いま見えている旗（下書きがあればその値、無ければ保存済み）の逆にする。 */
+  private fun toggleWish(stop: StopView) {
+    val target = targetOf(stop) ?: return
+    val placeId = stop.place.id
+    val wished = preview.value?.wishlistFlags?.get(placeId)?.let { it == WishlistFlag.ACTIVE }
+      ?: registeredPlaces.value.any { it.placeId == placeId && it.isWishlisted }
+    edit(TrackEdit.ChangeWish(target, !wished))
+  }
+
+  /**
+   * 行の場所の指し方。足した・選び直した立ち寄りの場所は、保存のときに決まる。ダイアログを開いている間に保存が終わると仮の場所が本物に
+   * 変わるので、[stop] ではなく今の行から引く。行がもう無ければ null。
+   */
+  private fun targetOf(stop: StopView): StopPlaceTarget? {
+    val shown = preview.value ?: return null
+    val row = shown.stops.firstOrNull { it.id == stop.id } ?: return null
+    return if (row.id in shown.pendingPlaceStopIds) StopPlaceTarget.OfStop(StopId(row.id)) else StopPlaceTarget.Registered(PlaceId(row.place.id))
+  }
+
+  /**
+   * 場所を取得・同じ施設の確認を始めてよいか。どちらも場所をまとめて消すことがあり、溜めている名前・旗・選び直しの相手が無くなると
+   * 保存で飛ばされるので、変更を溜めている間は先に保存してもらう。
+   */
+  private fun savedBeforeResolving(): Boolean {
+    val saved = preview.value?.hasChanges != true
+    if (!saved) _message.value = "先に変更を保存してください"
+    return saved
+  }
+
+  /** 同じ施設の確認待ちを聞くダイアログを開く（「確認待ち」の帯）。 */
+  fun openSameFacility() {
+    if (savedBeforeResolving()) stopEdit.openSameFacilityDialog()
+  }
+
   private fun changeStopPeriod(stopId: Uuid, arrivalTime: Date, departureTime: Date) {
     // 到着が出発より後の期間は作れない（書かずに捨てる → StopEditUseCase.changePeriod と同じ）。
     val period = runCatching { StayPeriod.of(arrivalTime, departureTime) }.getOrNull() ?: return
@@ -348,6 +395,7 @@ class TrackDetailViewModel @Inject constructor(
     viewModelScope.launch {
       try {
         trackEditUseCase.saveEdits(trackId, draft.edits)
+        reloadedPlaces.emit(placeQueries.observeRegisteredPlaces().first())
         savedStops.value = stopQueries.observeStopsOfTrack(trackId).first()
         _displayTrack.value = _displayTrack.value?.copy(name = shown.name, isFavorite = shown.favorite)
         _draft.value = TrackEditDraft()

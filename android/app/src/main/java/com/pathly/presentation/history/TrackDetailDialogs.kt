@@ -241,9 +241,11 @@ internal fun TrackDetailDialogs(
       place = stop.place,
       onDismiss = { state.editingStop = null },
       onConfirm = { name ->
-        stopActions.onEditPlaceName(stop.place.id, name)
+        stopActions.onEditPlaceName(stop, name)
         state.editingStop = null
       },
+      // 確定した立ち寄りの行からは経路の［保存］まで待つ。立ち寄り中の行からはすぐ入る（メモと同じ）。
+      confirmLabel = if (stop.isLive) "保存" else "決める",
     )
   }
 

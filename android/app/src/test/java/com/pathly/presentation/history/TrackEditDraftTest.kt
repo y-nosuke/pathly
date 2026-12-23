@@ -4,13 +4,17 @@ import com.pathly.domain.query.PlaceView
 import com.pathly.domain.query.RegisteredPlace
 import com.pathly.domain.query.StopView
 import com.pathly.domain.query.TrackView
+import com.pathly.domain.query.WishlistFlag
+import com.pathly.domain.shared.Coordinate
 import com.pathly.domain.shared.Note
 import com.pathly.domain.shared.PlaceId
+import com.pathly.domain.shared.PlaceName
 import com.pathly.domain.shared.StayPeriod
 import com.pathly.domain.shared.StopId
 import com.pathly.domain.usecase.NewStop
 import com.pathly.domain.usecase.NewStopPlace
 import com.pathly.domain.usecase.StopPlaceChoice
+import com.pathly.domain.usecase.StopPlaceTarget
 import com.pathly.domain.usecase.TrackEdit
 import com.pathly.testing.uuid
 import kotlinx.coroutines.test.runTest
@@ -204,5 +208,79 @@ class TrackEditDraftTest {
     val preview = previewTrackEdits(track, stops, listOf(TrackEdit.Rename("鎌倉")), emptyList())
 
     assertEquals(Date(60 * 60_000), preview.stops.single().departureTime)
+  }
+
+  // ---- 立ち寄りの行から直す場所の名前・行きたい ----
+
+  private val parkTarget = StopPlaceTarget.Registered(PlaceId(uuid(20)))
+
+  private fun registered(id: Int, name: String, wishlisted: Boolean = false, fulfilled: Int = 0) = RegisteredPlace(uuid(id), name, 35.0, 139.0, isWishlisted = wishlisted, fulfilledWishCount = fulfilled)
+
+  private fun addPointed(id: Int, name: String) = TrackEdit.AddStops(
+    listOf(NewStop(StopId(uuid(id)), StayPeriod(minutes(200L + id), minutes(210L + id)), NewStopPlace.manual(35.5, 139.5, name, null, null, pointedOnMap = true))),
+  )
+
+  @Test
+  fun `場所の名前を変えると_その場所の行が全部変わり_戻せば変更なし`() = runTest {
+    val before = saved.first { it.place.id == uuid(20) }.place.name
+    val renamed = previewTrackEdits(track, saved, listOf(TrackEdit.RenamePlace(parkTarget, PlaceName.of("別名"))), emptyList())
+    assertTrue(renamed.hasChanges)
+    assertTrue(renamed.stops.filter { it.place.id == uuid(20) }.all { it.place.displayName == "別名" })
+
+    val back = previewTrackEdits(track, saved, listOf(TrackEdit.RenamePlace(parkTarget, PlaceName.of("別名")), TrackEdit.RenamePlace(parkTarget, PlaceName.of(before))), emptyList())
+    assertFalse(back.hasChanges)
+  }
+
+  @Test
+  fun `旗は保存済みと違うものだけを出し_付け直せば変更なし`() = runTest {
+    val places = listOf(registered(20, "店", wishlisted = true, fulfilled = 1))
+
+    val off = previewTrackEdits(track, saved, listOf(TrackEdit.ChangeWish(parkTarget, false)), places)
+    assertTrue(off.hasChanges)
+    // 行きたいで行ったことがある場所は、外すとチェック付きの旗に戻る。
+    assertEquals(mapOf(uuid(20) to WishlistFlag.FULFILLED), off.wishlistFlags)
+
+    val on = previewTrackEdits(track, saved, listOf(TrackEdit.ChangeWish(parkTarget, false), TrackEdit.ChangeWish(parkTarget, true)), places)
+    assertFalse(on.hasChanges)
+  }
+
+  @Test
+  fun `旗や名前を直した場所の立ち寄りを消しても_場所の変更は残る`() = runTest {
+    val stop = saved.first { it.place.id == uuid(20) }
+    val edits = listOf(TrackEdit.RenamePlace(parkTarget, PlaceName.of("別名")), TrackEdit.ReassignStop(StopId(stop.id), StopPlaceChoice.Existing(uuid(30))), TrackEdit.ReassignStop(StopId(stop.id), StopPlaceChoice.Existing(uuid(20))))
+
+    assertTrue(previewTrackEdits(track, saved, edits, listOf(registered(20, "店"), registered(30, "八幡宮"))).hasChanges)
+  }
+
+  @Test
+  fun `足したばかりの立ち寄りにも_旗と名前を付けられる`() = runTest {
+    val target = StopPlaceTarget.OfStop(StopId(uuid(50)))
+
+    val preview = previewTrackEdits(track, saved, listOf(addPointed(50, "神社"), TrackEdit.RenamePlace(target, PlaceName.of("八幡宮")), TrackEdit.ChangeWish(target, true)), emptyList())
+
+    assertEquals("八幡宮", preview.stops.last().place.displayName)
+    assertEquals(mapOf(preview.stops.last().place.id to WishlistFlag.ACTIVE), preview.wishlistFlags)
+  }
+
+  @Test
+  fun `仮の場所を分け合う立ち寄りの片方が離れても_残った方は同じ場所のまま`() = runTest {
+    val a = StopId(uuid(50))
+    val shared = listOf(
+      addPointed(50, "神社"),
+      TrackEdit.AddStops(listOf(NewStop(StopId(uuid(51)), StayPeriod(minutes(300), minutes(310)), NewStopPlace.Existing(PlaceId(a.value))))),
+      TrackEdit.ChangeWish(StopPlaceTarget.OfStop(a), true),
+    )
+    val leaving = listOf(
+      TrackEdit.RemoveStops(setOf(a)),
+      TrackEdit.ReassignStop(a, StopPlaceChoice.New("別の店", Coordinate(35.6, 139.6))),
+    )
+    for (leave in leaving) {
+      val preview = previewTrackEdits(track, saved, shared + leave, emptyList())
+      val rest = preview.stops.first { it.id == uuid(51) }
+      assertEquals("神社", rest.place.displayName)
+      // 仮の場所の id は残った立ち寄りの id になり、保存のときにその立ち寄りの場所に読み替えられる。
+      assertEquals(uuid(51), rest.place.id)
+      assertEquals(mapOf(uuid(51) to WishlistFlag.ACTIVE), preview.wishlistFlags)
+    }
   }
 }

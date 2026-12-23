@@ -2,9 +2,12 @@ package com.pathly.domain.usecase
 
 import com.pathly.domain.place.AllocatedPlace
 import com.pathly.domain.place.FacilityLink
+import com.pathly.domain.place.Place
 import com.pathly.domain.place.PlaceAllocation
 import com.pathly.domain.place.PlaceRepository
 import com.pathly.domain.place.PlaceStops
+import com.pathly.domain.place.Priority
+import com.pathly.domain.query.PlaceStopsQueries
 import com.pathly.domain.shared.Coordinate
 import com.pathly.domain.shared.Note
 import com.pathly.domain.shared.PlaceId
@@ -28,6 +31,9 @@ import java.time.Instant
  * 溜めている間に足した・選び直した立ち寄りの場所は、保存のときまで無い。画面はその場所を仮の場所（id は立ち寄りの id）で見せるので、
  * その仮の場所を選んだ操作（そのピンを押して足す・選び直す）は、場所の id に立ち寄りの id が入ってくる。当てるときは、
  * その立ち寄りの今の場所に読み替える（[resolveStopPlace]）。
+ *
+ * 立ち寄りの行から直す場所の名前・行きたいも同じ列に溜める（[RenamePlace]・[ChangeWish]）。場所は別の集約なので、書くのは
+ * 経路の編集を全部当てた後（[AllocatingTrackEditPlaces.finish]）。
  */
 sealed interface TrackEdit {
   /** 経路の名前（空なら未命名に戻す）。 */
@@ -53,6 +59,21 @@ sealed interface TrackEdit {
 
   /** 立ち寄りを足す（地図で指して足すは 1 件、再解析の候補はまとめて足すので 1 つの操作で何件も）。 */
   data class AddStops(val stops: List<NewStop>) : TrackEdit
+
+  /** 立ち寄りの行から、場所の名前を変える（null で未命名に戻す。その場所の全ての訪問に効く）。 */
+  data class RenamePlace(val target: StopPlaceTarget, val name: PlaceName?) : TrackEdit
+
+  /** 立ち寄りの行の旗で、場所の行きたいを付け外しする。反転ではなく、付けるか外すかの値で持つ。 */
+  data class ChangeWish(val target: StopPlaceTarget, val wishlisted: Boolean) : TrackEdit
+}
+
+/** 立ち寄りの行から場所を直すときの、場所の指し方。 */
+sealed interface StopPlaceTarget {
+  /** もうある場所。 */
+  data class Registered(val placeId: PlaceId) : StopPlaceTarget
+
+  /** 保存のときに決まる場所（溜めている間に足した・選び直した立ち寄りの、その時点の場所）。 */
+  data class OfStop(val stopId: StopId) : StopPlaceTarget
 }
 
 /**
@@ -101,6 +122,18 @@ interface TrackEditPlaces {
 
   /** 立ち寄りをまとめた後（行きたいの履歴を残る立ち寄りへ指し直す → adr/0065）。 */
   suspend fun onMerged(merge: StopMerge) = Unit
+
+  /**
+   * 立ち寄り [stopId] を足した・選び直した後。[picked] は選んだ場所の id（仮の場所なら持ち主の立ち寄りの id）。
+   * 施設・地点など、寄せるか作るかを決める選び方なら null。
+   */
+  fun onPlaceChosen(stopId: StopId, picked: PlaceId?) = Unit
+
+  /** 場所の名前を変える（[placeId] は [target] のいまの場所）。 */
+  fun renamePlace(target: StopPlaceTarget, placeId: PlaceId, name: PlaceName?)
+
+  /** 場所の行きたいを付ける・外す（[placeId] は [target] のいまの場所）。 */
+  fun changeWish(target: StopPlaceTarget, placeId: PlaceId, wishlisted: Boolean)
 }
 
 /** この編集を [track] に当てる。当てられない（対象が無い・まとめられない・同じ値）ときは何もしない。 */
@@ -123,6 +156,7 @@ suspend fun TrackEdit.applyTo(track: Track, now: Instant, places: TrackEditPlace
       val resolved = if (choice is StopPlaceChoice.Existing) StopPlaceChoice.Existing(track.resolveStopPlace(PlaceId(choice.placeId)).value) else choice
       val placeId = places.forReassign(stop, resolved) ?: return
       track.reassignStop(stopId, placeId)
+      places.onPlaceChosen(stopId, picked = (choice as? StopPlaceChoice.Existing)?.let { PlaceId(it.placeId) })
     }
 
     is TrackEdit.AddStops -> stops.forEach { stop ->
@@ -130,8 +164,18 @@ suspend fun TrackEdit.applyTo(track: Track, now: Instant, places: TrackEditPlace
       val resolved = (stop.place as? NewStopPlace.Existing)?.let { stop.copy(place = NewStopPlace.Existing(track.resolveStopPlace(it.placeId))) } ?: stop
       val placeId = places.forNewStop(resolved) ?: return@forEach
       track.addStop(placeId, stop.period, note = null, now, id = stop.id)
+      places.onPlaceChosen(stop.id, picked = (stop.place as? NewStopPlace.Existing)?.placeId)
     }
+
+    is TrackEdit.RenamePlace -> track.placeOf(target)?.let { places.renamePlace(target, it, name) }
+
+    is TrackEdit.ChangeWish -> track.placeOf(target)?.let { places.changeWish(target, it, wishlisted) }
   }
+}
+
+private fun Track.placeOf(target: StopPlaceTarget): PlaceId? = when (target) {
+  is StopPlaceTarget.Registered -> target.placeId
+  is StopPlaceTarget.OfStop -> stops.firstOrNull { it.id == target.stopId }?.placeId
 }
 
 /**
@@ -149,8 +193,27 @@ internal class AllocatingTrackEditPlaces(
   private val allocation: PlaceAllocation,
   private val places: PlaceRepository,
 ) : TrackEditPlaces {
-  /** この保存で新しく作った場所（後の操作で使われなくなったら [discardUnused] で消す）。 */
+  /** この保存で新しく作った場所（後の操作で使われなくなったら [finish] で消す）。 */
   private val created = LinkedHashSet<PlaceId>()
+
+  /**
+   * 行から直した場所。保存のときに決まる場所は、既存の場所に寄ることがあるので、寄った先の場所とは別に（確保 1 回ごとに）持つ。
+   * 立ち寄りが消えた・ほかの場所へ移ったら、その確保に付けた値を、寄った先に書かずに捨てるため。
+   */
+  private sealed interface EditedPlace {
+    data class Registered(val placeId: PlaceId) : EditedPlace
+
+    data class Chosen(val number: Int) : EditedPlace
+  }
+
+  /** 溜めている間に足した・選び直した立ち寄りの、場所の確保（仮の場所を選んだ立ち寄りは、持ち主と同じもの）。 */
+  private val chosen = HashMap<StopId, EditedPlace.Chosen>()
+  private var chosenCount = 0
+
+  // 名前・行きたいは、最後の値だけを [finish] で書く（古い順）。途中の値を書くと、旗を外して付け直しただけで、いまの行きたいの
+  // 優先度・入れた日時が失われるため。
+  private val names = LinkedHashMap<EditedPlace, PlaceName?>()
+  private val wishes = LinkedHashMap<EditedPlace, Boolean>()
 
   override suspend fun forReassign(stop: Stop, choice: StopPlaceChoice): PlaceId? = when (choice) {
     // 今の場所のまま（シートの既定）なら何もしない。検出の場所を自分で選んだ印にすると、使われなくなったときに回収されなくなるため。
@@ -196,11 +259,80 @@ internal class AllocatingTrackEditPlaces(
     }
   }
 
+  override fun onPlaceChosen(stopId: StopId, picked: PlaceId?) {
+    // 仮の場所を選んだら持ち主と同じ確保。登録済みの場所を選んだら、もう確保した場所ではない。
+    val place = if (picked == null) EditedPlace.Chosen(chosenCount++) else chosen[StopId(picked.value)]
+    if (place != null) chosen[stopId] = place else chosen.remove(stopId)
+  }
+
+  override fun renamePlace(target: StopPlaceTarget, placeId: PlaceId, name: PlaceName?) {
+    val place = editedPlace(target, placeId)
+    names.remove(place)
+    names[place] = name
+  }
+
+  override fun changeWish(target: StopPlaceTarget, placeId: PlaceId, wishlisted: Boolean) {
+    val place = editedPlace(target, placeId)
+    wishes.remove(place)
+    wishes[place] = wishlisted
+  }
+
+  private fun editedPlace(target: StopPlaceTarget, placeId: PlaceId): EditedPlace = (target as? StopPlaceTarget.OfStop)?.let { chosen[it.stopId] } ?: EditedPlace.Registered(placeId)
+
+  /**
+   * 全部の操作を当てて [track] を保存した後の、場所の後始末。使われなかった場所を消し（[discardUnused]）、場所の名前・行きたいを書く。
+   * 直した項目だけを書くので、溜めている間にほかの画面で直されたほかの項目は残る。場所がもう無ければ飛ばす。
+   */
+  suspend fun finish(track: Track, now: Instant, placeStops: PlaceStopsQueries) {
+    discardUnused(track)
+    val newNames = names.byPlaceId(track) { it == null }
+    val newWishes = wishes.byPlaceId(track) { !it }
+    for (id in newNames.keys + newWishes.keys) {
+      val place = scope.load(places, id) ?: continue
+      if (id in newNames) place.rename(newNames[id], now)
+      newWishes[id]?.let { place.setWish(it, placeStops.loadStopsOf(id), now) }
+      scope.save(places, place)
+    }
+  }
+
+  /**
+   * 場所の id ごとの最後の値。確保した場所をもうどの立ち寄りも使っていなければ捨てる。確保が既存の場所に寄っていたら、空にする・外す
+   * （[clears]）は書かない（画面で見せていない今の値を消さないため）。
+   */
+  private fun <T> Map<EditedPlace, T>.byPlaceId(track: Track, clears: (T) -> Boolean): Map<PlaceId, T> = buildMap {
+    for ((place, value) in this@byPlaceId) {
+      when (place) {
+        is EditedPlace.Registered -> put(place.placeId, value)
+
+        is EditedPlace.Chosen -> {
+          val id = track.stops.firstOrNull { chosen[it.id] == place }?.placeId ?: continue
+          if (!clears(value) || id in created) put(id, value)
+        }
+      }
+    }
+  }
+
+  /**
+   * 旗の値にする。立ち寄りの変化に合わせる見直し（ポリシー）はこの後に走るので、ここで先に済ませる。後に任せると、立ち寄りを消して
+   * 戻った前の回の行きたいが、外した旗をまた付けてしまう。付けるときは、もう行きたいならそのまま（優先度も入れた日時も変えない）。
+   */
+  private fun Place.setWish(wishlisted: Boolean, stops: PlaceStops, now: Instant) {
+    if (wishlisted) {
+      if (wish != null) return
+      reconcileWithStops(stops, now)
+      addWish(Priority.MEDIUM, now)
+    } else {
+      removeWish()
+      reconcileWithStops(stops, now)
+      removeWish()
+    }
+  }
+
   /**
    * この保存で作ったのに、全部の操作を当てた後でどの立ち寄りも使っていない場所を消す（足してから消した・選び直してからまた選び直した）。
    * 自分で作った場所は自動の回収（使われなくなった検出の場所）に入らないので、ここで消さないと場所の一覧に残る。
    */
-  suspend fun discardUnused(track: Track) {
+  private suspend fun discardUnused(track: Track) {
     val used = track.stops.mapTo(HashSet()) { it.placeId }
     // この保存で作った場所なので、ほかの経路の立ち寄り・計画からは使われていない。行きたいなどが付いていれば残す（discardIfUnused）。
     created.filterNot { it in used }.forEach { id ->

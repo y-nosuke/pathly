@@ -1,6 +1,6 @@
 # 0058. 名前は、その対象の詳細の中では画面の［保存］で確定し、ほかの画面からはすぐ入れる
 
-- Status: Accepted
+- Status: Accepted（経路詳細の立ち寄りの行の「名前を編集」とメモは [0081](0081-track-detail-edits-saved-by-replaying-operations.md) で［保存］を待つ形に置き換え）
 - Date: 2026-11-30
 
 関連: 確定のしかたの決まりは [0053](0053-confirm-only-what-cannot-be-undone.md)（今の姿は

@@ -354,7 +354,7 @@ class PlanRepositoryIntegrationTest {
     repository.linkTrack(planId, kept, PlanTrackSource.START)
     repository.linkTrack(planId, removed, PlanTrackSource.MANUAL)
 
-    TrackEditUseCase(kit.unitOfWork, kit.tracks, kit.places, kit.allocation, kit.clock).delete(removed)
+    TrackEditUseCase(kit.unitOfWork, kit.tracks, kit.places, kit.allocation, kit.placeStops, kit.clock).delete(removed)
     assertEquals("経路を消すと結び付きも外れる", listOf(kept), repository.observePlanTracks(planId).first().map { it.trackId })
     // 古い結び付きを持ったまま保存して、外部キーで落ちることがない。
     repository.savePlan(repository.loadPlan(planId)!!.withTitle("旅行2"), null)
@@ -423,7 +423,7 @@ class PlanRepositoryIntegrationTest {
     val track = insertTrack(LocalDate.of(2026, 1, 1))
     repository.linkTrack(planId, track, PlanTrackSource.START)
     repository.deletePlan(planId)
-    TrackEditUseCase(kit.unitOfWork, kit.tracks, kit.places, kit.allocation, kit.clock).delete(track)
+    TrackEditUseCase(kit.unitOfWork, kit.tracks, kit.places, kit.allocation, kit.placeStops, kit.clock).delete(track)
 
     assertFalse(repository.undoDeletePlan())
     assertNull(repository.loadPlan(planId))

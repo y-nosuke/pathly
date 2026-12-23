@@ -27,6 +27,7 @@ import com.pathly.domain.policy.Policy
 import com.pathly.domain.query.WishlistFlag
 import com.pathly.domain.shared.Note
 import com.pathly.domain.shared.PlaceId
+import com.pathly.domain.shared.PlaceName
 import com.pathly.domain.shared.StayPeriod
 import com.pathly.domain.shared.StopId
 import com.pathly.domain.shared.UndoToken
@@ -39,6 +40,7 @@ import com.pathly.domain.usecase.NewStop
 import com.pathly.domain.usecase.NewStopPlace
 import com.pathly.domain.usecase.StopEditUseCase
 import com.pathly.domain.usecase.StopPlaceChoice
+import com.pathly.domain.usecase.StopPlaceTarget
 import com.pathly.domain.usecase.TrackEdit
 import com.pathly.domain.usecase.TrackEditUseCase
 import kotlinx.coroutines.flow.first
@@ -95,7 +97,7 @@ class StopAndPlaceChangeIntegrationTest {
     kit = PlaceAggregateTestKit(database)
     stopEdit = StopEditUseCase(kit.unitOfWork, kit.tracks, kit.places, kit.allocation, kit.clock)
     addManualStop = AddManualStopUseCase(kit.placeQueries, kit.unitOfWork, kit.tracks, kit.places, kit.allocation, kit.clock)
-    trackEdit = TrackEditUseCase(kit.unitOfWork, kit.tracks, kit.places, kit.allocation, kit.clock)
+    trackEdit = TrackEditUseCase(kit.unitOfWork, kit.tracks, kit.places, kit.allocation, kit.placeStops, kit.clock)
 
     trackId = GpsTrackEntity(
       startTime = Date(BASE),
@@ -1070,6 +1072,24 @@ class StopAndPlaceChangeIntegrationTest {
     assertEquals("前半\n後半", stops.getValue(first).note)
     assertEquals("ひと休み", stops.getValue(added.value).note)
     assertEquals("公園", database.placeDao().getById(stops.getValue(added.value).placeId)?.name)
+  }
+
+  @Test
+  fun saveEdits_wishAndNameFromTheRow_areWritten_andKeepThePlaceWhenItsStopIsRemoved() = runTest {
+    // 行の旗と名前を直してから、その立ち寄りを消した。旗を付けた場所は、検出の場所でも回収されずに残る。
+    val placeId = insertPlace(PlaceSource.DETECTED)
+    val stop = insertStop(placeId, arrival = BASE, departure = BASE + 10 * MINUTE)
+    val target = StopPlaceTarget.Registered(PlaceId(placeId))
+
+    trackEdit.saveEdits(
+      trackId,
+      listOf(TrackEdit.ChangeWish(target, true), TrackEdit.RenamePlace(target, PlaceName.of("また来る店")), TrackEdit.RemoveStops(setOf(StopId(stop)))),
+    )
+
+    assertTrue(database.stopDao().getByTrack(trackId).isEmpty())
+    val place = kit.placeQueries.observeRegisteredPlaces().first().single { it.placeId == placeId }
+    assertEquals("また来る店", place.name)
+    assertTrue(place.isWishlisted)
   }
 
   private suspend fun insertPlace(

@@ -5,9 +5,11 @@ import com.pathly.domain.query.PlaceView
 import com.pathly.domain.query.RegisteredPlace
 import com.pathly.domain.query.StopView
 import com.pathly.domain.query.TrackView
+import com.pathly.domain.query.WishlistFlag
 import com.pathly.domain.shared.Coordinate
 import com.pathly.domain.shared.Note
 import com.pathly.domain.shared.PlaceId
+import com.pathly.domain.shared.PlaceName
 import com.pathly.domain.shared.StayPeriod
 import com.pathly.domain.shared.StopId
 import com.pathly.domain.shared.TrackId
@@ -16,6 +18,7 @@ import com.pathly.domain.track.Track
 import com.pathly.domain.usecase.NewStop
 import com.pathly.domain.usecase.NewStopPlace
 import com.pathly.domain.usecase.StopPlaceChoice
+import com.pathly.domain.usecase.StopPlaceTarget
 import com.pathly.domain.usecase.TrackEdit
 import com.pathly.domain.usecase.TrackEditPlaces
 import com.pathly.domain.usecase.applyTo
@@ -63,7 +66,8 @@ data class TrackEditDraft(
  * 下書きを当てた経路の姿（画面に見せるもの）。
  *
  * @property stops 到着順の立ち寄り。足した・選び直した立ち寄りの場所はまだ無いので、仮の場所（[pendingPlaceStopIds]）で出す。
- * @property pendingPlaceStopIds 場所が保存のときに決まる立ち寄り（場所の名前・行きたいの旗など、場所への操作はできない）。
+ * @property pendingPlaceStopIds 場所が保存のときに決まる立ち寄り（場所の名前・行きたいは、場所の id ではなく立ち寄りで指して溜める）。
+ * @property wishlistFlags 保存済みと違う行きたいの旗（場所の id ごと。仮の場所を含む）。
  * @property hasChanges 保存済みの姿と違うか（［保存］を押せるか・戻るときに聞くか）。
  */
 @Immutable
@@ -72,6 +76,7 @@ data class TrackEditPreview(
   val favorite: Boolean,
   val stops: List<StopView>,
   val pendingPlaceStopIds: Set<Uuid> = emptySet(),
+  val wishlistFlags: Map<Uuid, WishlistFlag> = emptyMap(),
   val hasChanges: Boolean = false,
 ) {
   /** 見出し・上のバーに出す経路（下書きの名前・お気に入り）。 */
@@ -90,14 +95,19 @@ internal suspend fun previewTrackEdits(track: TrackView, stops: List<StopView>, 
   val saved = TrackEditPreview(aggregate.name, aggregate.favorite, aggregate.toStopViews(track.id, places))
   // 時刻は見た目に出ないので、何でもよい（経路の更新時刻にしか使われない）。
   val now = Instant.EPOCH
-  edits.forEach { it.applyTo(aggregate, now, places) }
+  edits.forEach {
+    it.applyTo(aggregate, now, places)
+    places.settle()
+  }
   val preview = TrackEditPreview(
     name = aggregate.name,
     favorite = aggregate.favorite,
     stops = aggregate.toStopViews(track.id, places),
     pendingPlaceStopIds = aggregate.stops.filter { places.isPending(it.placeId) }.mapTo(HashSet()) { it.id.value },
+    wishlistFlags = places.changedWishlistFlags(),
   )
-  return preview.copy(hasChanges = preview.copy(pendingPlaceStopIds = emptySet()) != saved)
+  // 名前を直した場所の立ち寄りを消した・選び直したときも、場所の名前は入るので「変わった」と見る。
+  return preview.copy(hasChanges = preview.copy(pendingPlaceStopIds = emptySet()) != saved || places.hasRenamedPlaces())
 }
 
 private fun Track.toStopViews(trackId: Uuid, places: PreviewPlaces): List<StopView> = stops.map { stop ->
@@ -145,15 +155,75 @@ private class PreviewPlaces(stops: List<StopView>, private val registeredPlaces:
   private val views = stops.associateTo(HashMap()) { PlaceId(it.place.id) to it.place }
   private val savedPlaceIds = views.keys.toSet()
   private val pending = HashSet<PlaceId>()
+  private val wishes = HashMap<PlaceId, Boolean>()
+
+  /** 名前を直した登録済みの場所の、直す前の名前。 */
+  private val namesBefore = HashMap<PlaceId, String?>()
 
   fun viewOf(placeId: PlaceId): PlaceView = checkNotNull(views[placeId]) { "見た目の場所 ${placeId.value} が無い" }
 
   fun isPending(placeId: PlaceId): Boolean = placeId in pending
 
-  override suspend fun forReassign(stop: Stop, choice: StopPlaceChoice): PlaceId? = when (choice) {
-    is StopPlaceChoice.Existing -> PlaceId(choice.placeId).takeIf { it != stop.placeId && exists(it) }?.also(::registered)
+  /** 保存済みと違う旗。 */
+  fun changedWishlistFlags(): Map<Uuid, WishlistFlag> = buildMap {
+    for ((id, wished) in wishes) {
+      val saved = registeredPlaces.firstOrNull { it.placeId == id.value }
+      if (wished != (saved?.isWishlisted ?: false)) put(id.value, WishlistFlag.of(wished, saved?.fulfilledWishCount ?: 0))
+    }
+  }
 
-    is StopPlaceChoice.Facility -> provisional(stop.id, choice.name, choice.latitude, choice.longitude, choice.googlePlaceId)
+  fun hasRenamedPlaces(): Boolean = namesBefore.any { (id, name) -> views[id]?.name != name }
+
+  override fun renamePlace(target: StopPlaceTarget, placeId: PlaceId, name: PlaceName?) {
+    val registered = target is StopPlaceTarget.Registered
+    if (registered) {
+      if (!exists(placeId)) return
+      showRegistered(placeId)
+    }
+    val view = viewOf(placeId)
+    if (registered && placeId !in namesBefore) namesBefore[placeId] = view.name
+    views[placeId] = view.copy(name = name?.value)
+  }
+
+  override fun changeWish(target: StopPlaceTarget, placeId: PlaceId, wishlisted: Boolean) {
+    if (target is StopPlaceTarget.Registered && !exists(placeId)) return
+    wishes[placeId] = wishlisted
+  }
+
+  /**
+   * 操作を 1 つ当てた後に、仮の場所の持ち主をそろえる。仮の場所の id は持ち主の立ち寄りの id なので、持ち主が消えた・ほかの場所へ
+   * 移ったのに同じ場所の立ち寄りが残っていれば、残った立ち寄りの id に付け替える（保存のときに、残った立ち寄りの場所に読み替えられるように）。
+   * 誰も使っていない仮の場所は忘れる。
+   */
+  fun settle() {
+    for (id in pending.toList()) {
+      val users = track.stops.filter { it.placeId == id }
+      when {
+        users.isEmpty() -> forget(id)
+        users.none { it.id.value == id.value } -> handOver(id, users.first().id)
+      }
+    }
+  }
+
+  private fun handOver(from: PlaceId, owner: StopId) {
+    val into = PlaceId(owner.value)
+    views[into] = viewOf(from).copy(id = into.value)
+    pending += into
+    wishes[from]?.let { wishes[into] = it }
+    track.repointPlace(from, into)
+    forget(from)
+  }
+
+  private fun forget(id: PlaceId) {
+    pending -= id
+    views -= id
+    wishes -= id
+  }
+
+  override suspend fun forReassign(stop: Stop, choice: StopPlaceChoice): PlaceId? = when (choice) {
+    is StopPlaceChoice.Existing -> PlaceId(choice.placeId).takeIf { it != stop.placeId && exists(it) }?.also(::showRegistered)
+
+    is StopPlaceChoice.Facility -> provisional(stop.id, name = null, choice.latitude, choice.longitude, choice.googlePlaceId, googleName = choice.name)
 
     is StopPlaceChoice.New -> {
       val at = choice.at ?: viewOf(stop.placeId).let { Coordinate(it.latitude, it.longitude) }
@@ -162,13 +232,13 @@ private class PreviewPlaces(stops: List<StopView>, private val registeredPlaces:
   }
 
   override suspend fun forNewStop(stop: NewStop): PlaceId? = when (val place = stop.place) {
-    is NewStopPlace.Existing -> place.placeId.takeIf(::exists)?.also(::registered)
+    is NewStopPlace.Existing -> place.placeId.takeIf(::exists)?.also(::showRegistered)
 
-    is NewStopPlace.Pointed -> provisional(stop.id, place.name?.value ?: place.facility?.name, place.at.latitude, place.at.longitude, place.facility?.googlePlaceId)
+    is NewStopPlace.Pointed -> provisional(stop.id, place.name?.value, place.at.latitude, place.at.longitude, place.facility?.googlePlaceId, googleName = place.facility?.name)
 
     is NewStopPlace.Detected -> {
       val d = place.candidate.detected
-      provisional(stop.id, place.candidate.name, d.latitude, d.longitude, place.candidate.googlePlaceId)
+      provisional(stop.id, name = null, d.latitude, d.longitude, place.candidate.googlePlaceId, googleName = place.candidate.name)
     }
   }
 
@@ -181,7 +251,7 @@ private class PreviewPlaces(stops: List<StopView>, private val registeredPlaces:
     track.stops.any { it.placeId == placeId }
 
   /** 登録済みの場所を選んだ: 表示を引く（立ち寄りで出ている場所ならそれを、無ければ登録済みの場所の一覧から）。 */
-  private fun registered(placeId: PlaceId) {
+  private fun showRegistered(placeId: PlaceId) {
     if (placeId in views) return
     val place = registeredPlaces.firstOrNull { it.placeId == placeId.value }
     views[placeId] = PlaceView(
@@ -200,15 +270,18 @@ private class PreviewPlaces(stops: List<StopView>, private val registeredPlaces:
   }
 
   /** まだ無い場所（保存のときに寄せるか作る）。立ち寄りごとに 1 つ。 */
-  private fun provisional(stopId: StopId, name: String?, latitude: Double, longitude: Double, googlePlaceId: String?): PlaceId {
+  private fun provisional(stopId: StopId, name: String?, latitude: Double, longitude: Double, googlePlaceId: String?, googleName: String? = null): PlaceId {
     val id = PlaceId(stopId.value)
+    // もう自分の仮の場所がある立ち寄りを選び直した: 同じ場所のほかの立ち寄りは、今の場所のまま残す。前の場所の旗は引き継がない。
+    track.stops.firstOrNull { it.placeId == id && it.id != stopId }?.let { handOver(id, it.id) }
+    wishes -= id
     views[id] = PlaceView(
       id = id.value,
       name = name?.trim()?.ifEmpty { null },
       latitude = latitude,
       longitude = longitude,
       note = null,
-      googleName = null,
+      googleName = googleName,
       googleAddress = null,
       category = null,
       googlePlaceId = googlePlaceId,

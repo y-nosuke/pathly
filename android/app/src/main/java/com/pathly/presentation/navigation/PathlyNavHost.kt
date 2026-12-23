@@ -426,7 +426,7 @@ private fun TrackDetailRoute(
       isSaving = draft.isSaving,
       canUndo = draft.canUndo,
       canRedo = draft.canRedo,
-      pendingPlaceStopIds = preview?.pendingPlaceStopIds.orEmpty(),
+      wishlistFlags = preview?.wishlistFlags.orEmpty(),
       onSave = viewModel::saveEdits,
       onUndo = viewModel::undo,
       onRedo = viewModel::redo,
@@ -439,7 +439,7 @@ private fun TrackDetailRoute(
       onAdd = viewModel::addStops,
       onDismiss = viewModel::dismissReanalyze,
     ),
-    sameFacility = viewModel.stopEdit.sameFacilityReview(sameFacilityPending, sameFacilityDialogOpen),
+    sameFacility = viewModel.stopEdit.sameFacilityReview(sameFacilityPending, sameFacilityDialogOpen).copy(onOpen = viewModel::openSameFacility),
     mapPlaces = MapRegisteredPlaces(
       places = registeredPlaces,
       shown = showRegisteredPlaces,

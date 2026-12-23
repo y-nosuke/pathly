@@ -36,6 +36,7 @@ import com.pathly.domain.query.SameFacilityPending
 import com.pathly.domain.query.SameFacilityPlace
 import com.pathly.domain.query.StopView
 import com.pathly.domain.query.TrackView
+import com.pathly.domain.query.WishlistFlag
 import com.pathly.domain.settings.MapPlaceFilter
 import com.pathly.domain.shared.GpsPoint
 import com.pathly.domain.shared.StopId
@@ -492,7 +493,7 @@ class TrackDetailScreenTest {
 
   @Test
   fun trackDetailScreen_editButton_opensDialogAndSaveTriggersCallback() {
-    val onEdit = mockk<(Uuid, String) -> Unit>(relaxed = true)
+    val onEdit = mockk<(StopView, String) -> Unit>(relaxed = true)
     val track = createSampleTrack()
     val stops = listOf(sampleStop(placeId = uuid(9), name = "旧名"))
 
@@ -512,12 +513,12 @@ class TrackDetailScreenTest {
     composeTestRule.onNodeWithContentDescription("操作").performClick()
     composeTestRule.onNodeWithText("名前を編集").performClick()
     composeTestRule.onNodeWithText("場所の名前").assertIsDisplayed()
-    // 名前が変わるまでは保存を押せない（経路・場所の名前のダイアログで同じ → NameDialog）。
-    composeTestRule.onNodeWithText("保存").assertIsNotEnabled()
+    // 経路の［保存］まで待つので「決める」。名前が変わるまでは押せない（経路・場所の名前のダイアログで同じ → NameDialog）。
+    composeTestRule.onNodeWithText("決める").assertIsNotEnabled()
     composeTestRule.onNodeWithTag("placeNameField").performTextReplacement("新名")
-    composeTestRule.onNodeWithText("保存").performClick()
+    composeTestRule.onNodeWithText("決める").performClick()
 
-    verify { onEdit(uuid(9), "新名") }
+    verify { onEdit(stops.single(), "新名") }
   }
 
   @Test
@@ -597,8 +598,8 @@ class TrackDetailScreenTest {
   }
 
   @Test
-  fun trackDetailScreen_stopWishlistFlag_showsStateByPlaceAndTogglesByPlaceId() {
-    val onToggle = mockk<(Uuid) -> Unit>(relaxed = true)
+  fun trackDetailScreen_stopWishlistFlag_showsStateByPlaceWithDraftOnTop_andTogglesTheStop() {
+    val onToggle = mockk<(StopView) -> Unit>(relaxed = true)
     val track = createSampleTrack()
     // 動物園（place 9）に 2 回、売店（place 10）に 1 回。行きたいに入っているのは動物園だけ。
     val stops = listOf(
@@ -606,6 +607,7 @@ class TrackDetailScreenTest {
       sampleStop(id = uuid(2), placeId = uuid(10), name = "売店"),
       sampleStop(id = uuid(3), placeId = uuid(9), name = "動物園"),
     )
+    var edit by mutableStateOf(TrackEditUi())
     var registered by mutableStateOf(
       listOf(
         RegisteredPlace(placeId = uuid(9), name = "動物園", latitude = 35.0, longitude = 139.0, isWishlisted = true),
@@ -621,6 +623,7 @@ class TrackDetailScreenTest {
           mapContent = {},
           stops = stops,
           mapPlaces = MapRegisteredPlaces(places = registered),
+          edit = edit,
           stopActions = TrackStopActions(onToggleWishlist = onToggle),
         )
       }
@@ -630,9 +633,14 @@ class TrackDetailScreenTest {
     composeTestRule.onAllNodesWithContentDescription("行きたいから外す").assertCountEquals(2)
     composeTestRule.onAllNodesWithContentDescription("行きたいに入れる").assertCountEquals(1)
 
-    // ワンタップで、その立ち寄りの場所の id を渡す。
+    // ワンタップで、その立ち寄りを渡す。
     composeTestRule.onNodeWithContentDescription("行きたいに入れる").performClick()
-    verify { onToggle(uuid(10)) }
+    verify { onToggle(stops[1]) }
+
+    // 溜めている変更（まだ保存していない）は、保存済みの旗に重ねて見せる。
+    edit = TrackEditUi(hasChanges = true, wishlistFlags = mapOf(uuid(9) to WishlistFlag.NONE))
+    composeTestRule.onAllNodesWithContentDescription("行きたいから外す").assertCountEquals(0)
+    edit = TrackEditUi()
 
     // DB の変化（登録済みの場所の一覧が流れ直す）で、旗の見た目が変わる。
     registered = registered.map { it.copy(isWishlisted = true) }

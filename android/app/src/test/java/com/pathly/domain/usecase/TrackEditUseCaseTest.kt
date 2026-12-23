@@ -1,8 +1,10 @@
 package com.pathly.domain.usecase
 
+import com.pathly.domain.place.FacilityLink
 import com.pathly.domain.place.FakePlaceRepository
 import com.pathly.domain.place.PlaceSource
 import com.pathly.domain.place.Priority
+import com.pathly.domain.place.Wish
 import com.pathly.domain.place.WishFulfillment
 import com.pathly.domain.place.WishFulfillmentSource
 import com.pathly.domain.place.testPlace
@@ -27,6 +29,7 @@ import com.pathly.domain.recording.FakeRecordingQueries
 import com.pathly.domain.recording.FakeRecordingRepository
 import com.pathly.domain.shared.Note
 import com.pathly.domain.shared.PlaceId
+import com.pathly.domain.shared.PlaceName
 import com.pathly.domain.shared.StayPeriod
 import com.pathly.domain.shared.StopId
 import com.pathly.domain.shared.TrackId
@@ -67,7 +70,7 @@ class TrackEditUseCaseTest {
     PlanHistoryProjection(planHistory),
     recorded,
   )
-  private val useCase = TrackEditUseCase(unitOfWork, tracks, places, testPlaceAllocation(places, clock), clock)
+  private val useCase = TrackEditUseCase(unitOfWork, tracks, places, testPlaceAllocation(places, clock), TrackBackedPlaceStopsQueries(tracks), clock)
 
   @Test
   fun rename_andFavorite_areSavedWithTrackEdited() = runTest {
@@ -316,6 +319,171 @@ class TrackEditUseCaseTest {
     assertEquals(placeOfA, track.stops.first { it.id == b }.placeId)
     assertEquals(placeOfA, track.stops.first { it.id == StopId(uuid(1)) }.placeId)
     assertEquals(listOf(placeOfA.value), places.createdIds)
+  }
+
+  // ---- 立ち寄りの行から直す場所の名前・行きたい ----
+
+  private val pointedStop = StopId(uuid(50))
+  private val addPointed = TrackEdit.AddStops(
+    listOf(NewStop(pointedStop, StayPeriod(at(100), at(110)), NewStopPlace.manual(35.5, 139.5, "公園", googlePlaceId = null, googleName = null, pointedOnMap = true))),
+  )
+
+  /** 施設 [googlePlaceId] を地図で指して足す（その施設を持つ場所があれば、保存のときにそこへ寄る）。 */
+  private fun addFacility(googlePlaceId: String) = TrackEdit.AddStops(
+    listOf(NewStop(pointedStop, StayPeriod(at(100), at(110)), NewStopPlace.manual(35.5, 139.5, null, googlePlaceId, googleName = "施設", pointedOnMap = true))),
+  )
+
+  @Test
+  fun saveEdits_placeNameAndWish_areWrittenTouchingOnlyThoseItems() = runTest {
+    tracks.put(testTrack(stops = listOf(testStop(uuid(1), uuid(10), arrivalMin = 60))))
+    // メモは、溜めている間にほかの画面で書かれたもの。
+    places.put(testPlace(uuid(10), note = "ほかの画面のメモ"))
+    val target = StopPlaceTarget.Registered(PlaceId(uuid(10)))
+
+    useCase.saveEdits(uuid(1), listOf(TrackEdit.RenamePlace(target, PlaceName.of("喫茶店")), TrackEdit.ChangeWish(target, true)))
+
+    val place = places[uuid(10)]!!
+    assertEquals("喫茶店", place.name?.value)
+    assertEquals(Priority.MEDIUM, place.wish?.priority)
+    assertEquals("ほかの画面のメモ", place.note?.value)
+  }
+
+  @Test
+  fun saveEdits_wishTurnedOffThenOn_keepsTheCurrentWish() = runTest {
+    // 外して付け直しただけなら、優先度も入れた日時も変わらない。
+    tracks.put(testTrack(stops = listOf(testStop(uuid(1), uuid(10), arrivalMin = 60))))
+    val wish = Wish(uuid(701), Priority.HIGH, at(200), at(200))
+    places.put(testPlace(uuid(10), wish = wish))
+    val target = StopPlaceTarget.Registered(PlaceId(uuid(10)))
+
+    useCase.saveEdits(uuid(1), listOf(TrackEdit.ChangeWish(target, false), TrackEdit.ChangeWish(target, true), TrackEdit.Rename("鎌倉")))
+
+    assertEquals(wish, places[uuid(10)]!!.wish)
+  }
+
+  @Test
+  fun saveEdits_wishOff_removesTheWish_andSkipsAPlaceGoneElsewhere() = runTest {
+    tracks.put(testTrack(stops = listOf(testStop(uuid(1), uuid(10), arrivalMin = 60))))
+    places.put(testPlace(uuid(10), wish = Wish(uuid(701), Priority.HIGH, at(200), at(200))))
+
+    useCase.saveEdits(
+      uuid(1),
+      listOf(TrackEdit.ChangeWish(StopPlaceTarget.Registered(PlaceId(uuid(10))), false), TrackEdit.ChangeWish(StopPlaceTarget.Registered(PlaceId(uuid(99))), true)),
+    )
+
+    assertNull(places[uuid(10)]!!.wish)
+    assertNull(places[uuid(99)])
+  }
+
+  @Test
+  fun saveEdits_nameAndWishOfAStopAddedInDraft_goToItsNewPlace() = runTest {
+    tracks.put(testTrack())
+    val target = StopPlaceTarget.OfStop(pointedStop)
+
+    useCase.saveEdits(uuid(1), listOf(addPointed, TrackEdit.RenamePlace(target, PlaceName.of("中央公園")), TrackEdit.ChangeWish(target, true)))
+
+    val place = places[tracks[uuid(1)]!!.stops.single().placeId.value]!!
+    assertEquals("中央公園", place.name?.value)
+    assertNotNull(place.wish)
+  }
+
+  @Test
+  fun saveEdits_wishOnAStopAddedThenRemoved_leavesNoPlace() = runTest {
+    tracks.put(testTrack())
+
+    useCase.saveEdits(uuid(1), listOf(addPointed, TrackEdit.ChangeWish(StopPlaceTarget.OfStop(pointedStop), true), TrackEdit.RemoveStops(setOf(pointedStop))))
+
+    assertTrue(places.createdIds.isEmpty())
+  }
+
+  @Test
+  fun saveEdits_addedStopJoiningAnExistingPlace_doesNotClearItsNameAndWish() = runTest {
+    // 足した施設の場所がもうあった。旗を付けて外す・名前を付けて空に戻すをしても、見せていなかった今の名前と行きたいは残る。
+    tracks.put(testTrack())
+    val wish = Wish(uuid(701), Priority.HIGH, at(200), at(200))
+    places.put(testPlace(uuid(10), name = "いつもの店", facility = FacilityLink("g1", name = "施設"), wish = wish))
+    val target = StopPlaceTarget.OfStop(pointedStop)
+
+    useCase.saveEdits(
+      uuid(1),
+      listOf(
+        addFacility("g1"),
+        TrackEdit.ChangeWish(target, true),
+        TrackEdit.ChangeWish(target, false),
+        TrackEdit.RenamePlace(target, PlaceName.of("仮")),
+        TrackEdit.RenamePlace(target, null),
+      ),
+    )
+
+    assertEquals(PlaceId(uuid(10)), tracks[uuid(1)]!!.stops.single().placeId)
+    assertEquals("いつもの店", places[uuid(10)]!!.name?.value)
+    assertEquals(wish, places[uuid(10)]!!.wish)
+  }
+
+  @Test
+  fun saveEdits_editsOfAnAddedStopThenRemoved_doNotReachThePlaceItJoined() = runTest {
+    // 足した施設の場所がもうあり、同じ経路の別の立ち寄りが使っている。足した行を消したら、その行に付けた名前と旗はどこにも入らない。
+    tracks.put(testTrack(stops = listOf(testStop(uuid(1), uuid(10), arrivalMin = 60))))
+    places.put(testPlace(uuid(10), name = "いつもの店", facility = FacilityLink("g1", name = "施設")))
+    val target = StopPlaceTarget.OfStop(pointedStop)
+
+    useCase.saveEdits(
+      uuid(1),
+      listOf(addFacility("g1"), TrackEdit.RenamePlace(target, PlaceName.of("仮")), TrackEdit.ChangeWish(target, true), TrackEdit.RemoveStops(setOf(pointedStop))),
+    )
+
+    assertEquals("いつもの店", places[uuid(10)]!!.name?.value)
+    assertNull(places[uuid(10)]!!.wish)
+  }
+
+  @Test
+  fun saveEdits_clearingAnAddedStopsFlag_doesNotCancelTheFlagOfTheRowOnTheSamePlace() = runTest {
+    tracks.put(testTrack(stops = listOf(testStop(uuid(1), uuid(10), arrivalMin = 60))))
+    places.put(testPlace(uuid(10), facility = FacilityLink("g1", name = "施設")))
+    val target = StopPlaceTarget.OfStop(pointedStop)
+
+    useCase.saveEdits(
+      uuid(1),
+      listOf(TrackEdit.ChangeWish(StopPlaceTarget.Registered(PlaceId(uuid(10))), true), addFacility("g1"), TrackEdit.ChangeWish(target, true), TrackEdit.ChangeWish(target, false)),
+    )
+
+    assertNotNull(places[uuid(10)]!!.wish)
+  }
+
+  @Test
+  fun saveEdits_flagOnASharedAddedPlace_staysWhenTheOwnerStopIsRemoved() = runTest {
+    // 足した A のピンから B を足し、A の行で旗を付けてから A を消した。同じ場所の B が残るので、旗は入る。
+    tracks.put(testTrack())
+    val b = StopId(uuid(51))
+
+    useCase.saveEdits(
+      uuid(1),
+      listOf(
+        addPointed,
+        TrackEdit.AddStops(listOf(NewStop(b, StayPeriod(at(200), at(210)), NewStopPlace.Existing(PlaceId(pointedStop.value))))),
+        TrackEdit.ChangeWish(StopPlaceTarget.OfStop(pointedStop), true),
+        TrackEdit.RemoveStops(setOf(pointedStop)),
+      ),
+    )
+
+    assertNotNull(places[tracks[uuid(1)]!!.stops.single().placeId.value]!!.wish)
+  }
+
+  @Test
+  fun saveEdits_flagTurnedOff_staysOff_whenRemovingAStopRestoresAnEarlierWish() = runTest {
+    // 立ち寄り 1 で終わった回があり、その後また行きたいに入れてある。1 を消し、同じ場所の 2 の行で旗を外す。
+    tracks.put(testTrack(stops = listOf(testStop(uuid(1), uuid(10), arrivalMin = 90), testStop(uuid(2), uuid(10), arrivalMin = 30))))
+    places.put(
+      testPlace(
+        uuid(10),
+        wish = Wish(uuid(702), Priority.HIGH, at(200), at(200)),
+        fulfillments = listOf(WishFulfillment(uuid(701), Priority.HIGH, at(60), at(90), WishFulfillmentSource.STOP, StopId(uuid(1)))),
+      ),
+    )
+
+    useCase.saveEdits(uuid(1), listOf(TrackEdit.RemoveStops(setOf(StopId(uuid(1)))), TrackEdit.ChangeWish(StopPlaceTarget.Registered(PlaceId(uuid(10))), false)))
+
+    assertNull(places[uuid(10)]!!.wish)
   }
 
   @Test
