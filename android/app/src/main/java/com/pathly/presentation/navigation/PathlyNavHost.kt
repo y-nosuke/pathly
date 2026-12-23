@@ -39,7 +39,6 @@ import androidx.navigation.compose.navigation
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
 import com.pathly.R
-import com.pathly.domain.shared.UndoToken
 import com.pathly.presentation.common.MapRegisteredPlaces
 import com.pathly.presentation.common.SwipeDismissSnackbarHost
 import com.pathly.presentation.history.HistoryScreen
@@ -55,11 +54,11 @@ import com.pathly.presentation.places.PlaceDetailRoute
 import com.pathly.presentation.places.PlacesListRoute
 import com.pathly.presentation.places.PlacesViewModel
 import com.pathly.presentation.places.SearchAddRoute
-import com.pathly.presentation.plans.PlanDeletionSnackbarEffect
-import com.pathly.presentation.plans.PlanDeletionViewModel
 import com.pathly.presentation.plans.PlanDetailRoute
 import com.pathly.presentation.plans.PlanDetailViewModel
 import com.pathly.presentation.plans.PlanHistoryRoute
+import com.pathly.presentation.plans.PlanLeaveNoticeSnackbarEffect
+import com.pathly.presentation.plans.PlanLeaveNoticeViewModel
 import com.pathly.presentation.plans.PlanVersionRoute
 import com.pathly.presentation.plans.PlansRoute
 import com.pathly.presentation.plans.PlansViewModel
@@ -131,9 +130,9 @@ fun PathlyNavHost(
   // 経路の削除の「取り消す」。経路詳細で消すと画面を戻るので、画面ではなくアプリ全体の器で出す。
   val snackbarHostState = remember { SnackbarHostState() }
   TrackDeletionSnackbarEffect(viewModel = hiltViewModel<TrackDeletionViewModel>(), snackbarHostState = snackbarHostState)
-  // 計画の削除の「取り消す」。詳細は一覧からも記録画面からも開くので、同じくアプリ全体の器で出す。
-  val planDeletionViewModel = hiltViewModel<PlanDeletionViewModel>()
-  PlanDeletionSnackbarEffect(viewModel = planDeletionViewModel, snackbarHostState = snackbarHostState)
+  // 計画の削除の「取り消す」・戻るときに残した下書きの「変更を捨てる」。詳細は一覧からも記録画面からも開くので、同じくアプリ全体の器で出す。
+  val planLeaveNotice = hiltViewModel<PlanLeaveNoticeViewModel>()
+  PlanLeaveNoticeSnackbarEffect(viewModel = planLeaveNotice, snackbarHostState = snackbarHostState)
 
   Scaffold(
     modifier = modifier.fillMaxSize(),
@@ -194,7 +193,7 @@ fun PathlyNavHost(
 
       placesGraph(navController)
 
-      plansGraph(navController, onPlanDeleted = planDeletionViewModel::deleted)
+      plansGraph(navController, planLeaveNotice)
 
       composable(
         route = Routes.TRACK_DETAIL,
@@ -255,7 +254,7 @@ private fun NavGraphBuilder.placesGraph(navController: NavController) {
 }
 
 /** 「計画」タブのネストグラフ（→ docs/specs/plans.md）。 */
-private fun NavGraphBuilder.plansGraph(navController: NavController, onPlanDeleted: (title: String, undoToken: UndoToken) -> Unit) {
+private fun NavGraphBuilder.plansGraph(navController: NavController, leaveNotice: PlanLeaveNoticeViewModel) {
   navigation(startDestination = Routes.PLANS_LIST, route = Routes.PLANS_GRAPH) {
     composable(Routes.PLANS_LIST) {
       BackToStartTab(navController)
@@ -277,11 +276,17 @@ private fun NavGraphBuilder.plansGraph(navController: NavController, onPlanDelet
         },
       ),
     ) {
+      // 戻るときに残した下書きの「変更を捨てる」を出している間に詳細を開いたら、引っ込める（開いた下書きを消さないように）。
+      LaunchedEffect(Unit) { leaveNotice.detailOpened() }
       PlanDetailRoute(
         viewModel = hiltViewModel<PlanDetailViewModel>(),
         onBack = { navController.popBackStack() },
         onDeleted = { title, undoToken ->
-          onPlanDeleted(title, undoToken)
+          leaveNotice.deleted(title, undoToken)
+          navController.popBackStack()
+        },
+        onDraftKept = { kept ->
+          leaveNotice.draftKept(kept)
           navController.popBackStack()
         },
         onOpenPlace = { placeId -> navController.navigate(Routes.placeDetail(placeId)) },

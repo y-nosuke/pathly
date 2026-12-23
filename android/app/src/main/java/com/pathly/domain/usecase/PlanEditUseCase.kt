@@ -84,7 +84,7 @@ class PlanEditUseCase @Inject constructor(
   suspend fun saveDraft(draftId: Uuid?, detail: PlanDetail, unlinkTrackIds: Set<Uuid> = emptySet(), linkTrackIds: Set<Uuid> = emptySet()): Uuid = unitOfWork.run {
     val now = clock.instant()
     val planId = detail.plan.id.takeIf { detail.plan.isSaved }?.let(::PlanId)
-    // 計画ごとに下書きは 1 つ。
+    // 計画ごとに下書きは 1 つ。渡された id の下書きがまだ無ければ、その id で作る（画面が書く前に id を控えておけるように）。
     val id = draftId?.let(::PlanDraftId) ?: planId?.let { queries.loadDraftOfPlan(it) }
     val unlink = unlinkTrackIds.mapTo(LinkedHashSet(), ::TrackId)
     val link = linkTrackIds.mapTo(LinkedHashSet(), ::TrackId)
@@ -93,7 +93,7 @@ class PlanEditUseCase @Inject constructor(
       draft.rewrite(detail.toContent(), unlink, link, now)
       save(drafts, draft)
     } else {
-      save(drafts, PlanDraft.create(planId, detail.toContent(), unlink, link, now))
+      save(drafts, PlanDraft.create(planId, detail.toContent(), unlink, link, now, id ?: PlanDraftId.new()))
     }
     logger.i("Saved plan draft ${saved.value}")
     saved.value

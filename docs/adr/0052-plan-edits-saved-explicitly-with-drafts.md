@@ -1,10 +1,11 @@
 # 0052. 計画の編集は「保存」で確定し、途中は下書きとして残せる
 
-- Status: Accepted
+- Status: Accepted（戻るときに聞く・下書きは自分で残す、は [0080](0080-plan-draft-kept-when-screen-hidden.md) で置き換え）
 - Date: 2026-11-27
 
 関連: 計画のデータは [0050](0050-plans-as-ordered-items-with-optional-dates.md)、画面は [0051](0051-plan-tab-and-overlay-on-maps.md)。
 仕様は [specs/plans.md](../specs/plans.md) の「保存と下書き」。#271 のスマホでの確認で決めた。
+離れるときに聞かずに下書きに残すのは [0080](0080-plan-draft-kept-when-screen-hidden.md)（#421）。
 
 ## Context（背景）
 

@@ -1,15 +1,7 @@
 package com.pathly.presentation.plans
 
-import androidx.compose.foundation.layout.Column
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.ui.Alignment
-import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.testTag
 import com.pathly.domain.plan.PlanSlot
 import com.pathly.domain.query.PlanDetail
 import com.pathly.domain.query.PlanItemView
@@ -65,8 +57,6 @@ internal fun PlanDetailDialogs(
   screen: PlanDetailScreenState,
   edit: PlanEditState,
   viewModel: PlanDetailViewModel,
-  /** 保存せずに画面を離れる（戻るときに聞いて「捨てる」）。 */
-  onBack: () -> Unit,
 ) {
   val detail = edit.detail
   val plan = detail.plan
@@ -92,23 +82,6 @@ internal fun PlanDetailDialogs(
       onSave = { title, time, _, note ->
         screen.scrollToDay = d.day
         viewModel.addMemo(d.day, title.orEmpty(), time, note)
-      },
-      onDismiss = close,
-    )
-
-    PlanDialog.Leave -> LeaveDialog(
-      isNew = edit.isNew,
-      onSave = {
-        close()
-        viewModel.save(leave = true)
-      },
-      onSaveDraft = {
-        close()
-        viewModel.saveDraft(leave = true)
-      },
-      onDiscard = {
-        close()
-        onBack()
       },
       onDismiss = close,
     )
@@ -155,26 +128,6 @@ internal fun PlanDetailDialogs(
       )
     }
   }
-}
-
-/** 保存していない変更があるときの戻る（保存・下書きに残す・捨てる。外を押せば編集を続ける）。 */
-@Composable
-private fun LeaveDialog(isNew: Boolean, onSave: () -> Unit, onSaveDraft: () -> Unit, onDiscard: () -> Unit, onDismiss: () -> Unit) {
-  AlertDialog(
-    onDismissRequest = onDismiss,
-    title = { Text("保存していない変更があります") },
-    text = { Text(if (isNew) "保存しないと、この計画は作られません。" else "保存しないと、今の変更は計画に入りません。") },
-    confirmButton = {
-      Column(horizontalAlignment = Alignment.End) {
-        TextButton(onClick = onSave, modifier = Modifier.testTag("planLeaveSave")) { Text("保存") }
-        TextButton(onClick = onSaveDraft, modifier = Modifier.testTag("planLeaveDraft")) { Text("下書きに残す") }
-        TextButton(onClick = onDiscard, modifier = Modifier.testTag("planLeaveDiscard")) {
-          Text("捨てる", color = MaterialTheme.colorScheme.error)
-        }
-        TextButton(onClick = onDismiss) { Text("編集を続ける") }
-      }
-    },
-  )
 }
 
 /** [itemId] の行があれば [content] を出し、無ければ（外した・消えた）ダイアログを閉じる。 */
