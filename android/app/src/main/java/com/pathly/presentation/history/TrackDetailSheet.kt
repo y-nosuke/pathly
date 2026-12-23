@@ -93,7 +93,7 @@ internal fun TrackDetailSheet(
   // 記録中の経路の立ち寄り中（まだ保存していない）。一覧は古い順なので最後に出す。⋮ は保存前でもできることだけ。
   liveStop: StopView? = null,
   liveActions: LiveStopActions = LiveStopActions(),
-  // 場所が保存のときに決まる立ち寄り（経路詳細の下書きで足した・選び直した → adr/0080）。場所への操作（旗・名前）は出さない。
+  // 場所が保存のときに決まる立ち寄り（経路詳細の下書きで足した・選び直した → adr/0081）。場所への操作（旗・名前）は出さない。
   pendingPlaceStopIds: Set<Uuid> = emptySet(),
 ) {
   val listState = rememberLazyListState()
@@ -346,7 +346,7 @@ internal fun StopRow(
   // 立ち寄り中（まだ保存していない）の行。頭はティールの丸、時刻は「滞在中」、長押しの選択は無し。⋮ は保存前でもできることだけ
   // （到着時刻を編集・立ち寄り中をやめる。[onEditDuration] が到着時刻の編集、[onDelete] がやめる）。
   live: Boolean = false,
-  // 場所が保存のときに決まる（まだ無い）行。場所への操作（行きたいの旗・場所の名前）は出さない（→ adr/0080）。
+  // 場所が保存のときに決まる（まだ無い）行。場所への操作（行きたいの旗・場所の名前）は出さない（→ adr/0081）。
   placePending: Boolean = false,
 ) {
   val title = stop.place.displayName

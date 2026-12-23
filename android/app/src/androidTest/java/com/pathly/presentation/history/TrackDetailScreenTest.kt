@@ -538,7 +538,7 @@ class TrackDetailScreenTest {
       }
     }
 
-    // 確認ダイアログは出さず、「操作」メニュー→「削除」で下書きに溜める（戻すのは一つ戻す → adr/0080）。
+    // 確認ダイアログは出さず、「操作」メニュー→「削除」で下書きに溜める（戻すのは一つ戻す → adr/0081）。
     composeTestRule.onNodeWithContentDescription("操作").performClick()
     composeTestRule.onNodeWithText("削除").performClick()
 
@@ -783,7 +783,7 @@ class TrackDetailScreenTest {
   }
 
   /**
-   * ViewModel と同じく下書きを持って経路詳細を出す（→ adr/0080）。保存は [onSave] に溜めた操作を渡し、書けたかを返してもらう。
+   * ViewModel と同じく下書きを持って経路詳細を出す（→ adr/0081）。保存は [onSave] に溜めた操作を渡し、書けたかを返してもらう。
    * 書けたら下書きを捨てる（保存した姿の読み直しは ViewModel の受け持ちなので、ここでは見ない）。
    */
   @Composable

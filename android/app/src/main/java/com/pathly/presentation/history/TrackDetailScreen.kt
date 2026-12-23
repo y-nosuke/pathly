@@ -46,7 +46,7 @@ import kotlin.uuid.Uuid
  * @param track 下書きを当てた経路（見出しの名前・ハートは保存していない値）。
  * @param stops 下書きを当てた立ち寄り。
  * @param onRenameTrack 経路そのものの名前を決める（空なら未命名に戻す）。下書きに溜まり、シートの下端の［保存］で入る
- *   （→ docs/designs/ui-direction.md の「操作の確定のしかた」・adr/0080）。
+ *   （→ docs/designs/ui-direction.md の「操作の確定のしかた」・adr/0081）。
  * @param onToggleFavorite 経路のお気に入りの付け外し（上のバーのハート。下書きに溜まる）。
  * @param edit 経路への編集の下書き（↶ ↷・［保存］・戻るときに聞く）。
  * @param onDeleteTrack この経路を消す（上のバーの ⋮）。確かめずに消す予定にし、取り消しはスナックバーで（呼ぶ側が画面を戻る）。

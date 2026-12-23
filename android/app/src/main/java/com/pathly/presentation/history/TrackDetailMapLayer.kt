@@ -160,7 +160,7 @@ internal fun TrackDetailMapLayer(
     onStopClick = { stop ->
       if (manualMode) {
         // 場所がまだ無い立ち寄り（下書きで足した・選び直した）のピンは仮の場所（id は立ち寄りの id）を指し、保存のときに
-        // その立ち寄りと同じ場所に読み替わる（→ adr/0080）。
+        // その立ち寄りと同じ場所に読み替わる（→ adr/0081）。
         val origin = ManualStopOrigin.ExistingPlace(stop.place.id, stop.place.displayName)
         state.pickManual(ManualStopTarget(stop.place.latitude, stop.place.longitude, origin))
       } else {

@@ -18,7 +18,7 @@ import com.pathly.domain.track.Track
 import java.time.Instant
 
 /**
- * 経路への編集 1 つ（→ docs/specs/screens.md の経路詳細・adr/0080）。経路詳細は操作をこの型の列で溜め、［保存］で
+ * 経路への編集 1 つ（→ docs/specs/screens.md の経路詳細・adr/0081）。経路詳細は操作をこの型の列で溜め、［保存］で
  * 最新の経路の集約に順に当てる（[TrackEditUseCase.saveEdits]）。画面に見せる姿も、同じ列を読み出しから組んだ集約に当てて作る。
  * どちらも [applyTo] を通るので、まとめられるか・期間の決まりは集約（[Track]）の 1 か所にしか無い。
  *

@@ -1007,7 +1007,7 @@ class StopAndPlaceChangeIntegrationTest {
 
   // ---- helpers ----
 
-  // ---- 経路詳細で溜めた編集の保存（→ adr/0080） ----
+  // ---- 経路詳細で溜めた編集の保存（→ adr/0081） ----
 
   @Test
   fun saveEdits_whenOneEditFails_writesNothing() = runTest {

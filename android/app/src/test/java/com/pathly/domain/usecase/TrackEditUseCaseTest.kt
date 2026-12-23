@@ -171,7 +171,7 @@ class TrackEditUseCaseTest {
     assertTrue(recorded.events.isEmpty())
   }
 
-  // ---- 経路詳細で溜めた編集の保存（→ adr/0080・docs/specs/screens.md の「保存」） ----
+  // ---- 経路詳細で溜めた編集の保存（→ adr/0081・docs/specs/screens.md の「保存」） ----
 
   @Test
   fun saveEdits_appliesAllEditsInOrder_inOneWrite() = runTest {

@@ -23,7 +23,7 @@ import java.util.Date
 import kotlin.uuid.Uuid
 
 /**
- * 経路詳細の下書き（→ docs/specs/screens.md の「保存」・adr/0080）。
+ * 経路詳細の下書き（→ docs/specs/screens.md の「保存」・adr/0081）。
  * 溜めた操作を一つ戻す・進めること、画面に見せる姿が保存のときと同じ決まり（集約）で作られることを見る。
  */
 class TrackEditDraftTest {

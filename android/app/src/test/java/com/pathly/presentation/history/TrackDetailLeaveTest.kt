@@ -6,7 +6,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /**
- * 経路詳細を戻るときの段階（→ docs/specs/screens.md の「保存」・adr/0080・adr/0066）。
+ * 経路詳細を戻るときの段階（→ docs/specs/screens.md の「保存」・adr/0081・adr/0066）。
  * 保存していない変更があれば聞き、聞いて保存なら書き終えてから戻る。書いている間の戻るは受け流す。
  */
 class TrackDetailLeaveTest {

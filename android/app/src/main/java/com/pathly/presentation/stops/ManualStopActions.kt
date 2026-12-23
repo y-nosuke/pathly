@@ -35,7 +35,7 @@ import kotlin.uuid.Uuid
  * - [trackId]: 立ち寄りを足す経路（記録中の経路・開いている経路）。無ければ何もしない。
  * - [shownOnMap]: 近接確認で「地図に見えている」とみなす場所（押した時点の条件で判断する）。
  * - [onMessage]・[onError]: 結果の一言と失敗を出す先。
- * - [draft]: 足す・選び直すを、すぐ入れずに渡す先（経路詳細の下書き → adr/0080）。null（記録画面）ならすぐ入れる。
+ * - [draft]: 足す・選び直すを、すぐ入れずに渡す先（経路詳細の下書き → adr/0081）。null（記録画面）ならすぐ入れる。
  *   「今ここを立ち寄り」は記録中の集約への操作なので、どちらでもすぐ入れる。
  */
 class ManualStopActions internal constructor(

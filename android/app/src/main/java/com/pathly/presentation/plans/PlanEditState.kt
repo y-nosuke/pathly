@@ -17,6 +17,8 @@ import kotlin.uuid.Uuid
  * 計画の中身と、外す・結び付ける予定の経路（どれも保存まで入らない編集）。
  */
 data class PlanEditSnapshot(val detail: PlanDetail, val unlinkTrackIds: Set<Uuid>, val linkTrackIds: Set<Uuid> = emptySet()) {
+  internal fun sameAs(other: PlanEditSnapshot): Boolean = detail.sameContentAs(other.detail) && unlinkTrackIds == other.unlinkTrackIds && linkTrackIds == other.linkTrackIds
+
   /** [trackId] を結び付ける（[linked]）・外すことにした中身。外す予定・結び付ける予定を打ち消すだけのこともある。 */
   internal fun withTrackLinked(trackId: Uuid, linked: Boolean): PlanEditSnapshot = if (linked) {
     if (trackId in unlinkTrackIds) copy(unlinkTrackIds = unlinkTrackIds - trackId) else copy(linkTrackIds = linkTrackIds + trackId)
@@ -37,7 +39,7 @@ data class PlanEditState(
   val detail: PlanDetail,
   /** 保存済みの中身（一度も保存していなければ null）。 */
   val saved: PlanDetail?,
-  /** 最後に書いた中身（保存か下書き）。戻るときに聞くかの基準。 */
+  /** 最後に書いた中身（保存か下書き）。離れるときに下書きに残すかの基準。 */
   val persisted: PlanDetail,
   /** 下書きの id と保存した日時（下書きが無ければ null）。 */
   val draftId: Uuid? = null,
@@ -68,6 +70,9 @@ data class PlanEditState(
   val canRedo: Boolean get() = redoStack.isNotEmpty()
 
   internal val snapshot: PlanEditSnapshot get() = PlanEditSnapshot(detail, unlinkTrackIds, linkTrackIds)
+
+  /** 最後に書いた中身（保存か下書き。新しい計画なら開いたときの空の中身）。 */
+  internal val persistedSnapshot: PlanEditSnapshot get() = PlanEditSnapshot(persisted, persistedUnlinkTrackIds, persistedLinkTrackIds)
 
   private fun restored(to: PlanEditSnapshot): PlanEditState = copy(detail = to.detail, unlinkTrackIds = to.unlinkTrackIds, linkTrackIds = to.linkTrackIds)
 
@@ -170,6 +175,15 @@ data class PlanEditState(
     draftUpdatedAt = at,
   )
 
+  /** 今の中身のまま、下書きを消した（下書きに残す前の中身に戻っていたとき）。一つ戻す・進めるの控えは残す。 */
+  internal fun draftRemoved(): PlanEditState = copy(
+    persisted = detail,
+    persistedUnlinkTrackIds = unlinkTrackIds,
+    persistedLinkTrackIds = linkTrackIds,
+    draftId = null,
+    draftUpdatedAt = null,
+  )
+
   /** 下書きを捨てて保存済みの中身に戻した状態（一度も保存していなければ null。画面を離れる）。 */
   internal fun discarded(): PlanEditState? = saved?.let { ofSaved(it) }
 
@@ -185,7 +199,7 @@ data class PlanEditState(
   /** 保存できる（保存済みと違う・結び付きを変える。新しい計画は中身があれば）。 */
   val canSave: Boolean get() = saved?.let { !detail.sameContentAs(it) || changesLinks } ?: (draftId != null || hasUnsavedChanges)
 
-  /** 戻るときに聞く（最後に書いた中身・結び付きの予定から変えた）。 */
+  /** 離れるときに下書きに残す（最後に書いた中身・結び付きの予定から変えた）。 */
   val hasUnsavedChanges: Boolean get() = !detail.sameContentAs(persisted) || unlinkTrackIds != persistedUnlinkTrackIds || linkTrackIds != persistedLinkTrackIds
 
   /** シートの下端の操作の行（戻す・進める・下書き・保存）を出す。押せるもの（保存・下書き・戻す・進める）があるときだけ。 */

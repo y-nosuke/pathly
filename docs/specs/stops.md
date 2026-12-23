@@ -180,7 +180,7 @@
 ## 経路詳細では［保存］で入る
 
 同じ立ち寄りの操作でも、**どこから直すかでいつ入るかが違う**（→ [designs/ui-direction.md](../designs/ui-direction.md) の「操作の確定のしかた」・
-[ADR-0080](../adr/0080-track-detail-edits-saved-by-replaying-operations.md)）。
+[ADR-0081](../adr/0081-track-detail-edits-saved-by-replaying-operations.md)）。
 
 - **経路詳細**: 経路への編集（立ち寄りのメモ・滞在時間・消す・まとめる・場所を選び直す・地図で指して足す・再解析で足す、経路の名前・お気に入り）は
   溜めておき、シートの下端の［保存］で**まとめて 1 回で入る**。記録中の経路でも同じ（→ [screens.md](screens.md) の経路詳細「保存」）。

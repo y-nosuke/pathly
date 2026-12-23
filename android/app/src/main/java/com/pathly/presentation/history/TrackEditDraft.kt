@@ -23,7 +23,7 @@ import java.time.Instant
 import java.util.Date
 import kotlin.uuid.Uuid
 
-// 経路詳細の下書き（→ docs/specs/screens.md の「保存」・adr/0080）。操作を列で溜め、［保存］で最新の経路に順に当てる。
+// 経路詳細の下書き（→ docs/specs/screens.md の「保存」・adr/0081）。操作を列で溜め、［保存］で最新の経路に順に当てる。
 // 画面に見せる姿も、同じ列を読み出しから組んだ集約に当てて作る（決まりは集約の 1 か所 → TrackEdit）。
 
 /** 戻せる操作の数（計画の詳細と同じ）。 */
