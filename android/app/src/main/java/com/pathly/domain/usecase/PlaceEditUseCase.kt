@@ -190,6 +190,9 @@ class PlaceEditUseCase @Inject constructor(
    * その立ち寄りに結び付け（→ adr/0081）、記録なしなら行った日で終える（→ adr/0064）。優先度を直していれば、直した優先度で
    * 履歴に残す。記録なしで終えた立ち寄りの無い場所には訪問済みの印も付く。
    *
+   * [undoFulfillmentId] が非 null で、いま行きたいでなければ、その回（手で終えた最後の回）を取り消して行きたいに戻す
+   * （履歴の「行きたいに戻す」→ adr/0081。決まりは [Place.undoFulfillment]）。優先度を直していれば、戻した行きたいに入れる。
+   *
    * **全部を 1 つの Unit of Work で書く**（→ adr/0066）。途中の姿が画面に流れず、途中で失敗したらどれも入らない。
    * 差分は [item]（編集部が見せていた保存済みの値）と比べ、違う項目だけを直す。触っていない項目は [item] と同じ値で来るので直さない
    * （編集している間にほかの画面で直された値を、古い値で上書きしない）。行きたいは、編集部が見せていた回（[PlaceListItem.wishlistId]）が
@@ -204,6 +207,7 @@ class PlaceEditUseCase @Inject constructor(
     visited: Boolean,
     link: PlaceSearchResult? = null,
     wishVisit: WishVisit? = null,
+    undoFulfillmentId: Uuid? = null,
   ): SaveResult = unitOfWork.run {
     val place = load(places, PlaceId(item.place.id)) ?: return@run SaveResult(linkRefused = false)
     val now = clock.instant()
@@ -229,7 +233,16 @@ class PlaceEditUseCase @Inject constructor(
     // 「行った」で終えたか（その行きたいが先に立ち寄りで終わっていた・選んだ立ち寄りが無くなっていた なら false）。
     var fulfilledByVisit = false
     var visitRefused = false
+    var undoRefused = false
     when {
+      // 行きたいに戻す（その回を履歴から消し、その回の優先度・入れた日時で戻す）。直した優先度があれば入れる。
+      undoFulfillmentId != null && shownWish == null -> {
+        val restored = place.undoFulfillment(undoFulfillmentId, now)
+        if (restored && wishlist && priority != place.wish?.priority) place.changeWishPriority(priority, now)
+        // 戻せないのは、その間にほかで行きたいに入れ直した・ほかの回が後にできた とき。
+        undoRefused = !restored
+      }
+
       // 行った（行きたいから外し、履歴に 1 回残す）。直した優先度で残す。
       wishVisit != null && shownWish != null -> if (shownWishIsCurrent) {
         fulfilledByVisit = fulfill(place, priority, wishVisit, now)
@@ -252,7 +265,7 @@ class PlaceEditUseCase @Inject constructor(
       place.markVisited(visited, placeStops.loadStopsOf(place.id), now)
     }
     save(places, place)
-    SaveResult(linkRefused = linkRefused, visitRefused = visitRefused)
+    SaveResult(linkRefused = linkRefused, visitRefused = visitRefused, undoRefused = undoRefused)
   }
 
   /** [visit] で [place] のいまの行きたいを「行った」として終える。終えたら true。 */
@@ -287,15 +300,6 @@ class PlaceEditUseCase @Inject constructor(
       true
     }
   }
-
-  /**
-   * 手で終えた最後の回を取り消し、行きたいに戻す（履歴の「行きたいに戻す」→ adr/0081）。決まりは [Place.undoFulfillment]。
-   *
-   * @return 戻せたら true。場所が無い・いま行きたい・その回が最後の回でない・手で終えた回でない なら false。
-   */
-  suspend fun undoFulfillment(placeId: Uuid, fulfillmentId: Uuid): Boolean = editPlace(placeId) { place, now ->
-    place.undoFulfillment(fulfillmentId, now)
-  } ?: false
 
   /**
    * 場所の名前（自分で付けた名前）を変える（空なら未命名に戻す。その場所の全ての訪問に効く）。
@@ -368,6 +372,8 @@ class PlaceEditUseCase @Inject constructor(
      * ほかの編集は保存してある。
      */
     val visitRefused: Boolean = false,
+    /** 「行きたいに戻す」の回が、もう戻せなかった（→ adr/0081）。ほかの編集は保存してある。 */
+    val undoRefused: Boolean = false,
   )
 }
 

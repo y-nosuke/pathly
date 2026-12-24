@@ -85,9 +85,6 @@ interface PlaceEditUi {
 
   fun mergeIntoSameFacility(placeId: Uuid, placeName: String?, other: SameFacilityPlace)
 
-  /** 行きたいの履歴の、手で終えた最後の回を取り消し、行きたいに戻す（→ adr/0081）。 */
-  fun undoWishFulfillment(placeId: Uuid, fulfillmentId: Uuid)
-
   /** [googlePlaceId] の施設を [exceptPlaceId] 以外の場所が持っていればその場所（施設を選んだ直後に確かめる）。 */
   suspend fun loadPlaceHoldingFacility(googlePlaceId: String, exceptPlaceId: Uuid): SameFacilityPlace? = null
 
@@ -131,7 +128,6 @@ interface PlaceEditUi {
     override fun consumeDeleteUndo() = Unit
     override fun undoDelete(undoToken: UndoToken) = Unit
     override fun mergeIntoSameFacility(placeId: Uuid, placeName: String?, other: SameFacilityPlace) = Unit
-    override fun undoWishFulfillment(placeId: Uuid, fulfillmentId: Uuid) = Unit
     override suspend fun mergeCandidates(item: PlaceListItem): List<PlaceWithDistance> = emptyList()
     override fun keepAsSeparatePlace(placeId: Uuid) = Unit
   }
@@ -229,7 +225,6 @@ internal fun PlaceEditHost(
       onObservePlace = placeEdit::observePlace,
       onObserveVisits = placeEdit::visitsFor,
       onObserveWishHistory = placeEdit::wishHistoryFor,
-      onUndoWishFulfillment = placeEdit::undoWishFulfillment,
       // POI か空き地点か、近接確認が要るかの判断は ViewModel（PlaceEditUseCase）が持つ。
       // 検索で選んだ場所は施設情報を取得済みなので、それを渡して引き直させない。
       onRegisterNew = { lat, lng, name, wishlist, priority, visited, memo, googlePlaceId, googleName ->

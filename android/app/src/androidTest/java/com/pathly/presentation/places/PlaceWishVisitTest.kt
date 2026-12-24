@@ -231,7 +231,7 @@ class PlaceWishVisitTest {
     setEditor(
       wishedItem().copy(visitCount = 2),
       visits = listOf(visit(uuid(21), "浦安ドライブ", day = 29), visit(uuid(22), null, day = 3)),
-      wishHistory = listOf(WishHistoryEntry(uuid(30), WishFulfillmentSource.STOP, Date(0), uuid(41), "浦安ドライブ", Date(0), stopId = uuid(21), wishedAt = Date(0))),
+      wishHistory = listOf(WishHistoryEntry(uuid(30), WishFulfillmentSource.STOP, Date(0), uuid(41), "浦安ドライブ", Date(0), stopId = uuid(21), wishedAt = Date(0), priority = Priority.MEDIUM)),
     )
 
     composeTestRule.onNodeWithTag("placeWishVisit").performClick()

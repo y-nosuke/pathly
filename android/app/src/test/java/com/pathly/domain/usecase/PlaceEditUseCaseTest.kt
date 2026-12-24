@@ -713,13 +713,16 @@ class PlaceEditUseCaseTest {
 
   // ---- 履歴から行きたいに戻す（→ adr/0081） ----
 
+  private suspend fun saveUndo(round: WishFulfillment, priority: Priority): PlaceEditUseCase.SaveResult {
+    places.put(testPlace(uuid(1), name = "元の名前", fulfillments = listOf(round)))
+    return useCase.saveEdits(item(), "元の名前", "", wishlist = true, priority = priority, visited = false, undoFulfillmentId = round.rowId)
+  }
+
   @Test
-  fun `行きたいに戻す_記録なしで行った最後の回を消し行きたいに戻して保存する`() = runTest {
-    val round = WishFulfillment(uuid(20), Priority.HIGH, wishedAt, null, WishFulfillmentSource.UNRECORDED, null)
-    places.put(testPlace(uuid(1), fulfillments = listOf(round)))
+  fun `行きたいに戻すを保存_記録なしで行った最後の回を消しその回の優先度と入れた日時で行きたいに戻す`() = runTest {
+    val result = saveUndo(WishFulfillment(uuid(20), Priority.HIGH, wishedAt, null, WishFulfillmentSource.UNRECORDED, null), Priority.HIGH)
 
-    assertTrue(useCase.undoFulfillment(uuid(1), uuid(20)))
-
+    assertFalse(result.undoRefused)
     val saved = places[uuid(1)]!!
     assertTrue(saved.fulfillments.isEmpty())
     assertEquals(Priority.HIGH, saved.wish?.priority)
@@ -727,13 +730,21 @@ class PlaceEditUseCaseTest {
   }
 
   @Test
-  fun `行きたいに戻す_場所が無い・戻せない回なら false`() = runTest {
-    assertFalse(useCase.undoFulfillment(uuid(1), uuid(20)))
+  fun `行きたいに戻すを保存_優先度を直していれば戻した行きたいに入れる`() = runTest {
+    saveUndo(WishFulfillment(uuid(20), Priority.HIGH, wishedAt, null, WishFulfillmentSource.UNRECORDED, null), Priority.LOW)
 
+    assertEquals(Priority.LOW, places[uuid(1)]?.wish?.priority)
+  }
+
+  @Test
+  fun `行きたいに戻すを保存_戻せない回なら戻さず知らせ_新しく行きたいにも入れない`() = runTest {
     val round = WishFulfillment(uuid(20), Priority.HIGH, wishedAt, now, WishFulfillmentSource.STOP, StopId(uuid(10)))
-    places.put(testPlace(uuid(1), fulfillments = listOf(round)))
-    assertFalse(useCase.undoFulfillment(uuid(1), uuid(20)))
+
+    val result = saveUndo(round, Priority.HIGH)
+
+    assertTrue(result.undoRefused)
     assertNull(places[uuid(1)]?.wish)
+    assertEquals(listOf(round), places[uuid(1)]?.fulfillments)
   }
 
   // ---- 別のまま残す（→ adr/0037） ----

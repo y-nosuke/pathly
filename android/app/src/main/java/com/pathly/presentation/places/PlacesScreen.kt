@@ -314,7 +314,6 @@ private fun SearchResultForm(
       onObservePlace = placeEdit::observePlace,
       onObserveVisits = placeEdit::visitsFor,
       onObserveWishHistory = placeEdit::wishHistoryFor,
-      onUndoWishFulfillment = placeEdit::undoWishFulfillment,
       onSaveExisting = placeEdit::savePlaceEdits,
       onDeletePlace = placeEdit::deletePlace,
       onFetchNearbyPois = placeEdit::nearbyPois,
@@ -397,9 +396,9 @@ internal fun PlaceFormBody(
   onWishlistHistoryClick: (() -> Unit)? = null,
   // 「行った…」を押したとき（いま行きたいの場所だけ。null なら出さない → adr/0064・adr/0081）。
   onWishVisit: (() -> Unit)? = null,
-  // 溜めている「行った」の一文と、その取り消し。
-  wishVisit: String? = null,
-  onCancelWishVisit: () -> Unit = {},
+  // 溜めている「行った」「行きたいに戻す」の一文と、その取り消し。
+  pendingWish: String? = null,
+  onCancelPendingWish: () -> Unit = {},
   // 行きたいの右に並べる訪問済みのボタン（[VisitedToggle]・[VisitedByStopsChip]）。
   visitedContent: (@Composable () -> Unit)? = null,
   // 見出しの下・行きたいの上に足す欄（計画から登録するときの「足す日」）。
@@ -456,8 +455,8 @@ internal fun PlaceFormBody(
       }
     }
 
-    // 行った（保存で確定）。行きたいは外れた姿で見せているので、何が起きるかをここに書く。
-    wishVisit?.let {
+    // 行った・行きたいに戻す（保存で確定）。行きたいは保存した後の姿で見せているので、何が起きるかをここに書く。
+    pendingWish?.let {
       Row(
         modifier = Modifier
           .fillMaxWidth()
@@ -470,7 +469,7 @@ internal fun PlaceFormBody(
           color = MaterialTheme.colorScheme.primary,
           modifier = Modifier.weight(1f),
         )
-        TextButton(onClick = onCancelWishVisit) { Text("取り消す") }
+        TextButton(onClick = onCancelPendingWish) { Text("取り消す") }
       }
     }
 
