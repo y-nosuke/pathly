@@ -316,6 +316,8 @@ class PlaceEditorState internal constructor(initiallyOpenLinkPicker: Boolean) {
         // 下書きは保存に入った。保存した値が戻るまでは [shownWhileSaving] を見せる。
         clearDraft()
         if (outcome == PlaceSaveOutcome.LinkRefused) awaitingLinkResult = true
+        // 行きたいにはならずに終わったので、行きたいでない姿で戻りを待つ（待つ値が来ないまま見せ続けないように）。
+        if (outcome == PlaceSaveOutcome.FulfilledAgain) shownWhileSaving = edits.copy(wishlist = false, undoFulfillmentId = null)
       }
       onDone(outcome != PlaceSaveOutcome.Failed)
     }
@@ -434,6 +436,9 @@ enum class PlaceSaveOutcome {
 
   /** 施設の紐付けだけ、同じ施設の場所がもうあって断られた（ほかは保存した → adr/0037）。 */
   LinkRefused,
+
+  /** 全部保存した。行きたいに戻したが、入れた後の立ち寄りがもうあり、改めて「行った」になった（→ adr/0082）。 */
+  FulfilledAgain,
 
   /** 保存できなかった（どの項目も入っていない）。 */
   Failed,

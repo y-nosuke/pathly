@@ -200,8 +200,12 @@ class PlaceEditActions internal constructor(
           }
 
           else -> {
-            onMessage("保存しました")
-            if (result.linkRefused) PlaceSaveOutcome.LinkRefused else PlaceSaveOutcome.Saved
+            onMessage(if (result.fulfilledAgain) FULFILLED_AGAIN else "保存しました")
+            when {
+              result.linkRefused -> PlaceSaveOutcome.LinkRefused
+              result.fulfilledAgain -> PlaceSaveOutcome.FulfilledAgain
+              else -> PlaceSaveOutcome.Saved
+            }
           }
         }
       } catch (e: CancellationException) {
@@ -294,6 +298,7 @@ class PlaceEditActions internal constructor(
   private companion object {
     const val REGISTER_FAILED = "場所を登録できませんでした"
     const val SAVE_FAILED = "保存できませんでした"
+    const val FULFILLED_AGAIN = "保存しました。行きたいに入れた後の立ち寄りがあるので、「行った」になりました"
     const val UNDO_FULFILLMENT_REFUSED = "行きたいに戻せませんでした（その間にほかで変わりました）"
     const val VISIT_STOP_GONE = "選んだ立ち寄りが無くなっていたので、行ったにしていません。選び直してください"
   }

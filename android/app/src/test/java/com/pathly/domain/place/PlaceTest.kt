@@ -394,6 +394,24 @@ class PlaceTest {
   }
 
   @Test
+  fun `まとめて同じ立ち寄りを指すことになり_先の回の到着が入れた日時より前になったら_選んだ回を残す`() {
+    // 先の回は uuid(11)（入れた後）で終わった。入れ直した後、入れる前の uuid(10) を選んで終えた。
+    val place = testPlace(
+      fulfillments = listOf(
+        stopRound(uuid(1), stopId = uuid(11), wishedAt = wishedAt, fulfilledAt = wishedAt.plusSeconds(3600)),
+        WishFulfillment(uuid(2), Priority.HIGH, wishedAt.plusSeconds(7200), wishedAt.minusSeconds(3600), WishFulfillmentSource.CHOSEN_STOP, StopId(uuid(10))),
+      ),
+    )
+
+    // uuid(11) を uuid(10) にまとめる。残る到着は、先の回が入れた日時より前。
+    assertTrue(place.repointFulfillments(setOf(StopId(uuid(11))), StopId(uuid(10))))
+    assertTrue(place.reconcileWithStops(stops(uuid(10) to wishedAt.minusSeconds(3600)), now))
+
+    assertEquals(uuid(2), place.fulfillments.single().rowId)
+    assertNull(place.wish)
+  }
+
+  @Test
   fun `ほかの回がもう指している立ち寄りは選べない`() {
     // 前の回（入れた日時は t0）が uuid(10) で終わっている。いまの行きたいはその後に入れ直したもの。
     val place = wished(fulfillments = listOf(stopRound(uuid(1), stopId = uuid(10), wishedAt = t0, fulfilledAt = at(1))))

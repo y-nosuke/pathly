@@ -8,6 +8,8 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.DatePicker
 import androidx.compose.material3.DatePickerDialog
@@ -63,7 +65,8 @@ internal fun WishVisitDialog(
     onDismissRequest = onDismiss,
     title = { Text("行った") },
     text = {
-      Column {
+      // 横向き・大きい文字でも「記録なしで」まで届くように、全体も送れるようにする。
+      Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
         Text(
           text = "行きたいから外し、「行きたいで行った」に 1 回として残します。旗を外す（行かずにやめた）のとは違い、回数に入ります。",
           style = MaterialTheme.typography.bodyMedium,

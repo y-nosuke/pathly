@@ -15,12 +15,16 @@ fi
 
 # gradlew がコマンドとして打たれている所（行の頭・;・&・|・括弧の後。前に変数や timeout などが付いてよい）だけを見る。
 # grep やコミットメッセージの中の「gradlew installDebug」には当てない。
+# 行の継続（bash の \\、PowerShell の `）は 1 行につないでから見る（grep は 1 行ずつ見るため）。
+joined=${cmd//$'\r'/}
+joined=${joined//\\$'\n'/ }
+joined=${joined//\`$'\n'/ }
 gradle_task() {
-  printf '%s' "$cmd" | grep -Eq "(^|[;&|({])[[:space:]]*([A-Za-z_][A-Za-z0-9_]*=[^[:space:]]*[[:space:]]+|(timeout|env|bash|sh|nohup|time|command)[[:space:]]+|-?[0-9]+[smh]?[[:space:]]+)*[\"']?[^[:space:];&|\"']*gradlew(\.bat)?[\"']?[[:space:]]([^;&|]*[[:space:]])?[\"']?:?(app:)?($1)"
+  printf '%s' "$joined" | grep -Eq "(^|[;&|({]|-l?c[[:space:]]+[\"'])[[:space:]]*([A-Za-z_][A-Za-z0-9_]*=(\"[^\"]*\"|'[^']*'|[^[:space:]]*)[[:space:]]+|(timeout|env|bash|sh|nohup|time|command|exec|then|do|else|!)[[:space:]]+|-?[0-9]+[smh]?[[:space:]]+)*[\"']?[^[:space:];&|\"']*gradlew(\.bat)?[\"']?[[:space:]]([^;&|]*[[:space:]])?[\"']?:?(app:)?($1)"
 }
 # bash の VAR=値 と、PowerShell の $env:VAR = '値'（= の前後に空白があってよい）
 serial_is() {
-  printf '%s' "$cmd" | grep -Eq "(ANDROID_SERIAL=|env:ANDROID_SERIAL[[:space:]]*=[[:space:]]*)[\"']?$1"
+  printf '%s' "$joined" | grep -Eq "(ANDROID_SERIAL=|env:ANDROID_SERIAL[[:space:]]*=[[:space:]]*)[\"']?$1"
 }
 deny=
 if gradle_task 'connected[A-Z]' && ! serial_is 'emulator-'; then

@@ -225,7 +225,8 @@ class Place(
    * 行きたいと履歴を、その場所の立ち寄りの事実に合わせる（立ち寄りが変わった後に、ポリシーから呼ぶ）。
    *
    * 1. 終わらせた立ち寄りを失った回（指す立ち寄りが無い・到着が入れた日時より前になった。選んで結び付けた回は、到着を比べない）を
-   *    履歴から消す（→ adr/0065・adr/0082）。
+   *    履歴から消す（→ adr/0065・adr/0082）。まとめて 2 つ以上の回が同じ立ち寄りを指すことになったら、失っていない回のうち
+   *    最初に入れた回だけを残し、後の回は失ったことにする（同じ訪問を 2 回に数えない）。
    *    そのうち、後に入れた回が無い回を行きたいに戻す（入れた日時・優先度はその回のもの）。もう行きたいなら戻さない。
    * 2. 行きたいに入れた後の立ち寄りがあれば、その中で最初の到着で「行った」として終え、履歴に 1 回残す（→ adr/0036）。
    *    1 で戻した行きたいも、ほかに入れた後の立ち寄りがあれば、ここで改めて終わる。
@@ -236,7 +237,9 @@ class Place(
    */
   fun reconcileWithStops(stops: PlaceStops, now: Instant): Boolean {
     var changed = false
-    val lost = fulfillments.filter { it.isLostAmong(stops) }
+    val (gone, standing) = fulfillments.partition { it.isLostAmong(stops) }
+    val duplicated = standing.filter { it.stopId != null }.groupBy { it.stopId }.values.flatMap { rounds -> rounds - rounds.minBy { it.wishedAt } }
+    val lost = gone + duplicated
     if (lost.isNotEmpty()) {
       // 後の回がある回は戻さない（戻すと、後の回と同じ立ち寄りで二重に数える）。後の回は、消える回も含めて見る。
       val restorable = lost.filter { f -> fulfillments.none { it.wishedAt.isAfter(f.wishedAt) } }.firstOrNull()
@@ -273,17 +276,13 @@ class Place(
    * 立ち寄りをまとめたとき、吸い込まれる立ち寄り（[absorbed]）で終わった回を、残る立ち寄り（[survivor]）で終わったことにする
    * （訪問は残るので、履歴も残す → adr/0065）。立ち寄りが変わった後の見直し（[reconcileWithStops]）より先に呼ぶ。
    * 見直しに任せると、後の回がある回は「戻せない回」として履歴から消えてしまう。
-   * 指し直した結果、2 つ以上の回が残る立ち寄りを指すなら、最初に入れた回だけを残し、後の回は終わらせた立ち寄りを失ったことにする。
+   * 指し直した結果、2 つ以上の回が残る立ち寄りを指すなら、どの回を残すかは見直しで決める（まとめた後の到着で、失っていない回から選ぶ）。
    *
    * @return 指し直した回があれば true（保存が要る）。
    */
   fun repointFulfillments(absorbed: Set<StopId>, survivor: StopId): Boolean {
     if (fulfillments.none { it.stopId in absorbed }) return false
-    val repointed = fulfillments.map { if (it.stopId in absorbed) it.copy(stopId = survivor) else it }
-    // まとめて 1 つの訪問になったので、残る立ち寄りを指す回は 1 つだけにする（同じ訪問を 2 回に数えない → adr/0082）。
-    // 最初に入れた回を残し、後の回は指す立ち寄りを失ったことにする（見直しで履歴から消え、行きたいに戻る）。
-    val keep = repointed.filter { it.stopId == survivor }.minByOrNull { it.wishedAt }
-    fulfillments = repointed.map { if (it.stopId == survivor && it.rowId != keep?.rowId) it.copy(stopId = null) else it }
+    fulfillments = fulfillments.map { if (it.stopId in absorbed) it.copy(stopId = survivor) else it }
     return true
   }
 

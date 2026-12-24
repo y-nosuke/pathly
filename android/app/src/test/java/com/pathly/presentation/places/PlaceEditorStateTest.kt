@@ -2,8 +2,10 @@ package com.pathly.presentation.places
 
 import com.pathly.domain.place.PlaceSearchResult
 import com.pathly.domain.place.Priority
+import com.pathly.domain.place.WishFulfillmentSource
 import com.pathly.domain.query.PlaceListItem
 import com.pathly.domain.query.PlaceView
+import com.pathly.domain.query.WishHistoryEntry
 import com.pathly.domain.usecase.WishVisit
 import com.pathly.testing.uuid
 import org.junit.Assert.assertEquals
@@ -207,6 +209,25 @@ class PlaceEditorStateTest {
 
     assertTrue(state.awaitingLinkResult)
     assertNull(state.pendingLink)
+  }
+
+  @Test
+  fun `行きたいに戻すのを保存して改めて行ったになったら_行きたいの姿を見せ続けない`() {
+    val fulfilled = item()
+    state.setUndoFulfillment(
+      fulfilled,
+      WishHistoryEntry(uuid(20), WishFulfillmentSource.UNRECORDED, null, null, null, null, wishedAt = Date(0), priority = Priority.HIGH),
+    )
+    assertTrue(state.wishlist(fulfilled))
+
+    state.save(fulfilled, onSave)
+    finishSave(PlaceSaveOutcome.FulfilledAgain)
+    // 場所の値は前と同じ（行きたいでない）ままなので、変わるのを待たない。
+    state.settle(fulfilled)
+
+    assertFalse(state.wishlist(fulfilled))
+    assertNull(state.undoFulfillment(fulfilled))
+    assertFalse(state.hasChanges(fulfilled))
   }
 
   private fun item(
