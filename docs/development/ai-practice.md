@@ -214,7 +214,7 @@ Claude が判断するのに要る情報を、要るときに、要る分だけ�
 
 - **作業場所の隔離は worktree**（[parallel.md](parallel.md)）。コンテナは使わない。エミュレータ・スマホ・確かめる人が 1 つなので、確認は順番待ちで 1 つずつ。
 - **人を挟む場所は取り返しがつくかで決める**。コミット・ブランチへの push は取り消せる（承認はチャットで取り、機械では止めない）。マージは取り消せないので、すぐマージする `gh pr merge` はチャットの承認に加えて `ask` でも止める。自動マージはチャットの承認と、必須チェック・自動マージの条件（受け持つ完了の条件が全部付いた）で守る。スマホのデータは開発版を別アプリにして守る。スマホで動かす確認は機械に替えられない。
-- **フックでないと困る約束**: 打った瞬間に害が出る操作（素の `connectedDebugAndroidTest` はスマホの開発版のデータを消す）と、ビルドを通らないもの（Markdown・git の操作）。ファイルに残るだけの間違いは、ビルドで止めれば足りる。
+- **フックでないと困る約束**: 打った瞬間に害が出る操作（素の `connectedDebugAndroidTest` はスマホの開発版のデータを消し、素の `installDebug` はスマホにも作業中の開発版を入れる。`guard-shared-processes.sh` が拒む）と、ビルドを通らないもの（Markdown・git の操作）。ファイルに残るだけの間違いは、ビルドで止めれば足りる。
 
 ### 使っている道具・見送ったもの
 
@@ -227,6 +227,8 @@ Claude が判断するのに要る情報を、要るときに、要る分だけ�
   - SessionStart のフック（`.claude/hooks/check-local-permissions.sh`）が、その worktree と本体の `settings.local.json` に許可があれば Claude に知らせる。Claude はユーザーに棚卸しを持ちかける。
   - 棚卸し: 一行ずつ、**残す**（一般的な操作。`*` の付け方を揃え、`Bash(...)` と `PowerShell(...)` の両方を `settings.json` の `allow` へ）・**捨てる**（決まりと逆のもの・その場限りのもの・端末のパスやブランチ名の入ったもの）・**迷う**（取り消せない操作を含みうるもの。ユーザーと決める）に分け、`settings.local.json` を `{}` にする。リポジトリは公開なので、`settings.json` に端末のパスを入れない。
   - `git checkout *`・`git branch *` は、消さない形（`git switch -c`・`git checkout -b`・`git branch -m`）だけを `allow` にし、`git checkout -- .`・`git branch -D` などは聞かれるままにする。gradle も、タスクごと（コンパイル・ユニットテスト・整形）だけを `allow` にし、`connectedDebugAndroidTest`（スマホの開発版のデータを消しうる）・`installDebug` は聞かれるまま。文字の前方一致なので、後ろに別のタスクを続けると通ってしまう（安全の境界ではない）。
+- **Desktop で worktree に入ったセッションのフックは、本体の checkout のスクリプトが動く**（#372 で、動いているプロセスのパスを見て確かめた）。`$CLAUDE_PROJECT_DIR` が本体を指すため、worktree で直したフックはその場では効かない。**マージした後、本体の main を `git pull` して初めて効く**。
+- **フックが見るのは Claude が打つ Bash・PowerShell のコマンドの文字だけ**: ユーザーのターミナル・Android Studio・スクリプトの中のコマンドには効かない。スクリプトの側は `watch-lib.sh` の `ANDROID_SERIAL` の固定で守る。
 - **整形のフック**（`.claude/hooks/format-markdown.sh`）: 長いコマンドは `settings.json` に書かずスクリプトに分けて `bash "$CLAUDE_PROJECT_DIR/..."` で呼ぶ（JSON のエスケープが無くなり、手元で試せる）。`PostToolUse` は終了コード 2 で終えると stderr が Claude に届く。
   - **prettier の版は `package.json`（`npm ci`）で固定する**（#394）。前は `npx --yes prettier` で、PC・時期・入口（フック・pre-commit・VS Code の拡張の同梱）ごとに版が変わりえた。VS Code の拡張も、開いたフォルダの `node_modules` の prettier を使う。worktree ごとに `npm ci` しなくてよいよう、フックは本体の `node_modules` も見る。Windows の checkout は CRLF なので、`.prettierrc` は `endOfLine: auto`（手元で `--check` しても改行で落ちない。CI は LF）。
   - 試すときは `env -i PATH=...` で PATH を絞ったシェルから呼ぶと、フックに近い条件になる。`C:\Windows\System32` まで削ると npm が `cmd` を起こせず、別の理由で落ちる。
