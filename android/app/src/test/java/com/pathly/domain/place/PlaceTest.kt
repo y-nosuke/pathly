@@ -423,6 +423,71 @@ class PlaceTest {
     assertTrue(place.fulfillments.isEmpty())
   }
 
+  // ---- 履歴から行きたいに戻す（docs/specs/places.md の「行ったで終える」・adr/0081） ----
+
+  private fun handRound(id: Uuid, source: WishFulfillmentSource, wishedAt: Instant, priority: Priority = Priority.LOW) = WishFulfillment(id, priority, wishedAt, null, source, if (source == WishFulfillmentSource.CHOSEN_STOP) StopId(uuid(10)) else null)
+
+  @Test
+  fun `記録なしで行った最後の回を戻す_その回が消えその回の優先度と入れた日時で行きたいに戻り_訪問済みの印は残る`() {
+    val place = wished(priority = Priority.MEDIUM)
+    place.fulfillWithoutRecord(Priority.LOW, null, ZoneOffset.UTC, PlaceStops.NONE, now)
+    place.events()
+    val round = place.fulfillments.single()
+
+    assertTrue(place.undoFulfillment(round.rowId, now))
+
+    assertTrue(place.fulfillments.isEmpty())
+    assertEquals(Priority.LOW, place.wish?.priority)
+    assertEquals(wishedAt, place.wish?.wishedAt)
+    assertEquals(now, place.visitedMarkedAt)
+    assertEquals(listOf(WishRestored(place.id)), place.events())
+  }
+
+  @Test
+  fun `選んで結び付けた最後の回も戻せる`() {
+    val place = wished()
+    place.fulfillAtChosenStop(Priority.HIGH, StopId(uuid(10)), stops(uuid(10) to t0))
+
+    assertTrue(place.undoFulfillment(place.fulfillments.single().rowId, now))
+
+    assertTrue(place.fulfillments.isEmpty())
+    assertEquals(wishedAt, place.wish?.wishedAt)
+  }
+
+  @Test
+  fun `立ち寄りで自動に終わった回は戻せない`() {
+    val round = stopRound(uuid(20), uuid(10), wishedAt, at(5))
+    val place = testPlace(fulfillments = listOf(round))
+
+    assertFalse(place.undoFulfillment(round.rowId, now))
+
+    assertEquals(listOf(round), place.fulfillments)
+    assertNull(place.wish)
+  }
+
+  @Test
+  fun `最後に入れた回でなければ戻せない`() {
+    val older = handRound(uuid(20), WishFulfillmentSource.UNRECORDED, t0)
+    val newer = handRound(uuid(21), WishFulfillmentSource.UNRECORDED, wishedAt)
+    val place = testPlace(fulfillments = listOf(older, newer))
+
+    assertFalse(place.undoFulfillment(older.rowId, now))
+
+    assertEquals(2, place.fulfillments.size)
+    assertNull(place.wish)
+  }
+
+  @Test
+  fun `いま行きたいなら戻せない`() {
+    val round = handRound(uuid(20), WishFulfillmentSource.UNRECORDED, t0)
+    val place = wished(fulfillments = listOf(round))
+
+    assertFalse(place.undoFulfillment(round.rowId, now))
+
+    assertEquals(listOf(round), place.fulfillments)
+    assertEquals(uuid(5), place.wish?.rowId)
+  }
+
   // ---- 訪問済みの印（adr/0020） ----
 
   @Test

@@ -10,6 +10,7 @@ import com.pathly.domain.shared.VisitDate
 import com.pathly.domain.shared.newUuid
 import java.time.Instant
 import java.time.ZoneId
+import kotlin.uuid.Uuid
 
 /**
  * 場所の集約（→ adr/0068・docs/designs/domain-model.md の「場所」）。名前・メモ・アンカー座標・由来・地域・施設の紐付けと解決の状態、
@@ -199,6 +200,24 @@ class Place(
     wish = null
     // 立ち寄りのある場所なので、手動の訪問済みの印は触らない（立ち寄りそれ自体で訪問済み → adr/0020）。
     record(WishFulfilled(id))
+    return true
+  }
+
+  /**
+   * 手で終えた最後の回を取り消し、行きたいに戻す（履歴の「行きたいに戻す」→ adr/0081）。
+   * 間違えて「行った」を保存したときに直すため。その回を履歴から消し、その回の優先度・入れた日時で行きたいに戻す。
+   * 訪問済みの印は触らない（行きたいとは別の軸 → adr/0020。行ったこと自体が誤りなら、訪問済みのボタンで外す）。
+   *
+   * @param rowId 戻す回（画面で見ていた回）。
+   * @return 戻したら true。いま行きたい・[rowId] が最後の回でない・手で終えた回でない、のどれかなら false で、何もしない。
+   */
+  fun undoFulfillment(rowId: Uuid, now: Instant): Boolean {
+    if (wish != null) return false
+    val last = fulfillments.lastWished() ?: return false
+    if (last.rowId != rowId || !last.source.byHand) return false
+    fulfillments = fulfillments - last
+    wish = Wish(rowId = newUuid(), priority = last.priority, wishedAt = last.wishedAt, updatedAt = now)
+    record(WishRestored(id))
     return true
   }
 

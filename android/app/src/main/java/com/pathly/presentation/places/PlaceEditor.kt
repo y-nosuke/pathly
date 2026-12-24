@@ -47,6 +47,7 @@ import com.pathly.domain.query.PlaceVisit
 import com.pathly.domain.query.PlaceWithDistance
 import com.pathly.domain.query.SameFacilityPlace
 import com.pathly.domain.query.WishHistoryEntry
+import com.pathly.domain.query.undoableEntry
 import com.pathly.domain.usecase.WishVisit
 import com.pathly.presentation.common.NearbyCandidatePickerDialog
 import com.pathly.presentation.common.SameFacilityDialog
@@ -446,6 +447,8 @@ internal fun ColumnScope.PlaceEditorBody(
   onClose: (() -> Unit)? = null,
   // 行きたいで行った回ごとの一覧（「行きたいで N 回行った」を押すと開く → adr/0065）。
   wishHistory: List<WishHistoryEntry> = emptyList(),
+  // 一覧の「行きたいに戻す」（手で終えた最後の回を取り消す → adr/0081）。null なら出さない。
+  onUndoWishFulfillment: ((fulfillmentId: Uuid) -> Unit)? = null,
 ) {
   val context = LocalContext.current
   var wishHistoryOpen by rememberSaveable(item.place.id) { mutableStateOf(false) }
@@ -525,6 +528,7 @@ internal fun ColumnScope.PlaceEditorBody(
       priority = state.priority(item),
       onPriorityChange = { state.setPriority(item, it) },
       wishlistHistory = wishlistHistoryText(item),
+      wishlistFulfilled = item.fulfilledWishCount > 0 || state.wishVisit(item) != null,
       onWishlistHistoryClick = if (wishHistory.isNotEmpty()) {
         { wishHistoryOpen = true }
       } else {
@@ -586,6 +590,13 @@ internal fun ColumnScope.PlaceEditorBody(
         onOpenTrack(trackId)
       },
       onDismiss = { wishHistoryOpen = false },
+      // 戻せるのは、いま行きたいでないときだけ（行きたいは場所に 1 つきり）。保存待ちの編集があるときも、保存した姿で決める。
+      undoableId = wishHistory.undoableEntry()?.id?.takeIf { onUndoWishFulfillment != null && item.wishlistId == null },
+      onUndo = { fulfillmentId ->
+        // 戻すと行きたいの姿が変わるので、一覧は閉じて編集部で見せる。
+        wishHistoryOpen = false
+        onUndoWishFulfillment?.invoke(fulfillmentId)
+      },
     )
   }
 

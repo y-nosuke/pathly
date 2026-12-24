@@ -39,6 +39,7 @@ class PlaceWishHistoryTest {
   val composeTestRule = createComposeRule()
 
   private var openedTrack: Uuid? = null
+  private var undone: Uuid? = null
 
   @Test
   fun `行きたいで行った回数を押すと回ごとの一覧が開き経路のある回を押すとその経路へ移る`() {
@@ -72,24 +73,56 @@ class PlaceWishHistoryTest {
   @Test
   fun `名前の無い経路は開始の時刻で出す`() {
     val start = LocalDate.of(2026, 12, 6).atTime(9, 5).atZone(ZoneId.systemDefault()).toInstant()
-    val fulfillment = WishHistoryEntry(uuid(1), WishFulfillmentSource.STOP, Date.from(start), uuid(7), null, Date.from(start))
+    val fulfillment = WishHistoryEntry(uuid(1), WishFulfillmentSource.STOP, Date.from(start), uuid(7), null, Date.from(start), wishedAt = Date(0))
 
     assertEquals("9:05〜の経路", wishHistoryLabel(fulfillment))
     assertEquals("記録なしで行った", wishHistoryLabel(fulfillment.copy(source = WishFulfillmentSource.UNRECORDED, trackId = null)))
   }
 
+  // ---- 行きたいに戻す（→ adr/0081） ----
+
+  @Test
+  fun `手で終えた最後の回には行きたいに戻すが出て_押すとその回を戻し一覧を閉じる`() {
+    setEditor(history() + WishHistoryEntry(uuid(4), WishFulfillmentSource.UNRECORDED, null, null, null, null, wishedAt = Date(3_000_000)))
+
+    composeTestRule.onNodeWithTag("placeWishHistory").performClick()
+    composeTestRule.onAllNodesWithTag("wishHistoryUndo").assertCountEquals(1)
+    composeTestRule.onNodeWithText("行きたいに戻す").performClick()
+
+    assertEquals(uuid(4), undone)
+    composeTestRule.onNodeWithText("行きたいで行った").assertDoesNotExist()
+  }
+
+  @Test
+  fun `最後の回が立ち寄りで自動に終わった回なら戻すは出ない`() {
+    setEditor(history())
+
+    composeTestRule.onNodeWithTag("placeWishHistory").performClick()
+
+    composeTestRule.onNodeWithText("行きたいに戻す").assertDoesNotExist()
+  }
+
+  @Test
+  fun `いま行きたいなら戻すは出ない`() {
+    setEditor(listOf(WishHistoryEntry(uuid(4), WishFulfillmentSource.UNRECORDED, null, null, null, null, wishedAt = Date(3_000_000))), wishlistId = uuid(9))
+
+    composeTestRule.onNodeWithTag("placeWishHistory").performClick()
+
+    composeTestRule.onNodeWithText("行きたいに戻す").assertDoesNotExist()
+  }
+
   private fun history() = listOf(
-    WishHistoryEntry(uuid(3), WishFulfillmentSource.STOP, Date(2_000_000), uuid(42), "日本橋さんぽ", Date(1_000_000)),
-    WishHistoryEntry(uuid(2), WishFulfillmentSource.UNRECORDED, Date(1_000_000), null, null, null),
-    WishHistoryEntry(uuid(1), WishFulfillmentSource.UNRECORDED, null, null, null, null),
+    WishHistoryEntry(uuid(3), WishFulfillmentSource.STOP, Date(2_000_000), uuid(42), "日本橋さんぽ", Date(1_000_000), wishedAt = Date(1_500_000)),
+    WishHistoryEntry(uuid(2), WishFulfillmentSource.UNRECORDED, Date(1_000_000), null, null, null, wishedAt = Date(500_000)),
+    WishHistoryEntry(uuid(1), WishFulfillmentSource.UNRECORDED, null, null, null, null, wishedAt = Date(100_000)),
   )
 
-  private fun setEditor(history: List<WishHistoryEntry>) {
+  private fun setEditor(history: List<WishHistoryEntry>, wishlistId: Uuid? = null) {
     composeTestRule.setContent {
       PathlyAndroidTheme {
         Column(modifier = Modifier.fillMaxSize()) {
           PlaceEditorBody(
-            item = item(history.size),
+            item = item(history.size).copy(wishlistId = wishlistId),
             visits = emptyList(),
             onSave = { _, onDone -> onDone(PlaceSaveOutcome.Saved) },
             onDelete = {},
@@ -99,6 +132,7 @@ class PlaceWishHistoryTest {
             onFetchPrediction = { null },
             mergeActions = PlaceEditUi.None.mergeActions(),
             wishHistory = history,
+            onUndoWishFulfillment = { undone = it },
           )
         }
       }

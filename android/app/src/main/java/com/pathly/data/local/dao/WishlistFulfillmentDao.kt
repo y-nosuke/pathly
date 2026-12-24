@@ -19,13 +19,13 @@ interface WishlistFulfillmentDao {
 
   /**
    * その place の「行きたいで行った」の回ごとの一覧（終わらせた立ち寄りのお出掛けと一緒に）。
-   * 新しい順で、行った日の分からない回は最後。
+   * 新しい順。行った日の分からない回は、行きたいに入れた日（行ったのはそれより後）の位置に並べる。
    */
   @Query(
-    "SELECT f.id AS id, f.source AS source, f.fulfilledAt AS fulfilledAt, f.stopId AS stopId, s.trackId AS trackId, " +
+    "SELECT f.id AS id, f.source AS source, f.wishedAt AS wishedAt, f.fulfilledAt AS fulfilledAt, f.stopId AS stopId, s.trackId AS trackId, " +
       "t.name AS trackName, t.startTime AS trackStartTime " +
       "FROM wishlist_fulfillments f LEFT JOIN stops s ON s.id = f.stopId LEFT JOIN gps_tracks t ON t.id = s.trackId " +
-      "WHERE f.placeId = :placeId ORDER BY f.fulfilledAt IS NULL, f.fulfilledAt DESC, f.id DESC",
+      "WHERE f.placeId = :placeId ORDER BY COALESCE(f.fulfilledAt, f.wishedAt) DESC, f.id DESC",
   )
   fun observeHistory(placeId: Uuid): Flow<List<WishFulfillmentRow>>
 
@@ -42,6 +42,7 @@ interface WishlistFulfillmentDao {
 data class WishFulfillmentRow(
   val id: Uuid,
   val source: String,
+  val wishedAt: Date,
   val fulfilledAt: Date?,
   val stopId: Uuid?,
   val trackId: Uuid?,

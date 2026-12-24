@@ -11,6 +11,7 @@ import com.pathly.domain.place.PlaceStops
 import com.pathly.domain.place.Priority
 import com.pathly.domain.place.StopFact
 import com.pathly.domain.place.Wish
+import com.pathly.domain.place.WishFulfillment
 import com.pathly.domain.place.WishFulfillmentSource
 import com.pathly.domain.place.testPlace
 import com.pathly.domain.place.testPlaceAllocation
@@ -708,6 +709,31 @@ class PlaceEditUseCaseTest {
   fun `行きたい切替_場所が無ければ何もしない`() = runTest {
     assertNull(useCase.toggleWishlist(uuid(1)))
     assertNull(places[uuid(1)])
+  }
+
+  // ---- 履歴から行きたいに戻す（→ adr/0081） ----
+
+  @Test
+  fun `行きたいに戻す_記録なしで行った最後の回を消し行きたいに戻して保存する`() = runTest {
+    val round = WishFulfillment(uuid(20), Priority.HIGH, wishedAt, null, WishFulfillmentSource.UNRECORDED, null)
+    places.put(testPlace(uuid(1), fulfillments = listOf(round)))
+
+    assertTrue(useCase.undoFulfillment(uuid(1), uuid(20)))
+
+    val saved = places[uuid(1)]!!
+    assertTrue(saved.fulfillments.isEmpty())
+    assertEquals(Priority.HIGH, saved.wish?.priority)
+    assertEquals(wishedAt, saved.wish?.wishedAt)
+  }
+
+  @Test
+  fun `行きたいに戻す_場所が無い・戻せない回なら false`() = runTest {
+    assertFalse(useCase.undoFulfillment(uuid(1), uuid(20)))
+
+    val round = WishFulfillment(uuid(20), Priority.HIGH, wishedAt, now, WishFulfillmentSource.STOP, StopId(uuid(10)))
+    places.put(testPlace(uuid(1), fulfillments = listOf(round)))
+    assertFalse(useCase.undoFulfillment(uuid(1), uuid(20)))
+    assertNull(places[uuid(1)]?.wish)
   }
 
   // ---- 別のまま残す（→ adr/0037） ----

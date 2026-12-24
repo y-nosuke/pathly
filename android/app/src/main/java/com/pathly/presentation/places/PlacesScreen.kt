@@ -314,6 +314,7 @@ private fun SearchResultForm(
       onObservePlace = placeEdit::observePlace,
       onObserveVisits = placeEdit::visitsFor,
       onObserveWishHistory = placeEdit::wishHistoryFor,
+      onUndoWishFulfillment = placeEdit::undoWishFulfillment,
       onSaveExisting = placeEdit::savePlaceEdits,
       onDeletePlace = placeEdit::deletePlace,
       onFetchNearbyPois = placeEdit::nearbyPois,
@@ -389,6 +390,9 @@ internal fun PlaceFormBody(
   nameField: (@Composable () -> Unit)? = null,
   // 行きたいで行ったことがあるとき、行きたいの切り替えの下に出す一文（「行きたいで 3 回行った…」）。
   wishlistHistory: String? = null,
+  // いまは行きたいでないが、行きたいで行った（保存待ちの「行った」を含む）。行きたいのボタンの旗を
+  // 一覧の行と同じ琥珀のチェック付きにする（→ adr/0036・docs/specs/places.md の「かつて行きたいだったことを見せる」）。
+  wishlistFulfilled: Boolean = false,
   // 一文を押したとき（行きたいで行った回ごとの一覧を開く → adr/0065）。null なら押せない。
   onWishlistHistoryClick: (() -> Unit)? = null,
   // 「行った…」を押したとき（いま行きたいの場所だけ。null なら出さない → adr/0064・adr/0081）。
@@ -416,8 +420,13 @@ internal fun PlaceFormBody(
         selected = wishlist,
         onClick = { onWishlistChange(!wishlist) },
         label = "行きたい",
-        icon = if (wishlist) R.drawable.ic_flag_filled else R.drawable.ic_flag,
+        icon = when {
+          wishlist -> R.drawable.ic_flag_filled
+          wishlistFulfilled -> R.drawable.ic_flag_check
+          else -> R.drawable.ic_flag
+        },
         color = PathlyTheme.statusColors.wishlist,
+        iconColor = if (!wishlist && wishlistFulfilled) PathlyTheme.statusColors.fulfilled else null,
       )
       visitedContent?.invoke()
     }
@@ -582,6 +591,8 @@ private fun PlaceStatusChip(
   icon: Int,
   color: Color,
   enabled: Boolean = true,
+  // 切っているときのアイコンの色（null なら字と同じ灰色）。
+  iconColor: Color? = null,
 ) {
   val (container, content) = tintedColors(color, base = MaterialTheme.colorScheme.surface)
   FilterChip(
@@ -592,7 +603,7 @@ private fun PlaceStatusChip(
     leadingIcon = { Icon(painter = painterResource(icon), contentDescription = null, modifier = Modifier.size(FilterChipDefaults.IconSize)) },
     colors = FilterChipDefaults.filterChipColors(
       // 切っているときのアイコンは字と同じ灰色（既定の藍だと、入っているように見える）。
-      iconColor = MaterialTheme.colorScheme.onSurfaceVariant,
+      iconColor = iconColor ?: MaterialTheme.colorScheme.onSurfaceVariant,
       selectedContainerColor = container,
       selectedLabelColor = content,
       selectedLeadingIconColor = content,

@@ -67,6 +67,7 @@ class RoomPlaceQueries @Inject constructor(
         trackId = it.trackId,
         trackName = it.trackName,
         trackStartTime = it.trackStartTime,
+        wishedAt = it.wishedAt,
       )
     }
   }

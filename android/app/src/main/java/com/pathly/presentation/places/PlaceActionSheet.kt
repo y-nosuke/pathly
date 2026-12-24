@@ -124,6 +124,8 @@ internal fun PlaceActionSheet(
   onObservePlace: (placeId: Uuid) -> Flow<PlaceListItem?> = { emptyFlow() },
   onObserveVisits: (placeId: Uuid) -> Flow<List<PlaceVisit>> = { emptyFlow() },
   onObserveWishHistory: (placeId: Uuid) -> Flow<List<WishHistoryEntry>> = { emptyFlow() },
+  // 行きたいの履歴の「行きたいに戻す」（→ adr/0081）。
+  onUndoWishFulfillment: (placeId: Uuid, fulfillmentId: Uuid) -> Unit = { _, _ -> },
   onSaveExisting: (item: PlaceListItem, edits: PlaceEdits, onDone: (PlaceSaveOutcome) -> Unit) -> Unit = { _, _, onDone -> onDone(PlaceSaveOutcome.Saved) },
   onDeletePlace: (placeId: Uuid) -> Unit = {},
   onOpenTrack: (trackId: Uuid) -> Unit = {},
@@ -201,6 +203,7 @@ internal fun PlaceActionSheet(
         onObservePlace = onObservePlace,
         onObserveVisits = onObserveVisits,
         onObserveWishHistory = onObserveWishHistory,
+        onUndoWishFulfillment = onUndoWishFulfillment,
         onSaveExisting = onSaveExisting,
         onDeletePlace = onDeletePlace,
         onOpenTrack = onOpenTrack,
@@ -467,6 +470,7 @@ private fun ColumnScope.ExistingPlaceEditor(
   onObservePlace: (placeId: Uuid) -> Flow<PlaceListItem?>,
   onObserveVisits: (placeId: Uuid) -> Flow<List<PlaceVisit>>,
   onObserveWishHistory: (placeId: Uuid) -> Flow<List<WishHistoryEntry>>,
+  onUndoWishFulfillment: (placeId: Uuid, fulfillmentId: Uuid) -> Unit,
   onSaveExisting: (item: PlaceListItem, edits: PlaceEdits, onDone: (PlaceSaveOutcome) -> Unit) -> Unit,
   onDeletePlace: (placeId: Uuid) -> Unit,
   onOpenTrack: (trackId: Uuid) -> Unit,
@@ -516,6 +520,7 @@ private fun ColumnScope.ExistingPlaceEditor(
     item = loaded,
     visits = visits,
     wishHistory = wishHistory,
+    onUndoWishFulfillment = { onUndoWishFulfillment(loaded.place.id, it) },
     onSave = onSave,
     // 消えると購読が null を流し、上の LaunchedEffect がシートを閉じる。
     onDelete = { onDeletePlace(loaded.place.id) },

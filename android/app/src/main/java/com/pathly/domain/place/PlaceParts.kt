@@ -39,6 +39,12 @@ data class WishFulfillment(
 )
 
 /**
+ * いちばん後に行きたいに入れた回（行きたいは場所に 1 つきりなので、これがいちばん新しい回）。
+ * 履歴から行きたいに戻せるのはこの回だけ（→ [Place.undoFulfillment]。画面の [com.pathly.domain.query.undoableEntry] と同じ決まり）。
+ */
+fun List<WishFulfillment>.lastWished(): WishFulfillment? = maxWithOrNull(compareBy<WishFulfillment> { it.wishedAt }.thenBy { it.rowId.toString() })
+
+/**
  * 施設の紐付け（`google_places` の 1 行）。Google の place ID・施設名・住所・業種・施設の座標の組。
  *
  * @property coordinate 施設の代表点。表示にだけ使い、場所のアンカーは動かさない（→ adr/0023）。取れなければ null。

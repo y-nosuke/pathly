@@ -472,6 +472,7 @@ internal fun PlaceDetailContent(
           item = item,
           visits = visits,
           wishHistory = wishHistory,
+          onUndoWishFulfillment = { placeEdit.undoWishFulfillment(item.place.id, it) },
           onSave = onSave,
           onDelete = onDeleteRequest,
           onOpenTrack = onOpenTrack,

@@ -93,6 +93,7 @@
 | **行った**（行きたいを終える） | wish visit                  | 場所の編集の「行った…」で、いまの行きたいを「行きたいで行った」として終える。その場所の立ち寄りを選ぶか、記録なしで行った日を選ぶ（[ADR-0081](../adr/0081-fulfill-wish-at-chosen-stop.md)） | `WishVisit` / `WishVisitDialog`                                                            |
 | 　└ 選んで結び付けた立ち寄り   | chosen stop                 | 「行った…」で選んだ、その場所の立ち寄り（入れる前の立ち寄り）。履歴はその立ち寄りを指し、消す・付け替えると行きたいに戻る                                                                   | `Place.fulfillAtChosenStop` / `WishVisit.AtStop` / `WishFulfillmentSource.CHOSEN_STOP`     |
 | 　└ 記録なしで行った           | unrecorded visit            | 記録を取っていないときに行った回。行った日は任意（[ADR-0064](../adr/0064-fulfill-wish-without-record.md)）                                                                                  | `Place.fulfillWithoutRecord` / `WishVisit.Unrecorded` / `WishFulfillmentSource.UNRECORDED` |
+| 　└ 行きたいに戻す             | undo fulfillment            | 手で終えた（「行った…」の）最後の回を、行きたいの履歴の一覧から取り消し、その回の優先度・入れた日で行きたいに戻す（[ADR-0081](../adr/0081-fulfill-wish-at-chosen-stop.md)）                 | `Place.undoFulfillment` / `WishFulfillmentSource.byHand` / `undoableEntry`                 |
 
 ---
 

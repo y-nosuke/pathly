@@ -289,6 +289,15 @@ class PlaceEditUseCase @Inject constructor(
   }
 
   /**
+   * 手で終えた最後の回を取り消し、行きたいに戻す（履歴の「行きたいに戻す」→ adr/0081）。決まりは [Place.undoFulfillment]。
+   *
+   * @return 戻せたら true。場所が無い・いま行きたい・その回が最後の回でない・手で終えた回でない なら false。
+   */
+  suspend fun undoFulfillment(placeId: Uuid, fulfillmentId: Uuid): Boolean = editPlace(placeId) { place, now ->
+    place.undoFulfillment(fulfillmentId, now)
+  } ?: false
+
+  /**
    * 場所の名前（自分で付けた名前）を変える（空なら未命名に戻す。その場所の全ての訪問に効く）。
    * 立ち寄り中の表示は、場所の表から読み出すので、すぐ変わる（書き込み側から押し込まない）。
    */

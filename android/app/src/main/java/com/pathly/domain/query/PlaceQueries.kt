@@ -22,7 +22,7 @@ interface PlaceQueries {
   /** その場所を含むお出掛け（経路）の一覧。新しい順。訪問が無ければ空。 */
   fun observeVisits(placeId: Uuid): Flow<List<PlaceVisit>>
 
-  /** その場所の「行きたいで行った」の回ごとの一覧（新しい順・日付の分からない回は最後 → adr/0065）。 */
+  /** その場所の「行きたいで行った」の回ごとの一覧（新しい順・日付の分からない回は行きたいに入れた日の位置 → adr/0065・docs/specs/places.md）。 */
   fun observeWishHistory(placeId: Uuid): Flow<List<WishHistoryEntry>>
 
   /** 地図の「登録済みの場所」表示用に、全 place（USER・DETECTED）を最小情報でリアクティブに取得する。 */

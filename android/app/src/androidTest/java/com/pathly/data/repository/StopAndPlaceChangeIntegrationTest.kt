@@ -685,7 +685,23 @@ class StopAndPlaceChangeIntegrationTest {
     assertEquals(WishFulfillmentSource.UNRECORDED, history[1].source)
     assertNull(history[1].trackId)
     assertEquals(startOfDay(BASE - 10 * DAY), history[1].fulfilledAt?.time)
-    assertNull("日付の分からない回は最後", history[2].fulfilledAt)
+    assertNull("前の回より前に入れた行きたいの、日付の分からない回は下", history[2].fulfilledAt)
+  }
+
+  @Test
+  fun wishHistory_putsUndatedVisitAtItsWishedAt_aboveEarlierVisits() = runTest {
+    val placeId = insertPlace(PlaceSource.USER)
+    // 日付ありで行った → そのあと行きたいに入れ直し、いつ行ったか覚えていない回を日付なしで残した。
+    wish(placeId, at = BASE - 30 * DAY)
+    fulfillWithoutRecord(placeId, Priority.MEDIUM, BASE - 20 * DAY)
+    wish(placeId, at = BASE - 10 * DAY)
+    fulfillWithoutRecord(placeId, Priority.MEDIUM, null)
+
+    val history = kit.placeQueries.observeWishHistory(placeId).first()
+
+    assertEquals(2, history.size)
+    assertNull("行ったのは入れた日より後なので、前の回より上に出る", history[0].fulfilledAt)
+    assertEquals(startOfDay(BASE - 20 * DAY), history[1].fulfilledAt?.time)
   }
 
   // ---- 記録なしで行った（→ adr/0064・docs/specs/places.md の「行ったで終える」） ----

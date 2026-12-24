@@ -32,14 +32,17 @@ import kotlin.uuid.Uuid
 
 /**
  * 「行きたいで行った」の回ごとの一覧（→ docs/specs/places.md の「行きたいで行った回を辿る」・adr/0065）。
- * 場所の編集の「行きたいで N 回行った」を押すと開く。並びは [history] のまま（新しい順・日付の分からない回は最後）。
+ * 場所の編集の「行きたいで N 回行った」を押すと開く。並びは [history] のまま（新しい順・日付の分からない回は行きたいに入れた日の位置）。
  * 立ち寄りで終わった回（選んで結び付けた立ち寄りも → adr/0081）は、押すとそのお出掛け（経路）の詳細へ移る。記録なしで行った回は押せない。
+ * [undoableId] の回（手で終えた最後の回。いま行きたいでないときだけ）には「行きたいに戻す」を出す（間違えて保存した「行った」を直す → adr/0081）。
  */
 @Composable
 internal fun WishHistoryDialog(
   history: List<WishHistoryEntry>,
   onOpenTrack: (trackId: Uuid) -> Unit,
   onDismiss: () -> Unit,
+  undoableId: Uuid? = null,
+  onUndo: (fulfillmentId: Uuid) -> Unit = {},
   today: LocalDate = LocalDate.now(),
 ) {
   AlertDialog(
@@ -54,6 +57,12 @@ internal fun WishHistoryDialog(
             today = today,
             onClick = fulfillment.trackId?.let { trackId -> { onOpenTrack(trackId) } },
           )
+          if (fulfillment.id == undoableId) {
+            // 押したらすぐ戻す（戻しても「行った…」でまたすぐ終えられるので、確かめない）。
+            TextButton(onClick = { onUndo(fulfillment.id) }, modifier = Modifier.testTag("wishHistoryUndo")) {
+              Text("行きたいに戻す")
+            }
+          }
           HorizontalDivider()
         }
       }

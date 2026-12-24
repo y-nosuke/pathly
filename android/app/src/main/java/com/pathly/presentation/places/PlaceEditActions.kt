@@ -267,6 +267,18 @@ class PlaceEditActions internal constructor(
     }
   }
 
+  /** 行きたいの履歴の、手で終えた最後の回を取り消し、行きたいに戻す（→ adr/0081）。 */
+  override fun undoWishFulfillment(placeId: Uuid, fulfillmentId: Uuid) {
+    launchCatching(UNDO_FULFILLMENT_FAILED) {
+      if (placeEditUseCase.undoFulfillment(placeId, fulfillmentId)) {
+        onMessage("行きたいに戻しました")
+      } else {
+        // 画面が古いまま押された（ほかで行きたいに入れ直した など）。
+        onError(UNDO_FULFILLMENT_FAILED)
+      }
+    }
+  }
+
   /** 手でまとめる相手の候補（場所の編集の「ほかの場所とまとめる」）。近くのほかの場所を近い順に返す。 */
   override suspend fun mergeCandidates(item: PlaceListItem): List<PlaceWithDistance> = placeEditUseCase.findMergeCandidates(item)
 
@@ -287,6 +299,7 @@ class PlaceEditActions internal constructor(
   private companion object {
     const val REGISTER_FAILED = "場所を登録できませんでした"
     const val SAVE_FAILED = "保存できませんでした"
+    const val UNDO_FULFILLMENT_FAILED = "行きたいに戻せませんでした"
     const val VISIT_STOP_GONE = "選んだ立ち寄りが無くなっていたので、行ったにしていません。選び直してください"
   }
 }
