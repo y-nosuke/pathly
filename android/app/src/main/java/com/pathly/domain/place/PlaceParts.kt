@@ -26,8 +26,8 @@ data class Wish(
  * @property rowId 行の id（入れたときに振る）。
  * @property priority 行きたいだったときの優先度。
  * @property wishedAt その回に行きたいに入れた日時。
- * @property fulfilledAt 行った日時（立ち寄りの到着・記録なしで選んだ日）。記録なしで日付が分からないときは null。
- * @property stopId その回を終わらせた立ち寄り（[WishFulfillmentSource.STOP] の回）。記録なしで行った回と、立ち寄りが消えた回は null。
+ * @property fulfilledAt 行った日時（立ち寄り・選んだ立ち寄りの到着、記録なしで選んだ日）。記録なしで日付が分からないときは null。
+ * @property stopId その回を終わらせた立ち寄り（[WishFulfillmentSource.STOP]・[WishFulfillmentSource.CHOSEN_STOP] の回）。記録なしで行った回と、立ち寄りが消えた回は null。
  */
 data class WishFulfillment(
   val rowId: Uuid,

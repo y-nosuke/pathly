@@ -26,6 +26,7 @@ import com.pathly.domain.policy.PlanItemsOfPlacePolicy
 import com.pathly.domain.policy.Policy
 import com.pathly.domain.query.WishlistFlag
 import com.pathly.domain.shared.PlaceId
+import com.pathly.domain.shared.StopId
 import com.pathly.domain.shared.UndoToken
 import com.pathly.domain.shared.UnitOfWork
 import com.pathly.domain.shared.VisitDate
@@ -597,6 +598,59 @@ class StopAndPlaceChangeIntegrationTest {
     assertNull(database.wishlistDao().getByPlaceId(placeId))
   }
 
+  // ---- 立ち寄りを選んで行った（→ docs/specs/places.md の「行ったで終える」・adr/0081） ----
+
+  @Test
+  fun chooseStopBeforeWish_staysFulfilled_andLeadsToItsTrack() = runTest {
+    val placeId = insertPlace(PlaceSource.USER)
+    trackEdit.rename(trackId, "浦安ドライブ")
+    // 入れる前の立ち寄り。入れた後の立ち寄りではないので、自動では終わらない。
+    val stopId = insertStop(placeId, arrival = BASE - DAY, departure = BASE - DAY + HOUR)
+    wish(placeId, at = BASE)
+    reconcileWishes()
+    assertNotNull(database.wishlistDao().getByPlaceId(placeId))
+
+    assertTrue(fulfillAtChosenStop(placeId, stopId))
+    // 立ち寄りが変わった後の見直しを通しても、入れる前の立ち寄りだからと戻らない。
+    reconcileWishes()
+
+    assertNull("選んだ立ち寄りで終わったまま", database.wishlistDao().getByPlaceId(placeId))
+    val history = kit.placeQueries.observeWishHistory(placeId).first().single()
+    assertEquals(WishFulfillmentSource.CHOSEN_STOP, history.source)
+    assertEquals(stopId, history.stopId)
+    assertEquals("履歴から経路へ辿れる", trackId, history.trackId)
+    assertEquals("浦安ドライブ", history.trackName)
+    assertEquals(Date(BASE - DAY), history.fulfilledAt)
+  }
+
+  @Test
+  fun deleteChosenStop_restoresWish() = runTest {
+    val placeId = insertPlace(PlaceSource.USER)
+    val stopId = insertStop(placeId, arrival = BASE - DAY, departure = BASE - DAY + HOUR)
+    wish(placeId, at = BASE)
+    assertTrue(fulfillAtChosenStop(placeId, stopId))
+
+    deleteStops(listOf(stopId))
+
+    assertNotNull("選んだ立ち寄りを消すと、行きたいに戻る", database.wishlistDao().getByPlaceId(placeId))
+    assertEquals(0, database.wishlistFulfillmentDao().countByPlace(placeId))
+  }
+
+  @Test
+  fun reassignChosenStopAway_restoresWish() = runTest {
+    val wished = insertPlace(PlaceSource.USER)
+    val stopId = insertStop(wished, arrival = BASE - DAY, departure = BASE - DAY + HOUR)
+    wish(wished, at = BASE)
+    assertTrue(fulfillAtChosenStop(wished, stopId))
+    val other = insertPlace(PlaceSource.USER, latitude = LAT + 0.001)
+    database.googlePlaceDao().upsert(GooglePlaceEntity(other, "g-other", "本屋"))
+
+    stopEdit.reassign(trackId, stopId, StopPlaceChoice.Facility("g-other", "本屋", LAT + 0.001, LNG))
+
+    assertNotNull("選んだ立ち寄りをほかの場所へ付け替えると、行きたいに戻る", database.wishlistDao().getByPlaceId(wished))
+    assertEquals(0, database.wishlistFulfillmentDao().countByPlace(wished))
+  }
+
   @Test
   fun deleteTrack_restoresWishEndedByItsStop() = runTest {
     val placeId = insertPlace(PlaceSource.USER)
@@ -634,7 +688,7 @@ class StopAndPlaceChangeIntegrationTest {
     assertNull("日付の分からない回は最後", history[2].fulfilledAt)
   }
 
-  // ---- 記録なしで行った（→ adr/0064・docs/specs/places.md の「記録の無い訪問で終える」） ----
+  // ---- 記録なしで行った（→ adr/0064・docs/specs/places.md の「行ったで終える」） ----
 
   @Test
   fun fulfillWithoutStop_movesWishToHistory_withChosenDate_andMarksVisited() = runTest {
@@ -1059,6 +1113,13 @@ class StopAndPlaceChangeIntegrationTest {
     val date = visitedOn?.let { VisitDate.of(Instant.ofEpochMilli(it).atZone(ZoneId.systemDefault()).toLocalDate(), LocalDate.now()) }
     val stops = kit.placeStops.loadStopsOf(PlaceId(placeId))
     place.fulfillWithoutRecord(priority, date, ZoneId.systemDefault(), stops, Instant.now()).also { save(kit.places, place) }
+  }
+
+  /** その場所の立ち寄りを選んで行った（場所の編集と同じく、場所の集約を Unit of Work で書く）。 */
+  private suspend fun fulfillAtChosenStop(placeId: Uuid, stopId: Uuid): Boolean = kit.unitOfWork.run {
+    val place = load(kit.places, PlaceId(placeId))!!
+    val stops = kit.placeStops.loadStopsOf(PlaceId(placeId))
+    place.fulfillAtChosenStop(Priority.MEDIUM, StopId(stopId), stops).also { save(kit.places, place) }
   }
 
   /** 別の場所として残す（場所の編集と同じく、場所の集約を Unit of Work で書く）。 */

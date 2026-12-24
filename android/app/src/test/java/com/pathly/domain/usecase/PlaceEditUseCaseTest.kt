@@ -457,11 +457,11 @@ class PlaceEditUseCaseTest {
 
   @Test
   fun `編集_記録なしで行ったは選んだ日のその日の始まりで行きたいを終える`() = runTest {
-    // → docs/specs/places.md の「記録の無い訪問で終える」・adr/0064
+    // → docs/specs/places.md の「行ったで終える」・adr/0064
     val day = LocalDate.of(2019, 5, 3)
     val item = given(wishlistId = uuid(9), priority = Priority.LOW)
 
-    useCase.saveEdits(item, name = "元の名前", note = "", wishlist = false, priority = Priority.LOW, visited = true, unrecordedVisit = UnrecordedVisit(day))
+    useCase.saveEdits(item, name = "元の名前", note = "", wishlist = false, priority = Priority.LOW, visited = true, wishVisit = WishVisit.Unrecorded(day))
 
     val place = places[uuid(1)]!!
     assertNull(place.wish)
@@ -479,7 +479,7 @@ class PlaceEditUseCaseTest {
     val item = given(wishlistId = uuid(9), priority = Priority.LOW)
     places.put(testPlace(uuid(1), name = "元の名前"))
 
-    useCase.saveEdits(item, name = "元の名前", note = "", wishlist = false, priority = Priority.LOW, visited = true, unrecordedVisit = UnrecordedVisit(null))
+    useCase.saveEdits(item, name = "元の名前", note = "", wishlist = false, priority = Priority.LOW, visited = true, wishVisit = WishVisit.Unrecorded(null))
 
     assertTrue(places[uuid(1)]!!.fulfillments.isEmpty())
     assertEquals(now, places[uuid(1)]?.visitedMarkedAt)
@@ -489,7 +489,7 @@ class PlaceEditUseCaseTest {
   fun `編集_記録なしで行ったの日付が分からなければ日付なしで終え直した優先度で残す`() = runTest {
     val item = given(wishlistId = uuid(9), priority = Priority.LOW)
 
-    useCase.saveEdits(item, name = "元の名前", note = "", wishlist = false, priority = Priority.HIGH, visited = true, unrecordedVisit = UnrecordedVisit(null))
+    useCase.saveEdits(item, name = "元の名前", note = "", wishlist = false, priority = Priority.HIGH, visited = true, wishVisit = WishVisit.Unrecorded(null))
 
     val fulfillment = places[uuid(1)]!!.fulfillments.single()
     assertNull(fulfillment.fulfilledAt)
@@ -497,10 +497,42 @@ class PlaceEditUseCaseTest {
   }
 
   @Test
+  fun `編集_立ち寄りを選んで行ったはその立ち寄りの到着で終え印は付けない`() = runTest {
+    // → docs/specs/places.md の「行ったで終える」・adr/0081。立ち寄り uuid(1)・uuid(2) は入れる前（2026/1/1）。
+    val item = given(wishlistId = uuid(9), priority = Priority.LOW, visitCount = 2)
+
+    val result = useCase.saveEdits(item, name = "元の名前", note = "", wishlist = false, priority = Priority.HIGH, visited = true, wishVisit = WishVisit.AtStop(uuid(2)))
+    assertFalse(result.visitRefused)
+
+    val place = places[uuid(1)]!!
+    assertNull(place.wish)
+    val fulfillment = place.fulfillments.single()
+    assertEquals(WishFulfillmentSource.CHOSEN_STOP, fulfillment.source)
+    assertEquals(StopId(uuid(2)), fulfillment.stopId)
+    assertEquals(Instant.parse("2026-01-01T00:00:00Z"), fulfillment.fulfilledAt)
+    assertEquals(Priority.HIGH, fulfillment.priority)
+    // 立ち寄りのある場所なので、手動の印は付けない。
+    assertNull(place.visitedMarkedAt)
+  }
+
+  @Test
+  fun `編集_選んだ立ち寄りが保存の前に無くなっていたら行きたいのまま`() = runTest {
+    val item = given(wishlistId = uuid(9), priority = Priority.LOW, visitCount = 1)
+
+    val result = useCase.saveEdits(item, name = "元の名前", note = "", wishlist = false, priority = Priority.LOW, visited = true, wishVisit = WishVisit.AtStop(uuid(7)))
+
+    val place = places[uuid(1)]!!
+    assertTrue(place.fulfillments.isEmpty())
+    assertEquals(uuid(9), place.wish?.rowId)
+    // 終えられなかったことを返す（画面は知らせて、溜めた「行った」を残す）。
+    assertTrue(result.visitRefused)
+  }
+
+  @Test
   fun `編集_いま行きたいでなければ記録なしで行ったは何もしない`() = runTest {
     val item = given()
 
-    useCase.saveEdits(item, name = "元の名前", note = "", wishlist = false, priority = Priority.MEDIUM, visited = false, unrecordedVisit = UnrecordedVisit(null))
+    useCase.saveEdits(item, name = "元の名前", note = "", wishlist = false, priority = Priority.MEDIUM, visited = false, wishVisit = WishVisit.Unrecorded(null))
 
     assertTrue(places[uuid(1)]!!.fulfillments.isEmpty())
   }

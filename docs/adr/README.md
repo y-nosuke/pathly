@@ -96,3 +96,4 @@
 | [0078](0078-operation-placement-by-target-and-one-entry.md)            | 脇役は何に対する操作かで置き場所を決め、⋮ には見えている入口と重なる操作を置かない（0038 の脇役・しまうの置き場所を置き換え）             | Accepted           |
 | [0079](0079-merge-places-pick-then-confirm.md)                         | 手で場所をまとめるときは、残す場所を選んでから［まとめる］で確定し、向きを図で見せる                                                      | Accepted           |
 | [0080](0080-plan-draft-kept-when-screen-hidden.md)                     | 計画の詳細は、どこから離れても変えた中身を聞かずに下書きに残す（0052 の戻るときに聞くを置き換え）                                         | Accepted           |
+| [0081](0081-fulfill-wish-at-chosen-stop.md)                            | 行きたいを終える「行った…」で、その場所の立ち寄りを選んで経路に結び付けられる（0064・0065 を補う）                                        | Accepted           |

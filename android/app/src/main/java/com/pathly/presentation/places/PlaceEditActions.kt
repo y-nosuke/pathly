@@ -14,7 +14,6 @@ import com.pathly.domain.query.WishHistoryEntry
 import com.pathly.domain.shared.UndoToken
 import com.pathly.domain.usecase.DeletePlaceUseCase
 import com.pathly.domain.usecase.PlaceEditUseCase
-import com.pathly.domain.usecase.UnrecordedVisit
 import com.pathly.presentation.common.NearbyRegisterPrompt
 import com.pathly.presentation.common.failureMessage
 import kotlinx.coroutines.CancellationException
@@ -184,10 +183,20 @@ class PlaceEditActions internal constructor(
           edits.priority,
           edits.visited,
           edits.link,
-          edits.unrecordedVisit,
+          edits.wishVisit,
         )
-        onMessage("保存しました")
-        if (result.linkRefused) PlaceSaveOutcome.LinkRefused else PlaceSaveOutcome.Saved
+        when {
+          // 選んだ立ち寄りが無くなっていた。ほかの編集は入ったが、溜めた「行った」は残して選び直してもらう（→ adr/0081）。
+          result.visitRefused -> {
+            onError(VISIT_STOP_GONE)
+            PlaceSaveOutcome.Failed
+          }
+
+          else -> {
+            onMessage("保存しました")
+            if (result.linkRefused) PlaceSaveOutcome.LinkRefused else PlaceSaveOutcome.Saved
+          }
+        }
       } catch (e: CancellationException) {
         throw e
       } catch (e: Exception) {
@@ -278,5 +287,6 @@ class PlaceEditActions internal constructor(
   private companion object {
     const val REGISTER_FAILED = "場所を登録できませんでした"
     const val SAVE_FAILED = "保存できませんでした"
+    const val VISIT_STOP_GONE = "選んだ立ち寄りが無くなっていたので、行ったにしていません。選び直してください"
   }
 }

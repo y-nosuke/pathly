@@ -22,7 +22,7 @@ interface WishlistFulfillmentDao {
    * 新しい順で、行った日の分からない回は最後。
    */
   @Query(
-    "SELECT f.id AS id, f.source AS source, f.fulfilledAt AS fulfilledAt, s.trackId AS trackId, " +
+    "SELECT f.id AS id, f.source AS source, f.fulfilledAt AS fulfilledAt, f.stopId AS stopId, s.trackId AS trackId, " +
       "t.name AS trackName, t.startTime AS trackStartTime " +
       "FROM wishlist_fulfillments f LEFT JOIN stops s ON s.id = f.stopId LEFT JOIN gps_tracks t ON t.id = s.trackId " +
       "WHERE f.placeId = :placeId ORDER BY f.fulfilledAt IS NULL, f.fulfilledAt DESC, f.id DESC",
@@ -43,6 +43,7 @@ data class WishFulfillmentRow(
   val id: Uuid,
   val source: String,
   val fulfilledAt: Date?,
+  val stopId: Uuid?,
   val trackId: Uuid?,
   val trackName: String?,
   val trackStartTime: Date?,

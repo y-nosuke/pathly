@@ -17,6 +17,7 @@ import com.pathly.domain.shared.Coordinate
 import com.pathly.domain.shared.Note
 import com.pathly.domain.shared.PlaceId
 import com.pathly.domain.shared.PlaceName
+import com.pathly.domain.shared.StopId
 import com.pathly.domain.shared.UndoToken
 import com.pathly.domain.shared.UnitOfWork
 import com.pathly.domain.shared.UnitOfWorkScope
@@ -185,8 +186,9 @@ class PlaceEditUseCase @Inject constructor(
    *
    * [link] が非 null なら、先に Google 施設への紐付け（座標・カテゴリ等の補完）も行う。
    *
-   * [unrecordedVisit] が非 null で、いま行きたいなら、記録の無い訪問でその行きたいを「行った」として終える
-   * （→ adr/0064）。優先度を直していれば、直した優先度で履歴に残す。立ち寄りの無い場所には訪問済みの印も付く。
+   * [wishVisit] が非 null で、いま行きたいなら、その行きたいを「行った」として終える。その場所の立ち寄りを選んだなら
+   * その立ち寄りに結び付け（→ adr/0081）、記録なしなら行った日で終える（→ adr/0064）。優先度を直していれば、直した優先度で
+   * 履歴に残す。記録なしで終えた立ち寄りの無い場所には訪問済みの印も付く。
    *
    * **全部を 1 つの Unit of Work で書く**（→ adr/0066）。途中の姿が画面に流れず、途中で失敗したらどれも入らない。
    * 差分は [item]（編集部が見せていた保存済みの値）と比べ、違う項目だけを直す。触っていない項目は [item] と同じ値で来るので直さない
@@ -201,7 +203,7 @@ class PlaceEditUseCase @Inject constructor(
     priority: Priority,
     visited: Boolean,
     link: PlaceSearchResult? = null,
-    unrecordedVisit: UnrecordedVisit? = null,
+    wishVisit: WishVisit? = null,
   ): SaveResult = unitOfWork.run {
     val place = load(places, PlaceId(item.place.id)) ?: return@run SaveResult(linkRefused = false)
     val now = clock.instant()
@@ -224,12 +226,15 @@ class PlaceEditUseCase @Inject constructor(
     val shownWish = item.wishlistId
     // 編集部が見せていた行きたいが、まだ今の回か（その間に立ち寄りで終わっていない）。
     val shownWishIsCurrent = shownWish != null && place.wish?.rowId == shownWish
-    // 記録なしで行ったで終えたか（その行きたいが先に立ち寄りで終わっていれば false）。
-    var fulfilledWithoutStop = false
+    // 「行った」で終えたか（その行きたいが先に立ち寄りで終わっていた・選んだ立ち寄りが無くなっていた なら false）。
+    var fulfilledByVisit = false
+    var visitRefused = false
     when {
-      // 記録なしで行った（行きたいから外し、履歴に 1 回残す）。直した優先度で残す。
-      unrecordedVisit != null && shownWish != null -> if (shownWishIsCurrent) {
-        fulfilledWithoutStop = place.fulfillWithoutRecord(priority, unrecordedVisit.toVisitDate(today = now.atZone(ZoneId.systemDefault()).toLocalDate()), ZoneId.systemDefault(), placeStops.loadStopsOf(place.id), now)
+      // 行った（行きたいから外し、履歴に 1 回残す）。直した優先度で残す。
+      wishVisit != null && shownWish != null -> if (shownWishIsCurrent) {
+        fulfilledByVisit = fulfill(place, priority, wishVisit, now)
+        // 行きたいはまだ今の回なのに終えられなかったのは、選んだ立ち寄りが無くなっていた（消えた・付け替わった）とき。
+        visitRefused = !fulfilledByVisit
       }
 
       // 新たに「行きたい」へ（ほかで入れていれば、その回のまま）。
@@ -242,12 +247,25 @@ class PlaceEditUseCase @Inject constructor(
       !wishlist && shownWish != null -> if (shownWishIsCurrent) place.removeWish()
     }
     // 訪問済みは行きたいの有無に関わらず、変更分だけ反映する。
-    // 記録なしで行ったなら、印は終えるときに一緒に付けたので触らない。
-    if (!fulfilledWithoutStop && item.visitCount == 0 && visited != item.isManuallyVisited) {
+    // 行ったで終えたなら、印は終えるときに一緒に付けた（記録なし）か、立ち寄りがあって要らないので触らない。
+    if (!fulfilledByVisit && item.visitCount == 0 && visited != item.isManuallyVisited) {
       place.markVisited(visited, placeStops.loadStopsOf(place.id), now)
     }
     save(places, place)
-    SaveResult(linkRefused = linkRefused)
+    SaveResult(linkRefused = linkRefused, visitRefused = visitRefused)
+  }
+
+  /** [visit] で [place] のいまの行きたいを「行った」として終える。終えたら true。 */
+  private suspend fun fulfill(place: Place, priority: Priority, visit: WishVisit, now: Instant): Boolean {
+    val stops = placeStops.loadStopsOf(place.id)
+    return when (visit) {
+      is WishVisit.AtStop -> place.fulfillAtChosenStop(priority, StopId(visit.stopId), stops)
+
+      is WishVisit.Unrecorded -> {
+        val zone = ZoneId.systemDefault()
+        place.fulfillWithoutRecord(priority, visit.toVisitDate(today = now.atZone(zone).toLocalDate()), zone, stops, now)
+      }
+    }
   }
 
   /**
@@ -336,8 +354,13 @@ class PlaceEditUseCase @Inject constructor(
   data class SaveResult(
     /** 同じ施設を他の場所が既に持っていたため、Google 施設の紐付けを行わなかった。 */
     val linkRefused: Boolean,
+    /**
+     * 「行った」で選んだ立ち寄りが無くなっていた（消えた・ほかの場所へ付け替わった）ため、行きたいを終えなかった（→ adr/0081）。
+     * ほかの編集は保存してある。
+     */
+    val visitRefused: Boolean = false,
   )
 }
 
 /** 画面で選んだ行った日（今日以前しか選べない）を値オブジェクトにする。[today] は注入した Clock の今日（端末のタイムゾーン）。 */
-private fun UnrecordedVisit.toVisitDate(today: LocalDate): VisitDate? = visitedOn?.let { VisitDate.of(it, today) }
+private fun WishVisit.Unrecorded.toVisitDate(today: LocalDate): VisitDate? = visitedOn?.let { VisitDate.of(it, today) }

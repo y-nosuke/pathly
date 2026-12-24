@@ -391,11 +391,11 @@ internal fun PlaceFormBody(
   wishlistHistory: String? = null,
   // 一文を押したとき（行きたいで行った回ごとの一覧を開く → adr/0065）。null なら押せない。
   onWishlistHistoryClick: (() -> Unit)? = null,
-  // 「記録なしで行った…」を押したとき（いま行きたいの場所だけ。null なら出さない → adr/0064）。
-  onUnrecordedVisit: (() -> Unit)? = null,
-  // 溜めている「記録なしで行った」の一文と、その取り消し。
-  unrecordedVisit: String? = null,
-  onCancelUnrecordedVisit: () -> Unit = {},
+  // 「行った…」を押したとき（いま行きたいの場所だけ。null なら出さない → adr/0064・adr/0081）。
+  onWishVisit: (() -> Unit)? = null,
+  // 溜めている「行った」の一文と、その取り消し。
+  wishVisit: String? = null,
+  onCancelWishVisit: () -> Unit = {},
   // 行きたいの右に並べる訪問済みのボタン（[VisitedToggle]・[VisitedByStopsChip]）。
   visitedContent: (@Composable () -> Unit)? = null,
   // 見出しの下・行きたいの上に足す欄（計画から登録するときの「足す日」）。
@@ -447,12 +447,12 @@ internal fun PlaceFormBody(
       }
     }
 
-    // 記録なしで行った（保存で確定）。行きたいは外れた姿で見せているので、何が起きるかをここに書く。
-    unrecordedVisit?.let {
+    // 行った（保存で確定）。行きたいは外れた姿で見せているので、何が起きるかをここに書く。
+    wishVisit?.let {
       Row(
         modifier = Modifier
           .fillMaxWidth()
-          .testTag("placeUnrecordedVisitPending"),
+          .testTag("placeWishVisitPending"),
         verticalAlignment = Alignment.CenterVertically,
       ) {
         Text(
@@ -461,7 +461,7 @@ internal fun PlaceFormBody(
           color = MaterialTheme.colorScheme.primary,
           modifier = Modifier.weight(1f),
         )
-        TextButton(onClick = onCancelUnrecordedVisit) { Text("取り消す") }
+        TextButton(onClick = onCancelWishVisit) { Text("取り消す") }
       }
     }
 
@@ -469,9 +469,9 @@ internal fun PlaceFormBody(
     if (wishlist) {
       Spacer(modifier = Modifier.height(PathlySpacing.xs))
       PrioritySelector(selected = priority, onSelect = onPriorityChange)
-      // 記録を取っていないときに行った行きたいを、「行きたいで行った」として終える（→ adr/0064）。
-      onUnrecordedVisit?.let { open ->
-        TextButton(onClick = open, modifier = Modifier.testTag("placeUnrecordedVisit")) { Text("記録なしで行った…") }
+      // 行った行きたいを、その場所の立ち寄りか記録なしの日で「行きたいで行った」として終える（→ adr/0064・adr/0081）。
+      onWishVisit?.let { open ->
+        TextButton(onClick = open, modifier = Modifier.testTag("placeWishVisit")) { Text("行った…") }
       }
     }
 

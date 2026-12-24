@@ -32,7 +32,6 @@ import com.pathly.domain.query.PlaceView
 import com.pathly.domain.query.PlaceVisit
 import com.pathly.domain.query.SameFacilityPlace
 import com.pathly.domain.settings.MapPlaceFilter
-import com.pathly.domain.usecase.UnrecordedVisit
 import com.pathly.presentation.common.MapRegisteredPlaces
 import com.pathly.testing.n
 import com.pathly.testing.uuid
@@ -375,6 +374,7 @@ class PlaceMapScreensTest {
   )
 
   private fun visit(trackId: Uuid) = PlaceVisit(
+    stopId = trackId,
     trackId = trackId,
     outingDate = Date(trackId.n * 86_400_000L),
     arrivalTime = Date(trackId.n * 86_400_000L),

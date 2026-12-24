@@ -65,13 +65,16 @@ interface StopDao {
   @Query("SELECT * FROM stops WHERE trackId = :trackId ORDER BY arrivalTime ASC")
   fun getStopsWithPlaceByTrack(trackId: Uuid): Flow<List<StopWithPlace>>
 
-  /** その場所を含むお出掛け（経路）の一覧。新しい順。「場所→関連経路の一覧」に使う。 */
+  /**
+   * その場所への立ち寄りの一覧（お出掛けと一緒に）。新しい順（同じお出掛けの中は後の到着が先）。
+   * 「場所→関連経路の一覧」と、場所の編集の「行った」で立ち寄りを選ぶのに使う。
+   */
   @Query(
-    "SELECT s.trackId AS trackId, t.startTime AS trackStartTime, " +
+    "SELECT s.id AS stopId, s.trackId AS trackId, t.startTime AS trackStartTime, t.name AS trackName, " +
       "s.arrivalTime AS arrivalTime, s.departureTime AS departureTime, s.note AS note " +
       "FROM stops s INNER JOIN gps_tracks t ON t.id = s.trackId " +
       "WHERE s.placeId = :placeId " +
-      "ORDER BY t.startTime DESC",
+      "ORDER BY t.startTime DESC, s.arrivalTime DESC",
   )
   fun getVisitsForPlace(placeId: Uuid): Flow<List<PlaceVisitRow>>
 }

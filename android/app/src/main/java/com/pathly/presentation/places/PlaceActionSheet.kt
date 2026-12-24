@@ -40,7 +40,6 @@ import com.pathly.domain.query.PlaceListItem
 import com.pathly.domain.query.PlaceVisit
 import com.pathly.domain.query.SameFacilityPlace
 import com.pathly.domain.query.WishHistoryEntry
-import com.pathly.domain.usecase.UnrecordedVisit
 import com.pathly.presentation.common.FloatingSheet
 import com.pathly.presentation.common.FloatingSheetState
 import com.pathly.presentation.common.SheetDetent
