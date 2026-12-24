@@ -1,12 +1,8 @@
 package com.pathly.domain.usecase
 
-import com.pathly.domain.place.FacilityLink
 import com.pathly.domain.place.PlaceAllocation
 import com.pathly.domain.place.PlaceRepository
-import com.pathly.domain.shared.Coordinate
 import com.pathly.domain.shared.Note
-import com.pathly.domain.shared.PlaceId
-import com.pathly.domain.shared.PlaceName
 import com.pathly.domain.shared.StayPeriod
 import com.pathly.domain.shared.StopId
 import com.pathly.domain.shared.TrackId
@@ -47,17 +43,12 @@ class StopEditUseCase @Inject constructor(
    */
   suspend fun addCandidates(trackId: Uuid, candidates: List<StopCandidate>): Int {
     if (candidates.isEmpty()) return 0
-    val id = TrackId(trackId)
+    val edit = TrackEdit.AddStops(
+      candidates.map { NewStop(StopId.new(), StayPeriod.of(it.detected.arrivalTime, it.detected.departureTime), NewStopPlace.Detected(it)) },
+    )
     return unitOfWork.run {
-      val track = load(tracks, id) ?: return@run 0
-      val now = clock.instant()
-      for (candidate in candidates) {
-        val d = candidate.detected
-        // 候補は検出時に施設まで引けていることがある。分かっているなら施設の同一性で寄せる（座標だけだと、同じ施設の別の位置で作った場所が
-        // 30m を外れて 2 つ目になる → adr/0025）。作るときのアンカーは検出した重心（施設の代表点は表示用 → adr/0023）。
-        val placeId = allocation.forCandidate(this, Coordinate(d.latitude, d.longitude), candidate.toFacilityLink()).placeId
-        track.addStop(placeId, StayPeriod.of(d.arrivalTime, d.departureTime), note = null, now)
-      }
+      val track = load(tracks, TrackId(trackId)) ?: return@run 0
+      edit.applyTo(track, clock.instant(), AllocatingTrackEditPlaces(this, allocation, places))
       save(tracks, track)
       logger.i("Added ${candidates.size} stops for track $trackId")
       candidates.size
@@ -76,32 +67,12 @@ class StopEditUseCase @Inject constructor(
   suspend fun reassign(trackId: Uuid, stopId: Uuid, choice: StopPlaceChoice) {
     unitOfWork.run {
       val track = load(tracks, TrackId(trackId)) ?: return@run
-      val stop = track.stops.firstOrNull { it.id == StopId(stopId) } ?: return@run
-      val newPlaceId = when (choice) {
-        // 今の場所のまま（シートの既定）なら何もしない。検出の場所を自分で選んだ印にすると、使われなくなったときに回収されなくなるため。
-        is StopPlaceChoice.Existing -> {
-          if (PlaceId(choice.placeId) == stop.placeId) return@run
-          allocation.forExisting(this, PlaceId(choice.placeId))
-        }
-
-        is StopPlaceChoice.Facility -> allocation.forUser(
-          this,
-          anchor = Coordinate(choice.latitude, choice.longitude),
-          facility = FacilityLink(googlePlaceId = choice.googlePlaceId, name = choice.name),
-          name = null,
-          newPlace = false,
-          markResolved = true,
-        )
-
-        is StopPlaceChoice.New -> {
-          val anchor = choice.at ?: checkNotNull(load(places, stop.placeId)) { "立ち寄りの場所 ${stop.placeId.value} が無い" }.anchor
-          val name = PlaceName.of(choice.name)
-          allocation.forUser(this, anchor, facility = null, name, newPlace = true, markResolved = choice.decidedByUser)
-        }
-      }.placeId
-      val oldPlaceId = track.reassignStop(StopId(stopId), newPlaceId) ?: return@run
+      val before = track.stops.firstOrNull { it.id == StopId(stopId) }?.placeId ?: return@run
+      TrackEdit.ReassignStop(StopId(stopId), choice).applyTo(track, clock.instant(), AllocatingTrackEditPlaces(this, allocation, places))
+      val after = track.stops.first { it.id == StopId(stopId) }.placeId
+      if (after == before) return@run
       save(tracks, track)
-      logger.i("Reassigned stop $stopId from place ${oldPlaceId.value} to ${newPlaceId.value}")
+      logger.i("Reassigned stop $stopId from place ${before.value} to ${after.value}")
     }
   }
 
@@ -137,10 +108,7 @@ class StopEditUseCase @Inject constructor(
         return@runUndoable null
       }
       save(tracks, track)
-      // 行きたいの見直し（ポリシー）より先に指し直す。見直しに任せると、後の回がある回は履歴から消えてしまう。
-      load(places, merge.placeId)?.let { place ->
-        if (place.repointFulfillments(merge.absorbedIds, merge.survivorId)) save(places, place)
-      }
+      AllocatingTrackEditPlaces(this, allocation, places).onMerged(merge)
       logger.i("Merged ${merge.count} stops into stop=${merge.survivorId.value}")
       StopMergeResult(survivingStopId = merge.survivorId.value, mergedCount = merge.count)
     }
@@ -170,15 +138,4 @@ class StopEditUseCase @Inject constructor(
       save(tracks, track)
     }
   }
-}
-
-/** 検出の候補が持つ施設（検出のときに引いたもの）。施設が分かっていなければ null。 */
-private fun StopCandidate.toFacilityLink(): FacilityLink? = googlePlaceId?.let { id ->
-  FacilityLink(
-    googlePlaceId = id,
-    name = name,
-    address = address,
-    category = category,
-    coordinate = googleLatitude?.let { lat -> googleLongitude?.let { lng -> Coordinate(lat, lng) } },
-  )
 }

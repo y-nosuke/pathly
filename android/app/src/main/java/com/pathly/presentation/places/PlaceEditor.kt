@@ -131,14 +131,14 @@ class PlaceEditorState internal constructor(initiallyOpenLinkPicker: Boolean) {
   /** 「行った」のダイアログ（立ち寄りか、記録なしで行った日を選ぶ）の開閉。 */
   var wishVisitDialogOpen by mutableStateOf(false)
 
-  // 「行った」（→ adr/0064・adr/0081）。保存で確定するまでここに溜める。どの行きたいを終えるかで覚え、
+  // 「行った」（→ adr/0064・adr/0082）。保存で確定するまでここに溜める。どの行きたいを終えるかで覚え、
   // その行きたいが無くなったら（保存した・ほかで終わった）溜めていないことになる。
   // 選んだ立ち寄りがあればそれ、無ければ記録なしで行った日（epochDay。null は分からない）。
   private var visitWishlistId by mutableStateOf<Uuid?>(null)
   private var visitStopId by mutableStateOf<Uuid?>(null)
   private var visitEpochDay by mutableStateOf<Long?>(null)
 
-  // 「行きたいに戻す」（→ adr/0081）。履歴の回（手で終えた最後の回）と、その回の優先度（戻すとこの優先度で見せる）。
+  // 「行きたいに戻す」（→ adr/0082）。履歴の回（手で終えた最後の回）と、その回の優先度（戻すとこの優先度で見せる）。
   // 保存で確定するまでここに溜める。いま行きたいでないときだけ効く（その間にほかで入れ直したら溜めていないことになる）。
   private var undoFulfillmentId by mutableStateOf<Uuid?>(null)
   private var undoPriority by mutableStateOf<Priority?>(null)
@@ -410,9 +410,9 @@ data class PlaceEdits(
   val visited: Boolean,
   /** 紐付ける施設（無ければ null）。 */
   val link: PlaceSearchResult? = null,
-  /** 行った（無ければ null → adr/0064・adr/0081）。 */
+  /** 行った（無ければ null → adr/0064・adr/0082）。 */
   val wishVisit: WishVisit? = null,
-  /** 行きたいに戻す履歴の回（無ければ null → adr/0081）。 */
+  /** 行きたいに戻す履歴の回（無ければ null → adr/0082）。 */
   val undoFulfillmentId: Uuid? = null,
 ) {
   /**
@@ -579,7 +579,7 @@ internal fun ColumnScope.PlaceEditorBody(
       } else {
         null
       },
-      // 保存済みの行きたいがあり、行きたいのままのときだけ「行った」を出す（→ adr/0064・adr/0081）。
+      // 保存済みの行きたいがあり、行きたいのままのときだけ「行った」を出す（→ adr/0064・adr/0082）。
       onWishVisit = if (item.wishlistId != null) {
         { state.wishVisitDialogOpen = true }
       } else {
@@ -880,7 +880,7 @@ internal fun PlaceEditorDialogs(
 /** 見出しを押したときの読み上げ（経路の見出しと同じ言い方）。 */
 internal fun renameLabel(name: String): String = if (name.isBlank()) "名前を付ける" else "名前を編集"
 
-/** 溜めている「行きたいに戻す」の一文（どの回を戻すか。[entry] が見つからなければ回を書かない → adr/0081）。 */
+/** 溜めている「行きたいに戻す」の一文（どの回を戻すか。[entry] が見つからなければ回を書かない → adr/0082）。 */
 internal fun undoFulfillmentText(entry: WishHistoryEntry?, today: LocalDate = LocalDate.now()): String {
   val round = entry?.let { ": ${wishHistoryDate(it, today)} ${wishHistoryLabel(it)}" } ?: ""
   return "行きたいに戻す$round（保存で確定）"

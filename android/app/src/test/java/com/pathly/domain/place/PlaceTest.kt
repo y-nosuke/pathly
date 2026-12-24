@@ -302,7 +302,7 @@ class PlaceTest {
     assertNull(place.wish)
   }
 
-  // ---- 立ち寄りを選んで行った（docs/specs/places.md の「行ったで終える」・adr/0081） ----
+  // ---- 立ち寄りを選んで行った（docs/specs/places.md の「行ったで終える」・adr/0082） ----
 
   @Test
   fun `入れる前の立ち寄りを選ぶ_行きたいは外れその立ち寄りを指す回が残る`() {
@@ -423,7 +423,7 @@ class PlaceTest {
     assertTrue(place.fulfillments.isEmpty())
   }
 
-  // ---- 履歴から行きたいに戻す（docs/specs/places.md の「行ったで終える」・adr/0081） ----
+  // ---- 履歴から行きたいに戻す（docs/specs/places.md の「行ったで終える」・adr/0082） ----
 
   private fun handRound(id: Uuid, source: WishFulfillmentSource, wishedAt: Instant, priority: Priority = Priority.LOW) = WishFulfillment(id, priority, wishedAt, null, source, if (source == WishFulfillmentSource.CHOSEN_STOP) StopId(uuid(10)) else null)
 

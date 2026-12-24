@@ -1,5 +1,7 @@
 package com.pathly.domain.usecase
 
+import com.pathly.domain.place.FakePlaceRepository
+import com.pathly.domain.place.testPlaceAllocation
 import com.pathly.domain.policy.SmoothedPointsProjection
 import com.pathly.domain.query.TrackQueries
 import com.pathly.domain.recording.FakeRecordedPoints
@@ -8,6 +10,7 @@ import com.pathly.domain.shared.TrackId
 import com.pathly.domain.shared.testUnitOfWork
 import com.pathly.domain.track.FakeTrackRepository
 import com.pathly.domain.track.T0
+import com.pathly.domain.track.TrackBackedPlaceStopsQueries
 import com.pathly.domain.track.testTrack
 import com.pathly.testing.uuid
 import io.mockk.coEvery
@@ -83,7 +86,9 @@ class TrackMaintenanceUseCaseTest {
     // Unit of Work のロックで順に行われ、どちらの値も残る（列ごとの書き込みが丸ごとの保存で消えない）。
     val unitOfWork = testUnitOfWork(SmoothedPointsProjection(points))
     val maintenance = TrackMaintenanceUseCase(unitOfWork, tracks, trackQueries, points)
-    val trackEdit = TrackEditUseCase(unitOfWork, tracks, Clock.fixed(T0, ZoneOffset.UTC))
+    val clock = Clock.fixed(T0, ZoneOffset.UTC)
+    val places = FakePlaceRepository()
+    val trackEdit = TrackEditUseCase(unitOfWork, tracks, places, testPlaceAllocation(places, clock), TrackBackedPlaceStopsQueries(tracks), clock)
     tracks.put(testTrack(id = uuid(1)))
     points.smoothedPoints[TrackId(uuid(1))] = straight(uuid(1), every10s(6)).toMutableList()
     coEvery { trackQueries.loadFinishedTrackIdsWithoutDistance() } returns listOf(uuid(1))

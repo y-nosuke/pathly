@@ -499,7 +499,7 @@ class PlaceEditUseCaseTest {
 
   @Test
   fun `編集_立ち寄りを選んで行ったはその立ち寄りの到着で終え印は付けない`() = runTest {
-    // → docs/specs/places.md の「行ったで終える」・adr/0081。立ち寄り uuid(1)・uuid(2) は入れる前（2026/1/1）。
+    // → docs/specs/places.md の「行ったで終える」・adr/0082。立ち寄り uuid(1)・uuid(2) は入れる前（2026/1/1）。
     val item = given(wishlistId = uuid(9), priority = Priority.LOW, visitCount = 2)
 
     val result = useCase.saveEdits(item, name = "元の名前", note = "", wishlist = false, priority = Priority.HIGH, visited = true, wishVisit = WishVisit.AtStop(uuid(2)))
@@ -711,7 +711,7 @@ class PlaceEditUseCaseTest {
     assertNull(places[uuid(1)])
   }
 
-  // ---- 履歴から行きたいに戻す（→ adr/0081） ----
+  // ---- 履歴から行きたいに戻す（→ adr/0082） ----
 
   private suspend fun saveUndo(round: WishFulfillment, priority: Priority): PlaceEditUseCase.SaveResult {
     places.put(testPlace(uuid(1), name = "元の名前", fulfillments = listOf(round)))

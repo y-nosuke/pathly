@@ -1,10 +1,10 @@
 package com.pathly.domain.place
 
 /**
- * 行きたいの履歴の 1 回が、どこから生まれたか（→ adr/0064・adr/0081）。
- * 終わらせた立ち寄りを失ったら行きたいへ戻すのは、立ち寄りを指す [STOP] と [CHOSEN_STOP]（→ adr/0065・adr/0081）。
+ * 行きたいの履歴の 1 回が、どこから生まれたか（→ adr/0064・adr/0082）。
+ * 終わらせた立ち寄りを失ったら行きたいへ戻すのは、立ち寄りを指す [STOP] と [CHOSEN_STOP]（→ adr/0065・adr/0082）。
  *
- * @property byHand 場所の編集の「行った」で手で終えた回か。手で終えた最後の回は、履歴から行きたいに戻せる（→ adr/0081）。
+ * @property byHand 場所の編集の「行った」で手で終えた回か。手で終えた最後の回は、履歴から行きたいに戻せる（→ adr/0082）。
  *   立ち寄りで自動に終わった回は戻せない（戻しても、同じ立ち寄りでまた終わる）。
  */
 enum class WishFulfillmentSource(val byHand: Boolean) {

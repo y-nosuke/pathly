@@ -394,7 +394,7 @@ internal fun PlaceFormBody(
   wishlistFulfilled: Boolean = false,
   // 一文を押したとき（行きたいで行った回ごとの一覧を開く → adr/0065）。null なら押せない。
   onWishlistHistoryClick: (() -> Unit)? = null,
-  // 「行った…」を押したとき（いま行きたいの場所だけ。null なら出さない → adr/0064・adr/0081）。
+  // 「行った…」を押したとき（いま行きたいの場所だけ。null なら出さない → adr/0064・adr/0082）。
   onWishVisit: (() -> Unit)? = null,
   // 溜めている「行った」「行きたいに戻す」の一文と、その取り消し。
   pendingWish: String? = null,
@@ -477,7 +477,7 @@ internal fun PlaceFormBody(
     if (wishlist) {
       Spacer(modifier = Modifier.height(PathlySpacing.xs))
       PrioritySelector(selected = priority, onSelect = onPriorityChange)
-      // 行った行きたいを、その場所の立ち寄りか記録なしの日で「行きたいで行った」として終える（→ adr/0064・adr/0081）。
+      // 行った行きたいを、その場所の立ち寄りか記録なしの日で「行きたいで行った」として終える（→ adr/0064・adr/0082）。
       onWishVisit?.let { open ->
         TextButton(onClick = open, modifier = Modifier.testTag("placeWishVisit")) { Text("行った…") }
       }

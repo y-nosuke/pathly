@@ -30,7 +30,7 @@ data class WishHistoryEntry(
 
 /**
  * 履歴から行きたいに戻せる回（無ければ null）。いちばん後に入れた回で、手で終えた回のときだけ
- * （→ adr/0081。決まりは [com.pathly.domain.place.Place.undoFulfillment] と同じ）。いま行きたいなら戻せないので、呼び出し側で見る。
+ * （→ adr/0082。決まりは [com.pathly.domain.place.Place.undoFulfillment] と同じ）。いま行きたいなら戻せないので、呼び出し側で見る。
  */
 fun List<WishHistoryEntry>.undoableEntry(): WishHistoryEntry? = maxWithOrNull(compareBy<WishHistoryEntry> { it.wishedAt }.thenBy { it.id.toString() })
   ?.takeIf { it.source.byHand }

@@ -1,16 +1,20 @@
 package com.pathly.presentation.history
 
 import androidx.compose.foundation.layout.BoxScope
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.material3.Button
+import androidx.compose.material3.Icon
+import androidx.compose.material3.OutlinedIconButton
 import androidx.compose.material3.SnackbarDuration
-import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.painterResource
+import com.pathly.R
 import com.pathly.domain.query.StopView
 import com.pathly.domain.query.TrackView
 import com.pathly.domain.query.WishlistFlag
@@ -22,15 +26,15 @@ import com.pathly.presentation.stops.ManualStopOrigin
 import com.pathly.presentation.stops.ManualStopTarget
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
-import kotlin.uuid.Uuid
 
 /**
  * 立ち寄りの一覧のシート（通常モード）。隠しているときは、下部中央に復帰ボタンが出る。
  *
- * 立ち寄りの削除・統合は確認ダイアログを出さず即時実行し、スナックバーの「取り消す」で元に戻せる。
- * 名前を決めたら、［保存］の行を下から出す（保存しても画面に残り、書けたら「保存しました」を出す）。
+ * 経路への編集（名前・お気に入り・立ち寄りのメモ・期間・削除・まとめる・選び直す・足す・行の場所の名前と行きたい）は下書きに溜まり、確認もスナックバーも出さない。
+ * 変えたら、下端に一つ戻す・進める（↶ ↷）と［保存］の行を出す（計画の詳細と同じ形。保存しても画面に残り、書けたら「保存しました」を出す
+ * → adr/0081）。
  *
- * @param scope スナックバーを出すスコープ。シートが引っ込んでも（モードに入っても）取り消しを受けられるよう、画面のものを渡す。
+ * @param scope スナックバーを出すスコープ。
  * @param liveStop 記録中に開いたときの「立ち寄り中（ライブ）」。
  */
 @Composable
@@ -44,36 +48,19 @@ internal fun BoxScope.StopListSheet(
   sameFacility: SameFacilityReview,
   mapPlaces: MapRegisteredPlaces,
   liveStop: StopView?,
-  onRenameTrack: (name: String, onDone: (saved: Boolean) -> Unit) -> Unit,
+  edit: TrackEditUi,
   scope: CoroutineScope,
 ) {
   val snackbarHostState = state.snackbarHostState
-  val showStopUndo: (String) -> Unit = { text ->
-    scope.launch {
-      val result = snackbarHostState.showSnackbar(message = text, actionLabel = "取り消す", duration = SnackbarDuration.Short)
-      if (result == SnackbarResult.ActionPerformed) stopActions.onUndo()
-    }
-  }
-  val onDelete: (List<Uuid>) -> Unit = { ids ->
-    if (ids.isNotEmpty()) {
-      stopActions.onDelete(ids)
-      showStopUndo("${ids.size}件を削除しました")
-    }
-  }
-  val onMerge: (List<Uuid>) -> Unit = { ids ->
-    if (ids.size >= 2) {
-      stopActions.onMerge(ids)
-      showStopUndo("${ids.size}件をまとめました")
-    }
-  }
-  // 書いている間も［保存］の行は出したまま（「保存中…」）。
-  val showSave = state.hasNameChange(track) || state.isSavingName
-  val saving = state.isSavingName
   // 保存しても画面に残り、書けたら「保存しました」を出す（計画・場所の詳細と同じ。書けなかったら失敗を知らせる）。
   val onSave = {
-    state.saveName(track, onRenameTrack) { saved ->
+    edit.onSave { saved ->
       if (saved) scope.launch { snackbarHostState.showSnackbar("保存しました", duration = SnackbarDuration.Short) }
     }
+  }
+
+  val savedFlags = remember(mapPlaces.places) {
+    mapPlaces.places.associate { it.placeId to WishlistFlag.of(it.isWishlisted, it.fulfilledWishCount) }
   }
 
   FloatingSheet(
@@ -88,11 +75,10 @@ internal fun BoxScope.StopListSheet(
       selectionMode = state.selectionMode,
       selectedStopIds = state.selectedStopIds,
       highlightedStopId = state.highlightedStopId,
-      // 行きたいの状態は登録済みの場所の一覧（全場所・DB の変化で流れ直す）から引く。
-      wishlistFlags = remember(mapPlaces.places) {
-        mapPlaces.places.associate { it.placeId to WishlistFlag.of(it.isWishlisted, it.fulfilledWishCount) }
-      },
-      onToggleWishlist = { stopActions.onToggleWishlist(it.place.id) },
+      // 行きたいの状態は登録済みの場所の一覧（全場所・DB の変化で流れ直す）から引き、溜めている変更を重ねる。
+      savedWishlistFlags = savedFlags,
+      wishlistFlags = remember(savedFlags, edit.wishlistFlags) { savedFlags + edit.wishlistFlags },
+      onToggleWishlist = stopActions.onToggleWishlist,
       modifier = Modifier
         .weight(1f)
         .fillMaxWidth(),
@@ -106,7 +92,7 @@ internal fun BoxScope.StopListSheet(
       },
       canEditDuration = track.smoothedPoints.size >= 2,
       onReassignStop = state::reassign,
-      onDeleteStop = { onDelete(listOf(it.id)) },
+      onDeleteStop = { stopActions.onDelete(listOf(it.id)) },
       onResolveNames = stopActions.onResolveNames,
       sameFacilityPendingCount = sameFacility.pending.size,
       onOpenSameFacility = sameFacility.onOpen,
@@ -138,17 +124,39 @@ internal fun BoxScope.StopListSheet(
       },
       onCancelSelection = state::clearSelection,
       onDeleteSelected = {
-        onDelete(state.selectedStopIds.toList())
+        stopActions.onDelete(state.selectedStopIds.toList())
         state.clearSelection()
       },
       onMergeSelected = {
-        onMerge(state.selectedStopIds.toList())
+        stopActions.onMerge(state.selectedStopIds.toList())
         state.clearSelection()
       },
     )
-    // 名前を決めたら、［保存］の行を下から出す（場所詳細と同じ。変更が無いうちは一覧に場所を回す）。
-    SheetActionsBar(visible = showSave) {
-      Button(onClick = onSave, enabled = !saving, modifier = Modifier.testTag("trackSave")) { Text(if (saving) "保存中…" else "保存") }
+    // 変えたら、一つ戻す・進めると［保存］の行を下から出す（計画の詳細と同じ。変更が無いうちは一覧に場所を回す）。
+    TrackEditActionsBar(edit = edit, onSave = onSave)
+  }
+}
+
+/**
+ * 経路詳細のシートの下端に固定する操作の行（計画の詳細の操作の行と同じ形 → docs/specs/screens.md の経路詳細）。
+ * 左に一つ戻す・進める、右に「保存」。戻す・進めるは、押せないほうも薄く出す（押す所が動かないように）。
+ */
+@Composable
+private fun ColumnScope.TrackEditActionsBar(edit: TrackEditUi, onSave: () -> Unit) {
+  SheetActionsBar(
+    visible = edit.showsActions,
+    leading = {
+      OutlinedIconButton(onClick = edit.onUndo, enabled = edit.canUndo && !edit.isSaving, modifier = Modifier.testTag("trackUndo")) {
+        Icon(painterResource(R.drawable.ic_undo), contentDescription = "一つ戻す")
+      }
+      OutlinedIconButton(onClick = edit.onRedo, enabled = edit.canRedo && !edit.isSaving, modifier = Modifier.testTag("trackRedo")) {
+        Icon(painterResource(R.drawable.ic_redo), contentDescription = "一つ進める")
+      }
+    },
+  ) {
+    // 書いている間は「保存中…」にして、どれも押せなくする（→ adr/0066）。
+    Button(onClick = onSave, enabled = edit.hasChanges && !edit.isSaving, modifier = Modifier.testTag("trackSave")) {
+      Text(if (edit.isSaving) "保存中…" else "保存", maxLines = 1)
     }
   }
 }

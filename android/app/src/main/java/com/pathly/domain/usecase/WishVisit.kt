@@ -9,7 +9,7 @@ import kotlin.uuid.Uuid
  */
 sealed interface WishVisit {
   /**
-   * その場所の立ち寄りを選んで結び付ける（→ adr/0081）。行った日時はその到着。入れる前の立ち寄りも選べる。
+   * その場所の立ち寄りを選んで結び付ける（→ adr/0082）。行った日時はその到着。入れる前の立ち寄りも選べる。
    *
    * @property stopId 選んだ立ち寄り。
    */

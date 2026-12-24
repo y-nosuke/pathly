@@ -36,7 +36,7 @@ import java.util.Date
 import kotlin.uuid.Uuid
 
 /**
- * 場所の編集の「行った」（→ docs/specs/places.md の「行ったで終える」・adr/0064・adr/0081）。
+ * 場所の編集の「行った」（→ docs/specs/places.md の「行ったで終える」・adr/0064・adr/0082）。
  * 立ち寄りを選ぶか記録なしの日を選んで溜め、保存で確定すること・取り消せること・出る条件を、編集部だけで確かめる
  * （DB は StopAndPlaceChangeIntegrationTest）。
  */

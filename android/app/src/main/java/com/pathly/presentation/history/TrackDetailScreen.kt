@@ -43,9 +43,12 @@ import kotlin.uuid.Uuid
  * @param currentStop 記録中に開いたときの「立ち寄り中（ライブ）」。地図にだけ出す（一覧・保存には出さない）。
  * @param addStopHereTarget 記録中に開いたときの「今ここを立ち寄り」の対象（現在地）。記録中の経路では、取れるまで
  *   ボタンを押せない状態で出す。記録が終わった経路ではボタンを出さない。
- * @param onRenameTrack 経路そのものの名前を保存する（空なら未命名に戻す。書き終えたら、書けたかを添えて onDone を呼ぶ）。
- *   名前は見出しのダイアログで決め、シートの下端の［保存］で呼ぶ（→ docs/designs/ui-direction.md の「操作の確定のしかた」）。
- * @param onToggleFavorite 経路のお気に入りの付け外し（上のバーの ⋮）。
+ * @param track 下書きを当てた経路（見出しの名前・ハートは保存していない値）。
+ * @param stops 下書きを当てた立ち寄り。
+ * @param onRenameTrack 経路そのものの名前を決める（空なら未命名に戻す）。下書きに溜まり、シートの下端の［保存］で入る
+ *   （→ docs/designs/ui-direction.md の「操作の確定のしかた」・adr/0081）。
+ * @param onToggleFavorite 経路のお気に入りの付け外し（上のバーのハート。下書きに溜まる）。
+ * @param edit 経路への編集の下書き（↶ ↷・［保存］・戻るときに聞く）。
  * @param onDeleteTrack この経路を消す（上のバーの ⋮）。確かめずに消す予定にし、取り消しはスナックバーで（呼ぶ側が画面を戻る）。
  * @param onOpenTrack 場所シートの訪問履歴から、その訪問のお出掛け（別の経路詳細）を開く。
  * @param mapContent 地図スロット。null（既定）は実マップ（GoogleMap）を描画する。テストは空スロット（{}）を渡し、
@@ -63,9 +66,10 @@ fun TrackDetailScreen(
   unresolvedCount: Int = 0,
   message: String? = null,
   onMessageShown: () -> Unit = {},
-  onRenameTrack: (name: String, onDone: (saved: Boolean) -> Unit) -> Unit = { _, onDone -> onDone(true) },
+  onRenameTrack: (name: String) -> Unit = {},
   onToggleFavorite: () -> Unit = {},
   onDeleteTrack: () -> Unit = {},
+  edit: TrackEditUi = TrackEditUi(),
   stopActions: TrackStopActions = TrackStopActions(),
   reanalysis: StopReanalysis = StopReanalysis(),
   sameFacility: SameFacilityReview = SameFacilityReview(),
@@ -97,7 +101,7 @@ fun TrackDetailScreen(
   // 候補オーバーレイの高さ（画面の約42%）。地図はこの分だけ下を空けてピンを隠さない。
   val candidateOverlayHeight = screenHeightDp * 0.42f
 
-  TrackDetailBackHandlers(track, state, candidateMode, reanalysis, onBackClick)
+  TrackDetailBackHandlers(edit, state, candidateMode, reanalysis, onBackClick)
 
   // 削除などで stops が変わったら、消えた ID を選択から外す。空になったら選択モードを抜ける。
   LaunchedEffect(stops) {
@@ -155,12 +159,12 @@ fun TrackDetailScreen(
 
     // ---- 上: 戻る＋見出し・レイヤー・⋮（地図の画面の型 → docs/designs/ui-direction.md）----
     TrackDetailTopBar(
-      track = state.displayTrack(track),
+      track = track,
       mapPlaces = mapPlaces,
       tuningMode = state.tuningMode,
       canReanalyze = normalMode && !state.selectionMode,
       canTune = normalMode || state.tuningMode,
-      onBack = { state.requestBack(track, onBackClick) },
+      onBack = { state.requestBack(edit, onBackClick) },
       onRename = { state.renamingTrack = true },
       onToggleFavorite = onToggleFavorite,
       onDelete = onDeleteTrack,
@@ -214,7 +218,7 @@ fun TrackDetailScreen(
         sameFacility = sameFacility,
         mapPlaces = mapPlaces,
         liveStop = currentStop,
-        onRenameTrack = onRenameTrack,
+        edit = edit,
         scope = scope,
       )
     }
@@ -263,12 +267,13 @@ fun TrackDetailScreen(
     stops = stops,
     state = state,
     stopActions = stopActions,
+    onRenameTrack = onRenameTrack,
     reanalysis = reanalysis,
     sameFacility = sameFacility,
     placeEdit = placeEdit,
   )
 
-  TrackDetailLeaveDialog(track, state, onRenameTrack, onBackClick)
+  TrackDetailLeaveDialog(edit, state, onBackClick)
 
   // 「登録しました／登録済みです」などの一時メッセージは、削除の取り消しと同じ下部スナックバーで統一する。
   LaunchedEffect(message) {

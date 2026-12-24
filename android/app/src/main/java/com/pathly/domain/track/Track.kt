@@ -108,9 +108,12 @@ class Track(
 
   // ---- 立ち寄り ----
 
-  /** 立ち寄りを足す（記録中の検出・再解析・手で足す）。足した立ち寄りは保存すると id が付く。 */
-  fun addStop(placeId: PlaceId, period: StayPeriod, note: Note?, now: Instant) {
-    stops = stops + Stop(id = StopId.new(), placeId = placeId, period = period, note = note, createdAt = now)
+  /**
+   * 立ち寄りを足す（記録中の検出・再解析・手で足す）。[id] は足す側が先に振ってもよい（経路詳細で溜めた操作が、足した立ち寄りを
+   * この id で指す → com.pathly.domain.usecase.TrackEdit）。
+   */
+  fun addStop(placeId: PlaceId, period: StayPeriod, note: Note?, now: Instant, id: StopId = StopId.new()) {
+    stops = stops + Stop(id = id, placeId = placeId, period = period, note = note, createdAt = now)
     record(StopsChanged(setOf(placeId)))
   }
 

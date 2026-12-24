@@ -89,6 +89,8 @@ internal fun TrackDetailSheet(
   canEditDuration: Boolean = true,
   // 場所 id ごとの行きたいの旗の見た目。立ち寄りの行の旗に使う（無ければ輪郭の旗）。
   wishlistFlags: Map<Uuid, WishlistFlag> = emptyMap(),
+  // 保存済みの旗。立ち寄り中の行の旗は溜めずにすぐ入るので、こちらを見せる。
+  savedWishlistFlags: Map<Uuid, WishlistFlag> = wishlistFlags,
   onToggleWishlist: (StopView) -> Unit = {},
   // 記録中の経路の立ち寄り中（まだ保存していない）。一覧は古い順なので最後に出す。⋮ は保存前でもできることだけ。
   liveStop: StopView? = null,
@@ -164,7 +166,7 @@ internal fun TrackDetailSheet(
             actions = liveActions,
             onFocus = { onFocusStop(liveStop) },
             canEditArrival = canEditDuration,
-            wishlistFlag = wishlistFlags[liveStop.place.id] ?: WishlistFlag.NONE,
+            wishlistFlag = savedWishlistFlags[liveStop.place.id] ?: WishlistFlag.NONE,
             onToggleWishlist = { onToggleWishlist(liveStop) },
           )
         }

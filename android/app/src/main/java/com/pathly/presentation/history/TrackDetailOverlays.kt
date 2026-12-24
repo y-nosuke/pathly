@@ -253,6 +253,8 @@ internal fun BoxScope.TrackDetailModePanels(
         state.durationEditStop = null
       },
       arrivalOnly = stop.isLive,
+      // 確定した立ち寄りの期間は経路の［保存］まで待つ。立ち寄り中の到着は記録中の集約に入るので、すぐ入る。
+      confirmLabel = if (stop.isLive) "保存" else "決める",
       onCancel = { state.durationEditStop = null },
       onRangeChange = { start, end -> state.durationRange = start to end },
       sheetState = sheets.duration,

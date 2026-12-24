@@ -187,13 +187,13 @@ class PlaceEditActions internal constructor(
           edits.undoFulfillmentId,
         )
         when {
-          // 選んだ立ち寄りが無くなっていた。ほかの編集は入ったが、溜めた「行った」は残して選び直してもらう（→ adr/0081）。
+          // 選んだ立ち寄りが無くなっていた。ほかの編集は入ったが、溜めた「行った」は残して選び直してもらう（→ adr/0082）。
           result.visitRefused -> {
             onError(VISIT_STOP_GONE)
             PlaceSaveOutcome.Failed
           }
 
-          // 行きたいに戻す回が、その間にもう戻せなくなっていた（ほかで行きたいに入れ直した など → adr/0081）。
+          // 行きたいに戻す回が、その間にもう戻せなくなっていた（ほかで行きたいに入れ直した など → adr/0082）。
           result.undoRefused -> {
             onError(UNDO_FULFILLMENT_REFUSED)
             PlaceSaveOutcome.Failed

@@ -80,7 +80,7 @@ class PlaceWishHistoryTest {
     assertEquals("記録なしで行った", wishHistoryLabel(fulfillment.copy(source = WishFulfillmentSource.UNRECORDED, trackId = null)))
   }
 
-  // ---- 行きたいに戻す（→ adr/0081） ----
+  // ---- 行きたいに戻す（→ adr/0082） ----
 
   private val handRound = WishHistoryEntry(uuid(4), WishFulfillmentSource.UNRECORDED, null, null, null, null, wishedAt = Date(3_000_000), priority = Priority.HIGH)
 

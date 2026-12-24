@@ -176,7 +176,7 @@ class Place(
   }
 
   /**
-   * その場所の立ち寄りを選んで行った（→ adr/0081）。いまの行きたいを「行った」として終え、選んだ立ち寄りを指す回を履歴に残す。
+   * その場所の立ち寄りを選んで行った（→ adr/0082）。いまの行きたいを「行った」として終え、選んだ立ち寄りを指す回を履歴に残す。
    * 行った日時はその到着。入れる前の立ち寄りでもよい（入れる前に行った回を結び付けるため）。
    *
    * @param priority 履歴に残す優先度（編集で直していればその値）。
@@ -204,7 +204,7 @@ class Place(
   }
 
   /**
-   * 手で終えた最後の回を取り消し、行きたいに戻す（履歴の「行きたいに戻す」→ adr/0081）。
+   * 手で終えた最後の回を取り消し、行きたいに戻す（履歴の「行きたいに戻す」→ adr/0082）。
    * 間違えて「行った」を保存したときに直すため。その回を履歴から消し、その回の優先度・入れた日時で行きたいに戻す。
    * 訪問済みの印は触らない（行きたいとは別の軸 → adr/0020。行ったこと自体が誤りなら、訪問済みのボタンで外す）。
    *
@@ -225,7 +225,7 @@ class Place(
    * 行きたいと履歴を、その場所の立ち寄りの事実に合わせる（立ち寄りが変わった後に、ポリシーから呼ぶ）。
    *
    * 1. 終わらせた立ち寄りを失った回（指す立ち寄りが無い・到着が入れた日時より前になった。選んで結び付けた回は、到着を比べない）を
-   *    履歴から消す（→ adr/0065・adr/0081）。
+   *    履歴から消す（→ adr/0065・adr/0082）。
    *    そのうち、後に入れた回が無い回を行きたいに戻す（入れた日時・優先度はその回のもの）。もう行きたいなら戻さない。
    * 2. 行きたいに入れた後の立ち寄りがあれば、その中で最初の到着で「行った」として終え、履歴に 1 回残す（→ adr/0036）。
    *    1 で戻した行きたいも、ほかに入れた後の立ち寄りがあれば、ここで改めて終わる。
@@ -280,7 +280,7 @@ class Place(
   fun repointFulfillments(absorbed: Set<StopId>, survivor: StopId): Boolean {
     if (fulfillments.none { it.stopId in absorbed }) return false
     val repointed = fulfillments.map { if (it.stopId in absorbed) it.copy(stopId = survivor) else it }
-    // まとめて 1 つの訪問になったので、残る立ち寄りを指す回は 1 つだけにする（同じ訪問を 2 回に数えない → adr/0081）。
+    // まとめて 1 つの訪問になったので、残る立ち寄りを指す回は 1 つだけにする（同じ訪問を 2 回に数えない → adr/0082）。
     // 最初に入れた回を残し、後の回は指す立ち寄りを失ったことにする（見直しで履歴から消え、行きたいに戻る）。
     val keep = repointed.filter { it.stopId == survivor }.minByOrNull { it.wishedAt }
     fulfillments = repointed.map { if (it.stopId == survivor && it.rowId != keep?.rowId) it.copy(stopId = null) else it }
@@ -290,7 +290,7 @@ class Place(
   /**
    * 立ち寄りを指す回で、終わらせた立ち寄りを失った。入れた後の立ち寄りで終わった回（[WishFulfillmentSource.STOP]）は、
    * 消えた・ほかの場所へ移った・到着が入れた日時より前になった。選んで結び付けた回（[WishFulfillmentSource.CHOSEN_STOP]）は、
-   * 消えた・ほかの場所へ移った（入れる前の立ち寄りを選ぶので、到着は入れた日時と比べない → adr/0081）。
+   * 消えた・ほかの場所へ移った（入れる前の立ち寄りを選ぶので、到着は入れた日時と比べない → adr/0082）。
    */
   private fun WishFulfillment.isLostAmong(stops: PlaceStops): Boolean = when (source) {
     WishFulfillmentSource.STOP -> stops.stops.none { it.stopId == stopId && !it.arrival.isBefore(wishedAt) }

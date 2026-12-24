@@ -25,7 +25,10 @@ import com.pathly.domain.policy.PlanHistoryProjection
 import com.pathly.domain.policy.PlanItemsOfPlacePolicy
 import com.pathly.domain.policy.Policy
 import com.pathly.domain.query.WishlistFlag
+import com.pathly.domain.shared.Note
 import com.pathly.domain.shared.PlaceId
+import com.pathly.domain.shared.PlaceName
+import com.pathly.domain.shared.StayPeriod
 import com.pathly.domain.shared.StopId
 import com.pathly.domain.shared.UndoToken
 import com.pathly.domain.shared.UnitOfWork
@@ -33,8 +36,12 @@ import com.pathly.domain.shared.VisitDate
 import com.pathly.domain.usecase.AddManualStopUseCase
 import com.pathly.domain.usecase.DeletePlaceUseCase
 import com.pathly.domain.usecase.MergePlacesUseCase
+import com.pathly.domain.usecase.NewStop
+import com.pathly.domain.usecase.NewStopPlace
 import com.pathly.domain.usecase.StopEditUseCase
 import com.pathly.domain.usecase.StopPlaceChoice
+import com.pathly.domain.usecase.StopPlaceTarget
+import com.pathly.domain.usecase.TrackEdit
 import com.pathly.domain.usecase.TrackEditUseCase
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
@@ -89,8 +96,8 @@ class StopAndPlaceChangeIntegrationTest {
     // 本番と同じく、窓口どうしで 1 つのロックと状態を共有する（→ adr/0049）。
     kit = PlaceAggregateTestKit(database)
     stopEdit = StopEditUseCase(kit.unitOfWork, kit.tracks, kit.places, kit.allocation, kit.clock)
-    addManualStop = AddManualStopUseCase(kit.placeQueries, kit.unitOfWork, kit.tracks, kit.allocation, kit.clock)
-    trackEdit = TrackEditUseCase(kit.unitOfWork, kit.tracks, kit.clock)
+    addManualStop = AddManualStopUseCase(kit.placeQueries, kit.unitOfWork, kit.tracks, kit.places, kit.allocation, kit.clock)
+    trackEdit = TrackEditUseCase(kit.unitOfWork, kit.tracks, kit.places, kit.allocation, kit.placeStops, kit.clock)
 
     trackId = GpsTrackEntity(
       startTime = Date(BASE),
@@ -598,7 +605,7 @@ class StopAndPlaceChangeIntegrationTest {
     assertNull(database.wishlistDao().getByPlaceId(placeId))
   }
 
-  // ---- 立ち寄りを選んで行った（→ docs/specs/places.md の「行ったで終える」・adr/0081） ----
+  // ---- 立ち寄りを選んで行った（→ docs/specs/places.md の「行ったで終える」・adr/0082） ----
 
   @Test
   fun chooseStopBeforeWish_staysFulfilled_andLeadsToItsTrack() = runTest {
@@ -1070,6 +1077,89 @@ class StopAndPlaceChangeIntegrationTest {
   }
 
   // ---- helpers ----
+
+  // ---- 経路詳細で溜めた編集の保存（→ adr/0081） ----
+
+  @Test
+  fun saveEdits_whenOneEditFails_writesNothing() = runTest {
+    // 名前・消す・地図で指して足す（新しい場所を作る）のあとに、書き込みで失敗する（ほかの経路の立ち寄りと同じ id で足す）。どれも入らない。
+    val otherTrackId = GpsTrackEntity(
+      startTime = Date(BASE + 4 * HOUR),
+      endTime = Date(BASE + 5 * HOUR),
+      isActive = false,
+      createdAt = Date(BASE),
+      updatedAt = Date(BASE),
+    ).also { database.gpsTrackDao().insertTrack(it) }.id
+    val placeId = insertPlace(PlaceSource.DETECTED)
+    val first = insertStop(placeId, arrival = BASE, departure = BASE + 10 * MINUTE)
+    val second = insertStop(placeId, arrival = BASE + 20 * MINUTE, departure = BASE + 30 * MINUTE)
+    val taken = insertStop(placeId, arrival = BASE + 4 * HOUR, departure = BASE + 4 * HOUR + 10 * MINUTE, track = otherTrackId)
+    val placesBefore = database.placeDao().getAll().size
+
+    val failure = runCatching {
+      trackEdit.saveEdits(
+        trackId,
+        listOf(
+          TrackEdit.Rename("鎌倉"),
+          TrackEdit.RemoveStops(setOf(StopId(first))),
+          TrackEdit.AddStops(
+            listOf(NewStop(StopId.new(), StayPeriod.of(Date(BASE + 40 * MINUTE), Date(BASE + 50 * MINUTE)), NewStopPlace.manual(LAT + 0.01, LNG, "公園", null, null, pointedOnMap = true))),
+          ),
+          TrackEdit.AddStops(listOf(NewStop(StopId(taken), StayPeriod.of(Date(BASE + 60 * MINUTE), Date(BASE + 70 * MINUTE)), NewStopPlace.Existing(PlaceId(placeId))))),
+        ),
+      )
+    }.exceptionOrNull()
+
+    assertNotNull(failure)
+    assertNull(database.gpsTrackDao().getTrackById(trackId)?.name)
+    assertEquals(setOf(first, second), database.stopDao().getByTrack(trackId).map { it.id }.toSet())
+    assertEquals("作りかけた場所も残らない", placesBefore, database.placeDao().getAll().size)
+  }
+
+  @Test
+  fun saveEdits_writesAllEditsTogether() = runTest {
+    val placeId = insertPlace(PlaceSource.DETECTED)
+    val first = insertStop(placeId, arrival = BASE, departure = BASE + 10 * MINUTE, note = "前半")
+    val second = insertStop(placeId, arrival = BASE + 20 * MINUTE, departure = BASE + 30 * MINUTE, note = "後半")
+    val added = StopId.new()
+
+    trackEdit.saveEdits(
+      trackId,
+      listOf(
+        TrackEdit.Rename("鎌倉"),
+        TrackEdit.MergeStops(setOf(StopId(first), StopId(second))),
+        TrackEdit.AddStops(
+          listOf(NewStop(added, StayPeriod.of(Date(BASE + 40 * MINUTE), Date(BASE + 50 * MINUTE)), NewStopPlace.manual(LAT + 0.01, LNG, "公園", null, null, pointedOnMap = true))),
+        ),
+        TrackEdit.EditStopNote(added, Note.of("ひと休み")),
+      ),
+    )
+
+    assertEquals("鎌倉", database.gpsTrackDao().getTrackById(trackId)?.name)
+    val stops = database.stopDao().getByTrack(trackId).associateBy { it.id }
+    assertEquals(setOf(first, added.value), stops.keys)
+    assertEquals("前半\n後半", stops.getValue(first).note)
+    assertEquals("ひと休み", stops.getValue(added.value).note)
+    assertEquals("公園", database.placeDao().getById(stops.getValue(added.value).placeId)?.name)
+  }
+
+  @Test
+  fun saveEdits_wishAndNameFromTheRow_areWritten_andKeepThePlaceWhenItsStopIsRemoved() = runTest {
+    // 行の旗と名前を直してから、その立ち寄りを消した。旗を付けた場所は、検出の場所でも回収されずに残る。
+    val placeId = insertPlace(PlaceSource.DETECTED)
+    val stop = insertStop(placeId, arrival = BASE, departure = BASE + 10 * MINUTE)
+    val target = StopPlaceTarget.Registered(PlaceId(placeId))
+
+    trackEdit.saveEdits(
+      trackId,
+      listOf(TrackEdit.ChangeWish(target, true), TrackEdit.RenamePlace(target, PlaceName.of("また来る店")), TrackEdit.RemoveStops(setOf(StopId(stop)))),
+    )
+
+    assertTrue(database.stopDao().getByTrack(trackId).isEmpty())
+    val place = kit.placeQueries.observeRegisteredPlaces().first().single { it.placeId == placeId }
+    assertEquals("また来る店", place.name)
+    assertTrue(place.isWishlisted)
+  }
 
   private suspend fun insertPlace(
     source: PlaceSource,
