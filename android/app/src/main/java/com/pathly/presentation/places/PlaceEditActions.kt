@@ -14,7 +14,6 @@ import com.pathly.domain.query.WishHistoryEntry
 import com.pathly.domain.shared.UndoToken
 import com.pathly.domain.usecase.DeletePlaceUseCase
 import com.pathly.domain.usecase.PlaceEditUseCase
-import com.pathly.domain.usecase.UnrecordedVisit
 import com.pathly.presentation.common.NearbyRegisterPrompt
 import com.pathly.presentation.common.failureMessage
 import kotlinx.coroutines.CancellationException
@@ -184,10 +183,31 @@ class PlaceEditActions internal constructor(
           edits.priority,
           edits.visited,
           edits.link,
-          edits.unrecordedVisit,
+          edits.wishVisit,
+          edits.undoFulfillmentId,
         )
-        onMessage("保存しました")
-        if (result.linkRefused) PlaceSaveOutcome.LinkRefused else PlaceSaveOutcome.Saved
+        when {
+          // 選んだ立ち寄りが無くなっていた。ほかの編集は入ったが、溜めた「行った」は残して選び直してもらう（→ adr/0082）。
+          result.visitRefused -> {
+            onError(VISIT_STOP_GONE)
+            PlaceSaveOutcome.Failed
+          }
+
+          // 行きたいに戻す回が、その間にもう戻せなくなっていた（ほかで行きたいに入れ直した など → adr/0082）。
+          result.undoRefused -> {
+            onError(UNDO_FULFILLMENT_REFUSED)
+            PlaceSaveOutcome.Failed
+          }
+
+          else -> {
+            onMessage(if (result.fulfilledAgain) FULFILLED_AGAIN else "保存しました")
+            when {
+              result.linkRefused -> PlaceSaveOutcome.LinkRefused
+              result.fulfilledAgain -> PlaceSaveOutcome.FulfilledAgain
+              else -> PlaceSaveOutcome.Saved
+            }
+          }
+        }
       } catch (e: CancellationException) {
         throw e
       } catch (e: Exception) {
@@ -278,5 +298,8 @@ class PlaceEditActions internal constructor(
   private companion object {
     const val REGISTER_FAILED = "場所を登録できませんでした"
     const val SAVE_FAILED = "保存できませんでした"
+    const val FULFILLED_AGAIN = "保存しました。行きたいに入れた後の立ち寄りがあるので、「行った」になりました"
+    const val UNDO_FULFILLMENT_REFUSED = "行きたいに戻せませんでした（その間にほかで変わりました）"
+    const val VISIT_STOP_GONE = "選んだ立ち寄りが無くなっていたので、行ったにしていません。選び直してください"
   }
 }

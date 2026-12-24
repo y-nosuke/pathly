@@ -19,7 +19,6 @@ import com.pathly.domain.query.PlaceWithDistance
 import com.pathly.domain.query.SameFacilityPlace
 import com.pathly.domain.query.WishHistoryEntry
 import com.pathly.domain.shared.UndoToken
-import com.pathly.domain.usecase.UnrecordedVisit
 import com.pathly.presentation.common.CloseInfoWindowWithSheet
 import com.pathly.presentation.common.FloatingSheetState
 import com.pathly.presentation.common.MapInfoWindowState

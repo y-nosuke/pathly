@@ -11,11 +11,12 @@ import kotlin.uuid.Uuid
 
 /**
  * 行きたいの履歴。行きたいに入れて、実際に行った 1 回ぶん。入れた後に立ち寄りが記録されたときのほか、
- * 記録の無い訪問を場所の編集で「記録なしで行った」として終えたときにも足す（→ adr/0064）。
+ * 場所の編集の「行った」で、その場所の立ち寄りを選んで（→ adr/0082）、または記録なしで（→ adr/0064）終えたときにも足す。
  *
  * 行ったら wishlist の行を消してここへ移す。1 place に何行あってもよく、件数が「行きたいで行った回数」になる。
- * 立ち寄りで終わった行は、終わらせた立ち寄りを指す（[stopId]）。その立ち寄りが消えた・ほかの場所へ移った・
- * 到着が入れた日時より前になったら、行を消して行きたいに戻す（→ adr/0065）。立ち寄りをまとめたら、残る立ち寄りを指し直す。
+ * 立ち寄りで終わった行・選んだ立ち寄りで終わった行は、その立ち寄りを指す（[stopId]）。その立ち寄りが消えた・ほかの場所へ移った
+ * （立ち寄りで終わった行は、到着が入れた日時より前になったときも）ら、行を消して行きたいに戻す（→ adr/0065・adr/0082）。
+ * 立ち寄りをまとめたら、残る立ち寄りを指し直す。
  */
 @Entity(
   tableName = "wishlist_fulfillments",
@@ -54,7 +55,7 @@ data class WishlistFulfillmentEntity(
   /** どこから生まれたか（[WishFulfillmentSource] の名前）。 */
   val source: String = WishFulfillmentSource.STOP.name,
   /**
-   * 終わらせた立ち寄り（[WishFulfillmentSource.STOP] の行）。記録なしで行った行は null。
+   * 終わらせた立ち寄り（[WishFulfillmentSource.STOP]・[WishFulfillmentSource.CHOSEN_STOP] の行）。記録なしで行った行は null。
    * v27 より前に立ち寄りを消して null になった STOP の行は「終わらせた立ち寄りが消えた」（行きたいの見直しで消える）。
    */
   val stopId: Uuid? = null,

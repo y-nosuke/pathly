@@ -389,13 +389,16 @@ internal fun PlaceFormBody(
   nameField: (@Composable () -> Unit)? = null,
   // 行きたいで行ったことがあるとき、行きたいの切り替えの下に出す一文（「行きたいで 3 回行った…」）。
   wishlistHistory: String? = null,
+  // いまは行きたいでないが、行きたいで行った（保存待ちの「行った」を含む）。行きたいのボタンの旗を
+  // 一覧の行と同じ琥珀のチェック付きにする（→ adr/0036・docs/specs/places.md の「かつて行きたいだったことを見せる」）。
+  wishlistFulfilled: Boolean = false,
   // 一文を押したとき（行きたいで行った回ごとの一覧を開く → adr/0065）。null なら押せない。
   onWishlistHistoryClick: (() -> Unit)? = null,
-  // 「記録なしで行った…」を押したとき（いま行きたいの場所だけ。null なら出さない → adr/0064）。
-  onUnrecordedVisit: (() -> Unit)? = null,
-  // 溜めている「記録なしで行った」の一文と、その取り消し。
-  unrecordedVisit: String? = null,
-  onCancelUnrecordedVisit: () -> Unit = {},
+  // 「行った…」を押したとき（いま行きたいの場所だけ。null なら出さない → adr/0064・adr/0082）。
+  onWishVisit: (() -> Unit)? = null,
+  // 溜めている「行った」「行きたいに戻す」の一文と、その取り消し。
+  pendingWish: String? = null,
+  onCancelPendingWish: () -> Unit = {},
   // 行きたいの右に並べる訪問済みのボタン（[VisitedToggle]・[VisitedByStopsChip]）。
   visitedContent: (@Composable () -> Unit)? = null,
   // 見出しの下・行きたいの上に足す欄（計画から登録するときの「足す日」）。
@@ -416,8 +419,13 @@ internal fun PlaceFormBody(
         selected = wishlist,
         onClick = { onWishlistChange(!wishlist) },
         label = "行きたい",
-        icon = if (wishlist) R.drawable.ic_flag_filled else R.drawable.ic_flag,
+        icon = when {
+          wishlist -> R.drawable.ic_flag_filled
+          wishlistFulfilled -> R.drawable.ic_flag_check
+          else -> R.drawable.ic_flag
+        },
         color = PathlyTheme.statusColors.wishlist,
+        iconColor = if (!wishlist && wishlistFulfilled) PathlyTheme.statusColors.fulfilled else null,
       )
       visitedContent?.invoke()
     }
@@ -447,12 +455,12 @@ internal fun PlaceFormBody(
       }
     }
 
-    // 記録なしで行った（保存で確定）。行きたいは外れた姿で見せているので、何が起きるかをここに書く。
-    unrecordedVisit?.let {
+    // 行った・行きたいに戻す（保存で確定）。行きたいは保存した後の姿で見せているので、何が起きるかをここに書く。
+    pendingWish?.let {
       Row(
         modifier = Modifier
           .fillMaxWidth()
-          .testTag("placeUnrecordedVisitPending"),
+          .testTag("placeWishVisitPending"),
         verticalAlignment = Alignment.CenterVertically,
       ) {
         Text(
@@ -461,7 +469,7 @@ internal fun PlaceFormBody(
           color = MaterialTheme.colorScheme.primary,
           modifier = Modifier.weight(1f),
         )
-        TextButton(onClick = onCancelUnrecordedVisit) { Text("取り消す") }
+        TextButton(onClick = onCancelPendingWish) { Text("取り消す") }
       }
     }
 
@@ -469,9 +477,9 @@ internal fun PlaceFormBody(
     if (wishlist) {
       Spacer(modifier = Modifier.height(PathlySpacing.xs))
       PrioritySelector(selected = priority, onSelect = onPriorityChange)
-      // 記録を取っていないときに行った行きたいを、「行きたいで行った」として終える（→ adr/0064）。
-      onUnrecordedVisit?.let { open ->
-        TextButton(onClick = open, modifier = Modifier.testTag("placeUnrecordedVisit")) { Text("記録なしで行った…") }
+      // 行った行きたいを、その場所の立ち寄りか記録なしの日で「行きたいで行った」として終える（→ adr/0064・adr/0082）。
+      onWishVisit?.let { open ->
+        TextButton(onClick = open, modifier = Modifier.testTag("placeWishVisit")) { Text("行った…") }
       }
     }
 
@@ -582,6 +590,8 @@ private fun PlaceStatusChip(
   icon: Int,
   color: Color,
   enabled: Boolean = true,
+  // 切っているときのアイコンの色（null なら字と同じ灰色）。
+  iconColor: Color? = null,
 ) {
   val (container, content) = tintedColors(color, base = MaterialTheme.colorScheme.surface)
   FilterChip(
@@ -592,7 +602,7 @@ private fun PlaceStatusChip(
     leadingIcon = { Icon(painter = painterResource(icon), contentDescription = null, modifier = Modifier.size(FilterChipDefaults.IconSize)) },
     colors = FilterChipDefaults.filterChipColors(
       // 切っているときのアイコンは字と同じ灰色（既定の藍だと、入っているように見える）。
-      iconColor = MaterialTheme.colorScheme.onSurfaceVariant,
+      iconColor = iconColor ?: MaterialTheme.colorScheme.onSurfaceVariant,
       selectedContainerColor = container,
       selectedLabelColor = content,
       selectedLeadingIconColor = content,

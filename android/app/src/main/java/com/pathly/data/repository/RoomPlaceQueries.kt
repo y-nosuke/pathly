@@ -46,8 +46,10 @@ class RoomPlaceQueries @Inject constructor(
   override fun observeVisits(placeId: Uuid): Flow<List<PlaceVisit>> = stopDao.getVisitsForPlace(placeId).map { list ->
     list.map {
       PlaceVisit(
+        stopId = it.stopId,
         trackId = it.trackId,
         outingDate = it.trackStartTime,
+        trackName = it.trackName,
         arrivalTime = it.arrivalTime,
         departureTime = it.departureTime,
         note = it.note,
@@ -61,9 +63,12 @@ class RoomPlaceQueries @Inject constructor(
         id = it.id,
         source = WishFulfillmentSource.valueOf(it.source),
         fulfilledAt = it.fulfilledAt,
+        stopId = it.stopId,
         trackId = it.trackId,
         trackName = it.trackName,
         trackStartTime = it.trackStartTime,
+        wishedAt = it.wishedAt,
+        priority = Priority.fromValue(it.priority),
       )
     }
   }

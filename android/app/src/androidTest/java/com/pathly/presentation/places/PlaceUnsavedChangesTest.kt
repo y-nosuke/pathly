@@ -24,7 +24,6 @@ import com.pathly.domain.place.Priority
 import com.pathly.domain.query.PlaceListItem
 import com.pathly.domain.query.PlaceView
 import com.pathly.domain.settings.MapPlaceFilter
-import com.pathly.domain.usecase.UnrecordedVisit
 import com.pathly.presentation.common.MapRegisteredPlaces
 import com.pathly.testing.uuid
 import com.pathly.ui.theme.PathlyAndroidTheme

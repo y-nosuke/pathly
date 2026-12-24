@@ -8,8 +8,11 @@ import kotlin.uuid.Uuid
  * 「場所→関連経路の一覧」に使う。詳細は docs/designs/wishlist.md を参照。
  */
 data class PlaceVisitRow(
+  val stopId: Uuid,
   val trackId: Uuid,
   val trackStartTime: Date,
+  /** そのお出掛けの名前（付けていなければ null）。 */
+  val trackName: String?,
   val arrivalTime: Date,
   val departureTime: Date,
   /** その訪問（stop）のメモ。null/空=メモ無し。 */

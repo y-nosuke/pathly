@@ -26,8 +26,8 @@ data class Wish(
  * @property rowId 行の id（入れたときに振る）。
  * @property priority 行きたいだったときの優先度。
  * @property wishedAt その回に行きたいに入れた日時。
- * @property fulfilledAt 行った日時（立ち寄りの到着・記録なしで選んだ日）。記録なしで日付が分からないときは null。
- * @property stopId その回を終わらせた立ち寄り（[WishFulfillmentSource.STOP] の回）。記録なしで行った回と、立ち寄りが消えた回は null。
+ * @property fulfilledAt 行った日時（立ち寄り・選んだ立ち寄りの到着、記録なしで選んだ日）。記録なしで日付が分からないときは null。
+ * @property stopId その回を終わらせた立ち寄り（[WishFulfillmentSource.STOP]・[WishFulfillmentSource.CHOSEN_STOP] の回）。記録なしで行った回と、立ち寄りが消えた回は null。
  */
 data class WishFulfillment(
   val rowId: Uuid,
@@ -37,6 +37,12 @@ data class WishFulfillment(
   val source: WishFulfillmentSource,
   val stopId: StopId?,
 )
+
+/**
+ * いちばん後に行きたいに入れた回（行きたいは場所に 1 つきりなので、これがいちばん新しい回）。
+ * 履歴から行きたいに戻せるのはこの回だけ（→ [Place.undoFulfillment]。画面の [com.pathly.domain.query.undoableEntry] と同じ決まり）。
+ */
+fun List<WishFulfillment>.lastWished(): WishFulfillment? = maxWithOrNull(compareBy<WishFulfillment> { it.wishedAt }.thenBy { it.rowId.toString() })
 
 /**
  * 施設の紐付け（`google_places` の 1 行）。Google の place ID・施設名・住所・業種・施設の座標の組。

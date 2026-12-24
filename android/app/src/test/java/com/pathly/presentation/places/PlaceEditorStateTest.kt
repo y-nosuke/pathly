@@ -2,9 +2,11 @@ package com.pathly.presentation.places
 
 import com.pathly.domain.place.PlaceSearchResult
 import com.pathly.domain.place.Priority
+import com.pathly.domain.place.WishFulfillmentSource
 import com.pathly.domain.query.PlaceListItem
 import com.pathly.domain.query.PlaceView
-import com.pathly.domain.usecase.UnrecordedVisit
+import com.pathly.domain.query.WishHistoryEntry
+import com.pathly.domain.usecase.WishVisit
 import com.pathly.testing.uuid
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -39,7 +41,7 @@ class PlaceEditorStateTest {
   @Test
   fun `記録なしで行ったを保存すると_書いている間も戻る前も戻った後も行きたいは付かない`() {
     val wished = item(wishlistId = uuid(10), priority = Priority.HIGH)
-    state.setUnrecordedVisit(wished, UnrecordedVisit(LocalDate.of(2026, 12, 1)))
+    state.setWishVisit(wished, WishVisit.Unrecorded(LocalDate.of(2026, 12, 1)))
     assertFalse(state.wishlist(wished))
 
     state.save(wished, onSave)
@@ -61,7 +63,7 @@ class PlaceEditorStateTest {
     state.settle(fulfilled)
     assertFalse(state.wishlist(fulfilled))
     assertTrue(state.visited(fulfilled))
-    assertNull(state.unrecordedVisit(fulfilled))
+    assertNull(state.wishVisit(fulfilled))
     assertFalse(state.hasChanges(fulfilled))
   }
 
@@ -95,7 +97,7 @@ class PlaceEditorStateTest {
     val wished = item(wishlistId = uuid(10), priority = Priority.MEDIUM)
     val link = PlaceSearchResult("g-1", "珈琲みなと", null, null, 35.0, 139.0)
     state.setNote("窓際の席")
-    state.setUnrecordedVisit(wished, UnrecordedVisit(null))
+    state.setWishVisit(wished, WishVisit.Unrecorded(null))
     state.pendingLink = link
 
     state.save(wished, onSave)
@@ -103,7 +105,7 @@ class PlaceEditorStateTest {
 
     assertFalse(state.isSaving)
     assertEquals("窓際の席", state.note(wished))
-    assertNotNull(state.unrecordedVisit(wished))
+    assertNotNull(state.wishVisit(wished))
     assertEquals(link, state.pendingLink)
     assertTrue(state.hasChanges(wished))
 
@@ -172,7 +174,7 @@ class PlaceEditorStateTest {
   @Test
   fun `戻りを待つ間に編集できない項目だけが変わっても_押したときの値を見せ続ける`() {
     val wished = item(wishlistId = uuid(10), priority = Priority.HIGH)
-    state.setUnrecordedVisit(wished, UnrecordedVisit(null))
+    state.setWishVisit(wished, WishVisit.Unrecorded(null))
     state.save(wished, onSave)
     finishSave(PlaceSaveOutcome.Saved)
     state.settle(wished)
@@ -207,6 +209,25 @@ class PlaceEditorStateTest {
 
     assertTrue(state.awaitingLinkResult)
     assertNull(state.pendingLink)
+  }
+
+  @Test
+  fun `行きたいに戻すのを保存して改めて行ったになったら_行きたいの姿を見せ続けない`() {
+    val fulfilled = item()
+    state.setUndoFulfillment(
+      fulfilled,
+      WishHistoryEntry(uuid(20), WishFulfillmentSource.UNRECORDED, null, null, null, null, wishedAt = Date(0), priority = Priority.HIGH),
+    )
+    assertTrue(state.wishlist(fulfilled))
+
+    state.save(fulfilled, onSave)
+    finishSave(PlaceSaveOutcome.FulfilledAgain)
+    // 場所の値は前と同じ（行きたいでない）ままなので、変わるのを待たない。
+    state.settle(fulfilled)
+
+    assertFalse(state.wishlist(fulfilled))
+    assertNull(state.undoFulfillment(fulfilled))
+    assertFalse(state.hasChanges(fulfilled))
   }
 
   private fun item(

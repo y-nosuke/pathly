@@ -11,6 +11,7 @@ import com.pathly.domain.place.PlaceStops
 import com.pathly.domain.place.Priority
 import com.pathly.domain.place.StopFact
 import com.pathly.domain.place.Wish
+import com.pathly.domain.place.WishFulfillment
 import com.pathly.domain.place.WishFulfillmentSource
 import com.pathly.domain.place.testPlace
 import com.pathly.domain.place.testPlaceAllocation
@@ -457,11 +458,11 @@ class PlaceEditUseCaseTest {
 
   @Test
   fun `編集_記録なしで行ったは選んだ日のその日の始まりで行きたいを終える`() = runTest {
-    // → docs/specs/places.md の「記録の無い訪問で終える」・adr/0064
+    // → docs/specs/places.md の「行ったで終える」・adr/0064
     val day = LocalDate.of(2019, 5, 3)
     val item = given(wishlistId = uuid(9), priority = Priority.LOW)
 
-    useCase.saveEdits(item, name = "元の名前", note = "", wishlist = false, priority = Priority.LOW, visited = true, unrecordedVisit = UnrecordedVisit(day))
+    useCase.saveEdits(item, name = "元の名前", note = "", wishlist = false, priority = Priority.LOW, visited = true, wishVisit = WishVisit.Unrecorded(day))
 
     val place = places[uuid(1)]!!
     assertNull(place.wish)
@@ -479,7 +480,7 @@ class PlaceEditUseCaseTest {
     val item = given(wishlistId = uuid(9), priority = Priority.LOW)
     places.put(testPlace(uuid(1), name = "元の名前"))
 
-    useCase.saveEdits(item, name = "元の名前", note = "", wishlist = false, priority = Priority.LOW, visited = true, unrecordedVisit = UnrecordedVisit(null))
+    useCase.saveEdits(item, name = "元の名前", note = "", wishlist = false, priority = Priority.LOW, visited = true, wishVisit = WishVisit.Unrecorded(null))
 
     assertTrue(places[uuid(1)]!!.fulfillments.isEmpty())
     assertEquals(now, places[uuid(1)]?.visitedMarkedAt)
@@ -489,7 +490,7 @@ class PlaceEditUseCaseTest {
   fun `編集_記録なしで行ったの日付が分からなければ日付なしで終え直した優先度で残す`() = runTest {
     val item = given(wishlistId = uuid(9), priority = Priority.LOW)
 
-    useCase.saveEdits(item, name = "元の名前", note = "", wishlist = false, priority = Priority.HIGH, visited = true, unrecordedVisit = UnrecordedVisit(null))
+    useCase.saveEdits(item, name = "元の名前", note = "", wishlist = false, priority = Priority.HIGH, visited = true, wishVisit = WishVisit.Unrecorded(null))
 
     val fulfillment = places[uuid(1)]!!.fulfillments.single()
     assertNull(fulfillment.fulfilledAt)
@@ -497,10 +498,53 @@ class PlaceEditUseCaseTest {
   }
 
   @Test
+  fun `編集_立ち寄りを選んで行ったはその立ち寄りの到着で終え印は付けない`() = runTest {
+    // → docs/specs/places.md の「行ったで終える」・adr/0082。立ち寄り uuid(1)・uuid(2) は入れる前（2026/1/1）。
+    val item = given(wishlistId = uuid(9), priority = Priority.LOW, visitCount = 2)
+
+    val result = useCase.saveEdits(item, name = "元の名前", note = "", wishlist = false, priority = Priority.HIGH, visited = true, wishVisit = WishVisit.AtStop(uuid(2)))
+    assertFalse(result.visitRefused)
+
+    val place = places[uuid(1)]!!
+    assertNull(place.wish)
+    val fulfillment = place.fulfillments.single()
+    assertEquals(WishFulfillmentSource.CHOSEN_STOP, fulfillment.source)
+    assertEquals(StopId(uuid(2)), fulfillment.stopId)
+    assertEquals(Instant.parse("2026-01-01T00:00:00Z"), fulfillment.fulfilledAt)
+    assertEquals(Priority.HIGH, fulfillment.priority)
+    // 立ち寄りのある場所なので、手動の印は付けない。
+    assertNull(place.visitedMarkedAt)
+  }
+
+  @Test
+  fun `編集_選んだ立ち寄りが保存の前に無くなっていたら行きたいのまま`() = runTest {
+    val item = given(wishlistId = uuid(9), priority = Priority.LOW, visitCount = 1)
+
+    val result = useCase.saveEdits(item, name = "元の名前", note = "", wishlist = false, priority = Priority.LOW, visited = true, wishVisit = WishVisit.AtStop(uuid(7)))
+
+    val place = places[uuid(1)]!!
+    assertTrue(place.fulfillments.isEmpty())
+    assertEquals(uuid(9), place.wish?.rowId)
+    // 終えられなかったことを返す（画面は知らせて、溜めた「行った」を残す）。
+    assertTrue(result.visitRefused)
+  }
+
+  @Test
+  fun `編集_選んだ立ち寄りが無くなり立ち寄りの無い場所になっていても_訪問済みの印は付けない`() = runTest {
+    val item = given(wishlistId = uuid(9), priority = Priority.LOW)
+
+    val result = useCase.saveEdits(item, name = "新しい名前", note = "", wishlist = false, priority = Priority.LOW, visited = true, wishVisit = WishVisit.AtStop(uuid(7)))
+
+    assertTrue(result.visitRefused)
+    assertNull(places[uuid(1)]?.visitedMarkedAt)
+    assertEquals("新しい名前", places[uuid(1)]?.name?.value)
+  }
+
+  @Test
   fun `編集_いま行きたいでなければ記録なしで行ったは何もしない`() = runTest {
     val item = given()
 
-    useCase.saveEdits(item, name = "元の名前", note = "", wishlist = false, priority = Priority.MEDIUM, visited = false, unrecordedVisit = UnrecordedVisit(null))
+    useCase.saveEdits(item, name = "元の名前", note = "", wishlist = false, priority = Priority.MEDIUM, visited = false, wishVisit = WishVisit.Unrecorded(null))
 
     assertTrue(places[uuid(1)]!!.fulfillments.isEmpty())
   }
@@ -676,6 +720,58 @@ class PlaceEditUseCaseTest {
   fun `行きたい切替_場所が無ければ何もしない`() = runTest {
     assertNull(useCase.toggleWishlist(uuid(1)))
     assertNull(places[uuid(1)])
+  }
+
+  // ---- 履歴から行きたいに戻す（→ adr/0082） ----
+
+  private suspend fun saveUndo(round: WishFulfillment, priority: Priority): PlaceEditUseCase.SaveResult {
+    places.put(testPlace(uuid(1), name = "元の名前", fulfillments = listOf(round)))
+    return useCase.saveEdits(item(), "元の名前", "", wishlist = true, priority = priority, visited = false, undoFulfillmentId = round.rowId)
+  }
+
+  @Test
+  fun `行きたいに戻すを保存_記録なしで行った最後の回を消しその回の優先度と入れた日時で行きたいに戻す`() = runTest {
+    val result = saveUndo(WishFulfillment(uuid(20), Priority.HIGH, wishedAt, null, WishFulfillmentSource.UNRECORDED, null), Priority.HIGH)
+
+    assertFalse(result.undoRefused)
+    val saved = places[uuid(1)]!!
+    assertTrue(saved.fulfillments.isEmpty())
+    assertEquals(Priority.HIGH, saved.wish?.priority)
+    assertEquals(wishedAt, saved.wish?.wishedAt)
+  }
+
+  @Test
+  fun `行きたいに戻すを保存_優先度を直していれば戻した行きたいに入れる`() = runTest {
+    saveUndo(WishFulfillment(uuid(20), Priority.HIGH, wishedAt, null, WishFulfillmentSource.UNRECORDED, null), Priority.LOW)
+
+    assertEquals(Priority.LOW, places[uuid(1)]?.wish?.priority)
+  }
+
+  @Test
+  fun `行きたいに戻すを保存_戻せない回なら戻さず知らせ_新しく行きたいにも入れない`() = runTest {
+    val round = WishFulfillment(uuid(20), Priority.HIGH, wishedAt, now, WishFulfillmentSource.STOP, StopId(uuid(10)))
+
+    val result = saveUndo(round, Priority.HIGH)
+
+    assertTrue(result.undoRefused)
+    assertNull(places[uuid(1)]?.wish)
+    assertEquals(listOf(round), places[uuid(1)]?.fulfillments)
+  }
+
+  @Test
+  fun `行きたいに戻すを保存_入れた後の立ち寄りがもうあれば_その立ち寄りで改めて行ったになる`() = runTest {
+    val arrival = wishedAt.plusSeconds(86_400)
+    stops.stops[PlaceId(uuid(1))] = PlaceStops(listOf(StopFact(StopId(uuid(10)), arrival)))
+
+    val result = saveUndo(WishFulfillment(uuid(20), Priority.HIGH, wishedAt, null, WishFulfillmentSource.UNRECORDED, null), Priority.HIGH)
+
+    assertTrue(result.fulfilledAgain)
+    val saved = places[uuid(1)]!!
+    assertNull(saved.wish)
+    val round = saved.fulfillments.single()
+    assertEquals(WishFulfillmentSource.STOP, round.source)
+    assertEquals(StopId(uuid(10)), round.stopId)
+    assertEquals(arrival, round.fulfilledAt)
   }
 
   // ---- 別のまま残す（→ adr/0037） ----

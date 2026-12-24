@@ -10,6 +10,7 @@ import com.pathly.domain.shared.VisitDate
 import com.pathly.domain.shared.newUuid
 import java.time.Instant
 import java.time.ZoneId
+import kotlin.uuid.Uuid
 
 /**
  * 場所の集約（→ adr/0068・docs/designs/domain-model.md の「場所」）。名前・メモ・アンカー座標・由来・地域・施設の紐付けと解決の状態、
@@ -175,9 +176,57 @@ class Place(
   }
 
   /**
+   * その場所の立ち寄りを選んで行った（→ adr/0082）。いまの行きたいを「行った」として終え、選んだ立ち寄りを指す回を履歴に残す。
+   * 行った日時はその到着。入れる前の立ち寄りでもよい（入れる前に行った回を結び付けるため）。
+   *
+   * @param priority 履歴に残す優先度（編集で直していればその値）。
+   * @param stopId 選んだ立ち寄り。
+   * @return 終えたら true。行きたいでない・その場所の立ち寄りでない（消えた・付け替わった）・ほかの回がもう指している、
+   *   のどれかなら false で、何もしない。
+   */
+  fun fulfillAtChosenStop(priority: Priority, stopId: StopId, stops: PlaceStops): Boolean {
+    val current = wish ?: return false
+    val stop = stops.stops.firstOrNull { it.stopId == stopId } ?: return false
+    // 同じ訪問を 2 回の「行きたいで行った」に数えない。
+    if (fulfillments.any { it.stopId == stopId }) return false
+    fulfillments = fulfillments + WishFulfillment(
+      rowId = newUuid(),
+      priority = priority,
+      wishedAt = current.wishedAt,
+      fulfilledAt = stop.arrival,
+      source = WishFulfillmentSource.CHOSEN_STOP,
+      stopId = stopId,
+    )
+    wish = null
+    // 立ち寄りのある場所なので、手動の訪問済みの印は触らない（立ち寄りそれ自体で訪問済み → adr/0020）。
+    record(WishFulfilled(id))
+    return true
+  }
+
+  /**
+   * 手で終えた最後の回を取り消し、行きたいに戻す（履歴の「行きたいに戻す」→ adr/0082）。
+   * 間違えて「行った」を保存したときに直すため。その回を履歴から消し、その回の優先度・入れた日時で行きたいに戻す。
+   * 訪問済みの印は触らない（行きたいとは別の軸 → adr/0020。行ったこと自体が誤りなら、訪問済みのボタンで外す）。
+   *
+   * @param rowId 戻す回（画面で見ていた回）。
+   * @return 戻したら true。いま行きたい・[rowId] が最後の回でない・手で終えた回でない、のどれかなら false で、何もしない。
+   */
+  fun undoFulfillment(rowId: Uuid, now: Instant): Boolean {
+    if (wish != null) return false
+    val last = fulfillments.lastWished() ?: return false
+    if (last.rowId != rowId || !last.source.byHand) return false
+    fulfillments = fulfillments - last
+    wish = Wish(rowId = newUuid(), priority = last.priority, wishedAt = last.wishedAt, updatedAt = now)
+    record(WishRestored(id))
+    return true
+  }
+
+  /**
    * 行きたいと履歴を、その場所の立ち寄りの事実に合わせる（立ち寄りが変わった後に、ポリシーから呼ぶ）。
    *
-   * 1. 終わらせた立ち寄りを失った回（指す立ち寄りが無い・到着が入れた日時より前になった）を履歴から消す（→ adr/0065）。
+   * 1. 終わらせた立ち寄りを失った回（指す立ち寄りが無い・到着が入れた日時より前になった。選んで結び付けた回は、到着を比べない）を
+   *    履歴から消す（→ adr/0065・adr/0082）。まとめて 2 つ以上の回が同じ立ち寄りを指すことになったら、失っていない回のうち
+   *    最初に入れた回だけを残し、後の回は失ったことにする（同じ訪問を 2 回に数えない）。
    *    そのうち、後に入れた回が無い回を行きたいに戻す（入れた日時・優先度はその回のもの）。もう行きたいなら戻さない。
    * 2. 行きたいに入れた後の立ち寄りがあれば、その中で最初の到着で「行った」として終え、履歴に 1 回残す（→ adr/0036）。
    *    1 で戻した行きたいも、ほかに入れた後の立ち寄りがあれば、ここで改めて終わる。
@@ -188,7 +237,9 @@ class Place(
    */
   fun reconcileWithStops(stops: PlaceStops, now: Instant): Boolean {
     var changed = false
-    val lost = fulfillments.filter { it.isLostAmong(stops) }
+    val (gone, standing) = fulfillments.partition { it.isLostAmong(stops) }
+    val duplicated = standing.filter { it.stopId != null }.groupBy { it.stopId }.values.flatMap { rounds -> rounds - rounds.minBy { it.wishedAt } }
+    val lost = gone + duplicated
     if (lost.isNotEmpty()) {
       // 後の回がある回は戻さない（戻すと、後の回と同じ立ち寄りで二重に数える）。後の回は、消える回も含めて見る。
       val restorable = lost.filter { f -> fulfillments.none { it.wishedAt.isAfter(f.wishedAt) } }.firstOrNull()
@@ -225,6 +276,7 @@ class Place(
    * 立ち寄りをまとめたとき、吸い込まれる立ち寄り（[absorbed]）で終わった回を、残る立ち寄り（[survivor]）で終わったことにする
    * （訪問は残るので、履歴も残す → adr/0065）。立ち寄りが変わった後の見直し（[reconcileWithStops]）より先に呼ぶ。
    * 見直しに任せると、後の回がある回は「戻せない回」として履歴から消えてしまう。
+   * 指し直した結果、2 つ以上の回が残る立ち寄りを指すなら、どの回を残すかは見直しで決める（まとめた後の到着で、失っていない回から選ぶ）。
    *
    * @return 指し直した回があれば true（保存が要る）。
    */
@@ -234,9 +286,16 @@ class Place(
     return true
   }
 
-  /** 立ち寄りで終わった回で、終わらせた立ち寄りがもう無い（消えた・ほかの場所へ移った・到着が入れた日時より前になった）。 */
-  private fun WishFulfillment.isLostAmong(stops: PlaceStops): Boolean = source == WishFulfillmentSource.STOP &&
-    stops.stops.none { it.stopId == stopId && !it.arrival.isBefore(wishedAt) }
+  /**
+   * 立ち寄りを指す回で、終わらせた立ち寄りを失った。入れた後の立ち寄りで終わった回（[WishFulfillmentSource.STOP]）は、
+   * 消えた・ほかの場所へ移った・到着が入れた日時より前になった。選んで結び付けた回（[WishFulfillmentSource.CHOSEN_STOP]）は、
+   * 消えた・ほかの場所へ移った（入れる前の立ち寄りを選ぶので、到着は入れた日時と比べない → adr/0082）。
+   */
+  private fun WishFulfillment.isLostAmong(stops: PlaceStops): Boolean = when (source) {
+    WishFulfillmentSource.STOP -> stops.stops.none { it.stopId == stopId && !it.arrival.isBefore(wishedAt) }
+    WishFulfillmentSource.CHOSEN_STOP -> stops.stops.none { it.stopId == stopId }
+    WishFulfillmentSource.UNRECORDED -> false
+  }
 
   // ---- 訪問済み ----
 
