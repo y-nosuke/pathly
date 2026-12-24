@@ -1,6 +1,8 @@
 package com.pathly.presentation.history
 
 import com.pathly.domain.query.SameFacilityPending
+import com.pathly.domain.query.StopView
+import com.pathly.domain.query.WishlistFlag
 import com.pathly.domain.usecase.StopCandidate
 import java.util.Date
 import kotlin.uuid.Uuid
@@ -11,12 +13,12 @@ import kotlin.uuid.Uuid
 
 /** 立ち寄りの操作（一覧の行・まとめて選んだときの操作・期間の編集）。 */
 data class TrackStopActions(
-  /** 場所の名前を変える（その場所の全ての訪問に効く）。 */
-  val onEditPlaceName: (placeId: Uuid, name: String) -> Unit = { _, _ -> },
+  /** 行の立ち寄りの場所の名前を変える（その場所の全ての訪問に効く）。 */
+  val onEditPlaceName: (stop: StopView, name: String) -> Unit = { _, _ -> },
   /** この訪問のメモ（空なら消す）。 */
   val onEditNote: (stopId: Uuid, note: String?) -> Unit = { _, _ -> },
   /** 行の旗で、その場所の「行きたい」をワンタップで付け外しする（#92）。 */
-  val onToggleWishlist: (placeId: Uuid) -> Unit = {},
+  val onToggleWishlist: (stop: StopView) -> Unit = {},
   /** 滞在期間の手直し。GPS 点・補正後の点は触らない。 */
   val onUpdateDuration: (stopId: Uuid, arrival: Date, departure: Date) -> Unit = { _, _, _ -> },
   val onDelete: (stopIds: List<Uuid>) -> Unit = {},
@@ -53,3 +55,26 @@ data class SameFacilityReview(
   val onDismiss: () -> Unit = {},
   val onMerge: (SameFacilityPending) -> Unit = {},
 )
+
+/**
+ * 経路への編集の下書き（→ adr/0081）。名前・お気に入り・立ち寄りの編集（行の場所の名前・行きたいを含む）は溜めておき、シートの下端の［保存］で 1 回の書き込みで入れる。
+ * 下端の操作の行には、一つ戻す・進める（↶ ↷）と［保存］を並べる（計画の詳細と同じ形）。
+ *
+ * @property hasChanges 保存済みの姿と違うか（［保存］を押せるか・戻るときに聞くか）。
+ * @property wishlistFlags 保存済みと違う行きたいの旗（場所の id ごと。足したばかりの仮の場所を含む）。
+ * @property onSave 保存する。書き終えたら、書けたかを添えて onDone を呼ぶ。
+ */
+data class TrackEditUi(
+  val hasChanges: Boolean = false,
+  val isSaving: Boolean = false,
+  val canUndo: Boolean = false,
+  val canRedo: Boolean = false,
+  val wishlistFlags: Map<Uuid, WishlistFlag> = emptyMap(),
+  val onSave: (onDone: (saved: Boolean) -> Unit) -> Unit = { it(true) },
+  val onUndo: () -> Unit = {},
+  val onRedo: () -> Unit = {},
+  val onDiscard: () -> Unit = {},
+) {
+  /** 下端の操作の行を出すか（押せるものがあるときだけ。書いている間も出したまま「保存中…」）。 */
+  val showsActions: Boolean get() = hasChanges || canUndo || canRedo || isSaving
+}

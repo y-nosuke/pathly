@@ -34,6 +34,7 @@ import kotlin.uuid.Uuid
 /**
  * 経路の立ち寄りを直す（経路詳細と記録画面のシートで共有する）。名前・メモ・行きたい・滞在時間・削除と取り消し・
  * まとめる・場所を取得と、場所を取得したときの同じ施設の確認待ち（→ adr/0037）。
+ * 経路詳細は、確定した立ち寄りの行の操作を下書きに溜める形に差し替え、ここからは立ち寄り中の行の操作と「場所を取得」だけを使う（→ adr/0081）。
  *
  * 画面ごとに違うところは持ち主の ViewModel から受ける:
  * - [trackId]: 対象の経路（開いている経路・記録中の経路）。null の間は何もしない。
@@ -83,9 +84,9 @@ class StopEditActions internal constructor(
 
   /** 立ち寄りの行・まとめて選んだときの操作（画面に渡すまとまり。作り直さないよう 1 つだけ持つ）。 */
   val actions = TrackStopActions(
-    onEditPlaceName = ::updatePlaceName,
+    onEditPlaceName = { stop, name -> updatePlaceName(stop.place.id, name) },
     onEditNote = ::updateStopNote,
-    onToggleWishlist = ::toggleWishlist,
+    onToggleWishlist = { stop -> toggleWishlist(stop.place.id) },
     onUpdateDuration = ::updateStopDuration,
     onDelete = ::deleteStops,
     onMerge = ::mergeStops,

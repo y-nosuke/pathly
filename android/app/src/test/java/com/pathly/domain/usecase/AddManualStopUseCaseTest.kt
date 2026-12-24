@@ -2,7 +2,9 @@ package com.pathly.domain.usecase
 
 import com.pathly.domain.place.AllocatedPlace
 import com.pathly.domain.place.FacilityLink
+import com.pathly.domain.place.FakePlaceRepository
 import com.pathly.domain.place.PlaceAllocation
+import com.pathly.domain.place.testPlace
 import com.pathly.domain.query.PlaceQueries
 import com.pathly.domain.query.RegisteredPlace
 import com.pathly.domain.shared.Coordinate
@@ -41,10 +43,14 @@ class AddManualStopUseCaseTest {
 
   /** 経路 1 を置いた経路の集約。足した立ち寄りには id 100 から振られる。 */
   private val tracks = FakeTrackRepository().apply { put(testTrack(id = uuid(1), recording = true)) }
+
+  // 紐付ける既存の場所。
+  private val places = FakePlaceRepository().apply { put(testPlace(uuid(9))) }
   private val useCase = AddManualStopUseCase(
     placeQueries,
     testUnitOfWork(),
     tracks,
+    places,
     allocation,
     Clock.fixed(Instant.parse("2026-05-01T00:00:00Z"), ZoneOffset.UTC),
   )

@@ -52,6 +52,8 @@ fun StopDurationSheet(
   sheetState: FloatingSheetState = rememberFloatingSheetState(peekFraction = 0.5f),
   // 立ち寄り中（まだ保存していない）の到着だけを直す。出発は末尾（いま）に固定する。
   arrivalOnly: Boolean = false,
+  // 画面の［保存］まで待つなら「決める」、このシートで入るなら「保存」（経路詳細の確定した立ち寄りは前者 → adr/0081）。
+  confirmLabel: String = "保存",
 ) {
   val lastIdx = (points.size - 1).coerceAtLeast(0)
   // 保存済みの時刻を、いちばん近い軌跡点に対応づけて始める。
@@ -78,7 +80,7 @@ fun StopDurationSheet(
           onClick = { onConfirm(arrivalIdx, departureIdx) },
           // 到着＝出発（滞在0分）は押し間違いでしか作れないので保存させない。
           enabled = departureIdx > arrivalIdx,
-        ) { Text("保存") }
+        ) { Text(confirmLabel) }
       },
     ) {
       StopRangeEditor(

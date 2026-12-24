@@ -1,16 +1,16 @@
 package com.pathly.domain.usecase
 
-import com.pathly.domain.place.FacilityLink
 import com.pathly.domain.place.PlaceAllocation
+import com.pathly.domain.place.PlaceRepository
 import com.pathly.domain.query.PlaceQueries
 import com.pathly.domain.query.RegisteredPlace
 import com.pathly.domain.shared.Coordinate
 import com.pathly.domain.shared.PlaceId
 import com.pathly.domain.shared.PlaceName
 import com.pathly.domain.shared.StayPeriod
+import com.pathly.domain.shared.StopId
 import com.pathly.domain.shared.TrackId
 import com.pathly.domain.shared.UnitOfWork
-import com.pathly.domain.shared.UnitOfWorkScope
 import com.pathly.domain.track.TrackRepository
 import com.pathly.util.Logger
 import java.time.Clock
@@ -26,14 +26,16 @@ import kotlin.uuid.Uuid
  * Composable にそれぞれ書かれていた（保留内容を持つ private data class も別々に定義されていた）。
  * 場所登録側（[PlaceEditUseCase.registerWithNearbyCheck]）と同じ形でここに集約する。
  *
- * 足すのは Unit of Work の中で、場所を決める（[PlaceAllocation]）→ 経路の集約に立ち寄りを足して保存する。行きたいの見直しは、集約が出す
- * `StopsChanged` を受けたポリシーが行う。
+ * 聞くか（[findHiddenNearby]）と足す（[add]）は分けてある。経路詳細は聞いたあと足さずに溜め、［保存］でまとめて足すため
+ * （→ [TrackEdit]）。足すのは Unit of Work の中で、場所を決める（[AllocatingTrackEditPlaces]）→ 経路の集約に立ち寄りを足して保存する。
+ * 行きたいの見直しは、集約が出す `StopsChanged` を受けたポリシーが行う。
  */
 @Singleton
 class AddManualStopUseCase @Inject constructor(
   private val placeQueries: PlaceQueries,
   private val unitOfWork: UnitOfWork,
   private val tracks: TrackRepository,
+  private val places: PlaceRepository,
   private val allocation: PlaceAllocation,
   private val clock: Clock,
 ) {
@@ -53,17 +55,25 @@ class AddManualStopUseCase @Inject constructor(
   }
 
   /**
-   * 立ち寄りを追加する。近接確認の要否まで含めて判断する。
+   * 地点に立ち寄りを足す前に聞く、近くの見えていない場所（[addWithNearbyCheck] の判断）。聞かなくてよければ null。
    *
    * - POI（[googlePlaceId] あり）は施設の同一性で同定するので確認しない
    * - 近くの既存のうち、地図に見えているもの（[isShownOnMap] が true）は、ユーザーがその目で見たうえで
    *   地点を指しているので確認しない
-   * - 見えていないもの（表示 OFF、または地図の絞り込みで隠れている）が近くにあれば、最寄りのそれを
-   *   [AddResult.NearbyFound] で返して判断を委ねる（同じ場所の重複登録を防ぐ）
+   * - 見えていないもの（表示 OFF、または地図の絞り込みで隠れている）が近くにあれば、最寄りのそれを返して判断を委ねる
+   *   （同じ場所の重複登録を防ぐ）
+   */
+  suspend fun findHiddenNearby(latitude: Double, longitude: Double, googlePlaceId: String?, isShownOnMap: (RegisteredPlace) -> Boolean): RegisteredPlace? {
+    if (googlePlaceId != null) return null
+    return placeQueries.loadNearbyPlaces(latitude, longitude).firstOrNull { !isShownOnMap(it) }
+  }
+
+  /**
+   * 立ち寄りを追加する。近接確認の要否まで含めて判断する（[findHiddenNearby]）。
    *
    * 確認を通ったあと、[pointedOnMap]（地図の空き地点を指した）なら**必ず新しい場所を作る**（場所の登録
    * [PlaceEditUseCase.registerWithNearbyCheck] と同じ。見えている場所の近くの別の地点を指したとみなす）。
-   * 既存の場所にしたいときはそのマーカーを押す（[addForExistingPlace]）。「今ここ」（現在地）は GPS の誤差があるので、
+   * 既存の場所にしたいときはそのマーカーを押す（[addForExistingPlace]）。そうでなければ（名前で検索した施設など）、
    * これまでどおり 30m 以内の既存の場所に寄せる（自動検出の立ち寄りと同じ）。
    */
   suspend fun addWithNearbyCheck(
@@ -78,22 +88,9 @@ class AddManualStopUseCase @Inject constructor(
     googleName: String? = null,
     pointedOnMap: Boolean = false,
   ): AddResult {
-    if (googlePlaceId == null) {
-      placeQueries.loadNearbyPlaces(latitude, longitude)
-        .firstOrNull { !isShownOnMap(it) }
-        ?.let { return AddResult.NearbyFound(it) }
-    }
-    val stopId = addStop(trackId, arrivalTime, departureTime) {
-      // 施設（googlePlaceId あり）は施設の同一性で寄せるので、新規にはしない。
-      placeForManualStop(
-        latitude,
-        longitude,
-        name,
-        googlePlaceId?.let { FacilityLink(googlePlaceId = it, name = googleName) },
-        newPlace = pointedOnMap && googlePlaceId == null,
-      )
-    }
-    return AddResult.Added(stopId)
+    findHiddenNearby(latitude, longitude, googlePlaceId, isShownOnMap)?.let { return AddResult.NearbyFound(it) }
+    val place = NewStopPlace.manual(latitude, longitude, name, googlePlaceId, googleName, pointedOnMap)
+    return AddResult.Added(add(trackId, newStop(arrivalTime, departureTime, place)))
   }
 
   /** 近接確認で「新規で追加」を選んだとき。座標同定せず必ず新しい場所を作る。 */
@@ -104,11 +101,10 @@ class AddManualStopUseCase @Inject constructor(
     arrivalTime: Date,
     departureTime: Date,
     name: String?,
-  ): AddResult.Added = AddResult.Added(
-    addStop(trackId, arrivalTime, departureTime) {
-      placeForManualStop(latitude, longitude, name, facility = null, newPlace = true)
-    },
-  )
+  ): AddResult.Added {
+    val place = NewStopPlace.Pointed(Coordinate(latitude, longitude), PlaceName.of(name), facility = null, newPlace = true)
+    return AddResult.Added(add(trackId, newStop(arrivalTime, departureTime, place)))
+  }
 
   /**
    * 既存の場所にこの訪問を紐付ける（新しい場所は作らない）。
@@ -119,38 +115,22 @@ class AddManualStopUseCase @Inject constructor(
     placeId: Uuid,
     arrivalTime: Date,
     departureTime: Date,
-  ): AddResult.Added = AddResult.Added(addStop(trackId, arrivalTime, departureTime) { PlaceId(placeId) })
+  ): AddResult.Added = AddResult.Added(add(trackId, newStop(arrivalTime, departureTime, NewStopPlace.Existing(PlaceId(placeId)))))
 
   /**
-   * 手で足す立ち寄りの場所（自分で選んだ場所 → [PlaceAllocation.forUser]）。名前・施設を付け、解決の記録も付けて、
-   * 以後の自動の名前の解決（記録中のライブ検出）で近くの別の施設名に上書きされないようにする（名前なしで足したときも未命名のまま保つ）。
+   * Unit of Work の中で場所を決め、経路に立ち寄り [stop] を足して保存し、足した立ち寄りの id を返す。
+   * 経路が無ければ例外（画面が持つ経路が消えた）。
    */
-  private suspend fun UnitOfWorkScope.placeForManualStop(latitude: Double, longitude: Double, name: String?, facility: FacilityLink?, newPlace: Boolean): PlaceId = allocation.forUser(
-    this,
-    anchor = Coordinate(latitude, longitude),
-    facility = facility,
-    name = PlaceName.of(name),
-    newPlace = newPlace,
-    markResolved = true,
-  ).placeId
-
-  /**
-   * Unit of Work の中で場所を決め（[placeOf]）、経路に立ち寄りを足して保存し、足した立ち寄りの id を返す。
-   * 到着が出発より後なら作れない（[StayPeriod]）。経路が無ければ例外（画面が持つ経路が消えた）。
-   */
-  private suspend fun addStop(trackId: Uuid, arrivalTime: Date, departureTime: Date, placeOf: suspend UnitOfWorkScope.() -> PlaceId): Uuid {
-    val period = StayPeriod.of(arrivalTime, departureTime)
-    val id = TrackId(trackId)
-    return unitOfWork.run {
-      val track = checkNotNull(load(tracks, id)) { "経路 $trackId が無い" }
-      val before = track.stops.mapNotNull { it.id }.toSet()
-      val placeId = placeOf()
-      track.addStop(placeId, period, note = null, clock.instant())
-      save(tracks, track)
-      // 足した立ち寄りの id は保存で決まるので、読み直して新しい 1 件を取る。
-      val stopId = checkNotNull(load(tracks, id)).stops.mapNotNull { it.id }.single { it !in before }
-      logger.i("Added manual stop ${stopId.value} (place ${placeId.value}) for track $trackId")
-      stopId.value
-    }
+  suspend fun add(trackId: Uuid, stop: NewStop): Uuid = unitOfWork.run {
+    val track = checkNotNull(load(tracks, TrackId(trackId))) { "経路 $trackId が無い" }
+    TrackEdit.AddStops(listOf(stop)).applyTo(track, clock.instant(), AllocatingTrackEditPlaces(this, allocation, places))
+    // 選んだ登録済みの場所が、選んでいる間に消された（まとめられた）ときは足さずに失敗にする。
+    val added = checkNotNull(track.stops.firstOrNull { it.id == stop.id }) { "立ち寄り ${stop.id.value} の場所が無い" }
+    save(tracks, track)
+    logger.i("Added manual stop ${stop.id.value} (place ${added.placeId.value}) for track $trackId")
+    stop.id.value
   }
+
+  /** 到着が出発より後なら作れない（[StayPeriod]）。 */
+  private fun newStop(arrivalTime: Date, departureTime: Date, place: NewStopPlace): NewStop = NewStop(StopId.new(), StayPeriod.of(arrivalTime, departureTime), place)
 }

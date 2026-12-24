@@ -48,6 +48,7 @@ import com.pathly.presentation.history.TrackDeletionSnackbarEffect
 import com.pathly.presentation.history.TrackDeletionViewModel
 import com.pathly.presentation.history.TrackDetailScreen
 import com.pathly.presentation.history.TrackDetailViewModel
+import com.pathly.presentation.history.TrackEditUi
 import com.pathly.presentation.history.TrackStopActions
 import com.pathly.presentation.places.AddPlaceRoute
 import com.pathly.presentation.places.PlaceDetailRoute
@@ -390,7 +391,9 @@ private fun TrackDetailRoute(
     return
   }
 
-  val stops by viewModel.stops.collectAsStateWithLifecycle()
+  // 画面に出すのは、保存済みの経路と立ち寄りに下書きを当てた姿（→ adr/0081）。
+  val preview by viewModel.preview.collectAsStateWithLifecycle()
+  val draft by viewModel.draft.collectAsStateWithLifecycle()
   val currentStop by viewModel.currentStop.collectAsStateWithLifecycle()
   val addStopHereTarget by viewModel.addStopHereTarget.collectAsStateWithLifecycle()
   val unresolvedCount by viewModel.stopEdit.unresolvedCount.collectAsStateWithLifecycle()
@@ -403,9 +406,9 @@ private fun TrackDetailRoute(
   val sameFacilityDialogOpen by viewModel.stopEdit.sameFacilityDialogOpen.collectAsStateWithLifecycle()
 
   TrackDetailScreen(
-    track = track,
+    track = preview?.applyTo(track) ?: track,
     onBackClick = onBack,
-    stops = stops,
+    stops = preview?.stops.orEmpty(),
     currentStop = currentStop,
     addStopHereTarget = addStopHereTarget,
     unresolvedCount = unresolvedCount,
@@ -414,18 +417,29 @@ private fun TrackDetailRoute(
     onRenameTrack = viewModel::renameTrack,
     onToggleFavorite = viewModel::toggleFavorite,
     onDeleteTrack = {
-      // 消すのは「取り消す」を待ってから（スナックバーはアプリ全体の器が出す）。消す経路の画面は戻る。
+      // 消すのは「取り消す」を待ってから（スナックバーはアプリ全体の器が出す）。消す経路の画面は戻る（下書きは聞かずに捨てる）。
       viewModel.requestDeleteTrack()
       onBack()
     },
-    stopActions = viewModel.stopEdit.actions,
+    edit = TrackEditUi(
+      hasChanges = preview?.hasChanges == true,
+      isSaving = draft.isSaving,
+      canUndo = draft.canUndo,
+      canRedo = draft.canRedo,
+      wishlistFlags = preview?.wishlistFlags.orEmpty(),
+      onSave = viewModel::saveEdits,
+      onUndo = viewModel::undo,
+      onRedo = viewModel::redo,
+      onDiscard = viewModel::discardEdits,
+    ),
+    stopActions = viewModel.stopActions,
     reanalysis = StopReanalysis(
       candidates = reanalyzeCandidates,
       onStart = viewModel::reanalyze,
       onAdd = viewModel::addStops,
       onDismiss = viewModel::dismissReanalyze,
     ),
-    sameFacility = viewModel.stopEdit.sameFacilityReview(sameFacilityPending, sameFacilityDialogOpen),
+    sameFacility = viewModel.stopEdit.sameFacilityReview(sameFacilityPending, sameFacilityDialogOpen).copy(onOpen = viewModel::openSameFacility),
     mapPlaces = MapRegisteredPlaces(
       places = registeredPlaces,
       shown = showRegisteredPlaces,

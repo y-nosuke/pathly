@@ -2,20 +2,17 @@ package com.pathly.presentation.history
 
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.google.android.gms.maps.model.LatLng
 import com.pathly.domain.query.StopView
-import com.pathly.domain.query.TrackView
 import com.pathly.domain.shared.Coordinate
 import com.pathly.domain.shared.SmoothingParams
 import com.pathly.presentation.common.FloatingSheetState
@@ -35,7 +32,7 @@ import kotlin.uuid.Uuid
  * 地図・シート・ダイアログのそれぞれから読み書きするので、1 つにまとめて渡す。
  */
 @Stable
-internal class TrackDetailScreenState(nameEditState: MutableState<String?> = mutableStateOf(null)) {
+internal class TrackDetailScreenState {
   /** 通常モードの地図タップで開く統一の「場所シート」（未登録の空き地点/POI＝登録、登録済み＝その場で編集）。 */
   var placeSheetTarget by mutableStateOf<PlaceSheetTarget?>(null)
 
@@ -54,40 +51,6 @@ internal class TrackDetailScreenState(nameEditState: MutableState<String?> = mut
 
   /** 経路の名前を編集中か（見出しタップ／チップから開く）。 */
   var renamingTrack by mutableStateOf(false)
-
-  /**
-   * 名前のダイアログで決めた、まだ保存していない経路の名前（null は保存済みのまま。空は未命名に戻す）。
-   * 名前は経路詳細の［保存］で確定する（→ docs/designs/ui-direction.md の「操作の確定のしかた」）。
-   * 別の経路を開いて戻る・タブを移って戻るときに消えないよう、保存できる状態に持つ（[rememberTrackDetailScreenState]）。
-   */
-  var nameEdit by nameEditState
-
-  /** 保存していない名前があればそれ、無ければ保存済みの名前。 */
-  fun trackName(track: TrackView): String = nameEdit ?: track.name.orEmpty()
-
-  /** 保存していない名前があるか（［保存］の行を出すか・戻るときに聞くか）。 */
-  fun hasNameChange(track: TrackView): Boolean = nameEdit?.let { it.trim() != track.name.orEmpty().trim() } == true
-
-  /** 見出しに出す経路（保存していない名前もすぐ見出しに出す）。 */
-  fun displayTrack(track: TrackView): TrackView = if (nameEdit == null) track else track.copy(name = nameEdit?.trim()?.ifEmpty { null })
-
-  /** 名前を書いている最中か（［保存］を「保存中…」にして押せなくする → adr/0066）。 */
-  var isSavingName by mutableStateOf(false)
-    private set
-
-  /**
-   * 決めた名前を [rename] で保存する（→ adr/0066）。書いている間はもう一度書かない。書き終えたら、書けたかを [onDone] に渡す。
-   * 決めた名前は、保存した名前が見出しに入ったところで消す（画面側。書いている間も戻る前も、決めた名前を見せ続ける）。
-   * 書けなかったら残る（もう一度保存できる）。
-   */
-  fun saveName(track: TrackView, rename: (name: String, onDone: (saved: Boolean) -> Unit) -> Unit, onDone: (saved: Boolean) -> Unit = {}) {
-    if (isSavingName) return
-    isSavingName = true
-    rename(trackName(track).trim()) { saved ->
-      isSavingName = false
-      onDone(saved)
-    }
-  }
 
   private var durationEditStopState by mutableStateOf<StopView?>(null)
 
@@ -219,41 +182,41 @@ internal class TrackDetailScreenState(nameEditState: MutableState<String?> = mut
     selectedStopIds.clear()
   }
 
-  /** 下部のスナックバー（立ち寄りの削除・統合の取り消し・保存しました・一時メッセージ・場所の削除の取り消し）。 */
+  /** 下部のスナックバー（保存しました・一時メッセージ・場所の削除の取り消し）。 */
   val snackbarHostState = SnackbarHostState()
 
-  /** 保存していない名前があるまま戻ろうとして、保存するかを聞いているか。 */
+  /** 保存していない変更があるまま戻ろうとして、保存するかを聞いているか。 */
   var askingLeave by mutableStateOf(false)
 
   /** 「保存して戻る」で書いている間。書き終えたら戻るので、その間のバックは受け流す（聞き直さない・先に抜けて書けなくしない）。 */
   var savingToLeave by mutableStateOf(false)
 
   /**
-   * 画面を抜ける戻る（上のバーの ←・システムバック）。名前を書いている間は受け流し、保存していない名前があれば聞く。
-   * 名前を書いている間（［保存］でも）に抜けると ViewModel ごと止まり、名前が入らない。
+   * 画面を抜ける戻る（上のバーの ←・システムバック）。書いている間は受け流し、保存していない変更があれば聞く。
+   * 書いている間（［保存］でも）に抜けると ViewModel ごと止まり、変更が入らない。
    */
-  fun requestBack(track: TrackView, onBack: () -> Unit) {
+  fun requestBack(edit: TrackEditUi, onBack: () -> Unit) {
     when {
-      savingToLeave || isSavingName -> Unit
-      hasNameChange(track) -> askingLeave = true
+      savingToLeave || edit.isSaving -> Unit
+      edit.hasChanges -> askingLeave = true
       else -> onBack()
     }
   }
 
-  /** 戻るときに聞いて「保存」を選んだとき。書き終えてから戻る。書けなかったら画面に残る（決めた名前は残るので、もう一度保存できる）。 */
-  fun saveAndLeave(track: TrackView, rename: (name: String, onDone: (saved: Boolean) -> Unit) -> Unit, onBack: () -> Unit) {
+  /** 戻るときに聞いて「保存」を選んだとき。書き終えてから戻る。書けなかったら画面に残る（変更は残るので、もう一度保存できる）。 */
+  fun saveAndLeave(edit: TrackEditUi, onBack: () -> Unit) {
     askingLeave = false
     savingToLeave = true
-    saveName(track, rename) { saved ->
+    edit.onSave { saved ->
       savingToLeave = false
       if (saved) onBack()
     }
   }
 
-  /** 戻るときに聞いて「保存しない」を選んだとき。決めた名前を捨てて戻る。 */
-  fun discardAndLeave(onBack: () -> Unit) {
+  /** 戻るときに聞いて「保存しない」を選んだとき。変更を捨てて戻る。 */
+  fun discardAndLeave(edit: TrackEditUi, onBack: () -> Unit) {
     askingLeave = false
-    nameEdit = null
+    edit.onDiscard()
     onBack()
   }
 }
@@ -306,8 +269,4 @@ internal fun TrackDetailScreenState.mapBottomPadding(candidateMode: Boolean, can
 }
 
 @Composable
-internal fun rememberTrackDetailScreenState(): TrackDetailScreenState {
-  // 決めた名前だけは、画面を作り直しても（ほかの画面へ進んで戻る・タブを移る）残す。聞かずに捨てないため。
-  val nameEdit = rememberSaveable { mutableStateOf<String?>(null) }
-  return remember { TrackDetailScreenState(nameEdit) }
-}
+internal fun rememberTrackDetailScreenState(): TrackDetailScreenState = remember { TrackDetailScreenState() }
