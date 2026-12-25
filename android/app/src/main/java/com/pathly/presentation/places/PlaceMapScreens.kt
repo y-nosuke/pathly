@@ -69,6 +69,7 @@ import kotlin.uuid.Uuid
 fun AddPlaceRoute(
   viewModel: PlacesViewModel,
   onDone: () -> Unit,
+  onOpenTrack: (trackId: Uuid) -> Unit,
   onOpenPlan: (planId: Uuid, draftId: Uuid?) -> Unit,
   modifier: Modifier = Modifier,
 ) {
@@ -87,6 +88,7 @@ fun AddPlaceRoute(
   AddPlaceContent(
     modifier = modifier,
     onCancel = onDone,
+    onOpenTrack = onOpenTrack,
     onOpenPlan = onOpenPlan,
     placeEdit = viewModel.placeEdit,
     registeredPlaces = MapRegisteredPlaces(
@@ -172,12 +174,14 @@ internal fun AddPlaceContent(
   // 登録と、近くに既存があるときの確認（判断は ViewModel の PlaceEditUseCase 側）。
   placeEdit: PlaceEditUi,
   registeredPlaces: MapRegisteredPlaces,
+  // 押した施設が登録済みならその場所の編集が出る。その「この場所を含むお出掛け」から経路の詳細を、「この場所を入れた計画」から計画の詳細を開く。
+  onOpenTrack: (trackId: Uuid) -> Unit,
   modifier: Modifier = Modifier,
-  // 押した施設が登録済みならその場所の編集が出る。その「この場所を入れた計画」から計画の詳細を開く。
   onOpenPlan: (planId: Uuid, draftId: Uuid?) -> Unit = { _, _ -> },
   // 地図スロット。null（既定）は実マップ（GoogleMap）を描く。テストは空スロット（{}）を渡し、
   // GMS 依存の地図の描画を避けて上のバー・シートだけを確かめる（TrackDetailScreen と同じ）。
-  mapContent: (@Composable () -> Unit)? = null,
+  // 地図を押した代わりに、onSelect で対象を選べる。
+  mapContent: (@Composable (onSelect: (PlaceSheetTarget) -> Unit) -> Unit)? = null,
 ) {
   // 選んだ対象。フォームの中身（名前・メモ・行きたい・優先度）と Google 情報の取得は
   // 場所シート側が持つので、この画面は「どこを選んだか」だけを持つ。
@@ -216,7 +220,7 @@ internal fun AddPlaceContent(
 
   Box(modifier = modifier.fillMaxSize()) {
     if (mapContent != null) {
-      mapContent()
+      mapContent { target = it }
     } else {
       GoogleMap(
         modifier = Modifier.fillMaxSize(),
@@ -291,6 +295,7 @@ internal fun AddPlaceContent(
       modifier = Modifier.align(Alignment.BottomCenter),
       infoWindow = infoWindow,
       sheetState = sheetState,
+      onOpenTrack = onOpenTrack,
       onOpenPlan = onOpenPlan,
       onRestoreTarget = { target = it },
     )

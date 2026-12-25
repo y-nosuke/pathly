@@ -92,6 +92,7 @@ class PlaceInPlansTest {
                 placeEdit = placeEdit,
                 target = target,
                 onDismiss = { target = null },
+                onOpenTrack = {},
                 onRestoreTarget = { target = it },
                 onOpenPlan = { planId, draftId ->
                   openedPlans += planId to draftId

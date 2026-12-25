@@ -257,6 +257,7 @@ class PlaceMapScreensTest {
       PathlyAndroidTheme {
         AddPlaceContent(
           onCancel = { cancelled = true },
+          onOpenTrack = {},
           placeEdit = PlaceEditUi.None,
           registeredPlaces = registeredPlaces(shown = false, onToggle = {}),
           mapContent = {},

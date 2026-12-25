@@ -133,6 +133,8 @@ internal fun PlaceActionSheet(
   onFetchPoiDetails: suspend (googlePlaceId: String) -> PlaceSearchResult?,
   // 新規登録（空き地点/POI/検索結果）を確定する。近接確認（表示ON=新規/OFF=確認）は呼び出し側に委ねる。
   onRegisterNew: (lat: Double, lng: Double, name: String?, wishlist: Boolean, priority: Priority, visited: Boolean, memo: String?, googlePlaceId: String?, googleName: String?) -> Unit,
+  // 登録済みの場所の編集の「この場所を含むお出掛け」の行から、その経路の詳細を開く。渡し忘れると押しても何も起きないので、既定値は置かない。
+  onOpenTrack: (trackId: Uuid) -> Unit,
   modifier: Modifier = Modifier,
   // 施設（POI・検索結果）を既に持っている場所。あれば登録のシートでなくその場所の編集を開く（下の Existing 用の引数を使う）。
   onFindRegistered: suspend (googlePlaceId: String) -> SameFacilityPlace? = { null },
@@ -144,7 +146,6 @@ internal fun PlaceActionSheet(
   onObservePlans: (placeId: Uuid) -> Flow<List<PlanUsingPlace>> = { emptyFlow() },
   onSaveExisting: (item: PlaceListItem, edits: PlaceEdits, onDone: (PlaceSaveOutcome) -> Unit) -> Unit = { _, _, onDone -> onDone(PlaceSaveOutcome.Saved) },
   onDeletePlace: (placeId: Uuid) -> Unit = {},
-  onOpenTrack: (trackId: Uuid) -> Unit = {},
   onOpenPlan: (planId: Uuid, draftId: Uuid?) -> Unit = { _, _ -> },
   // 登録済みの場所の編集から、ほかの画面（経路・計画の詳細）を上に開く直前に呼ぶ。
   onBeforeOpenOther: (placeId: Uuid) -> Unit = {},

@@ -231,6 +231,7 @@ private fun NavGraphBuilder.placesGraph(navController: NavController) {
       AddPlaceRoute(
         viewModel = entry.sharedPlacesViewModel(navController),
         onDone = { navController.popBackStack() },
+        onOpenTrack = { trackId -> navController.navigate(Routes.trackDetail(trackId)) },
         onOpenPlan = { planId, draftId -> navController.navigate(Routes.planDetail(planId, draftId)) },
       )
     }
@@ -239,6 +240,7 @@ private fun NavGraphBuilder.placesGraph(navController: NavController) {
       SearchAddRoute(
         viewModel = entry.sharedPlacesViewModel(navController),
         onDone = { navController.popBackStack() },
+        onOpenTrack = { trackId -> navController.navigate(Routes.trackDetail(trackId)) },
         onOpenPlan = { planId, draftId -> navController.navigate(Routes.planDetail(planId, draftId)) },
       )
     }
@@ -382,7 +384,7 @@ private fun TrackDetailRoute(
   trackId: Uuid,
   onBack: () -> Unit,
   // 場所シートの訪問履歴から、別のお出掛け（経路詳細）を開く。
-  onOpenTrack: (trackId: Uuid) -> Unit = {},
+  onOpenTrack: (trackId: Uuid) -> Unit,
   // 場所シートの「この場所を入れた計画」から、その計画の詳細を開く。
   onOpenPlan: (planId: Uuid, draftId: Uuid?) -> Unit = { _, _ -> },
 ) {

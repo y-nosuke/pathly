@@ -61,6 +61,7 @@ class PlaceRegisterAlreadyRegisteredTest {
           PlaceActionSheet(
             target = target,
             onDismiss = {},
+            onOpenTrack = {},
             onFetchPoiDetails = { null },
             onFindRegistered = {
               lookups++

@@ -354,6 +354,7 @@ class PlaceUnsavedChangesTest {
             placeEdit = placeEdit,
             target = target(),
             onDismiss = { setTarget(null) },
+            onOpenTrack = {},
             onRestoreTarget = setTarget,
             onAddStop = onAddStop,
             modifier = Modifier.align(Alignment.BottomCenter),
