@@ -4,7 +4,6 @@ import android.content.ActivityNotFoundException
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
-import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -161,9 +160,6 @@ fun SearchAddRoute(
     if (!started || uiState.search == SearchState()) viewModel.startSearch()
     started = true
   }
-  // 候補確定後（result 表示中）の戻るは、候補一覧へ戻す（画面自体は閉じない）。
-  BackHandler(enabled = uiState.search.result != null) { viewModel.clearSearchResult() }
-
   SearchAddContent(
     modifier = modifier,
     search = uiState.search,
@@ -300,6 +296,10 @@ private fun SearchResultForm(
   // マーカーの吹き出しをシステムバックで閉じられるようにする。
   val infoWindow = rememberMapInfoWindowState()
   val pick = rememberSearchPick(result, registeredPlaces, placeEdit::registeredPlaceFor)
+  // 保存していない変更・登録のシートの入力があるまま候補へ戻るときは聞く（→ docs/specs/places.md の「編集して保存する」）。
+  // シートの「閉じる」とシステムの戻る（シートが受ける）・左上の「候補に戻る」のどれもここを通す。
+  val unsaved = rememberPlaceUnsavedChanges()
+  val requestBack = { unsaved.confirmLeave(proceed = onBack) }
 
   Box(modifier = modifier.fillMaxSize()) {
     // 検索で選んだ場所を地図で示す（どこか視覚的に分かるように）。
@@ -323,7 +323,7 @@ private fun SearchResultForm(
     }
 
     FilledTonalIconButton(
-      onClick = onBack,
+      onClick = requestBack,
       modifier = Modifier
         .align(Alignment.TopStart)
         .padding(PathlySpacing.md),
@@ -335,7 +335,9 @@ private fun SearchResultForm(
     // 候補（カテゴリ・住所）は検索時に取得済みなので、シート側で引き直さない。
     PlaceActionSheet(
       target = PlaceSheetTarget.NewSearchResult(result),
-      onDismiss = onBack,
+      onDismiss = requestBack,
+      closeNow = onBack,
+      unsaved = unsaved,
       onFetchPoiDetails = { null },
       onFindRegistered = placeEdit::registeredPlaceFor,
       onRegisterNew = onRegister,
@@ -354,6 +356,7 @@ private fun SearchResultForm(
       modifier = Modifier.align(Alignment.BottomCenter),
       sheetState = sheetState,
     )
+    UnsavedPlaceChangesDialog(unsaved)
   }
 }
 
