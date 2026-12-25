@@ -40,11 +40,13 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.pathly.R
 import com.pathly.domain.gateway.PlacePrediction
+import com.pathly.domain.place.PlaceCategory
 import com.pathly.domain.place.PlaceSearchResult
 import com.pathly.domain.place.Priority
 import com.pathly.domain.query.PlaceListItem
 import com.pathly.domain.query.PlaceVisit
 import com.pathly.domain.query.PlaceWithDistance
+import com.pathly.domain.query.PlanUsingPlace
 import com.pathly.domain.query.SameFacilityPlace
 import com.pathly.domain.query.WishHistoryEntry
 import com.pathly.domain.query.undoableEntry
@@ -54,6 +56,7 @@ import com.pathly.presentation.common.SameFacilityDialog
 import com.pathly.presentation.common.SheetFormLayout
 import com.pathly.presentation.common.SheetHeader
 import com.pathly.presentation.common.SheetTodoBanner
+import com.pathly.presentation.plans.PlanRow
 import com.pathly.ui.theme.PathlySpacing
 import com.pathly.util.DateFormatters
 import kotlinx.coroutines.launch
@@ -364,8 +367,8 @@ class PlaceEditorState internal constructor(initiallyOpenLinkPicker: Boolean) {
 
   companion object {
     /**
-     * 保存していない値（名前・メモ・訪問済み・行きたい・優先度・行った）を、画面を作り直しても残す（ほかの画面へ進んで戻る・タブを移る）。
-     * 聞かずに捨てないため。開いているダイアログと、選んだ施設（[pendingLink]）は残さない。
+     * 保存していない値（名前・メモ・訪問済み・行きたい・優先度・行った・選んだ施設）を、画面を作り直しても残す（ほかの画面へ進んで戻る・タブを移る）。
+     * 聞かずに捨てないため。開いているダイアログは残さない。
      */
     val Saver: Saver<PlaceEditorState, Any> = listSaver(
       save = {
@@ -382,6 +385,14 @@ class PlaceEditorState internal constructor(initiallyOpenLinkPicker: Boolean) {
           it.visitEpochDay,
           it.undoFulfillmentId?.toString(),
           it.undoPriority?.name,
+          // 選んだ施設（[pendingLink]）は、Bundle に入る値に分けて持つ。
+          it.pendingLink?.googlePlaceId,
+          it.pendingLink?.name,
+          it.pendingLink?.address,
+          it.pendingLink?.category?.code,
+          it.pendingLink?.category?.displayName,
+          it.pendingLink?.latitude,
+          it.pendingLink?.longitude,
         )
       },
       restore = { v ->
@@ -397,6 +408,16 @@ class PlaceEditorState internal constructor(initiallyOpenLinkPicker: Boolean) {
           visitEpochDay = v[8] as Long?
           undoFulfillmentId = (v[9] as String?)?.let(Uuid::parse)
           undoPriority = (v[10] as String?)?.let(Priority::valueOf)
+          pendingLinkState = (v[11] as String?)?.let { googlePlaceId ->
+            PlaceSearchResult(
+              googlePlaceId = googlePlaceId,
+              name = v[12] as String?,
+              address = v[13] as String?,
+              category = (v[14] as String?)?.let { PlaceCategory(it, v[15] as String?) },
+              latitude = v[16] as Double,
+              longitude = v[17] as Double,
+            )
+          }
         }
       },
     )
@@ -466,7 +487,7 @@ internal fun rememberPlaceEditorState(placeId: Uuid, initiallyOpenLinkPicker: Bo
  *
  * [FloatingSheet][com.pathly.presentation.common.FloatingSheet] の content に置く。並びは段（→ docs/designs/ui-direction.md）に沿う:
  * 見出しの行（[showHeader]。名前と ⋮）→ 本文（確認待ち → 主役: 行きたい・優先度・訪問済み・メモ →
- * 脇役: 業種・住所・Google マップで開く → 訪問履歴）→ 下端に固定する操作の行（閉じる・立ち寄りに追加・保存）。
+ * 脇役: 業種・住所・Google マップで開く → この場所を入れた計画 → 訪問履歴）→ 下端に固定する操作の行（閉じる・立ち寄りに追加・保存）。
  * 自分で付ける名前は、経路の名前と同じく見出しを押して開くダイアログで付け、ほかの欄と一緒に「保存」で確定する
  * （ダイアログは［決める］で閉じる。空にすると Google の名前に戻る）。
  * しまうもの（Google 施設を選び直す・ほかの場所とまとめる・削除）は ⋮（[PlaceEditorMenuItems]）の中。
@@ -499,6 +520,10 @@ internal fun ColumnScope.PlaceEditorBody(
   onClose: (() -> Unit)? = null,
   // 行きたいで行った回ごとの一覧（「行きたいで N 回行った」を押すと開く → adr/0065）。
   wishHistory: List<WishHistoryEntry> = emptyList(),
+  // この場所を入れた計画（並べ終えたもの）。⋮ の「N 件の計画から外れます」もこの件数で出す。
+  plans: List<PlanUsingPlace> = emptyList(),
+  // 計画の行から、その計画の詳細を開く（一度も保存していない計画は planId が 0 で、draftId の下書き）。
+  onOpenPlan: (planId: Uuid, draftId: Uuid?) -> Unit = { _, _ -> },
 ) {
   val context = LocalContext.current
   var wishHistoryOpen by rememberSaveable(item.place.id) { mutableStateOf(false) }
@@ -513,7 +538,7 @@ internal fun ColumnScope.PlaceEditorBody(
       onTitleClick = { state.renameOpen = true },
       titleClickLabel = renameLabel(state.name(item)),
     ) { close ->
-      PlaceEditorMenuItems(item = item, state = state, canMerge = mergeActions != null, onDelete = onDelete, close = close)
+      PlaceEditorMenuItems(item = item, state = state, canMerge = mergeActions != null, planCount = plans.size, onDelete = onDelete, close = close)
     }
   }
 
@@ -606,16 +631,21 @@ internal fun ColumnScope.PlaceEditorBody(
       },
     )
 
+    // 計画は数件で、お出掛けは訪問のたびに増えるので、計画を上に置く（下だと埋もれる）。
+    if (plans.isNotEmpty()) {
+      PlaceEditorSectionTitle("この場所を入れた計画（${plans.size}件）")
+      plans.forEach { (summary, days) ->
+        PlanRow(
+          summary = summary,
+          onClick = { onOpenPlan(summary.plan.id, summary.draftId) },
+          daysOfPlace = days,
+          horizontalPadding = 0.dp,
+        )
+      }
+    }
+
     if (visits.isNotEmpty()) {
-      Spacer(modifier = Modifier.height(PathlySpacing.lg))
-      HorizontalDivider()
-      Spacer(modifier = Modifier.height(PathlySpacing.md))
-      Text(
-        text = "この場所を含むお出掛け（${visits.size}件）",
-        style = MaterialTheme.typography.titleSmall,
-        fontWeight = FontWeight.Bold,
-      )
-      Spacer(modifier = Modifier.height(PathlySpacing.xs))
+      PlaceEditorSectionTitle("この場所を含むお出掛け（${visits.size}件）")
       visits.forEach { visit ->
         VisitRow(visit = visit, onClick = { onOpenTrack(visit.trackId) })
         HorizontalDivider()
@@ -666,6 +696,20 @@ internal fun ColumnScope.PlaceEditorBody(
   }
 }
 
+/** 編集の欄の下に並べる一覧の見出し（計画・お出掛け）。上に区切り線を引く。 */
+@Composable
+private fun PlaceEditorSectionTitle(text: String) {
+  Spacer(modifier = Modifier.height(PathlySpacing.lg))
+  HorizontalDivider()
+  Spacer(modifier = Modifier.height(PathlySpacing.md))
+  Text(
+    text = text,
+    style = MaterialTheme.typography.titleSmall,
+    fontWeight = FontWeight.Bold,
+  )
+  Spacer(modifier = Modifier.height(PathlySpacing.xs))
+}
+
 /** シートの見出しの行（場所の名前・「登録済み」と ⋮）。地図のマーカーから開くシートで使う（場所詳細は上のバーにある）。 */
 @Composable
 private fun PlaceEditorHeader(
@@ -703,12 +747,15 @@ private fun PlaceEditorHeader(
 /**
  * 場所の ⋮ の中身（しまうもの）: Google 施設を選び直す（無ければ取得）・ほかの場所とまとめる・この場所を削除。
  * 場所詳細は上のバーの ⋮、地図のマーカーから開くシートは見出しの行の ⋮ に入れる。
+ *
+ * @param planCount この場所を入れた計画の数（本文の「この場所を入れた計画（N件）」と同じ数。消すとその計画から外れる）。
  */
 @Composable
 internal fun ColumnScope.PlaceEditorMenuItems(
   item: PlaceListItem,
   state: PlaceEditorState,
   canMerge: Boolean,
+  planCount: Int,
   onDelete: () -> Unit,
   close: () -> Unit,
 ) {
@@ -746,10 +793,10 @@ internal fun ColumnScope.PlaceEditorMenuItems(
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
           )
-        } else if (item.planCount > 0) {
+        } else if (planCount > 0) {
           // 消すと計画の行も消える（取り消しで戻る → adr/0050）。
           Text(
-            text = "${item.planCount} 件の計画から外れます",
+            text = "$planCount 件の計画から外れます",
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
           )

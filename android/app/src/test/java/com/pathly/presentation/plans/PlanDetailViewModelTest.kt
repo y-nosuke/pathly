@@ -1294,6 +1294,120 @@ class PlanDetailViewModelTest {
     assertEquals(1, events.size)
   }
 
+  // ↓ 同じ計画をこの画面の上やほかのタブで開いて変えてから戻った（計画 → 場所詳細 → 同じ計画。#380）。
+
+  private fun storedDraft(title: String, updatedAt: Long, draftId: Int = 5) = StoredPlanDraft(uuid(draftId), PlanDetail(PlanView(uuid(1), title, null, null, 3, Date(0), Date(0)), emptyList()), Date(updatedAt))
+
+  @Test
+  fun returning_afterTheDraftWasRewrittenElsewhere_reloadsIt() = runTest(testDispatcher) {
+    coEvery { planEdit.saveDraft(any(), any(), any(), any()) } returns uuid(5)
+    val vm = viewModel()
+    advanceUntilIdle()
+    vm.updateTitle("この画面で変えた")
+    coEvery { planRepository.loadDraft(uuid(1), uuid(5)) } returns storedDraft("この画面で変えた", 10)
+    vm.keepDraftWhenHidden()
+    advanceUntilIdle()
+
+    // ほかで変わっていなければ、一つ戻すもそのまま。
+    vm.shown()
+    advanceUntilIdle()
+    assertTrue(vm.edit.canUndo)
+
+    vm.keepDraftWhenHidden()
+    coEvery { planRepository.loadDraft(uuid(1), uuid(5)) } returns storedDraft("上の画面で変えた", 20)
+    vm.shown()
+    advanceUntilIdle()
+
+    assertEquals("上の画面で変えた", vm.edit.detail.plan.title)
+    assertFalse("読み直した中身は書いてあるものと同じ", vm.edit.hasUnsavedChanges)
+  }
+
+  @Test
+  fun returning_afterItWasSavedElsewhere_showsTheSavedPlan_withoutTheOutsideMessage() = runTest(testDispatcher) {
+    coEvery { planEdit.saveDraft(any(), any(), any(), any()) } returns uuid(5)
+    val vm = viewModel()
+    advanceUntilIdle()
+    vm.addMemo(1, "昼食", null, null)
+    vm.keepDraftWhenHidden()
+    advanceUntilIdle()
+
+    // 上の画面で保存した（下書きは消え、保存済みの中身が変わる）。
+    val saved = PlanDetail(PlanView(uuid(1), "保存した", null, null, 3, Date(0), Date(1)), listOf(PlanItemView(uuid(31), uuid(1), 1, 0, null, "夕食", null, null, null)))
+    coEvery { planRepository.loadPlan(uuid(1)) } returns saved
+    savedDetailFlow.value = saved
+    advanceUntilIdle()
+    vm.shown()
+    advanceUntilIdle()
+
+    assertEquals("保存した", vm.edit.detail.plan.title)
+    assertEquals(null, vm.edit.draftId)
+    assertEquals("場所を消した・まとめたのではない", null, vm.returnMessage.value)
+  }
+
+  @Test
+  fun returning_afterTheDatesWereSavedElsewhere_dropsTheRedoWithTheOldDates() = runTest(testDispatcher) {
+    val vm = viewModel()
+    advanceUntilIdle()
+    vm.updateTitle("変えた")
+    vm.undo()
+    vm.keepDraftWhenHidden()
+    advanceUntilIdle()
+    val saved = PlanDetail(PlanView(uuid(1), "鎌倉", null, LocalDate.of(2026, 12, 30), 2, Date(0), Date(1)), emptyList())
+    coEvery { planRepository.loadPlan(uuid(1)) } returns saved
+    savedDetailFlow.value = saved
+    advanceUntilIdle()
+
+    vm.shown()
+    advanceUntilIdle()
+
+    assertFalse("前の日付へ進めない", vm.edit.canRedo)
+    assertEquals(LocalDate.of(2026, 12, 30), vm.edit.detail.plan.startDate)
+  }
+
+  @Test
+  fun hiddenDraft_whoseTimeCannotBeRead_isStillKept() = runTest(testDispatcher) {
+    coEvery { planEdit.saveDraft(any(), any(), any(), any()) } returns uuid(5)
+    val vm = viewModel()
+    advanceUntilIdle()
+    vm.addMemo(1, "昼食", null, null)
+    coEvery { planRepository.loadDraft(any(), any()) } throws IllegalStateException("disk")
+
+    vm.keepDraftWhenHidden()
+    advanceUntilIdle()
+
+    assertEquals(uuid(5), vm.edit.draftId)
+    assertEquals(null, vm.returnMessage.value)
+  }
+
+  @Test
+  fun returning_afterThePlanWasDeletedElsewhere_leaves() = runTest(testDispatcher) {
+    val vm = viewModel()
+    advanceUntilIdle()
+    vm.keepDraftWhenHidden()
+    coEvery { planRepository.loadPlan(uuid(1)) } returns null
+
+    vm.shown()
+    advanceUntilIdle()
+
+    assertEquals(PlanDetailState.Missing, vm.state.value)
+  }
+
+  @Test
+  fun returning_afterTheHiddenDraftFailed_keepsTheChangesOnScreen() = runTest(testDispatcher) {
+    coEvery { planEdit.saveDraft(any(), any(), any(), any()) } throws IllegalStateException("disk")
+    val vm = viewModel()
+    advanceUntilIdle()
+    vm.updateTitle("変えた")
+    vm.keepDraftWhenHidden()
+    advanceUntilIdle()
+    coEvery { planRepository.loadDraft(any(), any()) } returns storedDraft("上の画面で変えた", 20)
+
+    vm.shown()
+    advanceUntilIdle()
+
+    assertEquals("変えた", vm.edit.detail.plan.title)
+  }
+
   @Test
   fun hiddenAfterDeletingThePlan_writesNoDraft() = runTest(testDispatcher) {
     coEvery { planEdit.deletePlan(uuid(1)) } returns UndoToken(1)

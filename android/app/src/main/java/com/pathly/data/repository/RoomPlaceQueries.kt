@@ -163,6 +163,5 @@ class RoomPlaceQueries @Inject constructor(
     lastFulfilledAt = lastFulfilledAt,
     region = PlaceRegion.of(regionCountryCode, regionPrefecture, regionCity),
     sameFacility = sameFacilityPlaceId?.let { SameFacilityPlace(it, sameFacilityName) },
-    planCount = planCount,
   )
 }

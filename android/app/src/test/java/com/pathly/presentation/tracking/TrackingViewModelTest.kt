@@ -5,6 +5,7 @@ import com.pathly.domain.gateway.PlaceSearch
 import com.pathly.domain.place.Priority
 import com.pathly.domain.query.PlaceQueries
 import com.pathly.domain.query.PlanCompletePrompt
+import com.pathly.domain.query.PlanQueries
 import com.pathly.domain.query.RecordingQueries
 import com.pathly.domain.query.RegisteredPlace
 import com.pathly.domain.query.StopQueries
@@ -107,6 +108,7 @@ class TrackingViewModelTest {
     mockController,
     mockTrackQueries,
     mockPlaceQueries,
+    mockk<PlanQueries>(relaxed = true),
     mockStopQueries,
     mockRecordingQueries,
     mockLiveStopUseCase,

@@ -8,6 +8,8 @@ import com.pathly.domain.query.PlaceListItem
 import com.pathly.domain.query.PlaceQueries
 import com.pathly.domain.query.PlaceVisit
 import com.pathly.domain.query.PlaceWithDistance
+import com.pathly.domain.query.PlanQueries
+import com.pathly.domain.query.PlanUsingPlace
 import com.pathly.domain.query.RegisteredPlace
 import com.pathly.domain.query.SameFacilityPlace
 import com.pathly.domain.query.WishHistoryEntry
@@ -16,14 +18,17 @@ import com.pathly.domain.usecase.DeletePlaceUseCase
 import com.pathly.domain.usecase.PlaceEditUseCase
 import com.pathly.presentation.common.NearbyRegisterPrompt
 import com.pathly.presentation.common.failureMessage
+import com.pathly.presentation.plans.inPlanListOrder
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import java.time.LocalDate
 import kotlin.uuid.Uuid
 
 /**
@@ -44,6 +49,7 @@ class PlaceEditActions internal constructor(
   private val scope: CoroutineScope,
   private val placeEditUseCase: PlaceEditUseCase,
   private val placeQueries: PlaceQueries,
+  private val planQueries: PlanQueries,
   private val placeSearch: PlaceSearch,
   private val shownOnMap: (mainPlaceId: Uuid?) -> (RegisteredPlace) -> Boolean,
   private val placeNameOf: (placeId: Uuid) -> String?,
@@ -167,6 +173,7 @@ class PlaceEditActions internal constructor(
   /** その場所を含むお出掛けの一覧（編集シートの訪問履歴）。 */
   override fun visitsFor(placeId: Uuid): Flow<List<PlaceVisit>> = placeQueries.observeVisits(placeId)
   override fun wishHistoryFor(placeId: Uuid): Flow<List<WishHistoryEntry>> = placeQueries.observeWishHistory(placeId)
+  override fun plansFor(placeId: Uuid): Flow<List<PlanUsingPlace>> = planQueries.observePlansUsingPlace(placeId).map { it.inPlanListOrder(LocalDate.now()) }
 
   /**
    * 編集を一括で保存する（名前・メモ・行きたい・優先度・訪問済み・Google 施設の紐付けを差分適用。1 つのトランザクション → adr/0066）。

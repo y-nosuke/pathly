@@ -13,6 +13,7 @@ import com.pathly.domain.query.PlaceListItem
 import com.pathly.domain.query.PlaceQueries
 import com.pathly.domain.query.PlaceVisit
 import com.pathly.domain.query.PlaceWithDistance
+import com.pathly.domain.query.PlanQueries
 import com.pathly.domain.query.RegisteredPlace
 import com.pathly.domain.query.SameFacilityPlace
 import com.pathly.domain.settings.AppSettings
@@ -44,6 +45,7 @@ import kotlin.uuid.Uuid
 @HiltViewModel
 class PlacesViewModel @Inject constructor(
   private val placeQueries: PlaceQueries,
+  private val planQueries: PlanQueries,
   private val placeSearch: PlaceSearch,
   private val appSettings: AppSettings,
   private val placeEditUseCase: PlaceEditUseCase,
@@ -131,6 +133,7 @@ class PlacesViewModel @Inject constructor(
     scope = viewModelScope,
     placeEditUseCase = placeEditUseCase,
     placeQueries = placeQueries,
+    planQueries = planQueries,
     placeSearch = placeSearch,
     // 近接確認で「見えている」とみなす場所。場所詳細の地図から登録するとき（[mainPlaceId] がある）だけ、
     // 表示 ON で地図の絞り込みに合うか、主マーカーとして出ている場所。地図で選んで追加・検索して追加は、

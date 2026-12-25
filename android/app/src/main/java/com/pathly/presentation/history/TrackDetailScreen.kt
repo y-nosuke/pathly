@@ -51,6 +51,7 @@ import kotlin.uuid.Uuid
  * @param edit 経路への編集の下書き（↶ ↷・［保存］・戻るときに聞く）。
  * @param onDeleteTrack この経路を消す（上のバーの ⋮）。確かめずに消す予定にし、取り消しはスナックバーで（呼ぶ側が画面を戻る）。
  * @param onOpenTrack 場所シートの訪問履歴から、その訪問のお出掛け（別の経路詳細）を開く。
+ * @param onOpenPlan 場所シートの「この場所を入れた計画」から、その計画の詳細を開く。
  * @param mapContent 地図スロット。null（既定）は実マップ（GoogleMap）を描画する。テストは空スロット（{}）を渡し、
  *   GMS 依存の地図描画を避けてシート・オーバーレイだけを検証する。
  */
@@ -77,6 +78,7 @@ fun TrackDetailScreen(
   placeEdit: PlaceEditUi = PlaceEditUi.None,
   manualStop: ManualStopUi = ManualStopUi.None,
   onOpenTrack: (trackId: Uuid) -> Unit = {},
+  onOpenPlan: (planId: Uuid, draftId: Uuid?) -> Unit = { _, _ -> },
   mapContent: (@Composable () -> Unit)? = null,
 ) {
   val state = rememberTrackDetailScreenState()
@@ -259,6 +261,7 @@ fun TrackDetailScreen(
       snackbarHostState = state.snackbarHostState,
       sheetState = sheets.place,
       onOpenTrack = onOpenTrack,
+      onOpenPlan = onOpenPlan,
     )
   }
 

@@ -5,6 +5,7 @@ import com.pathly.domain.place.Priority
 import com.pathly.domain.query.PlaceListItem
 import com.pathly.domain.query.PlaceQueries
 import com.pathly.domain.query.PlaceView
+import com.pathly.domain.query.PlanQueries
 import com.pathly.domain.query.RegisteredPlace
 import com.pathly.domain.query.SameFacilityPlace
 import com.pathly.domain.shared.UndoToken
@@ -33,6 +34,7 @@ class PlaceEditActionsTest {
 
   private val useCase = mockk<PlaceEditUseCase>(relaxed = true)
   private val placeQueries = mockk<PlaceQueries>(relaxed = true)
+  private val planQueries = mockk<PlanQueries>(relaxed = true)
   private val placeSearch = mockk<PlaceSearch>(relaxed = true)
 
   private val messages = mutableListOf<String>()
@@ -48,6 +50,7 @@ class PlaceEditActionsTest {
     scope = this,
     placeEditUseCase = useCase,
     placeQueries = placeQueries,
+    planQueries = planQueries,
     placeSearch = placeSearch,
     shownOnMap = shownOnMap,
     placeNameOf = placeNameOf,

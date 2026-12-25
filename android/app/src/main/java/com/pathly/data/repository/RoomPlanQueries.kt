@@ -19,6 +19,7 @@ import com.pathly.domain.query.PlanStatusChange
 import com.pathly.domain.query.PlanStatusRules
 import com.pathly.domain.query.PlanSummary
 import com.pathly.domain.query.PlanTrackLink
+import com.pathly.domain.query.PlanUsingPlace
 import com.pathly.domain.query.PlanVersion
 import com.pathly.domain.query.PlanView
 import com.pathly.domain.query.RecordingQueries
@@ -53,26 +54,41 @@ class RoomPlanQueries @Inject constructor(
   private val recordingQueries: RecordingQueries,
 ) : PlanQueries {
 
-  override fun observePlans(): Flow<List<PlanSummary>> {
+  override fun observePlans(): Flow<List<PlanSummary>> = observeListedPlans().map { listed -> listed.map { it.summary } }
+
+  override fun observePlansUsingPlace(placeId: Uuid): Flow<List<PlanUsingPlace>> = observeListedPlans()
+    .map { listed ->
+      listed.mapNotNull { plan ->
+        // 下書きで外していても、保存済みの行にある間は使っている（場所を消すと、その行も消える）。
+        val days = plan.itemPlaces.daysOf(placeId).ifEmpty { plan.savedItemPlaces.daysOf(placeId) }
+        if (days.isEmpty()) null else PlanUsingPlace(plan.summary, days)
+      }
+    }
+    .distinctUntilChanged()
+
+  private fun List<ItemPlace>.daysOf(placeId: Uuid): List<Int> = filter { it.placeId == placeId }.map { it.dayIndex }.distinct().sorted()
+
+  private fun observeListedPlans(): Flow<List<ListedPlan>> {
     val base = combine(planDao.observePlans(), planDao.observeDrafts(), planDao.observePlaces(), planDao.observeItemPlaces()) { rows, drafts, places, itemPlaces ->
       // 下書きの場所の数は、今もある場所だけ数える（開くと消えた場所の行は落ちるため）。
       val placeIds = places.mapTo(HashSet()) { it.id }
-      val itemPlacesByPlan = itemPlaces.groupBy({ it.planId }, { it.placeId })
+      val itemPlacesByPlan = itemPlaces.groupBy({ it.planId }, { ItemPlace(it.placeId, it.dayIndex) })
       val draftsByPlan = drafts.filter { it.planId != null }.associateBy { it.planId }
       val saved = rows.map { row ->
+        val savedPlaces = itemPlacesByPlan[row.plan.id].orEmpty()
         val draft = draftsByPlan[row.plan.id]
         val content = draft?.let { PlanDraftCodec.decode(it.json) }
         if (draft != null && content != null) {
           // 下書きがあれば、名前・日付・場所の数は下書きのもの（開くと下書きの続きから始まるため）。
-          val draftPlaces = content.items.mapNotNull { it.placeId }.filter { it in placeIds }
-          ListedPlan(PlanSummary(content.toPlan(row.plan.id, row.plan.createdAt, draft.updatedAt).withStatusOf(row.plan), draftPlaces.size, draft.id), draftPlaces)
+          val draftPlaces = content.placesIn(placeIds)
+          ListedPlan(PlanSummary(content.toPlan(row.plan.id, row.plan.createdAt, draft.updatedAt).withStatusOf(row.plan), draftPlaces.size, draft.id), draftPlaces, savedPlaces)
         } else {
-          ListedPlan(PlanSummary(row.plan.toPlan(), row.placeCount), itemPlacesByPlan[row.plan.id].orEmpty())
+          ListedPlan(PlanSummary(row.plan.toPlan(), row.placeCount), savedPlaces, savedPlaces)
         }
       }
       val unsaved = drafts.filter { it.planId == null }.mapNotNull { draft ->
         val content = PlanDraftCodec.decode(draft.json) ?: return@mapNotNull null
-        val draftPlaces = content.items.mapNotNull { it.placeId }.filter { it in placeIds }
+        val draftPlaces = content.placesIn(placeIds)
         ListedPlan(PlanSummary(content.toPlan(Uuid.NIL, draft.updatedAt, draft.updatedAt), draftPlaces.size, draft.id), draftPlaces)
       }
       saved + unsaved
@@ -82,27 +98,40 @@ class RoomPlanQueries @Inject constructor(
       val tracks = startRows.map { it.toTrackStart() }
       val linkedByPlan = links.groupBy({ it.planId }, { it.trackId })
       val zone = ZoneId.systemDefault()
-      listed.map { (summary, itemPlaceIds) ->
+      listed.map { row ->
+        val summary = row.summary
         // 一度も保存していない計画には結び付かない。
         val linked = if (summary.plan.isSaved) linkedByPlan[summary.plan.id].orEmpty().toSet() else emptySet()
         val visited = PlanActuals.visitedPlaceIds(linked, visits)
         val plan = summary.plan
         val linkedStarts = tracks.filter { it.trackId in linked }
-        summary.copy(
+        val withActuals = summary.copy(
           linkedTrackCount = linked.size,
-          visitedCount = PlanActuals.visitedItemCount(itemPlaceIds, visited),
+          visitedCount = PlanActuals.visitedItemCount(row.itemPlaces.map { it.placeId }, visited),
           isRecording = PlanActuals.recordingTrackId(linked, tracks) != null,
           // 「終わった」の並び: 最後の日（日付なしは結び付いた経路の最後の日）、どちらも無ければ状態が変わった日。
           lastDay = PlanStatusRules.lastDay(plan, linkedStarts, zone)
             ?: plan.statusChangedAt?.toInstant()?.atZone(zone)?.toLocalDate(),
           tripLastDay = PlanStatusRules.tripLastDay(plan, linkedStarts, zone),
         )
+        row.copy(summary = withActuals)
       }
     }
   }
 
-  /** 一覧の 1 行と、その場所の行が指す場所（「行った N/M」を求めるため）。 */
-  private data class ListedPlan(val summary: PlanSummary, val itemPlaceIds: List<Uuid>)
+  /**
+   * 一覧の 1 行と、その場所の行（「行った N/M」・場所を使っている計画を求めるため）。
+   * [itemPlaces] は一覧に出す中身（下書きがあれば下書き）、[savedItemPlaces] は保存済みの中身の場所の行（一度も保存していなければ空）。
+   */
+  private data class ListedPlan(val summary: PlanSummary, val itemPlaces: List<ItemPlace>, val savedItemPlaces: List<ItemPlace> = emptyList())
+
+  /** 場所の行が指す場所と、その行が何日目か。 */
+  private data class ItemPlace(val placeId: Uuid, val dayIndex: Int)
+
+  /** 下書きの場所の行のうち、今もある場所（[placeIds]）のもの。 */
+  private fun PlanDraftCodec.Content.placesIn(placeIds: Set<Uuid>): List<ItemPlace> = items.mapNotNull { item ->
+    item.placeId?.takeIf { it in placeIds }?.let { ItemPlace(it, item.dayIndex.coerceIn(1, dayCount)) }
+  }
 
   override fun observeTrackStarts(): Flow<List<TrackStart>> = planDao.observeTrackStarts().map { rows -> rows.map { it.toTrackStart() } }
 

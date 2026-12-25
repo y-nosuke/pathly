@@ -16,6 +16,12 @@ interface PlanQueries {
   /** すべての計画と、一度も保存していない計画の下書き（並べ方は画面が決める）。 */
   fun observePlans(): Flow<List<PlanSummary>>
 
+  /**
+   * [placeId] の場所を使っている計画（同じ計画に何度入っていても 1 つ）。保存済みの行か下書きの行のどちらかにあれば入れ、
+   * 一度も保存していない計画の下書きも入れる（→ docs/specs/plans.md の「計画で使っている場所」）。並べ方は画面が決める。
+   */
+  fun observePlansUsingPlace(placeId: Uuid): Flow<List<PlanUsingPlace>>
+
   /** 保存済みの計画。無ければ null。 */
   suspend fun loadPlan(planId: Uuid): PlanDetail?
 

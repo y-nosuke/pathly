@@ -169,10 +169,11 @@ internal fun PlacesListContent(
   placeEdit: PlaceEditUi? = null,
   // 場所のシートの訪問の行から、その経路を開く。
   onOpenTrack: (trackId: Uuid) -> Unit = {},
+  onOpenPlan: (planId: Uuid, draftId: Uuid?) -> Unit = { _, _ -> },
 ) {
   val isMap = state.viewMode == ListMapMode.MAP
   // 地図表示で押したものの場所のシート。画面は移らず、地図をそこへ寄せてシートを出す（記録画面・場所詳細の地図と同じ）。
-  var placeSheetTarget by remember { mutableStateOf<PlaceSheetTarget?>(null) }
+  var placeSheetTarget by rememberPlaceSheetTarget()
   val sheetEnabled = placeEdit != null && selection == null
   // シートの保存していない変更（登録のシートなら入力）。一覧表示へ切り替える前に聞く（切り替えてから聞くと、
   // 何の変更を聞かれているのか見えない）。［編集を続ける］なら地図とシートのまま。
@@ -323,6 +324,7 @@ internal fun PlacesListContent(
           onSheetTargetChange = if (sheetEnabled) ({ placeSheetTarget = it }) else null,
           placeEdit = placeEdit ?: PlaceEditUi.None,
           onOpenTrack = onOpenTrack,
+          onOpenPlan = onOpenPlan,
           placeUnsaved = placeUnsaved,
           focus = regionFocus,
           onFocusConsumed = { regionFocus = null },

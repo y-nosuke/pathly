@@ -49,8 +49,8 @@ abstract class PlanDao {
   @Query("SELECT t.trackId AS trackId, t.planId AS planId, p.title AS title FROM plan_tracks t JOIN plans p ON p.id = t.planId")
   abstract fun observeTrackPlans(): Flow<List<TrackPlanRow>>
 
-  /** 計画の場所の行が指す場所（一覧の「行った N/M」）。 */
-  @Query("SELECT planId, placeId FROM plan_items WHERE placeId IS NOT NULL")
+  /** 計画の場所の行が指す場所と何日目か（一覧の「行った N/M」・場所を使っている計画）。 */
+  @Query("SELECT planId, placeId, dayIndex FROM plan_items WHERE placeId IS NOT NULL")
   abstract fun observeItemPlaces(): Flow<List<PlanItemPlaceRow>>
 
   /** 日付のある保存済みの計画（日付の重なり・記録の開始で聞く計画を見るため）。 */
@@ -174,10 +174,6 @@ abstract class PlanDao {
       "FROM places p LEFT JOIN google_places g ON g.placeId = p.id",
   )
   abstract fun observePlaces(): Flow<List<PlanPlaceRow>>
-
-  /** 場所を使っている計画の数（同じ計画に 2 回入っていても 1 と数える）。 */
-  @Query("SELECT COUNT(DISTINCT planId) FROM plan_items WHERE placeId = :placeId")
-  abstract suspend fun countPlansUsingPlace(placeId: Uuid): Int
 
   @Insert
   abstract suspend fun insertPlan(plan: PlanEntity)

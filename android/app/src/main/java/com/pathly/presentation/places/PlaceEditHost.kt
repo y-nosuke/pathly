@@ -16,6 +16,7 @@ import com.pathly.domain.place.Priority
 import com.pathly.domain.query.PlaceListItem
 import com.pathly.domain.query.PlaceVisit
 import com.pathly.domain.query.PlaceWithDistance
+import com.pathly.domain.query.PlanUsingPlace
 import com.pathly.domain.query.SameFacilityPlace
 import com.pathly.domain.query.WishHistoryEntry
 import com.pathly.domain.shared.UndoToken
@@ -72,6 +73,9 @@ interface PlaceEditUi {
   fun visitsFor(placeId: Uuid): Flow<List<PlaceVisit>>
   fun wishHistoryFor(placeId: Uuid): Flow<List<WishHistoryEntry>>
 
+  /** この場所を入れた計画（計画の一覧と同じ並び）。 */
+  fun plansFor(placeId: Uuid): Flow<List<PlanUsingPlace>>
+
   fun savePlaceEdits(item: PlaceListItem, edits: PlaceEdits, onDone: (PlaceSaveOutcome) -> Unit = {})
 
   suspend fun fetchPoiDetails(googlePlaceId: String): PlaceSearchResult?
@@ -118,6 +122,7 @@ interface PlaceEditUi {
     override fun observePlace(placeId: Uuid): Flow<PlaceListItem?> = emptyFlow()
     override fun visitsFor(placeId: Uuid): Flow<List<PlaceVisit>> = emptyFlow()
     override fun wishHistoryFor(placeId: Uuid): Flow<List<WishHistoryEntry>> = emptyFlow()
+    override fun plansFor(placeId: Uuid): Flow<List<PlanUsingPlace>> = emptyFlow()
     override fun savePlaceEdits(item: PlaceListItem, edits: PlaceEdits, onDone: (PlaceSaveOutcome) -> Unit) = onDone(PlaceSaveOutcome.Saved)
 
     override suspend fun fetchPoiDetails(googlePlaceId: String): PlaceSearchResult? = null
@@ -160,6 +165,7 @@ internal fun PlaceDeleteUndoEffect(placeEdit: PlaceEditUi, snackbarHostState: Sn
  * - [snackbarHostState] を渡すと、場所の削除（まとめる）の「取り消す」をそこに出す。削除の取り消しを
  *   別の画面に任せるとき（場所詳細は一覧に戻ってから出す）は渡さない。
  *
+ * @param onOpenPlan 「この場所を入れた計画」の行から、その計画の詳細を開く。
  * @param infoWindow シートと一緒に閉じるマーカーの吹き出し。
  * @param sheetState 地図の下パディングをシートに合わせたい画面は、自分で作った state を渡す。
  * @param onAddStop 既存の場所を「立ち寄りに追加」する（記録中だけ）。null なら出さない。
@@ -178,6 +184,7 @@ internal fun PlaceEditHost(
   snackbarHostState: SnackbarHostState? = null,
   sheetState: FloatingSheetState? = null,
   onOpenTrack: (trackId: Uuid) -> Unit = {},
+  onOpenPlan: (planId: Uuid, draftId: Uuid?) -> Unit = { _, _ -> },
   onAddStop: ((item: PlaceListItem) -> Unit)? = null,
   mainPlaceId: Uuid? = null,
   registerOptions: PlaceRegisterOptions? = null,
@@ -225,6 +232,7 @@ internal fun PlaceEditHost(
       onObservePlace = placeEdit::observePlace,
       onObserveVisits = placeEdit::visitsFor,
       onObserveWishHistory = placeEdit::wishHistoryFor,
+      onObservePlans = placeEdit::plansFor,
       // POI か空き地点か、近接確認が要るかの判断は ViewModel（PlaceEditUseCase）が持つ。
       // 検索で選んだ場所は施設情報を取得済みなので、それを渡して引き直させない。
       onRegisterNew = { lat, lng, name, wishlist, priority, visited, memo, googlePlaceId, googleName ->
@@ -245,6 +253,16 @@ internal fun PlaceEditHost(
       onSaveExisting = placeEdit::savePlaceEdits,
       onDeletePlace = placeEdit::deletePlace,
       onOpenTrack = onOpenTrack,
+      onOpenPlan = onOpenPlan,
+      // 地図の施設・検索結果から開いた登録済みの場所も、場所として覚えておく（戻ったときに同じシートを出すため
+      // → [rememberPlaceSheetTarget]）。出ているシートは同じ場所のままなので、保存していない変更は聞かない。
+      onBeforeOpenOther = { placeId ->
+        if (t !is PlaceSheetTarget.Existing) {
+          val existing = PlaceSheetTarget.Existing(placeId)
+          shown = existing
+          onRestoreTarget(existing)
+        }
+      },
       onFetchNearbyPois = placeEdit::nearbyPois,
       onSearchPredictions = placeEdit::predictPlaces,
       onFetchPrediction = placeEdit::fetchPlaceResult,

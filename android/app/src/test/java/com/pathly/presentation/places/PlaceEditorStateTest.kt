@@ -1,5 +1,7 @@
 package com.pathly.presentation.places
 
+import androidx.compose.runtime.saveable.SaverScope
+import com.pathly.domain.place.PlaceCategory
 import com.pathly.domain.place.PlaceSearchResult
 import com.pathly.domain.place.Priority
 import com.pathly.domain.place.WishFulfillmentSource
@@ -198,6 +200,20 @@ class PlaceEditorStateTest {
     assertEquals("続けて直した名前", state.name(plain))
     // 戻る前の値（DB の今の姿）を見せる。メモは保存に入ったので、下書きには無い。
     assertEquals("", state.note(plain))
+  }
+
+  @Test
+  fun `選んだ施設は_ほかの画面へ進んで戻っても残る`() {
+    val links = listOf(
+      PlaceSearchResult("g-1", "珈琲みなと", "神奈川県", PlaceCategory("cafe", "カフェ"), 35.0, 139.0),
+      PlaceSearchResult("g-2", null, null, null, 35.0, 139.0),
+    )
+    links.forEach { link ->
+      state.pendingLink = link
+      val saved = with(PlaceEditorState.Saver) { SaverScope { true }.save(state) }!!
+
+      assertEquals(link, PlaceEditorState.Saver.restore(saved)!!.pendingLink)
+    }
   }
 
   @Test

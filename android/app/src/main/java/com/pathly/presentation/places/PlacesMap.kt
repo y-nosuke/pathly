@@ -165,6 +165,7 @@ internal fun PlacesMapLayout(
   onSheetTargetChange: ((PlaceSheetTarget?) -> Unit)? = null,
   placeEdit: PlaceEditUi = PlaceEditUi.None,
   onOpenTrack: (trackId: Uuid) -> Unit = {},
+  onOpenPlan: (planId: Uuid, draftId: Uuid?) -> Unit = { _, _ -> },
   // 一覧へ切り替える前に聞けるよう、呼び出し側（[PlacesListContent]）が持つ。
   placeUnsaved: PlaceUnsavedChanges = rememberPlaceUnsavedChanges(),
   // 右下の地図の操作を隠す（下の追加のメニューを開いている間。開いた項目と重なるため）。
@@ -316,6 +317,7 @@ internal fun PlacesMapLayout(
         infoWindow = infoWindow,
         sheetState = placeSheetState,
         onOpenTrack = onOpenTrack,
+        onOpenPlan = onOpenPlan,
         unsaved = placeUnsaved,
       )
     }

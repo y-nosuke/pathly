@@ -122,12 +122,12 @@ fun PathlyNavHost(
   val navController = rememberNavController()
   val backStackEntry by navController.currentBackStackEntryAsState()
   val currentDestination = backStackEntry?.destination
-  // 経路詳細（全画面）ではボトムバーを隠す。記録画面の上に開いた計画の詳細（重ねた計画の吹き出しから）も同じく隠す
-  // （タブで離れると記録タブの続きとして覚えられ、記録タブに戻ると計画の詳細が出てしまうため。戻るで記録画面へ）。
+  // 経路詳細（全画面）ではボトムバーを隠す。記録画面・経路詳細の上に開いた計画の詳細（重ねた計画の吹き出し・場所のシートの計画の行から）も同じく隠す
+  // （タブで離れると記録タブの続きとして覚えられ、記録タブに戻ると計画の詳細が出てしまうため。戻るで元の画面へ）。
   // それ以外（各タブ配下の追加・検索・場所詳細を含む）は表示。
-  val openedOverTracking = remember(backStackEntry) { navController.previousBackStackEntry?.destination?.route == Routes.TRACKING }
+  val openedOverFullScreen = remember(backStackEntry) { navController.previousBackStackEntry?.destination?.route in setOf(Routes.TRACKING, Routes.TRACK_DETAIL) }
   val hideBottomBar = currentDestination?.route == Routes.TRACK_DETAIL ||
-    (currentDestination?.route == Routes.PLAN_DETAIL && openedOverTracking)
+    (currentDestination?.route == Routes.PLAN_DETAIL && openedOverFullScreen)
   // 経路の削除の「取り消す」。経路詳細で消すと画面を戻るので、画面ではなくアプリ全体の器で出す。
   val snackbarHostState = remember { SnackbarHostState() }
   TrackDeletionSnackbarEffect(viewModel = hiltViewModel<TrackDeletionViewModel>(), snackbarHostState = snackbarHostState)
@@ -174,8 +174,8 @@ fun PathlyNavHost(
           onRequestPermission = onRequestPermission,
           onOpenTrack = { trackId -> navController.navigate(Routes.trackDetail(trackId)) },
           onOpenSettings = { navController.navigateToTab(Routes.SETTINGS) },
-          // 重ねた計画の吹き出しから、その計画の詳細を記録画面の上に開く（戻ると記録画面。経路詳細と同じ）。
-          onOpenPlan = { planId -> navController.navigate(Routes.planDetail(planId)) },
+          // 重ねた計画の吹き出し・場所のシートの計画の行から、その計画の詳細を記録画面の上に開く（戻ると記録画面。経路詳細と同じ）。
+          onOpenPlan = { planId, draftId -> navController.navigate(Routes.planDetail(planId, draftId)) },
           viewModel = trackingViewModel,
         )
       }
@@ -205,6 +205,7 @@ fun PathlyNavHost(
           trackId = trackId,
           onBack = { navController.popBackStack() },
           onOpenTrack = { id -> navController.navigate(Routes.trackDetail(id)) },
+          onOpenPlan = { planId, draftId -> navController.navigate(Routes.planDetail(planId, draftId)) },
         )
       }
     }
@@ -222,6 +223,7 @@ private fun NavGraphBuilder.placesGraph(navController: NavController) {
         onAddBySearch = { navController.navigate(Routes.PLACE_SEARCH) },
         onItemClick = { placeId -> navController.navigate(Routes.placeDetail(placeId)) },
         onOpenTrack = { trackId -> navController.navigate(Routes.trackDetail(trackId)) },
+        onOpenPlan = { planId, draftId -> navController.navigate(Routes.planDetail(planId, draftId)) },
       )
     }
 
@@ -229,6 +231,7 @@ private fun NavGraphBuilder.placesGraph(navController: NavController) {
       AddPlaceRoute(
         viewModel = entry.sharedPlacesViewModel(navController),
         onDone = { navController.popBackStack() },
+        onOpenPlan = { planId, draftId -> navController.navigate(Routes.planDetail(planId, draftId)) },
       )
     }
 
@@ -236,6 +239,7 @@ private fun NavGraphBuilder.placesGraph(navController: NavController) {
       SearchAddRoute(
         viewModel = entry.sharedPlacesViewModel(navController),
         onDone = { navController.popBackStack() },
+        onOpenPlan = { planId, draftId -> navController.navigate(Routes.planDetail(planId, draftId)) },
       )
     }
 
@@ -249,6 +253,7 @@ private fun NavGraphBuilder.placesGraph(navController: NavController) {
         placeId = placeId,
         onBack = { navController.popBackStack() },
         onOpenTrack = { trackId -> navController.navigate(Routes.trackDetail(trackId)) },
+        onOpenPlan = { planId, draftId -> navController.navigate(Routes.planDetail(planId, draftId)) },
       )
     }
   }
@@ -378,6 +383,8 @@ private fun TrackDetailRoute(
   onBack: () -> Unit,
   // 場所シートの訪問履歴から、別のお出掛け（経路詳細）を開く。
   onOpenTrack: (trackId: Uuid) -> Unit = {},
+  // 場所シートの「この場所を入れた計画」から、その計画の詳細を開く。
+  onOpenPlan: (planId: Uuid, draftId: Uuid?) -> Unit = { _, _ -> },
 ) {
   val viewModel: TrackDetailViewModel = hiltViewModel()
   LaunchedEffect(trackId) { viewModel.load(trackId) }
@@ -450,5 +457,6 @@ private fun TrackDetailRoute(
     placeEdit = viewModel.placeEdit,
     manualStop = viewModel.manualStop,
     onOpenTrack = onOpenTrack,
+    onOpenPlan = onOpenPlan,
   )
 }

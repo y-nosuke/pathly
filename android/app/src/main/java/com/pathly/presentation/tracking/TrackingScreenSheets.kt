@@ -148,6 +148,7 @@ internal fun BoxScope.TrackingScreenPlaceSheet(
   isTracking: Boolean,
   snackbarHostState: SnackbarHostState,
   onOpenTrack: (trackId: Uuid) -> Unit,
+  onOpenPlan: (planId: Uuid, draftId: Uuid?) -> Unit,
 ) {
   PlaceEditHost(
     placeEdit = placeEdit,
@@ -160,6 +161,7 @@ internal fun BoxScope.TrackingScreenPlaceSheet(
     snackbarHostState = snackbarHostState,
     sheetState = screen.placeSheetState,
     onOpenTrack = onOpenTrack,
+    onOpenPlan = onOpenPlan,
     // この訪問を既存 place にひも付ける手動追加へ流す。
     onAddStop = if (isTracking) {
       { item -> screen.addStopAt(item.place.latitude, item.place.longitude, item.place.id, item.displayName) }

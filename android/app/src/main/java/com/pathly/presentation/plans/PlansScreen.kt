@@ -29,6 +29,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.pathly.R
@@ -151,9 +152,19 @@ internal fun PlansContent(
   }
 }
 
-/** 一覧の 1 行（1 行目に名前、2 行目に日付か日数と場所の数）。名前は 1 行で省略する。区分の見出しより一段下げる。 */
+/**
+ * 計画の 1 行（1 行目に名前、2 行目に日付か日数と場所の数）。名前は 1 行で省略する。計画の一覧と、場所の編集の「この場所を入れた計画」で使う。
+ *
+ * @param daysOfPlace 場所の編集で、その場所が何日目に入っているか（「1日目・3日目」を日付の後ろに出す）。null は計画の一覧。
+ * @param horizontalPadding 行の左右の余白（一覧では、区分の見出しより左を一段下げる）。余白を持つシートの中に置くときは 0。
+ */
 @Composable
-private fun PlanRow(summary: PlanSummary, onClick: () -> Unit) {
+internal fun PlanRow(
+  summary: PlanSummary,
+  onClick: () -> Unit,
+  daysOfPlace: List<Int>? = null,
+  horizontalPadding: Dp = PathlySpacing.screenEdge,
+) {
   Column(
     modifier = Modifier
       .fillMaxWidth()
@@ -163,8 +174,8 @@ private fun PlanRow(summary: PlanSummary, onClick: () -> Unit) {
     // 区分の見出しの下の行なので一段下げる（履歴・場所の分けた一覧と同じ字下げ）。区切りの線は端から端まで。
     Column(
       modifier = Modifier.padding(
-        start = PathlySpacing.screenEdge + ListGroupIndent,
-        end = PathlySpacing.screenEdge,
+        start = horizontalPadding + if (daysOfPlace == null) ListGroupIndent else 0.dp,
+        end = horizontalPadding,
         top = PathlySpacing.md,
         bottom = PathlySpacing.md,
       ),
@@ -184,17 +195,27 @@ private fun PlanRow(summary: PlanSummary, onClick: () -> Unit) {
         if (summary.isRecording) RecordingMark(modifier = Modifier.padding(start = PathlySpacing.sm))
       }
       Text(
-        // 日付なしの区分の中なので「日付なし」は繰り返さない。
-        text = (summary.plan.startDate?.let { planDateSummary(summary.plan) } ?: dayCountLabel(summary.plan.dayCount)) +
-          LIST_SEPARATOR + planProgressLabel(summary),
+        text = planRowDetail(summary, daysOfPlace),
         style = MaterialTheme.typography.bodyMedium,
         color = MaterialTheme.colorScheme.onSurfaceVariant,
-        maxLines = 1,
+        // 何日目は、多くても切らずに折り返す（どの日に入れたかを見るため）。
+        maxLines = if (daysOfPlace == null) 1 else Int.MAX_VALUE,
         overflow = TextOverflow.Ellipsis,
       )
     }
     HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
   }
+}
+
+/**
+ * 行の 2 行目。計画の一覧は「11/29(土)〜12/1(月) 3日・場所 8」（日付なしの区分の中では「日付なし」を繰り返さず日数だけ）。
+ * 場所の編集（[daysOfPlace] あり）は区分の見出しが無いので「日付なし」も出し、日帰り・1 日の計画でなければ何日目かを挟む。
+ */
+internal fun planRowDetail(summary: PlanSummary, daysOfPlace: List<Int>? = null): String {
+  val plan = summary.plan
+  val date = if (plan.startDate == null && daysOfPlace == null) dayCountLabel(plan.dayCount) else planDateSummary(plan)
+  val days = daysOfPlace?.takeUnless { plan.isDayTrip }?.joinToString("・") { "${it}日目" }
+  return listOfNotNull(date, days, planProgressLabel(summary)).joinToString(LIST_SEPARATOR)
 }
 
 /** 一覧の行の「場所 N」（結び付いた経路があれば「行った N/M」）。 */

@@ -14,7 +14,6 @@ import com.pathly.domain.query.RecordingQueries
 import com.pathly.domain.query.StopQueries
 import com.pathly.domain.query.TrackQueries
 import com.pathly.domain.query.TrackView
-import com.pathly.domain.query.sameContentAs
 import com.pathly.domain.query.withDayRemoved
 import com.pathly.domain.query.withItemMovedToDay
 import com.pathly.domain.query.withItemRemoved
@@ -33,7 +32,6 @@ import com.pathly.util.Logger
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
-import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharedFlow
@@ -41,15 +39,11 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.flow.distinctUntilChanged
-import kotlinx.coroutines.flow.emptyFlow
-import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import java.time.LocalDate
-import java.util.Date
 import javax.inject.Inject
 import kotlin.uuid.Uuid
 
@@ -170,6 +164,7 @@ class PlanDetailViewModel @Inject constructor(
     scope = viewModelScope,
     placeEditUseCase = placeEditUseCase,
     placeQueries = placeQueries,
+    planQueries = planQueries,
     placeSearch = placeSearch,
     places = places,
     currentPlan = { edit?.detail?.plan },
@@ -189,7 +184,8 @@ class PlanDetailViewModel @Inject constructor(
       try {
         val draftId = planEdit.saveDraft(e.draftId ?: draftIdArg, e.detail, e.unlinkTrackIds, e.linkTrackIds)
         savedStateHandle[ARG_DRAFT_ID] = draftId.toString()
-        setEdit { it.draftWritten(e.snapshot, draftId, Date()) }
+        val writtenAt = outside.writtenAt(e.saved?.plan?.id ?: Uuid.NIL, draftId)
+        setEdit { it.draftWritten(e.snapshot, draftId, writtenAt) }
       } catch (failure: Exception) {
         savedStateHandle[ARG_DRAFT_ID] = e.draftId?.toString()
         throw failure
@@ -200,57 +196,32 @@ class PlanDetailViewModel @Inject constructor(
       savedStateHandle[ARG_DRAFT_ID] = null
       setEdit { it.draftRemoved() }
     },
-    onHiddenWriteFailed = { _returnMessage.value = HIDDEN_DRAFT_FAILED },
+    onHiddenWriteFailed = {
+      outside.hiddenWriteFailed()
+      _returnMessage.value = HIDDEN_DRAFT_FAILED
+    },
+  )
+
+  /** ほかの画面での変化（場所・同じ計画）を、編集中の中身に合わせる。 */
+  private val outside: PlanOutsideChanges = PlanOutsideChanges(
+    scope = viewModelScope,
+    planQueries = planQueries,
+    places = places,
+    logger = logger,
+    state = _state,
+    update = ::updateEdit,
+    replace = { reloaded, draftId ->
+      savedStateHandle[ARG_DRAFT_ID] = draftId?.toString()
+      drafts.reloaded()
+      _state.value = reloaded
+      selectedDay.value?.let { day -> if (edit?.dayStillThere(day) == null) selectDay(null) }
+    },
+    tellOutsideChange = { _returnMessage.value = OUTSIDE_CHANGE_MESSAGE },
   )
 
   init {
     load()
-    keepPlacesFresh()
-    keepInStepWithSaved()
-  }
-
-  /**
-   * 行が持つ場所の名前・座標を、場所の一覧の今の値に合わせる（場所の名前は場所のもの → docs/specs/plans.md）。
-   * 施設を登録すると、名前は Google から引いた後で入るので、足した直後の行は名前が無く緯度経度で出てしまう。
-   * 場所が消えたら、それを指す保存していない行を外す（→ docs/specs/plans.md の「計画で使っている場所」）。
-   */
-  private fun keepPlacesFresh() {
-    viewModelScope.launch {
-      var previous = emptySet<Uuid>()
-      places.collect { known ->
-        val gone = previous - known.keys
-        previous = known.keys
-        applyOutsideChange { it.withPlacesGone(gone).withFreshPlaces(known) }
-      }
-    }
-  }
-
-  /**
-   * 保存済みの計画がほかの画面で変わったら（場所を消した・まとめた・その取り消し）、編集中の中身に合わせる
-   * （→ docs/specs/plans.md の「計画で使っている場所」）。新しい計画は保存してから見張る。
-   */
-  @OptIn(ExperimentalCoroutinesApi::class)
-  private fun keepInStepWithSaved() {
-    viewModelScope.launch {
-      _state.map { (it as? PlanDetailState.Loaded)?.edit?.saved?.plan?.id }
-        .distinctUntilChanged()
-        .flatMapLatest { id -> if (id == null) emptyFlow() else planQueries.observePlanDetail(id) }
-        .collect { after -> if (after != null) applyOutsideChange { it.withSavedChanged(after) } }
-    }
-  }
-
-  /**
-   * ほかの画面での変化を編集中の状態に当てる（操作には数えない）。手を付けている（保存していない変更・下書き・新しい計画）ときに
-   * 中身が変わったら、黙って行が消えたように見えないよう一言出す。変わるのはほかの画面にいる間なので、[events] ではなく
-   * 戻ったときに出す一言（[returnMessage]）にする（画面が裏にある間は [events] を受ける人がいない）。
-   */
-  private fun applyOutsideChange(transform: (PlanEditState) -> PlanEditState) {
-    val before = edit ?: return
-    updateEdit(transform)
-    val after = edit ?: return
-    if ((before.hasEditsToReplace || before.isNew) && !after.detail.sameContentAs(before.detail)) {
-      _returnMessage.value = OUTSIDE_CHANGE_MESSAGE
-    }
+    outside.keepInStep()
   }
 
   private val _returnMessage = MutableStateFlow<String?>(null)
@@ -409,10 +380,16 @@ class PlanDetailViewModel @Inject constructor(
   }
 
   /** 画面が見えなくなった（タブで移る・アプリを裏に回す・ほかの画面を開く）。変えた中身を黙って下書きに残す。 */
-  fun keepDraftWhenHidden() = drafts.hidden()
+  fun keepDraftWhenHidden() {
+    outside.hidden()
+    drafts.hidden()
+  }
 
-  /** 画面がまた見えた（離れる合図が届かずに残っていれば、編集を続けられるようにする）。 */
-  fun shown() = drafts.shown()
+  /** 画面がまた見えた（離れる合図が届かずに残っていれば、編集を続けられるようにする）。隠れている間に、ほかで変わっていれば読み直す。 */
+  fun shown() {
+    drafts.shown()
+    io("計画を読み直せませんでした") { drafts.inTurn { outside.shown() } }
+  }
 
   /**
    * 戻る（→ docs/specs/plans.md の「保存と下書き」）。最後に書いた中身から変えていれば、聞かずに下書きに残してから離れ、
