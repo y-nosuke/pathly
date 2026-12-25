@@ -31,6 +31,7 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.emptyFlow
+import kotlinx.coroutines.flow.flowOf
 import kotlin.uuid.Uuid
 
 /**
@@ -120,9 +121,9 @@ interface PlaceEditUi {
     override fun confirmNearbyNew() = Unit
     override fun dismissNearbyPrompt() = Unit
     override fun observePlace(placeId: Uuid): Flow<PlaceListItem?> = emptyFlow()
-    override fun visitsFor(placeId: Uuid): Flow<List<PlaceVisit>> = emptyFlow()
-    override fun wishHistoryFor(placeId: Uuid): Flow<List<WishHistoryEntry>> = emptyFlow()
-    override fun plansFor(placeId: Uuid): Flow<List<PlanUsingPlace>> = emptyFlow()
+    override fun visitsFor(placeId: Uuid): Flow<List<PlaceVisit>> = flowOf(emptyList())
+    override fun wishHistoryFor(placeId: Uuid): Flow<List<WishHistoryEntry>> = flowOf(emptyList())
+    override fun plansFor(placeId: Uuid): Flow<List<PlanUsingPlace>> = flowOf(emptyList())
     override fun savePlaceEdits(item: PlaceListItem, edits: PlaceEdits, onDone: (PlaceSaveOutcome) -> Unit) = onDone(PlaceSaveOutcome.Saved)
 
     override suspend fun fetchPoiDetails(googlePlaceId: String): PlaceSearchResult? = null
