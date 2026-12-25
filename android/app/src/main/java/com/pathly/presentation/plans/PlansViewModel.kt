@@ -6,6 +6,7 @@ import androidx.lifecycle.viewModelScope
 import com.pathly.domain.query.PlanGroup
 import com.pathly.domain.query.PlanQueries
 import com.pathly.domain.query.PlanSummary
+import com.pathly.domain.query.PlanUsingPlace
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -60,6 +61,12 @@ class PlansViewModel @Inject constructor(
     const val KEY_COLLAPSED = "collapsedGroups"
     const val KEY_QUERY = "query"
   }
+}
+
+/** ある場所を使っている計画を、計画の一覧の区分と並びの順に並べる（場所の編集の「この場所を入れた計画」。区分の見出しは出さない）。 */
+internal fun List<PlanUsingPlace>.inPlanListOrder(today: LocalDate): List<PlanUsingPlace> {
+  val byKey = associateBy { it.summary.key }
+  return groupPlans(map { it.summary }, today).flatMap { (_, plans) -> plans.map { byKey.getValue(it.key) } }
 }
 
 /**

@@ -429,6 +429,46 @@ class PlanRepositoryIntegrationTest {
     assertNull(repository.loadPlan(planId))
   }
 
+  // ---- 場所を使っている計画（→ docs/specs/plans.md の「計画で使っている場所」） ----
+
+  private suspend fun plansUsing(placeId: Uuid) = kit.planQueries.observePlansUsingPlace(placeId).first().associate { it.summary.plan.title to it.days }
+
+  @Test
+  fun plansUsingPlace_countsEachPlanOnce_withItsDays() = runTest {
+    val a = insertPlace("A")
+    val b = insertPlace("B")
+    val trip = newPlanDetail("京都").withDates(LocalDate.of(2026, 11, 29), 3)
+      .withPlacesAdded(3, listOf(place(a))) { uuid(nextId--) }
+      .withPlacesAdded(1, listOf(place(a), place(b), place(a))) { uuid(nextId--) }
+    val planId = repository.savePlan(trip, null)
+    repository.savePlan(newPlanDetail("別の計画").withPlacesAdded(1, listOf(place(b))) { uuid(nextId--) }, null)
+
+    assertEquals(mapOf("京都" to listOf(1, 3)), plansUsing(a))
+    assertEquals(mapOf("京都" to listOf(1), "別の計画" to listOf(1)), plansUsing(b))
+
+    // 外して保存すると消える。
+    repository.savePlan(repository.loadPlan(planId)!!.let { d -> d.copy(items = d.items.filter { it.place?.placeId != a }) }, null)
+    assertEquals(emptyMap<String, List<Int>>(), plansUsing(a))
+  }
+
+  @Test
+  fun plansUsingPlace_looksAtDraftsToo() = runTest {
+    val a = insertPlace("A")
+    val b = insertPlace("B")
+    val planId = repository.savePlan(newPlanDetail("鎌倉").withDates(null, 2).withPlacesAdded(2, listOf(place(a))) { uuid(nextId--) }, null)
+    val saved = repository.loadPlan(planId)!!
+
+    // 下書きで外して別の場所を入れた: 保存するまで、外した場所も使っている（消すと保存済みの行が消える）。
+    repository.saveDraft(null, saved.copy(items = emptyList()).withTitle("鎌倉（下書き）").withPlacesAdded(1, listOf(place(b))) { uuid(nextId--) })
+    assertEquals(mapOf("鎌倉（下書き）" to listOf(2)), plansUsing(a))
+    assertEquals(mapOf("鎌倉（下書き）" to listOf(1)), plansUsing(b))
+
+    // 一度も保存していない計画の下書きも入れる。
+    val draftId = repository.saveDraft(null, newPlanDetail("新しい計画").withPlacesAdded(1, listOf(place(a))) { uuid(nextId--) })
+    val unsaved = kit.planQueries.observePlansUsingPlace(a).first().single { !it.summary.plan.isSaved }
+    assertEquals(draftId, unsaved.summary.draftId)
+  }
+
   private suspend fun summaryOf(title: String) = repository.observePlans().first().single { it.plan.title == title }
 
   private suspend fun insertTrack(day: LocalDate, active: Boolean = false): Uuid {

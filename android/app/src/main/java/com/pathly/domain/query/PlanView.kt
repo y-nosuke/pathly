@@ -107,6 +107,9 @@ data class PlanSummary(
   val key: String get() = if (plan.isSaved) "plan:${plan.id}" else "draft:$draftId"
 }
 
+/** ある場所を使っている計画と、その場所が何日目に入っているか（[days] は小さい順。下書きの行にあれば下書きの日）。 */
+data class PlanUsingPlace(val summary: PlanSummary, val days: List<Int>)
+
 /** 保存した下書き（[detail] の計画の id は、一度も保存していなければ 0）。 */
 data class StoredPlanDraft(
   val draftId: Uuid,

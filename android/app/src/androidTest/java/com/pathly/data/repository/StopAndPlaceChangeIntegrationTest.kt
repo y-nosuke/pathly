@@ -339,7 +339,7 @@ class StopAndPlaceChangeIntegrationTest {
     val placeId = insertPlace(PlaceSource.USER, name = "消す場所")
     val planId = plan(placeId)
     val rowsBefore = database.planDao().getItems(planId)
-    assertEquals("消す前に「N 件の計画」を数えられる", 1, kit.placeQueries.observePlace(placeId).first()!!.planCount)
+    assertEquals("消す前に「N 件の計画」を数えられる", 1, kit.planQueries.observePlansUsingPlace(placeId).first().size)
 
     deletePlace(placeId)
     assertTrue("場所の行はポリシーが消す", database.planDao().getItems(planId).isEmpty())

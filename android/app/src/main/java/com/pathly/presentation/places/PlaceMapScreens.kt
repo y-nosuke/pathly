@@ -30,6 +30,7 @@ import com.pathly.R
 import com.pathly.domain.place.PlaceCategoryGroup
 import com.pathly.domain.query.PlaceListItem
 import com.pathly.domain.query.PlaceVisit
+import com.pathly.domain.query.PlanUsingPlace
 import com.pathly.domain.query.WishHistoryEntry
 import com.pathly.domain.settings.MapSurface
 import com.pathly.presentation.common.DefaultMapLocation
@@ -68,6 +69,7 @@ import kotlin.uuid.Uuid
 fun AddPlaceRoute(
   viewModel: PlacesViewModel,
   onDone: () -> Unit,
+  onOpenPlan: (planId: Uuid, draftId: Uuid?) -> Unit,
   modifier: Modifier = Modifier,
 ) {
   val uiState by viewModel.uiState.collectAsStateWithLifecycle()
@@ -85,6 +87,7 @@ fun AddPlaceRoute(
   AddPlaceContent(
     modifier = modifier,
     onCancel = onDone,
+    onOpenPlan = onOpenPlan,
     placeEdit = viewModel.placeEdit,
     registeredPlaces = MapRegisteredPlaces(
       places = uiState.items.map { it.toRegisteredPlace() },
@@ -103,6 +106,7 @@ fun PlaceDetailRoute(
   placeId: Uuid,
   onBack: () -> Unit,
   onOpenTrack: (trackId: Uuid) -> Unit,
+  onOpenPlan: (planId: Uuid, draftId: Uuid?) -> Unit,
   modifier: Modifier = Modifier,
 ) {
   val uiState by viewModel.uiState.collectAsStateWithLifecycle()
@@ -120,6 +124,8 @@ fun PlaceDetailRoute(
   val visits by visitsFlow.collectAsStateWithLifecycle(emptyList())
   val wishHistoryFlow = remember(placeId) { viewModel.placeEdit.wishHistoryFor(placeId) }
   val wishHistory by wishHistoryFlow.collectAsStateWithLifecycle(emptyList())
+  val plansFlow = remember(placeId) { viewModel.placeEdit.plansFor(placeId) }
+  val plans by plansFlow.collectAsStateWithLifecycle(emptyList())
   val showRegisteredPlaces by viewModel.showRegisteredPlaces(MapSurface.PLACE_DETAIL).collectAsStateWithLifecycle()
   val mapPlaceFilter by viewModel.mapPlaceFilter(MapSurface.PLACE_DETAIL).collectAsStateWithLifecycle()
   val snackbarHostState = remember { SnackbarHostState() }
@@ -131,7 +137,9 @@ fun PlaceDetailRoute(
       item = item,
       visits = visits,
       wishHistory = wishHistory,
+      plans = plans,
       onOpenTrack = onOpenTrack,
+      onOpenPlan = onOpenPlan,
       onBack = onBack,
       // 保存・Google 施設の紐付け・まとめる・地図タップでの登録は場所の編集（他の画面と同じ）。
       // まとめるとこの場所は消え、一覧へ戻ってスナックバーで取り消せる（削除と同じ）。
@@ -165,13 +173,15 @@ internal fun AddPlaceContent(
   placeEdit: PlaceEditUi,
   registeredPlaces: MapRegisteredPlaces,
   modifier: Modifier = Modifier,
+  // 押した施設が登録済みならその場所の編集が出る。その「この場所を入れた計画」から計画の詳細を開く。
+  onOpenPlan: (planId: Uuid, draftId: Uuid?) -> Unit = { _, _ -> },
   // 地図スロット。null（既定）は実マップ（GoogleMap）を描く。テストは空スロット（{}）を渡し、
   // GMS 依存の地図の描画を避けて上のバー・シートだけを確かめる（TrackDetailScreen と同じ）。
   mapContent: (@Composable () -> Unit)? = null,
 ) {
   // 選んだ対象。フォームの中身（名前・メモ・行きたい・優先度）と Google 情報の取得は
   // 場所シート側が持つので、この画面は「どこを選んだか」だけを持つ。
-  var target by remember { mutableStateOf<PlaceSheetTarget?>(null) }
+  var target by rememberPlaceSheetTarget()
   val picked = when (val t = target) {
     is PlaceSheetTarget.NewPoint -> t.latLng
     is PlaceSheetTarget.NewPoi -> t.poi.latLng
@@ -281,6 +291,7 @@ internal fun AddPlaceContent(
       modifier = Modifier.align(Alignment.BottomCenter),
       infoWindow = infoWindow,
       sheetState = sheetState,
+      onOpenPlan = onOpenPlan,
       onRestoreTarget = { target = it },
     )
   }
@@ -295,8 +306,10 @@ internal fun PlaceDetailContent(
   item: PlaceListItem,
   visits: List<PlaceVisit>,
   wishHistory: List<WishHistoryEntry> = emptyList(),
+  plans: List<PlanUsingPlace> = emptyList(),
   onBack: () -> Unit,
   onOpenTrack: (trackId: Uuid) -> Unit,
+  onOpenPlan: (planId: Uuid, draftId: Uuid?) -> Unit = { _, _ -> },
   onDeleteRequest: () -> Unit,
   // この場所の保存・Google 施設の紐付け・まとめると、地図タップで開く場所シートの登録・編集。
   placeEdit: PlaceEditUi,
@@ -308,7 +321,7 @@ internal fun PlaceDetailContent(
   mapContent: (@Composable () -> Unit)? = null,
 ) {
   // 地図の1点タップで開く統一の「場所シート」（未登録の空き地点/POI＝登録、登録済み＝その場で編集）。
-  var placeSheetTarget by remember { mutableStateOf<PlaceSheetTarget?>(null) }
+  var placeSheetTarget by rememberPlaceSheetTarget()
   // ⋮ のメニュー・ダイアログ（上のバー）と、シートの本文の両方から触る状態。
   val editorState = rememberPlaceEditorState(item.place.id)
   val mergeActions = remember(placeEdit) { placeEdit.mergeActions() }
@@ -427,6 +440,7 @@ internal fun PlaceDetailContent(
             item = item,
             state = editorState,
             canMerge = true,
+            planCount = plans.size,
             onDelete = onDeleteRequest,
             close = close,
           )
@@ -472,9 +486,11 @@ internal fun PlaceDetailContent(
           item = item,
           visits = visits,
           wishHistory = wishHistory,
+          plans = plans,
           onSave = onSave,
           onDelete = onDeleteRequest,
           onOpenTrack = onOpenTrack,
+          onOpenPlan = onOpenPlan,
           // 「Googleで情報を取得」: 登録座標の近くの候補から選ぶ（保存で確定・選び直しと同じ仕組み）。
           onFetchNearbyPois = placeEdit::nearbyPois,
           // 座標がずれて周辺に出ないときの名前検索フォールバック。
@@ -510,6 +526,7 @@ internal fun PlaceDetailContent(
       infoWindow = infoWindow,
       sheetState = placeSheetState,
       onOpenTrack = onOpenTrack,
+      onOpenPlan = onOpenPlan,
       // この場所は主マーカーで見えているので、近接確認の対象にしない。
       mainPlaceId = item.place.id,
     )

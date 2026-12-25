@@ -32,10 +32,11 @@ data class TrackVisitRow(
   val placeId: Uuid,
 )
 
-/** 計画の場所の行が指す場所（一覧の「行った N/M」を求めるため）。 */
+/** 計画の場所の行が指す場所と、その行が何日目か（一覧の「行った N/M」・場所を使っている計画を求めるため）。 */
 data class PlanItemPlaceRow(
   val planId: Uuid,
   val placeId: Uuid,
+  val dayIndex: Int,
 )
 
 /** 場所の名前とアンカーの座標（下書きの行を場所に結び付けるため）。 */

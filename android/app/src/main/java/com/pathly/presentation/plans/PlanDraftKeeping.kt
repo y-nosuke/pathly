@@ -59,6 +59,13 @@ internal class PlanDraftKeeping(
     leaving = true
   }
 
+  /** 編集中の中身を、書いてあるもので読み直した（ほかで開いた同じ計画の詳細で変えていた）。聞かずに残した分の控えは、もう当てはまらない。 */
+  fun reloaded() {
+    keptQuietly = false
+    beforeQuiet = null
+    quietFrom = null
+  }
+
   /** 画面がまた見えた。離れる合図を出す間に画面が作り直されると合図が届かないので、離れていなければ編集を続けられるように戻す。 */
   fun shown() {
     leaving = false

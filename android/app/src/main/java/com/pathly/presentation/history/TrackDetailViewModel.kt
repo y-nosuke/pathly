@@ -11,6 +11,7 @@ import com.pathly.domain.query.PlaceListItem
 import com.pathly.domain.query.PlaceQueries
 import com.pathly.domain.query.PlaceVisit
 import com.pathly.domain.query.PlaceWithDistance
+import com.pathly.domain.query.PlanQueries
 import com.pathly.domain.query.RecordingQueries
 import com.pathly.domain.query.RegisteredPlace
 import com.pathly.domain.query.SameFacilityPending
@@ -88,6 +89,7 @@ import kotlin.uuid.Uuid
 @HiltViewModel
 class TrackDetailViewModel @Inject constructor(
   private val placeQueries: PlaceQueries,
+  private val planQueries: PlanQueries,
   private val stopQueries: StopQueries,
   private val recordingQueries: RecordingQueries,
   private val liveStopUseCase: LiveStopUseCase,
@@ -181,6 +183,7 @@ class TrackDetailViewModel @Inject constructor(
     scope = viewModelScope,
     placeEditUseCase = placeEditUseCase,
     placeQueries = placeQueries,
+    planQueries = planQueries,
     placeSearch = placeSearch,
     shownOnMap = { shownOnMap() },
     placeNameOf = { placeId -> registeredPlaces.value.firstOrNull { it.placeId == placeId }?.displayName },

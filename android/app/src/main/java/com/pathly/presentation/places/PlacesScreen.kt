@@ -37,7 +37,10 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -86,6 +89,7 @@ fun PlacesListRoute(
   onItemClick: (placeId: Uuid) -> Unit,
   modifier: Modifier = Modifier,
   onOpenTrack: (trackId: Uuid) -> Unit = {},
+  onOpenPlan: (planId: Uuid, draftId: Uuid?) -> Unit = { _, _ -> },
 ) {
   val uiState by viewModel.uiState.collectAsStateWithLifecycle()
   val statsExpanded by viewModel.statsExpanded.collectAsStateWithLifecycle()
@@ -129,6 +133,7 @@ fun PlacesListRoute(
       // 地図表示で押したものは、画面を移らずに場所のシートで開く（記録画面・場所詳細の地図と同じ）。
       placeEdit = viewModel.placeEdit,
       onOpenTrack = onOpenTrack,
+      onOpenPlan = onOpenPlan,
     )
     // 右下の追加の丸を隠さないよう、その上に出す。
     SwipeDismissSnackbarHost(
@@ -145,10 +150,16 @@ fun PlacesListRoute(
 fun SearchAddRoute(
   viewModel: PlacesViewModel,
   onDone: () -> Unit,
+  onOpenPlan: (planId: Uuid, draftId: Uuid?) -> Unit,
   modifier: Modifier = Modifier,
 ) {
   val uiState by viewModel.uiState.collectAsStateWithLifecycle()
-  LaunchedEffect(Unit) { viewModel.startSearch() }
+  // 計画の詳細を上に開いて戻ったときは、検索の途中（登録済みの場所の編集）から続ける。裏で落とされて検索の中身が無ければ始め直す。
+  var started by rememberSaveable { mutableStateOf(false) }
+  LaunchedEffect(Unit) {
+    if (!started || uiState.search == SearchState()) viewModel.startSearch()
+    started = true
+  }
   // 候補確定後（result 表示中）の戻るは、候補一覧へ戻す（画面自体は閉じない）。
   BackHandler(enabled = uiState.search.result != null) { viewModel.clearSearchResult() }
 
@@ -177,6 +188,7 @@ fun SearchAddRoute(
       onDone()
     },
     placeEdit = viewModel.placeEdit,
+    onOpenPlan = onOpenPlan,
     registeredPlaces = remember(uiState.items) { uiState.items.map { it.toRegisteredPlace() } },
   )
 }
@@ -210,6 +222,7 @@ private fun SearchAddContent(
   onCancel: () -> Unit,
   onRegister: (lat: Double, lng: Double, name: String?, wishlist: Boolean, priority: Priority, visited: Boolean, memo: String?, googlePlaceId: String?, googleName: String?) -> Unit,
   placeEdit: PlaceEditUi,
+  onOpenPlan: (planId: Uuid, draftId: Uuid?) -> Unit,
   registeredPlaces: List<RegisteredPlace>,
   modifier: Modifier = Modifier,
 ) {
@@ -221,6 +234,7 @@ private fun SearchAddContent(
       onBack = onBackToPredictions,
       onRegister = onRegister,
       placeEdit = placeEdit,
+      onOpenPlan = onOpenPlan,
       registeredPlaces = registeredPlaces,
       modifier = modifier,
     )
@@ -264,6 +278,7 @@ private fun SearchResultForm(
   onRegister: (lat: Double, lng: Double, name: String?, wishlist: Boolean, priority: Priority, visited: Boolean, memo: String?, googlePlaceId: String?, googleName: String?) -> Unit,
   // 選んだ施設が登録済みなら、その場所の編集をこの画面のシートで開く（地図の画面の場所シートと同じ）。
   placeEdit: PlaceEditUi,
+  onOpenPlan: (planId: Uuid, draftId: Uuid?) -> Unit,
   // 全部の登録済みの場所（選んだ施設が登録済みのとき、その場所の印を出すため）。
   registeredPlaces: List<RegisteredPlace>,
   modifier: Modifier = Modifier,
@@ -314,6 +329,8 @@ private fun SearchResultForm(
       onObservePlace = placeEdit::observePlace,
       onObserveVisits = placeEdit::visitsFor,
       onObserveWishHistory = placeEdit::wishHistoryFor,
+      onObservePlans = placeEdit::plansFor,
+      onOpenPlan = onOpenPlan,
       onSaveExisting = placeEdit::savePlaceEdits,
       onDeletePlace = placeEdit::deletePlace,
       onFetchNearbyPois = placeEdit::nearbyPois,

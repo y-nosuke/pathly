@@ -46,7 +46,7 @@ import kotlin.uuid.Uuid
  * 画面の中の状態は [TrackingScreenState] に持ち、地図・上の区画・シート・ダイアログはまとまりごとの関数（`TrackingScreen〜`）に分けてある。
  *
  * @param onOpenTrack 場所シートの訪問履歴から、その訪問のお出掛け（経路詳細）を開く。
- * @param onOpenPlan 地図に重ねた計画のマーカーの吹き出しから、その計画の詳細を開く。
+ * @param onOpenPlan 地図に重ねた計画のマーカーの吹き出し・場所シートの「この場所を入れた計画」から、その計画の詳細を開く（下書きがあればその id も）。
  * @param planOverlayViewModel 地図に重ねる計画（今日の計画は自動で → docs/specs/plans.md の「記録画面に重ねる」）。
  * @param trackOverlayViewModel 「この範囲の経路」（地図に映っている範囲の過去の経路を選んで重ねる）。記録まわりとは別の ViewModel。
  * @param mapContent 地図スロット。null（既定）は実マップ（GoogleMap）を描画する。
@@ -59,7 +59,7 @@ fun TrackingScreen(
   onOpenTrack: (trackId: Uuid) -> Unit = {},
   // 電池の最適化の帯を押したとき（設定タブの「電池の最適化」へ）。
   onOpenSettings: () -> Unit = {},
-  onOpenPlan: (planId: Uuid) -> Unit = {},
+  onOpenPlan: (planId: Uuid, draftId: Uuid?) -> Unit = { _, _ -> },
   viewModel: TrackingViewModel = hiltViewModel(),
   trackOverlayViewModel: TrackOverlayViewModel = hiltViewModel(),
   planLinkPromptViewModel: PlanLinkPromptViewModel = hiltViewModel(),
@@ -148,7 +148,7 @@ fun TrackingScreen(
         uiState = uiState,
         overlayTracks = overlayState.selected,
         planOverlays = planOverlay.drawings,
-        onOpenPlan = onOpenPlan,
+        onOpenPlan = { planId -> onOpenPlan(planId, null) },
         registeredPlaces = shownRegisteredPlaces(showRegisteredPlaces, registeredPlaces, mapPlaceFilter),
         searchResult = searchResult,
         searchPick = searchPick,
@@ -226,7 +226,7 @@ fun TrackingScreen(
       )
     }
 
-    TrackingScreenPlaceSheet(screen, viewModel.placeEdit, recording.isTracking, snackbarHostState, onOpenTrack)
+    TrackingScreenPlaceSheet(screen, viewModel.placeEdit, recording.isTracking, snackbarHostState, onOpenTrack, onOpenPlan)
     TrackingScreenDurationSheet(screen, viewModel.stopEdit)
 
     // 保存（確定）中は画面全体を覆う。終わっていないのに終わったように見せない（→ adr/0021）。

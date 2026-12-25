@@ -2,6 +2,7 @@ package com.pathly.presentation.history
 
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -21,6 +22,7 @@ import com.pathly.presentation.common.heightOf
 import com.pathly.presentation.common.rememberFloatingSheetState
 import com.pathly.presentation.places.PLACE_SHEET_PEEK_FRACTION
 import com.pathly.presentation.places.PlaceSheetTarget
+import com.pathly.presentation.places.rememberPlaceSheetTarget
 import com.pathly.presentation.stops.ManualStopTarget
 import com.pathly.presentation.stops.StopPlacePickerState
 import com.pathly.presentation.stops.picksPlace
@@ -32,9 +34,9 @@ import kotlin.uuid.Uuid
  * 地図・シート・ダイアログのそれぞれから読み書きするので、1 つにまとめて渡す。
  */
 @Stable
-internal class TrackDetailScreenState {
+internal class TrackDetailScreenState(placeSheetTargetState: MutableState<PlaceSheetTarget?> = mutableStateOf(null)) {
   /** 通常モードの地図タップで開く統一の「場所シート」（未登録の空き地点/POI＝登録、登録済み＝その場で編集）。 */
-  var placeSheetTarget by mutableStateOf<PlaceSheetTarget?>(null)
+  var placeSheetTarget by placeSheetTargetState
 
   // 補正の調整（デバッグビルドのみ）。
   var tuningMode by mutableStateOf(false)
@@ -269,4 +271,7 @@ internal fun TrackDetailScreenState.mapBottomPadding(candidateMode: Boolean, can
 }
 
 @Composable
-internal fun rememberTrackDetailScreenState(): TrackDetailScreenState = remember { TrackDetailScreenState() }
+internal fun rememberTrackDetailScreenState(): TrackDetailScreenState {
+  val placeSheetTarget = rememberPlaceSheetTarget()
+  return remember { TrackDetailScreenState(placeSheetTarget) }
+}

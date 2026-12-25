@@ -5,6 +5,7 @@ import androidx.lifecycle.viewModelScope
 import com.pathly.data.tracking.TrackingController
 import com.pathly.domain.gateway.PlaceSearch
 import com.pathly.domain.query.PlaceQueries
+import com.pathly.domain.query.PlanQueries
 import com.pathly.domain.query.RecordingQueries
 import com.pathly.domain.query.RegisteredPlace
 import com.pathly.domain.query.StopQueries
@@ -46,6 +47,7 @@ class TrackingViewModel @Inject constructor(
   trackingController: TrackingController,
   trackQueries: TrackQueries,
   private val placeQueries: PlaceQueries,
+  private val planQueries: PlanQueries,
   private val stopQueries: StopQueries,
   private val recordingQueries: RecordingQueries,
   private val liveStopUseCase: LiveStopUseCase,
@@ -102,6 +104,7 @@ class TrackingViewModel @Inject constructor(
     scope = viewModelScope,
     placeEditUseCase = placeEditUseCase,
     placeQueries = placeQueries,
+    planQueries = planQueries,
     placeSearch = placeSearch,
     shownOnMap = { shownOnMap() },
     placeNameOf = mapPlaces::nameOf,

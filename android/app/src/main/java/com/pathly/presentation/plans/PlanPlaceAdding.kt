@@ -5,6 +5,7 @@ import com.pathly.domain.gateway.PlacePrediction
 import com.pathly.domain.gateway.PlaceSearch
 import com.pathly.domain.query.PlaceQueries
 import com.pathly.domain.query.PlanPlace
+import com.pathly.domain.query.PlanQueries
 import com.pathly.domain.query.PlanView
 import com.pathly.domain.shared.GeoBounds
 import com.pathly.domain.usecase.PlaceEditUseCase
@@ -30,6 +31,7 @@ internal class PlanPlaceAdding(
   private val scope: CoroutineScope,
   placeEditUseCase: PlaceEditUseCase,
   placeQueries: PlaceQueries,
+  planQueries: PlanQueries,
   private val placeSearch: PlaceSearch,
   /** 場所の名前とアンカーの座標（DB の購読）。 */
   private val places: StateFlow<Map<Uuid, PlanPlace>>,
@@ -51,6 +53,7 @@ internal class PlanPlaceAdding(
     scope = scope,
     placeEditUseCase = placeEditUseCase,
     placeQueries = placeQueries,
+    planQueries = planQueries,
     placeSearch = placeSearch,
     shownOnMap = { { place -> place.placeId in placeIdsShownOnMap } },
     placeNameOf = { placeId -> places.value[placeId]?.name },

@@ -16,11 +16,14 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.saveable.Saver
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -38,6 +41,7 @@ import com.pathly.domain.place.PlaceSearchResult
 import com.pathly.domain.place.Priority
 import com.pathly.domain.query.PlaceListItem
 import com.pathly.domain.query.PlaceVisit
+import com.pathly.domain.query.PlanUsingPlace
 import com.pathly.domain.query.SameFacilityPlace
 import com.pathly.domain.query.WishHistoryEntry
 import com.pathly.presentation.common.FloatingSheet
@@ -50,6 +54,7 @@ import com.pathly.presentation.common.rememberFloatingSheetState
 import com.pathly.ui.theme.PathlySpacing
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.emptyFlow
+import kotlinx.coroutines.flow.map
 import kotlin.uuid.Uuid
 
 /**
@@ -74,6 +79,18 @@ sealed interface PlaceSheetTarget {
     val openLinkPicker: Boolean = false,
   ) : PlaceSheetTarget
 }
+
+/**
+ * 場所のシートの対象。登録済みの場所のシートは、経路・計画の詳細を上に開いて戻ったときも同じシートを出す（保存していない変更も残る
+ * → docs/specs/places.md の「編集して保存する」）。登録のシートは覚えない（入力は残らないので、空のシートを出し直さない）。
+ */
+@Composable
+internal fun rememberPlaceSheetTarget(): MutableState<PlaceSheetTarget?> = rememberSaveable(stateSaver = PlaceSheetTargetSaver) { mutableStateOf(null) }
+
+private val PlaceSheetTargetSaver = Saver<PlaceSheetTarget?, String>(
+  save = { (it as? PlaceSheetTarget.Existing)?.placeId?.toString() },
+  restore = { saved -> Uuid.parseOrNull(saved)?.let { PlaceSheetTarget.Existing(it) } },
+)
 
 /**
  * シートの対象の地点。シートを開いたら地図をここへアニメーションで寄せる（シートの裏に隠れないように。
@@ -124,9 +141,13 @@ internal fun PlaceActionSheet(
   onObservePlace: (placeId: Uuid) -> Flow<PlaceListItem?> = { emptyFlow() },
   onObserveVisits: (placeId: Uuid) -> Flow<List<PlaceVisit>> = { emptyFlow() },
   onObserveWishHistory: (placeId: Uuid) -> Flow<List<WishHistoryEntry>> = { emptyFlow() },
+  onObservePlans: (placeId: Uuid) -> Flow<List<PlanUsingPlace>> = { emptyFlow() },
   onSaveExisting: (item: PlaceListItem, edits: PlaceEdits, onDone: (PlaceSaveOutcome) -> Unit) -> Unit = { _, _, onDone -> onDone(PlaceSaveOutcome.Saved) },
   onDeletePlace: (placeId: Uuid) -> Unit = {},
   onOpenTrack: (trackId: Uuid) -> Unit = {},
+  onOpenPlan: (planId: Uuid, draftId: Uuid?) -> Unit = { _, _ -> },
+  // 登録済みの場所の編集から、ほかの画面（経路・計画の詳細）を上に開く直前に呼ぶ。
+  onBeforeOpenOther: (placeId: Uuid) -> Unit = {},
   onFetchNearbyPois: suspend (lat: Double, lng: Double) -> List<PlaceSearchResult> = { _, _ -> emptyList() },
   onSearchPredictions: suspend (query: String) -> List<PlacePrediction> = { emptyList() },
   onFetchPrediction: suspend (placeId: String) -> PlaceSearchResult? = { null },
@@ -201,9 +222,17 @@ internal fun PlaceActionSheet(
         onObservePlace = onObservePlace,
         onObserveVisits = onObserveVisits,
         onObserveWishHistory = onObserveWishHistory,
+        onObservePlans = onObservePlans,
         onSaveExisting = onSaveExisting,
         onDeletePlace = onDeletePlace,
-        onOpenTrack = onOpenTrack,
+        onOpenTrack = { trackId ->
+          onBeforeOpenOther(existing.first)
+          onOpenTrack(trackId)
+        },
+        onOpenPlan = { planId, draftId ->
+          onBeforeOpenOther(existing.first)
+          onOpenPlan(planId, draftId)
+        },
         onFetchNearbyPois = onFetchNearbyPois,
         onSearchPredictions = onSearchPredictions,
         onFetchPrediction = onFetchPrediction,
@@ -457,6 +486,9 @@ private sealed interface RegisteredLookup {
   data class Registered(val place: SameFacilityPlace) : RegisteredLookup
 }
 
+/** 購読して読めた場所（[item] が null なら、もう無い）。 */
+private data class ObservedPlace(val item: PlaceListItem?)
+
 /**
  * 登録済みの場所を、地図を見ながらその場で編集する編集部。中身は場所一覧から開く詳細と
  * 同じ [PlaceEditorBody]（入口が違うだけで、できることは同じ）。
@@ -467,9 +499,11 @@ private fun ColumnScope.ExistingPlaceEditor(
   onObservePlace: (placeId: Uuid) -> Flow<PlaceListItem?>,
   onObserveVisits: (placeId: Uuid) -> Flow<List<PlaceVisit>>,
   onObserveWishHistory: (placeId: Uuid) -> Flow<List<WishHistoryEntry>>,
+  onObservePlans: (placeId: Uuid) -> Flow<List<PlanUsingPlace>>,
   onSaveExisting: (item: PlaceListItem, edits: PlaceEdits, onDone: (PlaceSaveOutcome) -> Unit) -> Unit,
   onDeletePlace: (placeId: Uuid) -> Unit,
   onOpenTrack: (trackId: Uuid) -> Unit,
+  onOpenPlan: (planId: Uuid, draftId: Uuid?) -> Unit,
   onFetchNearbyPois: suspend (lat: Double, lng: Double) -> List<PlaceSearchResult>,
   onSearchPredictions: suspend (query: String) -> List<PlacePrediction>,
   onFetchPrediction: suspend (placeId: String) -> PlaceSearchResult?,
@@ -481,26 +515,21 @@ private fun ColumnScope.ExistingPlaceEditor(
   unsaved: PlaceUnsavedChanges?,
 ) {
   // 購読なので、保存しても値が古くならない（＝詳細と同じく保存後もシートに留まれる）。
-  val placeFlow = remember(placeId) { onObservePlace(placeId) }
-  val item by placeFlow.collectAsStateWithLifecycle(null)
+  // 読み込み前（null）と、読んだら場所が無かった（[ObservedPlace.item] が null）を分ける。
+  val placeFlow = remember(placeId) { onObservePlace(placeId).map { ObservedPlace(it) } }
+  val observed by placeFlow.collectAsStateWithLifecycle(null)
   val visitsFlow = remember(placeId) { onObserveVisits(placeId) }
   val visits by visitsFlow.collectAsStateWithLifecycle(emptyList())
   val wishHistoryFlow = remember(placeId) { onObserveWishHistory(placeId) }
   val wishHistory by wishHistoryFlow.collectAsStateWithLifecycle(emptyList())
+  val plansFlow = remember(placeId) { onObservePlans(placeId) }
+  val plans by plansFlow.collectAsStateWithLifecycle(emptyList())
 
-  // 削除されたら（自分で消したときも含め）閉じる。読み込み前の null と区別するため、
-  // 一度でも読めたかを覚えておく。
-  var everLoaded by remember(placeId) { mutableStateOf(false) }
-  LaunchedEffect(item) {
-    if (item != null) {
-      everLoaded = true
-    } else if (everLoaded) {
-      // その場所が無くなったので、保存していない変更があっても聞かない。
-      closeNow()
-    }
-  }
+  // 削除されたら（自分で消した・上に開いた画面で消して戻ったときも）閉じる。その場所が無くなったので、保存していない変更があっても聞かない。
+  val gone = observed?.let { it.item == null } == true
+  LaunchedEffect(gone) { if (gone) closeNow() }
 
-  val loaded = item
+  val loaded = observed?.item
   if (loaded == null) {
     Box(modifier = Modifier.fillMaxWidth().padding(PathlySpacing.xxl), contentAlignment = Alignment.Center) {
       CircularProgressIndicator()
@@ -516,10 +545,12 @@ private fun ColumnScope.ExistingPlaceEditor(
     item = loaded,
     visits = visits,
     wishHistory = wishHistory,
+    plans = plans,
     onSave = onSave,
     // 消えると購読が null を流し、上の LaunchedEffect がシートを閉じる。
     onDelete = { onDeletePlace(loaded.place.id) },
     onOpenTrack = onOpenTrack,
+    onOpenPlan = onOpenPlan,
     onFetchNearbyPois = onFetchNearbyPois,
     onSearchPredictions = onSearchPredictions,
     onFetchPrediction = onFetchPrediction,

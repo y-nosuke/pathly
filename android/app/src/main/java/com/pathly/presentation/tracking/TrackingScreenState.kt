@@ -34,6 +34,7 @@ import com.pathly.presentation.common.rememberMapInfoWindowState
 import com.pathly.presentation.common.toGeoBounds
 import com.pathly.presentation.places.PLACE_SHEET_PEEK_FRACTION
 import com.pathly.presentation.places.PlaceSheetTarget
+import com.pathly.presentation.places.rememberPlaceSheetTarget
 import com.pathly.presentation.stops.ManualStopOrigin
 import com.pathly.presentation.stops.ManualStopTarget
 import com.pathly.presentation.stops.StopPlacePickerState
@@ -53,6 +54,7 @@ internal class TrackingScreenState(
   private val trackPoints: State<List<GpsPoint>>,
   sheetTabState: MutableState<TrackingSheetTab>,
   lastIsTrackingState: MutableState<Boolean>,
+  placeSheetTargetState: MutableState<PlaceSheetTarget?>,
   /** 場所シート（登録・編集）。 */
   val placeSheetState: FloatingSheetState,
   /** 立ち寄りを足すシート。 */
@@ -65,7 +67,7 @@ internal class TrackingScreenState(
   val infoWindow: MapInfoWindowState,
 ) {
   /** 地図の1点タップで開く統一の「場所シート」（未登録の空き地点/未登録POI/登録済みの場所）。 */
-  var placeSheetTarget by mutableStateOf<PlaceSheetTarget?>(null)
+  var placeSheetTarget by placeSheetTargetState
 
   /** 停止の誤爆防止（記録中の停止だけ確認を挟む）。 */
   var showStopConfirm by mutableStateOf(false)
@@ -288,6 +290,7 @@ internal fun rememberTrackingScreenState(trackPoints: List<GpsPoint>, isTracking
   val points = rememberUpdatedState(trackPoints)
   val sheetTab = rememberSaveable { mutableStateOf(TrackingSheetTab.RECORD) }
   val lastIsTracking = rememberSaveable { mutableStateOf(isTracking) }
+  val placeSheetTarget = rememberPlaceSheetTarget()
   // シートの開き具合。地図の下パディングを合わせて、選んだ地点がシートの裏に来ないようにする。
   val placeSheetState = rememberFloatingSheetState(peekFraction = PLACE_SHEET_PEEK_FRACTION)
   val manualSheetState = rememberFloatingSheetState(peekFraction = 0.5f)
@@ -301,6 +304,7 @@ internal fun rememberTrackingScreenState(trackPoints: List<GpsPoint>, isTracking
       points,
       sheetTab,
       lastIsTracking,
+      placeSheetTarget,
       placeSheetState,
       manualSheetState,
       durationSheetState,
