@@ -22,6 +22,7 @@ import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import com.pathly.domain.place.PickedFacility
 import com.pathly.domain.place.PlaceSearchResult
 import com.pathly.domain.plan.PlanStatus
 import com.pathly.domain.query.PlaceListItem
@@ -75,7 +76,7 @@ class PlaceInPlansTest {
   private val placeEdit = object : PlaceEditUi by PlaceEditUi.None {
     override fun observePlace(placeId: Uuid): Flow<PlaceListItem?> = observed
     override fun plansFor(placeId: Uuid): Flow<List<PlanUsingPlace>> = plans.map { it.inPlanListOrder(today) }
-    override suspend fun registeredPlaceFor(googlePlaceId: String) = SameFacilityPlace(placeId, "喫茶ひなた")
+    override suspend fun registeredPlaceFor(facility: PickedFacility) = SameFacilityPlace(placeId, "喫茶ひなた")
   }
 
   /** 場所のシートを出す画面と、計画の詳細の代わりの画面。 */

@@ -64,7 +64,7 @@ class PlaceSheetPeekTest {
               onDismiss = {},
               onOpenTrack = {},
               onFetchPoiDetails = { null },
-              onRegisterNew = { _, _, _, _, _, _, _, _, _ -> },
+              onRegisterNew = { _, _, _, _, _, _, _, _ -> },
               sheetState = state,
               modifier = Modifier.align(Alignment.BottomCenter),
             )

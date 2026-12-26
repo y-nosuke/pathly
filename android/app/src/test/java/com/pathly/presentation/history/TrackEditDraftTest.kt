@@ -139,7 +139,7 @@ class TrackEditDraftTest {
       track,
       saved,
       listOf(
-        TrackEdit.AddStops(listOf(NewStop(added, StayPeriod(minutes(200), minutes(210)), NewStopPlace.manual(35.5, 139.5, "神社", null, null, pointedOnMap = true)))),
+        TrackEdit.AddStops(listOf(NewStop(added, StayPeriod(minutes(200), minutes(210)), NewStopPlace.manual(35.5, 139.5, "神社", null, pointedOnMap = true)))),
         TrackEdit.EditStopNote(added, Note.of("お参り")),
       ),
       emptyList(),
@@ -173,7 +173,7 @@ class TrackEditDraftTest {
   @Test
   fun `足した立ち寄りのピンを選ぶと_その立ち寄りと同じ仮の場所になり_足した方を消すと飛ばす`() = runTest {
     val a = StopId(uuid(50))
-    val addA = TrackEdit.AddStops(listOf(NewStop(a, StayPeriod(minutes(200), minutes(210)), NewStopPlace.manual(35.5, 139.5, "神社", null, null, pointedOnMap = true))))
+    val addA = TrackEdit.AddStops(listOf(NewStop(a, StayPeriod(minutes(200), minutes(210)), NewStopPlace.manual(35.5, 139.5, "神社", null, pointedOnMap = true))))
     val addB = TrackEdit.AddStops(listOf(NewStop(StopId(uuid(51)), StayPeriod(minutes(300), minutes(310)), NewStopPlace.Existing(PlaceId(a.value)))))
 
     val preview = previewTrackEdits(track, saved, listOf(addA, addB), emptyList())
@@ -217,7 +217,7 @@ class TrackEditDraftTest {
   private fun registered(id: Int, name: String, wishlisted: Boolean = false, fulfilled: Int = 0) = RegisteredPlace(uuid(id), name, 35.0, 139.0, isWishlisted = wishlisted, fulfilledWishCount = fulfilled)
 
   private fun addPointed(id: Int, name: String) = TrackEdit.AddStops(
-    listOf(NewStop(StopId(uuid(id)), StayPeriod(minutes(200L + id), minutes(210L + id)), NewStopPlace.manual(35.5, 139.5, name, null, null, pointedOnMap = true))),
+    listOf(NewStop(StopId(uuid(id)), StayPeriod(minutes(200L + id), minutes(210L + id)), NewStopPlace.manual(35.5, 139.5, name, null, pointedOnMap = true))),
   )
 
   @Test

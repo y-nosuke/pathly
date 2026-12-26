@@ -31,6 +31,7 @@ class StopEditUseCase @Inject constructor(
   private val places: PlaceRepository,
   private val allocation: PlaceAllocation,
   private val clock: Clock,
+  private val facilities: PickedFacilityResolver,
 ) {
 
   private val logger = Logger("StopEditUseCase")
@@ -65,10 +66,12 @@ class StopEditUseCase @Inject constructor(
    * 付け替えで使われなくなった前の場所が検出由来なら、`StopsChanged` を受けたポリシーが回収する。
    */
   suspend fun reassign(trackId: Uuid, stopId: Uuid, choice: StopPlaceChoice) {
+    val edit = TrackEdit.ReassignStop(StopId(stopId), choice)
+    val resolved = facilities.resolveFacilities(listOf(edit))
     unitOfWork.run {
       val track = load(tracks, TrackId(trackId)) ?: return@run
       val before = track.stops.firstOrNull { it.id == StopId(stopId) }?.placeId ?: return@run
-      TrackEdit.ReassignStop(StopId(stopId), choice).applyTo(track, clock.instant(), AllocatingTrackEditPlaces(this, allocation, places))
+      edit.applyTo(track, clock.instant(), AllocatingTrackEditPlaces(this, allocation, places, resolved))
       val after = track.stops.first { it.id == StopId(stopId) }.placeId
       if (after == before) return@run
       save(tracks, track)

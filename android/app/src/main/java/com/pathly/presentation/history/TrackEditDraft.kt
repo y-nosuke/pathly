@@ -1,6 +1,7 @@
 package com.pathly.presentation.history
 
 import androidx.compose.runtime.Immutable
+import com.pathly.domain.place.PickedFacility
 import com.pathly.domain.query.PlaceView
 import com.pathly.domain.query.RegisteredPlace
 import com.pathly.domain.query.StopView
@@ -223,22 +224,22 @@ private class PreviewPlaces(stops: List<StopView>, private val registeredPlaces:
   override suspend fun forReassign(stop: Stop, choice: StopPlaceChoice): PlaceId? = when (choice) {
     is StopPlaceChoice.Existing -> PlaceId(choice.placeId).takeIf { it != stop.placeId && exists(it) }?.also(::showRegistered)
 
-    is StopPlaceChoice.Facility -> provisional(stop.id, name = null, choice.latitude, choice.longitude, choice.googlePlaceId, googleName = choice.name)
+    is StopPlaceChoice.Facility -> provisional(stop.id, name = null, choice.latitude, choice.longitude, choice.facility)
 
     is StopPlaceChoice.New -> {
       val at = choice.at ?: viewOf(stop.placeId).let { Coordinate(it.latitude, it.longitude) }
-      provisional(stop.id, choice.name, at.latitude, at.longitude, googlePlaceId = null)
+      provisional(stop.id, choice.name, at.latitude, at.longitude, facility = null)
     }
   }
 
   override suspend fun forNewStop(stop: NewStop): PlaceId? = when (val place = stop.place) {
     is NewStopPlace.Existing -> place.placeId.takeIf(::exists)?.also(::showRegistered)
 
-    is NewStopPlace.Pointed -> provisional(stop.id, place.name?.value, place.at.latitude, place.at.longitude, place.facility?.googlePlaceId, googleName = place.facility?.name)
+    is NewStopPlace.Pointed -> provisional(stop.id, place.name?.value, place.at.latitude, place.at.longitude, place.facility)
 
     is NewStopPlace.Detected -> {
       val d = place.candidate.detected
-      provisional(stop.id, name = null, d.latitude, d.longitude, place.candidate.googlePlaceId, googleName = place.candidate.name)
+      provisional(stop.id, name = null, d.latitude, d.longitude, place.candidate.googlePlaceId?.let { PickedFacility.Confirmed(it, place.candidate.name) }, googleName = place.candidate.name)
     }
   }
 
@@ -270,7 +271,7 @@ private class PreviewPlaces(stops: List<StopView>, private val registeredPlaces:
   }
 
   /** まだ無い場所（保存のときに寄せるか作る）。立ち寄りごとに 1 つ。 */
-  private fun provisional(stopId: StopId, name: String?, latitude: Double, longitude: Double, googlePlaceId: String?, googleName: String? = null): PlaceId {
+  private fun provisional(stopId: StopId, name: String?, latitude: Double, longitude: Double, facility: PickedFacility?, googleName: String? = facility?.name): PlaceId {
     val id = PlaceId(stopId.value)
     // もう自分の仮の場所がある立ち寄りを選び直した: 同じ場所のほかの立ち寄りは、今の場所のまま残す。前の場所の旗は引き継がない。
     track.stops.firstOrNull { it.placeId == id && it.id != stopId }?.let { handOver(id, it.id) }
@@ -284,7 +285,8 @@ private class PreviewPlaces(stops: List<StopView>, private val registeredPlaces:
       googleName = googleName,
       googleAddress = null,
       category = null,
-      googlePlaceId = googlePlaceId,
+      // 地図のアイコンで選んだ施設は、保存するまで API で確かめない（一覧で場所を保存した後と同じく、確かめるまで ID は無い）。
+      googlePlaceId = (facility as? PickedFacility.Confirmed)?.googlePlaceId,
       createdAt = Date(0),
       updatedAt = Date(0),
     )

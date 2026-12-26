@@ -1,5 +1,8 @@
 package com.pathly.domain.place
 
+import com.pathly.domain.gateway.MapRegion
+import com.pathly.domain.gateway.PlacePrediction
+import com.pathly.domain.gateway.PlaceSearch
 import com.pathly.domain.query.NearbyPlace
 import com.pathly.domain.query.PlaceAllocationQueries
 import com.pathly.domain.query.PlaceStopsQueries
@@ -9,6 +12,8 @@ import com.pathly.domain.shared.GeoBounds
 import com.pathly.domain.shared.PlaceId
 import com.pathly.domain.shared.TrackId
 import com.pathly.domain.shared.UnitOfWork
+import com.pathly.domain.shared.testUnitOfWork
+import com.pathly.domain.usecase.PickedFacilityResolver
 import com.pathly.testing.uuid
 import java.time.Clock
 import java.time.Instant
@@ -79,6 +84,7 @@ class FakePlaceRepository : PlaceRepository {
     note = note,
     region = region,
     facility = facility,
+    mapPois = mapPois,
     resolution = resolution,
     wish = wish,
     visitedMarkedAt = visitedMarkedAt,
@@ -105,7 +111,7 @@ class FakePlaceAllocationQueries(private val places: FakePlaceRepository) : Plac
     .filter { area.contains(it.anchor.latitude, it.anchor.longitude) }
     .map { it.toNearbyPlace(from) }
 
-  override suspend fun loadNearbyPlaceHolding(googlePlaceId: String, from: Coordinate): NearbyPlace? = places.all.firstOrNull { it.facility?.googlePlaceId == googlePlaceId }?.toNearbyPlace(from)
+  override suspend fun loadNearbyPlace(placeId: PlaceId, from: Coordinate): NearbyPlace? = places[placeId.value]?.toNearbyPlace(from)
 
   private fun Place.toNearbyPlace(from: Coordinate) = NearbyPlace(
     placeId = id.value,
@@ -117,7 +123,25 @@ class FakePlaceAllocationQueries(private val places: FakePlaceRepository) : Plac
   )
 
   override suspend fun loadPlaceHolding(googlePlaceId: String): PlaceId? = places.all.firstOrNull { it.facility?.googlePlaceId == googlePlaceId }?.id
+
+  override suspend fun loadPlaceHoldingMapPoi(mapPoiId: String): PlaceId? = places.all.firstOrNull { p -> p.mapPois.any { it.id == mapPoiId } }?.id
 }
+
+/** テスト用の施設の検索。[details] に置いた施設だけを返し（渡した ID → 返る施設。返る ID は違ってよい）、引いた ID を [fetched] に残す。 */
+class FakePlaceSearch : PlaceSearch {
+  val details = mutableMapOf<String, PlaceSearchResult>()
+  val fetched = mutableListOf<String>()
+
+  override fun startSession() = Unit
+  override suspend fun predict(query: String, locationBias: GeoBounds?, regionsOnly: Boolean): List<PlacePrediction> = emptyList()
+  override suspend fun fetch(placeId: String): PlaceSearchResult? = details[placeId].also { fetched += placeId }
+  override suspend fun fetchRegion(placeId: String): MapRegion? = null
+  override suspend fun findRegion(query: String, topLevel: Boolean, near: GeoBounds?): MapRegion? = null
+  override suspend fun nearbyPois(latitude: Double, longitude: Double): List<PlaceSearchResult> = emptyList()
+}
+
+/** テスト用の、選んだ施設の引き当て（[search] は既定で何も見つけない＝通信できない）。 */
+fun testFacilityResolver(places: FakePlaceRepository, search: PlaceSearch = FakePlaceSearch(), unitOfWork: UnitOfWork = testUnitOfWork()) = PickedFacilityResolver(search, FakePlaceAllocationQueries(places), unitOfWork, places)
 
 /** テスト用の場所の確保（メモリの場所で寄せ先を探す）。 */
 fun testPlaceAllocation(places: FakePlaceRepository, clock: Clock): PlaceAllocation = PlaceAllocation(places, FakePlaceAllocationQueries(places), clock)
@@ -143,6 +167,7 @@ fun testPlace(
   source: PlaceSource = PlaceSource.USER,
   note: String? = null,
   resolution: FacilityResolution? = null,
+  mapPois: List<MapPoi> = emptyList(),
   anchor: Coordinate = Coordinate(35.0, 139.0),
 ): Place = Place(
   id = PlaceId(id),
@@ -152,6 +177,7 @@ fun testPlace(
   note = com.pathly.domain.shared.Note.of(note),
   region = null,
   facility = facility,
+  mapPois = mapPois,
   resolution = resolution,
   wish = wish,
   visitedMarkedAt = visitedMarkedAt,

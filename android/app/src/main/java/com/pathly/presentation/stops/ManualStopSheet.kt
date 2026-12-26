@@ -36,7 +36,9 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.pathly.domain.gateway.PlacePrediction
+import com.pathly.domain.place.PickedFacility
 import com.pathly.domain.place.PlaceSearchResult
+import com.pathly.domain.place.toPickedFacility
 import com.pathly.domain.query.NearbyPlace
 import com.pathly.domain.shared.GpsPoint
 import com.pathly.domain.usecase.StopPlaceChoice
@@ -61,8 +63,8 @@ import kotlin.uuid.Uuid
  * 選び直す」リストが出ていた。起点を型で持つことでこれを無くす。
  */
 sealed interface ManualStopOrigin {
-  /** 地図の POI をタップした。施設は確定しているので候補は出さない。 */
-  data class Poi(val name: String?, val googlePlaceId: String?) : ManualStopOrigin
+  /** 地図の POI をタップした・名前で検索して施設を選んだ。施設は確定しているので候補は出さない。 */
+  data class Poi(val facility: PickedFacility) : ManualStopOrigin
 
   /** 地図の何もない場所をタップした。候補は出さず、名前は任意入力。 */
   data object MapPoint : ManualStopOrigin
@@ -90,7 +92,7 @@ data class ManualStopTarget(
 
 /**
  * 手動追加で確定した内容。名前は出どころで分ける（[com.pathly.domain.query.PlaceView] の設計）。
- * [name] は自分で入力したぶんだけ（→ `places.name`）、施設から来た名前は [googleName]（→ `google_places.name`）。
+ * [name] は自分で入力したぶんだけ（→ `places.name`）、施設から来た名前は [facility] が持つ。
  */
 data class ManualStopInput(
   val latitude: Double,
@@ -98,8 +100,7 @@ data class ManualStopInput(
   val arrivalTime: Date,
   val departureTime: Date,
   val name: String?,
-  val googlePlaceId: String?,
-  val googleName: String?,
+  val facility: PickedFacility?,
 )
 
 /**
@@ -160,7 +161,8 @@ fun ManualStopSheet(
   var searchedFacility by remember(origin) { mutableStateOf<PlaceSearchResult?>(null) }
 
   // Google 由来の名前（POI タップならその施設、空き地点なら名前検索で選んだ施設）。
-  val googleName = (searchedFacility?.name ?: (origin as? ManualStopOrigin.Poi)?.name)?.trim()?.ifBlank { null }
+  val facility = searchedFacility?.toPickedFacility() ?: (origin as? ManualStopOrigin.Poi)?.facility
+  val googleName = facility?.name?.trim()?.ifBlank { null }
 
   FloatingSheet(state = sheetState, modifier = modifier, restoreLabel = MANUAL_STOP_RESTORE_LABEL) {
     // 見出しは場所の名前。名前欄は空で始まるので、識別はここが担う。
@@ -178,16 +180,15 @@ fun ManualStopSheet(
           onClick = {
             // 名前欄は空で始まるので、入力があれば自分で付けた名前。候補を書き換えずにそのまま
             // 確定したときは Google の名前と同じなので、ユーザー名としては残さない。
-            // 施設との紐付け（googlePlaceId）は名前を変えても外さない。列が分かれているので
+            // 施設との紐付け（facility）は名前を変えても外さない。列が分かれているので
             // 「スタバだけど自分は休憩と呼ぶ」がそのまま表現でき、カテゴリ・住所も残る。
             val typed = name.trim().ifBlank { null }
             val userName = typed?.takeIf { it != googleName }
             val picked = searchedFacility
-            val googleId = picked?.googlePlaceId ?: (origin as? ManualStopOrigin.Poi)?.googlePlaceId
             // 施設を選んだときはその施設の座標を使う（他経路と揃える）。
             val lat = picked?.latitude ?: latitude
             val lng = picked?.longitude ?: longitude
-            onConfirm(ManualStopInput(lat, lng, arrival, departure, userName, googleId, googleName))
+            onConfirm(ManualStopInput(lat, lng, arrival, departure, userName, facility))
           },
         ) {
           Text(

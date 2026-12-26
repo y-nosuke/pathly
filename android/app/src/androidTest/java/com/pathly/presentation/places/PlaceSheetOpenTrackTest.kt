@@ -21,6 +21,7 @@ import androidx.navigation.compose.rememberNavController
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.google.android.gms.maps.model.LatLng
 import com.google.android.gms.maps.model.PointOfInterest
+import com.pathly.domain.place.PickedFacility
 import com.pathly.domain.place.PlaceSearchResult
 import com.pathly.domain.place.Priority
 import com.pathly.domain.place.WishFulfillmentSource
@@ -68,7 +69,7 @@ class PlaceSheetOpenTrackTest {
   )
 
   private val placeEdit = object : PlaceEditUi by PlaceEditUi.None {
-    override suspend fun registeredPlaceFor(googlePlaceId: String) = SameFacilityPlace(placeId, "喫茶ひなた")
+    override suspend fun registeredPlaceFor(facility: PickedFacility) = SameFacilityPlace(placeId, "喫茶ひなた")
     override fun observePlace(placeId: Uuid): Flow<PlaceListItem?> = flowOf(item)
     override fun visitsFor(placeId: Uuid): Flow<List<PlaceVisit>> = flowOf(
       listOf(PlaceVisit(uuid(11), visitTrackId, Date(0), "朝の散歩", Date(0), Date(60_000), note = "窓際の席")),
@@ -156,7 +157,7 @@ class PlaceSheetOpenTrackTest {
         onSelectPrediction = {},
         onBackToPredictions = {},
         onCancel = {},
-        onRegister = { _, _, _, _, _, _, _, _, _ -> },
+        onRegister = { _, _, _, _, _, _, _, _ -> },
         placeEdit = placeEdit,
         onOpenTrack = openTrack,
         onOpenPlan = { _, _ -> },

@@ -19,6 +19,12 @@ interface UnitOfWorkScope {
   suspend fun <ID : Any, A : AggregateRoot<ID>> loadAll(repository: AggregateRepository<ID, A>, ids: Collection<ID>): List<A>
 
   /**
+   * [id] の集約が、いまの取り消しの控えに入っているか（保存すると控えを捨てることになる）。
+   * ユーザーが頼んでいない、後回しにできる書き込みが、「取り消す」を効かなくしないために見る。
+   */
+  fun <ID : Any, A : AggregateRoot<ID>> isKeptForUndo(repository: AggregateRepository<ID, A>, id: ID): Boolean
+
+  /**
    * [aggregate] を保存し、溜まったイベントをポリシーへ回す列に入れる。保存した集約の id（[AggregateRoot.id]）を返す。
    * 新しい集約も作ったときに id を持っている（→ adr/0077）ので、保存した後もそのまま使い続けられる。
    */

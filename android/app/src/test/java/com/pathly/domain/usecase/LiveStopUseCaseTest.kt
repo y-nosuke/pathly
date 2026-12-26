@@ -2,6 +2,8 @@ package com.pathly.domain.usecase
 
 import com.pathly.domain.place.FacilityLink
 import com.pathly.domain.place.FakePlaceRepository
+import com.pathly.domain.place.MapPoi
+import com.pathly.domain.place.PickedFacility
 import com.pathly.domain.place.PlaceSource
 import com.pathly.domain.place.testPlace
 import com.pathly.domain.place.testPlaceAllocation
@@ -98,10 +100,30 @@ class LiveStopUseCaseTest {
 
   @Test
   fun chosenFacility_isLinked_andMarkedResolved() = runTest {
-    start(StopPlaceChoice.Facility("gp-1", "カフェ", 35.0, 139.0))
+    start(StopPlaceChoice.Facility(PickedFacility.Confirmed("gp-1", "カフェ"), 35.0, 139.0))
 
     assertEquals(FacilityLink("gp-1", "カフェ"), places[places.created()]?.facility)
     assertEquals(clock.instant(), places[places.created()]?.resolution?.resolvedAt)
+  }
+
+  @Test
+  fun facilityTappedOnTheMap_startsAtOnce_andIsConfirmedLater() = runTest {
+    // 記録中なので通信を待たない。アイコンの ID と名前で始め、確かめる仕事を残す（→ adr/0083）。
+    start(StopPlaceChoice.Facility(PickedFacility.OnMap("poi-1", "カフェ"), 35.0, 139.0))
+
+    val place = checkNotNull(places[stay.placeId.value])
+    assertEquals(listOf(MapPoi("poi-1", "カフェ")), place.mapPois)
+    assertTrue(place.awaitsFacility)
+  }
+
+  @Test
+  fun facilityTappedOnTheMap_onceKnown_isTheRegisteredPlace() = runTest {
+    places.put(testPlace(uuid(7), facility = FacilityLink("gp-1", "カフェ"), mapPois = listOf(MapPoi("poi-1", "カフェ"))))
+
+    start(StopPlaceChoice.Facility(PickedFacility.OnMap("poi-1", "カフェ"), 35.0, 139.0))
+
+    assertEquals(emptyList<Any>(), places.createdIds)
+    assertEquals(PlaceId(uuid(7)), stay.placeId)
   }
 
   @Test

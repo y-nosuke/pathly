@@ -41,7 +41,7 @@ class PlaceRegisterOptionsTest {
             onDismiss = {},
             onOpenTrack = {},
             onFetchPoiDetails = { null },
-            onRegisterNew = { _, _, _, wishlist, _, _, memo, _, _ -> onRegisterNew(Registered(wishlist, memo)) },
+            onRegisterNew = { _, _, _, wishlist, _, _, memo, _ -> onRegisterNew(Registered(wishlist, memo)) },
             sheetState = state,
             registerOptions = options,
             modifier = Modifier.align(Alignment.BottomCenter),

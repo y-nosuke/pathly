@@ -2,6 +2,9 @@ package com.pathly.presentation.places
 
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.assertIsDisplayed
@@ -15,7 +18,9 @@ import androidx.compose.ui.test.performTextInput
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.google.android.gms.maps.model.LatLng
 import com.google.android.gms.maps.model.PointOfInterest
+import com.pathly.domain.place.PickedFacility
 import com.pathly.domain.place.PlaceSearchResult
+import com.pathly.domain.place.toPickedFacility
 import com.pathly.domain.query.PlaceListItem
 import com.pathly.domain.query.PlaceView
 import com.pathly.domain.query.SameFacilityPlace
@@ -39,6 +44,12 @@ class PlaceRegisterAlreadyRegisteredTest {
 
   private val searchResult = PlaceSearchResult("g-cafe", "喫茶店", "東京都千代田区", null, 35.68, 139.76)
 
+  private val cafe = searchResult.toPickedFacility()
+
+  // 地図のアイコンの ID は、検索の結果の ID とは別のもの（→ adr/0083）。
+  private val cafeIcon = PickedFacility.OnMap("poi-cafe", "喫茶店")
+  private val cafePoi = PlaceSheetTarget.NewPoi(PointOfInterest(LatLng(35.68, 139.76), "poi-cafe", "喫茶店"))
+
   private val fromPlan = PlaceRegisterOptions(
     initialWishlist = true,
     registerLabel = "登録して 2日目に足す",
@@ -49,17 +60,20 @@ class PlaceRegisterAlreadyRegisteredTest {
   private var savedNote: String? = null
   private var lookups = 0
 
+  private var target by mutableStateOf<PlaceSheetTarget?>(null)
+
   private fun setSheet(
     target: PlaceSheetTarget,
-    registered: Map<String, SameFacilityPlace>,
+    registered: Map<PickedFacility, SameFacilityPlace>,
     options: PlaceRegisterOptions? = null,
   ) {
+    this.target = target
     composeTestRule.setContent {
       PathlyAndroidTheme {
         val state = rememberFloatingSheetState(peekFraction = 0.9f)
         Box(modifier = Modifier.fillMaxSize()) {
           PlaceActionSheet(
-            target = target,
+            target = checkNotNull(this@PlaceRegisterAlreadyRegisteredTest.target),
             onDismiss = {},
             onOpenTrack = {},
             onFetchPoiDetails = { null },
@@ -67,7 +81,7 @@ class PlaceRegisterAlreadyRegisteredTest {
               lookups++
               registered[it]
             },
-            onRegisterNew = { _, _, _, _, _, _, _, _, _ -> registers++ },
+            onRegisterNew = { _, _, _, _, _, _, _, _ -> registers++ },
             onObservePlace = { id -> flowOf(item(id)) },
             onSaveExisting = { _, edits, onDone ->
               savedNote = edits.note
@@ -86,7 +100,7 @@ class PlaceRegisterAlreadyRegisteredTest {
   fun registeredFacility_opensExistingPlace_saveEnabledAfterEditing() {
     setSheet(
       target = PlaceSheetTarget.NewSearchResult(searchResult),
-      registered = mapOf("g-cafe" to SameFacilityPlace(placeId = uuid(7), name = "いつもの喫茶店")),
+      registered = mapOf(cafe to SameFacilityPlace(placeId = uuid(7), name = "いつもの喫茶店")),
     )
 
     // 登録のシートではなく、その場所の編集（保存は直すまで押せない）。
@@ -105,10 +119,8 @@ class PlaceRegisterAlreadyRegisteredTest {
   @Test
   fun registeredPoi_opensExistingPlace() {
     setSheet(
-      target = PlaceSheetTarget.NewPoi(
-        PointOfInterest(LatLng(35.68, 139.76), "g-cafe", "喫茶店"),
-      ),
-      registered = mapOf("g-cafe" to SameFacilityPlace(placeId = uuid(7), name = "いつもの喫茶店")),
+      target = cafePoi,
+      registered = mapOf(cafeIcon to SameFacilityPlace(placeId = uuid(7), name = "いつもの喫茶店")),
     )
 
     composeTestRule.onNodeWithTag("placeRegister").assertDoesNotExist()
@@ -116,10 +128,23 @@ class PlaceRegisterAlreadyRegisteredTest {
   }
 
   @Test
+  fun emptyPoint_afterRegisteredPoi_showsTheRegisterSheet_notThePreviousPlace() {
+    // 場所のシートを開いたまま、地図の別のところを押した。
+    setSheet(target = cafePoi, registered = mapOf(cafeIcon to SameFacilityPlace(placeId = uuid(7), name = "いつもの喫茶店")))
+    composeTestRule.onNodeWithText("いつもの喫茶店").assertIsDisplayed()
+
+    composeTestRule.runOnIdle { this.target = PlaceSheetTarget.NewPoint(LatLng(35.69, 139.77)) }
+
+    composeTestRule.onNodeWithText("いつもの喫茶店").assertDoesNotExist()
+    composeTestRule.onNodeWithTag("placeRegister").assertIsEnabled()
+    composeTestRule.onNodeWithTag("placeUnregisteredChip", useUnmergedTree = true).assertIsDisplayed()
+  }
+
+  @Test
   fun unregisteredFacility_canRegister() {
     setSheet(
       target = PlaceSheetTarget.NewSearchResult(searchResult),
-      registered = mapOf("g-other" to SameFacilityPlace(placeId = uuid(7), name = "別の店")),
+      registered = mapOf(PickedFacility.Confirmed("g-other", "別の店") to SameFacilityPlace(placeId = uuid(7), name = "別の店")),
     )
 
     composeTestRule.onNodeWithTag("placeUnregisteredChip", useUnmergedTree = true).assertIsDisplayed()
@@ -140,7 +165,7 @@ class PlaceRegisterAlreadyRegisteredTest {
   fun fromPlan_registeredFacility_addsExisting() {
     setSheet(
       target = PlaceSheetTarget.NewSearchResult(searchResult),
-      registered = mapOf("g-cafe" to SameFacilityPlace(placeId = uuid(7), name = "いつもの喫茶店")),
+      registered = mapOf(cafe to SameFacilityPlace(placeId = uuid(7), name = "いつもの喫茶店")),
       options = fromPlan,
     )
 

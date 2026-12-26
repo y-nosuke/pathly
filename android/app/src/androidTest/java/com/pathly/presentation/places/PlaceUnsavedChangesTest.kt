@@ -19,6 +19,7 @@ import androidx.compose.ui.test.performTextInput
 import androidx.test.espresso.Espresso
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.google.android.gms.maps.model.LatLng
+import com.pathly.domain.place.PickedFacility
 import com.pathly.domain.place.PlaceSearchResult
 import com.pathly.domain.place.Priority
 import com.pathly.domain.query.PlaceListItem
@@ -306,8 +307,7 @@ class PlaceUnsavedChangesTest {
       priority: Priority,
       visited: Boolean,
       memo: String?,
-      googlePlaceId: String?,
-      googleName: String?,
+      facility: PickedFacility?,
       knownDetails: PlaceSearchResult?,
       mainPlaceId: Uuid?,
     ) {

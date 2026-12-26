@@ -59,7 +59,7 @@ class PlanStatusHistoryIntegrationTest {
     setNow(today, 12)
     plans = kit.planWindow
     recording = kit.recording
-    trackEdit = TrackEditUseCase(kit.unitOfWork, kit.tracks, kit.places, kit.allocation, kit.placeStops, kit.clock)
+    trackEdit = TrackEditUseCase(kit.unitOfWork, kit.tracks, kit.places, kit.allocation, kit.placeStops, kit.clock, kit.facilities)
   }
 
   @After

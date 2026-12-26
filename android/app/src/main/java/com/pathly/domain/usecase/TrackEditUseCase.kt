@@ -25,6 +25,7 @@ class TrackEditUseCase @Inject constructor(
   private val allocation: PlaceAllocation,
   private val placeStops: PlaceStopsQueries,
   private val clock: Clock,
+  private val facilities: PickedFacilityResolver,
 ) {
 
   private val logger = Logger("TrackEditUseCase")
@@ -52,10 +53,11 @@ class TrackEditUseCase @Inject constructor(
    */
   suspend fun saveEdits(trackId: Uuid, edits: List<TrackEdit>) {
     if (edits.isEmpty()) return
+    val resolved = facilities.resolveFacilities(edits)
     unitOfWork.run {
       val track = checkNotNull(load(tracks, TrackId(trackId))) { "経路 $trackId が無い" }
       val now = clock.instant()
-      val placeOf = AllocatingTrackEditPlaces(this, allocation, places)
+      val placeOf = AllocatingTrackEditPlaces(this, allocation, places, resolved)
       edits.forEach { it.applyTo(track, now, placeOf) }
       save(tracks, track)
       placeOf.finish(track, now, placeStops)

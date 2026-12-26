@@ -162,12 +162,13 @@ class DetectMissingStopsUseCaseTest {
     givenTrack(finishedVisitPoints())
     // 候補の座標のすぐ近くに名前のある場所がある → それを借り、Places は叩かない。
     coEvery { placeQueries.loadNamedPlacesNear(any(), any()) } returns listOf(
-      NamedPlace(35.0, 139.0, "自宅", null, null, null, null, null, null),
+      NamedPlace(uuid(7), 35.0, 139.0, "自宅", null, null, null, null, null, null),
     )
 
     val result = useCase(uuid(1))
 
     assertEquals("自宅", result.single().name)
+    assertEquals("足すときは、名前を借りた場所に入れる", uuid(7), result.single().namedAfter)
     coVerify(exactly = 0) { nameLookup.lookup(any()) }
   }
 

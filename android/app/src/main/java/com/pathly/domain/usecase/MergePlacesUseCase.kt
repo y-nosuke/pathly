@@ -2,6 +2,7 @@ package com.pathly.domain.usecase
 
 import com.pathly.domain.place.Place
 import com.pathly.domain.place.PlaceRepository
+import com.pathly.domain.place.ResolvePlaceName
 import com.pathly.domain.query.PlanLinkQueries
 import com.pathly.domain.shared.PlaceId
 import com.pathly.domain.shared.UndoToken
@@ -75,6 +76,8 @@ class MergePlacesUseCase @Inject constructor(
     scope.save(places, from)
     scope.save(places, into)
     scope.delete(places, from)
+    // 確かめる仕事は消える場所と一緒に消えるので、残る場所で積み直す。
+    if (into.awaitsFacility) scope.defer(ResolvePlaceName(into.id))
     return true
   }
 }

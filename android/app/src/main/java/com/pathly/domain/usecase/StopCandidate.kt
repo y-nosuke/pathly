@@ -2,6 +2,7 @@ package com.pathly.domain.usecase
 
 import com.pathly.domain.place.PlaceCategory
 import com.pathly.domain.recording.DetectedStop
+import kotlin.uuid.Uuid
 
 /**
  * 再解析の候補（「一覧に無い立ち寄り」）。検出結果 [detected] に、**追加前の判断用**の
@@ -21,4 +22,6 @@ data class StopCandidate(
    */
   val googleLatitude: Double? = null,
   val googleLongitude: Double? = null,
+  /** [name] を借りた近くの場所。足すときは、名前を見せたこの場所に入れる（Places で引いた名前なら null）。 */
+  val namedAfter: Uuid? = null,
 )

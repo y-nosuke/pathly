@@ -2,6 +2,7 @@ package com.pathly.presentation.places
 
 import com.pathly.domain.gateway.PlacePrediction
 import com.pathly.domain.gateway.PlaceSearch
+import com.pathly.domain.place.PickedFacility
 import com.pathly.domain.place.PlaceSearchResult
 import com.pathly.domain.place.Priority
 import com.pathly.domain.query.PlaceListItem
@@ -94,8 +95,7 @@ class PlaceEditActions internal constructor(
     priority: Priority,
     visited: Boolean,
     memo: String?,
-    googlePlaceId: String?,
-    googleName: String?,
+    facility: PickedFacility?,
     knownDetails: PlaceSearchResult?,
     mainPlaceId: Uuid?,
   ) {
@@ -110,10 +110,9 @@ class PlaceEditActions internal constructor(
         priority,
         visited,
         memo,
-        googlePlaceId,
+        facility,
         isShownOnMap = isShownOnMap,
         knownDetails = knownDetails,
-        googleName = googleName,
       )
       when (result) {
         is PlaceEditUseCase.RegisterResult.NearbyFound ->
@@ -121,7 +120,7 @@ class PlaceEditActions internal constructor(
 
         is PlaceEditUseCase.RegisterResult.Registered -> {
           // 名前を付けていなければ施設名で知らせる（どこを登録したか分かるように）。
-          onMessage(registeredMessage(result.alreadyExisted, name?.ifBlank { null } ?: googleName))
+          onMessage(registeredMessage(result.alreadyExisted, name?.ifBlank { null } ?: facility?.name))
           onRegistered(result.placeId)
         }
       }
@@ -152,7 +151,7 @@ class PlaceEditActions internal constructor(
         prompt.priority,
         prompt.visited,
         prompt.memo,
-        googlePlaceId = null,
+        facility = null,
         forceNewPlace = true,
       )
       onMessage(registeredMessage(reg.alreadyExisted, prompt.name))
@@ -228,8 +227,10 @@ class PlaceEditActions internal constructor(
 
   override suspend fun loadPlaceHoldingFacility(googlePlaceId: String, exceptPlaceId: Uuid): SameFacilityPlace? = placeQueries.loadPlaceHoldingFacility(googlePlaceId, exceptPlaceId)
 
-  /** 場所シートのプレビュー用: placeId から施設情報（カテゴリ等）を取得する。 */
-  override suspend fun fetchPoiDetails(googlePlaceId: String): PlaceSearchResult? = placeSearch.fetch(googlePlaceId)
+  override suspend fun registeredPlaceFor(facility: PickedFacility): SameFacilityPlace? = placeEditUseCase.findRegistered(facility)
+
+  /** 場所シートのプレビュー用: 施設の ID から施設情報（カテゴリ等）を取得する。 */
+  override suspend fun fetchPoiDetails(lookupId: String): PlaceSearchResult? = placeSearch.fetch(lookupId)
 
   /** 「Googleで情報を取得」・選び直し: 座標の近くの POI 候補を取得する。 */
   override suspend fun nearbyPois(latitude: Double, longitude: Double): List<PlaceSearchResult> = placeSearch.nearbyPois(latitude, longitude)

@@ -11,6 +11,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.pathly.domain.gateway.PlacePrediction
+import com.pathly.domain.place.PickedFacility
 import com.pathly.domain.place.PlaceSearchResult
 import com.pathly.domain.place.Priority
 import com.pathly.domain.query.PlaceListItem
@@ -49,7 +50,7 @@ interface PlaceEditUi {
 
   /**
    * 地図タップ・検索からの場所登録。近くに既存の場所があれば登録せず確認待ちにする。
-   * [knownDetails] は検索結果のように施設情報を取得済みのとき。[mainPlaceId] は場所詳細の地図から
+   * [facility] は施設を選んだとき（空き地点なら null）。[knownDetails] は検索結果のように施設情報を取得済みのとき。[mainPlaceId] は場所詳細の地図から
    * 登録するときの、その場所（主マーカーで見えているので近接確認の対象にしない）。
    */
   fun registerPlaceWithNearbyCheck(
@@ -60,8 +61,7 @@ interface PlaceEditUi {
     priority: Priority,
     visited: Boolean,
     memo: String?,
-    googlePlaceId: String?,
-    googleName: String? = null,
+    facility: PickedFacility?,
     knownDetails: PlaceSearchResult? = null,
     mainPlaceId: Uuid? = null,
   )
@@ -79,7 +79,8 @@ interface PlaceEditUi {
 
   fun savePlaceEdits(item: PlaceListItem, edits: PlaceEdits, onDone: (PlaceSaveOutcome) -> Unit = {})
 
-  suspend fun fetchPoiDetails(googlePlaceId: String): PlaceSearchResult?
+  /** 施設の詳細（登録のシートのプレビュー）。[lookupId] は [PickedFacility.lookupId]。 */
+  suspend fun fetchPoiDetails(lookupId: String): PlaceSearchResult?
   suspend fun nearbyPois(latitude: Double, longitude: Double): List<PlaceSearchResult>
   suspend fun predictPlaces(query: String): List<PlacePrediction>
   suspend fun fetchPlaceResult(placeId: String): PlaceSearchResult?
@@ -93,8 +94,11 @@ interface PlaceEditUi {
   /** [googlePlaceId] の施設を [exceptPlaceId] 以外の場所が持っていればその場所（施設を選んだ直後に確かめる）。 */
   suspend fun loadPlaceHoldingFacility(googlePlaceId: String, exceptPlaceId: Uuid): SameFacilityPlace? = null
 
-  /** [googlePlaceId] の施設を持つ場所（登録のシートで、登録済みなら登録を押せなくする）。[Uuid.NIL] はどの場所の id とも重ならない。 */
-  suspend fun registeredPlaceFor(googlePlaceId: String): SameFacilityPlace? = loadPlaceHoldingFacility(googlePlaceId, exceptPlaceId = Uuid.NIL)
+  /**
+   * 選んだ施設を持つ場所（登録済みなら、登録のシートでなくその場所の編集を開く）。地図のアイコンは、初めて押したときだけ
+   * 通信して確かめる（→ adr/0083）。
+   */
+  suspend fun registeredPlaceFor(facility: PickedFacility): SameFacilityPlace?
   suspend fun mergeCandidates(item: PlaceListItem): List<PlaceWithDistance>
   fun keepAsSeparatePlace(placeId: Uuid)
 
@@ -111,8 +115,7 @@ interface PlaceEditUi {
       priority: Priority,
       visited: Boolean,
       memo: String?,
-      googlePlaceId: String?,
-      googleName: String?,
+      facility: PickedFacility?,
       knownDetails: PlaceSearchResult?,
       mainPlaceId: Uuid?,
     ) = Unit
@@ -126,7 +129,8 @@ interface PlaceEditUi {
     override fun plansFor(placeId: Uuid): Flow<List<PlanUsingPlace>> = flowOf(emptyList())
     override fun savePlaceEdits(item: PlaceListItem, edits: PlaceEdits, onDone: (PlaceSaveOutcome) -> Unit) = onDone(PlaceSaveOutcome.Saved)
 
-    override suspend fun fetchPoiDetails(googlePlaceId: String): PlaceSearchResult? = null
+    override suspend fun fetchPoiDetails(lookupId: String): PlaceSearchResult? = null
+    override suspend fun registeredPlaceFor(facility: PickedFacility): SameFacilityPlace? = null
     override suspend fun nearbyPois(latitude: Double, longitude: Double): List<PlaceSearchResult> = emptyList()
     override suspend fun predictPlaces(query: String): List<PlacePrediction> = emptyList()
     override suspend fun fetchPlaceResult(placeId: String): PlaceSearchResult? = null
@@ -237,7 +241,7 @@ internal fun PlaceEditHost(
       onObservePlans = placeEdit::plansFor,
       // POI か空き地点か、近接確認が要るかの判断は ViewModel（PlaceEditUseCase）が持つ。
       // 検索で選んだ場所は施設情報を取得済みなので、それを渡して引き直させない。
-      onRegisterNew = { lat, lng, name, wishlist, priority, visited, memo, googlePlaceId, googleName ->
+      onRegisterNew = { lat, lng, name, wishlist, priority, visited, memo, facility ->
         placeEdit.registerPlaceWithNearbyCheck(
           lat,
           lng,
@@ -246,8 +250,7 @@ internal fun PlaceEditHost(
           priority,
           visited,
           memo,
-          googlePlaceId,
-          googleName,
+          facility,
           knownDetails = (t as? PlaceSheetTarget.NewSearchResult)?.result,
           mainPlaceId = mainPlaceId,
         )

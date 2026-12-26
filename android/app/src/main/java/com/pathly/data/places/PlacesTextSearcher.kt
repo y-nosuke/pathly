@@ -20,8 +20,11 @@ import com.pathly.domain.place.PlaceSearchResult
 import com.pathly.domain.shared.GeoBounds
 import com.pathly.util.Logger
 import dagger.hilt.android.qualifiers.ApplicationContext
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.runInterruptible
 import kotlinx.coroutines.withContext
+import java.util.concurrent.TimeUnit
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -112,7 +115,8 @@ class PlacesTextSearcher @Inject constructor(
     try {
       val builder = FetchPlaceRequest.builder(placeId, PLACE_DETAIL_FIELDS)
       if (token != null) builder.setSessionToken(token)
-      val response = Tasks.await(placesClient.fetchPlace(builder.build()))
+      // 呼び出し側が待つのをやめたら、ここの待ちも抜ける（runInterruptible）。
+      val response = runInterruptible { Tasks.await(placesClient.fetchPlace(builder.build()), FETCH_TIMEOUT_SECONDS, TimeUnit.SECONDS) }
       val place = response.place
       val latLng = place.location ?: return@withContext null
       PlaceSearchResult(
@@ -123,6 +127,8 @@ class PlacesTextSearcher @Inject constructor(
         latitude = latLng.latitude,
         longitude = latLng.longitude,
       ).also { lastFetch = placeId to it }
+    } catch (e: CancellationException) {
+      throw e
     } catch (e: Exception) {
       logger.w("fetchPlace failed", e)
       null
@@ -252,6 +258,9 @@ private val REGION_PLACE_TYPES = setOf(
 )
 
 private val REGION_FIELDS = listOf(Place.Field.ID, Place.Field.LOCATION, Place.Field.VIEWPORT)
+
+/** 施設の詳細を待つ上限。地図のアイコンを押したとき、これを待ってから登録のシートを出す（弱い電波で待たせ続けない → adr/0083）。 */
+internal const val FETCH_TIMEOUT_SECONDS = 10L
 
 // 範囲が返らない地域で、位置のまわりに取る広さ（緯度・経度の半幅。約 2km 四方）。
 private const val REGION_FALLBACK_HALF_SPAN_DEG = 0.01

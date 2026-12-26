@@ -1,5 +1,6 @@
 package com.pathly.domain.usecase
 
+import com.pathly.domain.place.PickedFacility
 import com.pathly.domain.place.PlaceAllocation
 import com.pathly.domain.place.PlaceRepository
 import com.pathly.domain.query.PlaceQueries
@@ -38,6 +39,7 @@ class AddManualStopUseCase @Inject constructor(
   private val places: PlaceRepository,
   private val allocation: PlaceAllocation,
   private val clock: Clock,
+  private val facilities: PickedFacilityResolver,
 ) {
 
   private val logger = Logger("AddManualStopUseCase")
@@ -57,14 +59,14 @@ class AddManualStopUseCase @Inject constructor(
   /**
    * 地点に立ち寄りを足す前に聞く、近くの見えていない場所（[addWithNearbyCheck] の判断）。聞かなくてよければ null。
    *
-   * - POI（[googlePlaceId] あり）は施設の同一性で同定するので確認しない
+   * - 施設（[facility] あり）は施設の同一性で同定するので確認しない
    * - 近くの既存のうち、地図に見えているもの（[isShownOnMap] が true）は、ユーザーがその目で見たうえで
    *   地点を指しているので確認しない
    * - 見えていないもの（表示 OFF、または地図の絞り込みで隠れている）が近くにあれば、最寄りのそれを返して判断を委ねる
    *   （同じ場所の重複登録を防ぐ）
    */
-  suspend fun findHiddenNearby(latitude: Double, longitude: Double, googlePlaceId: String?, isShownOnMap: (RegisteredPlace) -> Boolean): RegisteredPlace? {
-    if (googlePlaceId != null) return null
+  suspend fun findHiddenNearby(latitude: Double, longitude: Double, facility: PickedFacility?, isShownOnMap: (RegisteredPlace) -> Boolean): RegisteredPlace? {
+    if (facility != null) return null
     return placeQueries.loadNearbyPlaces(latitude, longitude).firstOrNull { !isShownOnMap(it) }
   }
 
@@ -83,13 +85,12 @@ class AddManualStopUseCase @Inject constructor(
     arrivalTime: Date,
     departureTime: Date,
     name: String?,
-    googlePlaceId: String?,
+    facility: PickedFacility?,
     isShownOnMap: (RegisteredPlace) -> Boolean,
-    googleName: String? = null,
     pointedOnMap: Boolean = false,
   ): AddResult {
-    findHiddenNearby(latitude, longitude, googlePlaceId, isShownOnMap)?.let { return AddResult.NearbyFound(it) }
-    val place = NewStopPlace.manual(latitude, longitude, name, googlePlaceId, googleName, pointedOnMap)
+    findHiddenNearby(latitude, longitude, facility, isShownOnMap)?.let { return AddResult.NearbyFound(it) }
+    val place = NewStopPlace.manual(latitude, longitude, name, facility, pointedOnMap)
     return AddResult.Added(add(trackId, newStop(arrivalTime, departureTime, place)))
   }
 
@@ -121,14 +122,18 @@ class AddManualStopUseCase @Inject constructor(
    * Unit of Work の中で場所を決め、経路に立ち寄り [stop] を足して保存し、足した立ち寄りの id を返す。
    * 経路が無ければ例外（画面が持つ経路が消えた）。
    */
-  suspend fun add(trackId: Uuid, stop: NewStop): Uuid = unitOfWork.run {
-    val track = checkNotNull(load(tracks, TrackId(trackId))) { "経路 $trackId が無い" }
-    TrackEdit.AddStops(listOf(stop)).applyTo(track, clock.instant(), AllocatingTrackEditPlaces(this, allocation, places))
-    // 選んだ登録済みの場所が、選んでいる間に消された（まとめられた）ときは足さずに失敗にする。
-    val added = checkNotNull(track.stops.firstOrNull { it.id == stop.id }) { "立ち寄り ${stop.id.value} の場所が無い" }
-    save(tracks, track)
-    logger.i("Added manual stop ${stop.id.value} (place ${added.placeId.value}) for track $trackId")
-    stop.id.value
+  suspend fun add(trackId: Uuid, stop: NewStop): Uuid {
+    val edit = TrackEdit.AddStops(listOf(stop))
+    val resolved = facilities.resolveFacilities(listOf(edit))
+    return unitOfWork.run {
+      val track = checkNotNull(load(tracks, TrackId(trackId))) { "経路 $trackId が無い" }
+      edit.applyTo(track, clock.instant(), AllocatingTrackEditPlaces(this, allocation, places, resolved))
+      // 選んだ登録済みの場所が、選んでいる間に消された（まとめられた）ときは足さずに失敗にする。
+      val added = checkNotNull(track.stops.firstOrNull { it.id == stop.id }) { "立ち寄り ${stop.id.value} の場所が無い" }
+      save(tracks, track)
+      logger.i("Added manual stop ${stop.id.value} (place ${added.placeId.value}) for track $trackId")
+      stop.id.value
+    }
   }
 
   /** 到着が出発より後なら作れない（[StayPeriod]）。 */

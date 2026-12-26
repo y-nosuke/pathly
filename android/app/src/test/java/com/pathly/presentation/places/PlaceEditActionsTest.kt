@@ -1,6 +1,7 @@
 package com.pathly.presentation.places
 
 import com.pathly.domain.gateway.PlaceSearch
+import com.pathly.domain.place.PickedFacility
 import com.pathly.domain.place.Priority
 import com.pathly.domain.query.PlaceListItem
 import com.pathly.domain.query.PlaceQueries
@@ -61,11 +62,11 @@ class PlaceEditActionsTest {
 
   private fun registerReturns(result: PlaceEditUseCase.RegisterResult) {
     coEvery {
-      useCase.registerWithNearbyCheck(any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any())
+      useCase.registerWithNearbyCheck(any(), any(), any(), any(), any(), any(), any(), any(), any(), any())
     } returns result
   }
 
-  private fun PlaceEditActions.registerAtPoint(name: String? = "新しい場所", googleName: String? = null, mainPlaceId: Uuid? = null) = registerPlaceWithNearbyCheck(35.0, 139.0, name, true, Priority.HIGH, false, "メモ", null, googleName, mainPlaceId = mainPlaceId)
+  private fun PlaceEditActions.registerAtPoint(name: String? = "新しい場所", googleName: String? = null, mainPlaceId: Uuid? = null) = registerPlaceWithNearbyCheck(35.0, 139.0, name, true, Priority.HIGH, false, "メモ", googleName?.let { PickedFacility.OnMap("poi-1", it) }, mainPlaceId = mainPlaceId)
 
   // ---- 登録 ----
 
@@ -88,7 +89,7 @@ class PlaceEditActionsTest {
   fun `登録_見えているかの判断は押した時点の画面の条件を使う`() = runTest {
     val isShown = slot<(RegisteredPlace) -> Boolean>()
     coEvery {
-      useCase.registerWithNearbyCheck(any(), any(), any(), any(), any(), any(), any(), any(), capture(isShown), any(), any())
+      useCase.registerWithNearbyCheck(any(), any(), any(), any(), any(), any(), any(), any(), capture(isShown), any())
     } returns PlaceEditUseCase.RegisterResult.Registered(uuid(9), alreadyExisted = false)
     var askedMain: Uuid? = null
     val actions = actions(shownOnMap = { main ->
@@ -147,7 +148,7 @@ class PlaceEditActionsTest {
   @Test
   fun `登録_失敗の文言は3画面で同じ`() = runTest {
     coEvery {
-      useCase.registerWithNearbyCheck(any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any())
+      useCase.registerWithNearbyCheck(any(), any(), any(), any(), any(), any(), any(), any(), any(), any())
     } throws IllegalStateException("boom")
     val actions = actions()
 

@@ -3,6 +3,10 @@ package com.pathly.domain.usecase
 import com.pathly.domain.place.FacilityLink
 import com.pathly.domain.place.FakePlaceAllocationQueries
 import com.pathly.domain.place.FakePlaceRepository
+import com.pathly.domain.place.FakePlaceSearch
+import com.pathly.domain.place.PickedFacility
+import com.pathly.domain.place.PlaceSearchResult
+import com.pathly.domain.place.testFacilityResolver
 import com.pathly.domain.place.testPlace
 import com.pathly.domain.query.PlaceQueries
 import com.pathly.domain.query.RegisteredPlace
@@ -25,7 +29,8 @@ class StopPlaceCandidatesUseCaseTest {
 
   private val places = FakePlaceRepository()
   private val placeQueries = mockk<PlaceQueries>()
-  private val useCase = StopPlaceCandidatesUseCase(FakePlaceAllocationQueries(places), placeQueries)
+  private val search = FakePlaceSearch()
+  private val useCase = StopPlaceCandidatesUseCase(FakePlaceAllocationQueries(places), placeQueries, testFacilityResolver(places, search))
   private val here = Coordinate(35.0, 139.0)
 
   @Test
@@ -62,9 +67,29 @@ class StopPlaceCandidatesUseCaseTest {
   fun holding_findsThePlaceThatHasTheFacility() = runTest {
     places.put(testPlace(uuid(7), facility = FacilityLink("g-luup", "LUUP")))
 
-    assertEquals(uuid(7), useCase.holding("g-luup", here)?.placeId)
-    assertEquals("g-luup", useCase.holding("g-luup", here)?.googlePlaceId)
-    assertNull(useCase.holding("g-other", here))
+    assertEquals(uuid(7), useCase.holding(PickedFacility.Confirmed("g-luup", null), here)?.placeId)
+    assertEquals("g-luup", useCase.holding(PickedFacility.Confirmed("g-luup", null), here)?.googlePlaceId)
+    assertNull(useCase.holding(PickedFacility.Confirmed("g-other", null), here))
+  }
+
+  @Test
+  fun holding_facilityTappedOnTheMap_isLookedUpOnce_thenRemembered() = runTest {
+    places.put(testPlace(uuid(7), facility = FacilityLink("g-luup", "LUUP")))
+    search.details["poi-luup"] = PlaceSearchResult("g-luup", "LUUP", null, null, 35.0, 139.0)
+    val icon = PickedFacility.OnMap("poi-luup", "LUUP")
+
+    assertEquals(uuid(7), useCase.holding(icon, here)?.placeId)
+    assertEquals(uuid(7), useCase.holding(icon, here)?.placeId)
+
+    assertEquals("2 回目は覚えた ID で分かるので、問い合わせない", listOf("poi-luup"), search.fetched)
+  }
+
+  @Test
+  fun holding_facilityTappedOnTheMap_offline_isNotFound() = runTest {
+    places.put(testPlace(uuid(7), facility = FacilityLink("g-luup", "LUUP")))
+
+    assertNull(useCase.holding(PickedFacility.OnMap("poi-luup", "LUUP"), here))
+    assertEquals("何も覚えない", emptyList<Any>(), places[uuid(7)]?.mapPois)
   }
 
   @Test

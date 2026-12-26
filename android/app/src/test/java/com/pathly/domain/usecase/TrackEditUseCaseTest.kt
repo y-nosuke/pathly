@@ -2,11 +2,13 @@ package com.pathly.domain.usecase
 
 import com.pathly.domain.place.FacilityLink
 import com.pathly.domain.place.FakePlaceRepository
+import com.pathly.domain.place.PickedFacility
 import com.pathly.domain.place.PlaceSource
 import com.pathly.domain.place.Priority
 import com.pathly.domain.place.Wish
 import com.pathly.domain.place.WishFulfillment
 import com.pathly.domain.place.WishFulfillmentSource
+import com.pathly.domain.place.testFacilityResolver
 import com.pathly.domain.place.testPlace
 import com.pathly.domain.place.testPlaceAllocation
 import com.pathly.domain.plan.FakePlanDraftRepository
@@ -70,7 +72,7 @@ class TrackEditUseCaseTest {
     PlanHistoryProjection(planHistory),
     recorded,
   )
-  private val useCase = TrackEditUseCase(unitOfWork, tracks, places, testPlaceAllocation(places, clock), TrackBackedPlaceStopsQueries(tracks), clock)
+  private val useCase = TrackEditUseCase(unitOfWork, tracks, places, testPlaceAllocation(places, clock), TrackBackedPlaceStopsQueries(tracks), clock, testFacilityResolver(places))
 
   @Test
   fun rename_andFavorite_areSavedWithTrackEdited() = runTest {
@@ -129,7 +131,7 @@ class TrackEditUseCaseTest {
     plans.put(testPlan(uuid(5), status = PlanStatus.TRAVELING, tracks = listOf(PlanTrack(TrackId(uuid(1)), PlanTrackSource.START))))
     val before = plans[uuid(5)]!!
 
-    StopEditUseCase(unitOfWork, tracks, places, testPlaceAllocation(places, clock), clock).delete(uuid(1), listOf(uuid(1)))
+    StopEditUseCase(unitOfWork, tracks, places, testPlaceAllocation(places, clock), clock, testFacilityResolver(places)).delete(uuid(1), listOf(uuid(1)))
 
     assertEquals(before.tracks, plans[uuid(5)]!!.tracks)
     assertEquals(PlanStatus.TRAVELING, plans[uuid(5)]!!.status)
@@ -243,7 +245,7 @@ class TrackEditUseCaseTest {
       uuid(1),
       listOf(
         TrackEdit.ReassignStop(StopId(uuid(1)), StopPlaceChoice.New(name = "隣の店")),
-        TrackEdit.AddStops(listOf(NewStop(added, StayPeriod(at(100), at(110)), NewStopPlace.manual(35.5, 139.5, "公園", googlePlaceId = null, googleName = null, pointedOnMap = true)))),
+        TrackEdit.AddStops(listOf(NewStop(added, StayPeriod(at(100), at(110)), NewStopPlace.manual(35.5, 139.5, "公園", facility = null, pointedOnMap = true)))),
       ),
     )
 
@@ -266,7 +268,7 @@ class TrackEditUseCaseTest {
     useCase.saveEdits(
       uuid(1),
       listOf(
-        TrackEdit.AddStops(listOf(NewStop(added, StayPeriod(at(100), at(110)), NewStopPlace.manual(35.5, 139.5, "公園", googlePlaceId = null, googleName = null, pointedOnMap = true)))),
+        TrackEdit.AddStops(listOf(NewStop(added, StayPeriod(at(100), at(110)), NewStopPlace.manual(35.5, 139.5, "公園", facility = null, pointedOnMap = true)))),
         TrackEdit.RemoveStops(setOf(added)),
         TrackEdit.ReassignStop(StopId(uuid(1)), StopPlaceChoice.New(name = "隣の店")),
         TrackEdit.ReassignStop(StopId(uuid(1)), StopPlaceChoice.Existing(uuid(10))),
@@ -308,7 +310,7 @@ class TrackEditUseCaseTest {
     useCase.saveEdits(
       uuid(1),
       listOf(
-        TrackEdit.AddStops(listOf(NewStop(a, StayPeriod(at(100), at(110)), NewStopPlace.manual(35.5, 139.5, "公園", googlePlaceId = null, googleName = null, pointedOnMap = true)))),
+        TrackEdit.AddStops(listOf(NewStop(a, StayPeriod(at(100), at(110)), NewStopPlace.manual(35.5, 139.5, "公園", facility = null, pointedOnMap = true)))),
         TrackEdit.AddStops(listOf(NewStop(b, StayPeriod(at(200), at(210)), NewStopPlace.Existing(PlaceId(a.value))))),
         TrackEdit.ReassignStop(StopId(uuid(1)), StopPlaceChoice.Existing(a.value)),
       ),
@@ -325,12 +327,12 @@ class TrackEditUseCaseTest {
 
   private val pointedStop = StopId(uuid(50))
   private val addPointed = TrackEdit.AddStops(
-    listOf(NewStop(pointedStop, StayPeriod(at(100), at(110)), NewStopPlace.manual(35.5, 139.5, "公園", googlePlaceId = null, googleName = null, pointedOnMap = true))),
+    listOf(NewStop(pointedStop, StayPeriod(at(100), at(110)), NewStopPlace.manual(35.5, 139.5, "公園", facility = null, pointedOnMap = true))),
   )
 
   /** 施設 [googlePlaceId] を地図で指して足す（その施設を持つ場所があれば、保存のときにそこへ寄る）。 */
   private fun addFacility(googlePlaceId: String) = TrackEdit.AddStops(
-    listOf(NewStop(pointedStop, StayPeriod(at(100), at(110)), NewStopPlace.manual(35.5, 139.5, null, googlePlaceId, googleName = "施設", pointedOnMap = true))),
+    listOf(NewStop(pointedStop, StayPeriod(at(100), at(110)), NewStopPlace.manual(35.5, 139.5, null, PickedFacility.Confirmed(googlePlaceId, "施設"), pointedOnMap = true))),
   )
 
   @Test

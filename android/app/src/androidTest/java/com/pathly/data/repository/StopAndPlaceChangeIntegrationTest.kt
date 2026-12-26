@@ -17,6 +17,7 @@ import com.pathly.data.local.entity.StopEntity
 import com.pathly.data.local.entity.VisitedPlaceEntity
 import com.pathly.data.local.entity.WishlistEntity
 import com.pathly.data.local.entity.WishlistFulfillmentEntity
+import com.pathly.domain.place.PickedFacility
 import com.pathly.domain.place.PlaceSource
 import com.pathly.domain.place.Priority
 import com.pathly.domain.place.WishFulfillmentSource
@@ -95,9 +96,9 @@ class StopAndPlaceChangeIntegrationTest {
 
     // 本番と同じく、窓口どうしで 1 つのロックと状態を共有する（→ adr/0049）。
     kit = PlaceAggregateTestKit(database)
-    stopEdit = StopEditUseCase(kit.unitOfWork, kit.tracks, kit.places, kit.allocation, kit.clock)
-    addManualStop = AddManualStopUseCase(kit.placeQueries, kit.unitOfWork, kit.tracks, kit.places, kit.allocation, kit.clock)
-    trackEdit = TrackEditUseCase(kit.unitOfWork, kit.tracks, kit.places, kit.allocation, kit.placeStops, kit.clock)
+    stopEdit = StopEditUseCase(kit.unitOfWork, kit.tracks, kit.places, kit.allocation, kit.clock, kit.facilities)
+    addManualStop = AddManualStopUseCase(kit.placeQueries, kit.unitOfWork, kit.tracks, kit.places, kit.allocation, kit.clock, kit.facilities)
+    trackEdit = TrackEditUseCase(kit.unitOfWork, kit.tracks, kit.places, kit.allocation, kit.placeStops, kit.clock, kit.facilities)
 
     trackId = GpsTrackEntity(
       startTime = Date(BASE),
@@ -408,7 +409,7 @@ class StopAndPlaceChangeIntegrationTest {
     wish(wished, at = BASE)
     val stopId = insertStop(detected, arrival = BASE + HOUR, departure = BASE + 2 * HOUR)
 
-    stopEdit.reassign(trackId, stopId, StopPlaceChoice.Facility("g-wished", "本屋", LAT + 0.001, LNG))
+    stopEdit.reassign(trackId, stopId, StopPlaceChoice.Facility(PickedFacility.Confirmed("g-wished", "本屋"), LAT + 0.001, LNG))
 
     assertNull("付け替えた先の行きたいは、入れた後の立ち寄りになったので終わる", database.wishlistDao().getByPlaceId(wished))
     assertEquals(1, database.wishlistFulfillmentDao().countByPlace(wished))
@@ -476,7 +477,7 @@ class StopAndPlaceChangeIntegrationTest {
     val other = insertPlace(PlaceSource.USER, latitude = LAT + 0.001)
     database.googlePlaceDao().upsert(GooglePlaceEntity(other, "g-other", "本屋"))
 
-    stopEdit.reassign(trackId, stopId, StopPlaceChoice.Facility("g-other", "本屋", LAT + 0.001, LNG))
+    stopEdit.reassign(trackId, stopId, StopPlaceChoice.Facility(PickedFacility.Confirmed("g-other", "本屋"), LAT + 0.001, LNG))
 
     assertNotNull("誤検知の立ち寄りを付け替えると、行きたいに戻る", database.wishlistDao().getByPlaceId(wished))
     assertEquals(0, database.wishlistFulfillmentDao().countByPlace(wished))
@@ -652,7 +653,7 @@ class StopAndPlaceChangeIntegrationTest {
     val other = insertPlace(PlaceSource.USER, latitude = LAT + 0.001)
     database.googlePlaceDao().upsert(GooglePlaceEntity(other, "g-other", "本屋"))
 
-    stopEdit.reassign(trackId, stopId, StopPlaceChoice.Facility("g-other", "本屋", LAT + 0.001, LNG))
+    stopEdit.reassign(trackId, stopId, StopPlaceChoice.Facility(PickedFacility.Confirmed("g-other", "本屋"), LAT + 0.001, LNG))
 
     assertNotNull("選んだ立ち寄りをほかの場所へ付け替えると、行きたいに戻る", database.wishlistDao().getByPlaceId(wished))
     assertEquals(0, database.wishlistFulfillmentDao().countByPlace(wished))
@@ -883,7 +884,7 @@ class StopAndPlaceChangeIntegrationTest {
     database.googlePlaceDao().upsert(GooglePlaceEntity(target, "g-target", "本屋"))
     val stopId = insertStop(detected, arrival = BASE, departure = BASE + 10 * MINUTE)
 
-    stopEdit.reassign(trackId, stopId, StopPlaceChoice.Facility("g-target", "本屋", LAT + 0.001, LNG))
+    stopEdit.reassign(trackId, stopId, StopPlaceChoice.Facility(PickedFacility.Confirmed("g-target", "本屋"), LAT + 0.001, LNG))
 
     assertEquals("同じ施設を持つ既存の場所へ付け替わる", target, stopOf(stopId).placeId)
     assertNull("参照の無くなった検出由来の場所は回収される", database.placeDao().getById(detected))
@@ -1103,7 +1104,7 @@ class StopAndPlaceChangeIntegrationTest {
           TrackEdit.Rename("鎌倉"),
           TrackEdit.RemoveStops(setOf(StopId(first))),
           TrackEdit.AddStops(
-            listOf(NewStop(StopId.new(), StayPeriod.of(Date(BASE + 40 * MINUTE), Date(BASE + 50 * MINUTE)), NewStopPlace.manual(LAT + 0.01, LNG, "公園", null, null, pointedOnMap = true))),
+            listOf(NewStop(StopId.new(), StayPeriod.of(Date(BASE + 40 * MINUTE), Date(BASE + 50 * MINUTE)), NewStopPlace.manual(LAT + 0.01, LNG, "公園", null, pointedOnMap = true))),
           ),
           TrackEdit.AddStops(listOf(NewStop(StopId(taken), StayPeriod.of(Date(BASE + 60 * MINUTE), Date(BASE + 70 * MINUTE)), NewStopPlace.Existing(PlaceId(placeId))))),
         ),
@@ -1129,7 +1130,7 @@ class StopAndPlaceChangeIntegrationTest {
         TrackEdit.Rename("鎌倉"),
         TrackEdit.MergeStops(setOf(StopId(first), StopId(second))),
         TrackEdit.AddStops(
-          listOf(NewStop(added, StayPeriod.of(Date(BASE + 40 * MINUTE), Date(BASE + 50 * MINUTE)), NewStopPlace.manual(LAT + 0.01, LNG, "公園", null, null, pointedOnMap = true))),
+          listOf(NewStop(added, StayPeriod.of(Date(BASE + 40 * MINUTE), Date(BASE + 50 * MINUTE)), NewStopPlace.manual(LAT + 0.01, LNG, "公園", null, pointedOnMap = true))),
         ),
         TrackEdit.EditStopNote(added, Note.of("ひと休み")),
       ),

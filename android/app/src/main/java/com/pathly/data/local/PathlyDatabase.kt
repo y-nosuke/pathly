@@ -24,6 +24,7 @@ import com.pathly.data.local.dao.TrackAggregateDao
 import com.pathly.data.local.dao.VisitedPlaceDao
 import com.pathly.data.local.dao.WishlistDao
 import com.pathly.data.local.dao.WishlistFulfillmentDao
+import com.pathly.data.local.entity.GoogleMapPoiEntity
 import com.pathly.data.local.entity.GooglePlaceCategoryEntity
 import com.pathly.data.local.entity.GooglePlaceEntity
 import com.pathly.data.local.entity.GpsPointEntity
@@ -56,6 +57,7 @@ import com.pathly.util.Logger
     PlaceResolutionEntity::class,
     GooglePlaceEntity::class,
     GooglePlaceCategoryEntity::class,
+    GoogleMapPoiEntity::class,
     WishlistEntity::class,
     VisitedPlaceEntity::class,
     WishlistFulfillmentEntity::class,
@@ -95,7 +97,7 @@ abstract class PathlyDatabase : RoomDatabase() {
     const val DATABASE_NAME = "pathly_database"
 
     /** スキーマのバージョン。上げるときは DatabaseMigrations にマイグレーションを足す。 */
-    const val VERSION = 32
+    const val VERSION = 33
     private val logger = Logger("PathlyDatabase")
 
     @Volatile
