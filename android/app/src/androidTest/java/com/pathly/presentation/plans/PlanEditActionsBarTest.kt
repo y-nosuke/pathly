@@ -31,7 +31,7 @@ class PlanEditActionsBarTest {
 
   private val base = newPlanDetail("鎌倉散歩", Date(0))
   private val changed = base.withTitle("鎌倉と江の島")
-  private var edit by mutableStateOf(PlanEditState(base, saved = null, persisted = base))
+  private var edit by mutableStateOf(PlanEditState(PlanEditSnapshot(base), saved = null, persisted = PlanEditSnapshot(base)))
   private val pressed = mutableListOf<String>()
 
   private fun setBar() {
@@ -55,7 +55,7 @@ class PlanEditActionsBarTest {
     setBar()
     composeTestRule.onNodeWithTag("planSave").assertDoesNotExist()
 
-    edit = PlanEditState(changed, saved = null, persisted = base)
+    edit = PlanEditState(PlanEditSnapshot(changed), saved = null, persisted = PlanEditSnapshot(base))
     composeTestRule.onNodeWithTag("planSave").assertIsDisplayed().assertIsEnabled().performClick()
     composeTestRule.onNodeWithTag("planSaveDraft").assertIsDisplayed().assertIsEnabled().performClick()
     assertEquals(listOf("save", "draft"), pressed)
@@ -63,7 +63,7 @@ class PlanEditActionsBarTest {
 
   @Test
   fun savedPlan_hasADraftButtonToo() {
-    edit = PlanEditState(changed, saved = base, persisted = base)
+    edit = PlanEditState(PlanEditSnapshot(changed), saved = base, persisted = PlanEditSnapshot(base))
     setBar()
     composeTestRule.onNodeWithTag("planSave").assertIsDisplayed().assertIsEnabled()
     composeTestRule.onNodeWithTag("planSaveDraft").assertIsDisplayed().assertIsEnabled()
@@ -71,17 +71,17 @@ class PlanEditActionsBarTest {
 
   @Test
   fun linkingATrack_showsSave() {
-    edit = PlanEditState(base, saved = base, persisted = base, linkTrackIds = setOf(uuid(3)))
+    edit = PlanEditState(PlanEditSnapshot(base, linkTrackIds = setOf(uuid(3))), saved = base, persisted = PlanEditSnapshot(base))
     setBar()
     composeTestRule.onNodeWithTag("planSave").assertIsDisplayed().assertIsEnabled()
 
-    edit = PlanEditState(base, saved = base, persisted = base, unlinkTrackIds = setOf(uuid(3)))
+    edit = PlanEditState(PlanEditSnapshot(base, unlinkTrackIds = setOf(uuid(3))), saved = base, persisted = PlanEditSnapshot(base))
     composeTestRule.onNodeWithTag("planSave").assertIsDisplayed().assertIsEnabled()
   }
 
   @Test
   fun whileSaving_saveSaysSaving_andNothingCanBePressed() {
-    edit = PlanEditState(base, saved = base, persisted = base).edited(PlanEditSnapshot(changed, emptySet())).copy(isSaving = true)
+    edit = PlanEditState(PlanEditSnapshot(base), saved = base, persisted = PlanEditSnapshot(base)).edited(PlanEditSnapshot(changed)).copy(isSaving = true)
     setBar()
     composeTestRule.onNodeWithTag("planSave").assertIsNotEnabled().assertTextEquals("保存中…")
     composeTestRule.onNodeWithTag("planSaveDraft").assertIsNotEnabled()
@@ -90,7 +90,7 @@ class PlanEditActionsBarTest {
 
   @Test
   fun newPlanOpenedFromItsDraft_canBeSaved_butNotDraftedAgain() {
-    edit = PlanEditState(changed, saved = null, persisted = changed, draftId = uuid(1))
+    edit = PlanEditState(PlanEditSnapshot(changed), saved = null, persisted = PlanEditSnapshot(changed), draftId = uuid(1))
     setBar()
     composeTestRule.onNodeWithTag("planSave").assertIsEnabled()
     composeTestRule.onNodeWithTag("planSaveDraft").assertIsNotEnabled()
@@ -98,7 +98,7 @@ class PlanEditActionsBarTest {
 
   @Test
   fun undoAndRedo_areShownTogether_andOnlyTheAvailableOneCanBePressed() {
-    val edited = PlanEditState(base, saved = base, persisted = base).edited(PlanEditSnapshot(changed, emptySet()))
+    val edited = PlanEditState(PlanEditSnapshot(base), saved = base, persisted = PlanEditSnapshot(base)).edited(PlanEditSnapshot(changed))
     edit = edited
     setBar()
     composeTestRule.onNodeWithTag("planUndo").assertIsDisplayed().assertIsEnabled().performClick()

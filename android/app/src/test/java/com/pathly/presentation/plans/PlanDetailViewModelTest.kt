@@ -1093,7 +1093,7 @@ class PlanDetailViewModelTest {
     vm.setTrackLinked(uuid(30), true)
     vm.saveDraft()
     advanceUntilIdle()
-    val kept = vm.edit.snapshot
+    val kept = vm.edit.current
 
     vm.addMemo(1, "夕食", null, null)
     vm.keepDraftWhenHidden()

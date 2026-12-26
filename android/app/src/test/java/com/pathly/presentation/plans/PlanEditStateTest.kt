@@ -26,50 +26,50 @@ class PlanEditStateTest {
 
   @Test
   fun newPlan_withoutChanges_hidesTheActions() {
-    assertFalse(PlanEditState(base, saved = null, persisted = base).showsEditActions)
+    assertFalse(PlanEditState(PlanEditSnapshot(base), saved = null, persisted = PlanEditSnapshot(base)).showsEditActions)
   }
 
   @Test
   fun newPlan_withChanges_showsTheActions() {
-    assertTrue(PlanEditState(changed, saved = null, persisted = base).showsEditActions)
+    assertTrue(PlanEditState(PlanEditSnapshot(changed), saved = null, persisted = PlanEditSnapshot(base)).showsEditActions)
   }
 
   @Test
   fun newPlan_openedFromItsDraft_showsTheActions_soItCanBeSaved() {
-    assertTrue(PlanEditState(changed, saved = null, persisted = changed, draftId = uuid(1)).showsEditActions)
+    assertTrue(PlanEditState(PlanEditSnapshot(changed), saved = null, persisted = PlanEditSnapshot(changed), draftId = uuid(1)).showsEditActions)
   }
 
   @Test
   fun savedPlan_withoutChanges_hidesTheActions() {
-    assertFalse(PlanEditState(base, saved = base, persisted = base).showsEditActions)
+    assertFalse(PlanEditState(PlanEditSnapshot(base), saved = base, persisted = PlanEditSnapshot(base)).showsEditActions)
   }
 
   @Test
   fun savedPlan_withChanges_showsTheActions() {
-    assertTrue(PlanEditState(changed, saved = base, persisted = base).showsEditActions)
+    assertTrue(PlanEditState(PlanEditSnapshot(changed), saved = base, persisted = PlanEditSnapshot(base)).showsEditActions)
   }
 
   @Test
   fun savedPlan_openedFromADraft_showsTheActions() {
-    assertTrue(PlanEditState(changed, saved = base, persisted = changed, draftId = uuid(1)).showsEditActions)
+    assertTrue(PlanEditState(PlanEditSnapshot(changed), saved = base, persisted = PlanEditSnapshot(changed), draftId = uuid(1)).showsEditActions)
   }
 
   @Test
   fun savedPlan_withTracksToUnlink_showsTheActions() {
-    assertTrue(PlanEditState(base, saved = base, persisted = base, unlinkTrackIds = setOf(uuid(1))).showsEditActions)
+    assertTrue(PlanEditState(PlanEditSnapshot(base, unlinkTrackIds = setOf(uuid(1))), saved = base, persisted = PlanEditSnapshot(base)).showsEditActions)
   }
 
   @Test
   fun savedPlan_withOnlyARedo_showsTheActions() {
-    val undone = PlanEditState(changed, saved = base, persisted = base).let { it.copy(detail = base, redoStack = listOf(it.snapshot)) }
+    val undone = PlanEditState(PlanEditSnapshot(changed), saved = base, persisted = PlanEditSnapshot(base)).let { it.copy(current = PlanEditSnapshot(base), redoStack = listOf(it.current)) }
     assertFalse(undone.canSave)
     assertTrue(undone.showsEditActions)
   }
 
   @Test
   fun undo_keepsOnlyTheLatestOperationsUpToTheLimit() {
-    var edit = PlanEditState(base, saved = base, persisted = base)
-    repeat(PlanEditState.UNDO_LIMIT + 5) { i -> edit = edit.edited(edit.snapshot.copy(detail = base.withTitle("版 $i"))) }
+    var edit = PlanEditState(PlanEditSnapshot(base), saved = base, persisted = PlanEditSnapshot(base))
+    repeat(PlanEditState.UNDO_LIMIT + 5) { i -> edit = edit.edited(edit.current.copy(detail = base.withTitle("版 $i"))) }
     assertEquals(PlanEditState.UNDO_LIMIT, edit.undoStack.size)
 
     repeat(PlanEditState.UNDO_LIMIT) { edit = edit.undone() }
@@ -82,14 +82,14 @@ class PlanEditStateTest {
 
   @Test
   fun changes_whileSaving_areIgnored() {
-    val saving = PlanEditState(base, saved = base, persisted = base).withSaving(true)
+    val saving = PlanEditState(PlanEditSnapshot(base), saved = base, persisted = PlanEditSnapshot(base)).withSaving(true)
     assertSame(saving, saving.contentChanged { it.withTitle("鎌倉と江の島") })
     assertSame(saving, saving.withTrackLinked(uuid(1), linked = true))
   }
 
   @Test
   fun undoAndRedo_whileSaving_areIgnored() {
-    val edited = PlanEditState(base, saved = base, persisted = base).contentChanged { changed }
+    val edited = PlanEditState(PlanEditSnapshot(base), saved = base, persisted = PlanEditSnapshot(base)).contentChanged { changed }
     val saving = edited.withSaving(true)
     assertSame(saving, saving.undone())
     val undone = edited.undone().withSaving(true)
@@ -98,7 +98,7 @@ class PlanEditStateTest {
 
   @Test
   fun datesAndUnlinkingOutsideTracks_areOneOperation() {
-    val edit = PlanEditState(base, saved = base, persisted = base)
+    val edit = PlanEditState(PlanEditSnapshot(base), saved = base, persisted = PlanEditSnapshot(base))
       .withDates(LocalDate.of(2026, 5, 1), 2, unlinkTrackIds = listOf(uuid(3), uuid(4)))
     assertEquals(2, edit.detail.plan.dayCount)
     assertEquals(setOf(uuid(3), uuid(4)), edit.unlinkTrackIds)
@@ -111,7 +111,7 @@ class PlanEditStateTest {
 
   @Test
   fun linkingATrackToBeUnlinked_onlyCancelsTheUnlink() {
-    val edit = PlanEditState(base, saved = base, persisted = base)
+    val edit = PlanEditState(PlanEditSnapshot(base), saved = base, persisted = PlanEditSnapshot(base))
       .withTrackLinked(uuid(3), linked = false)
       .withTrackLinked(uuid(3), linked = true)
     assertEquals(emptySet<Uuid>(), edit.unlinkTrackIds)
@@ -120,9 +120,40 @@ class PlanEditStateTest {
   }
 
   @Test
+  fun changingOnlyTheLinks_isAChange_andUndoTakesItBack() {
+    val opened = PlanEditState.ofSaved(base)
+    listOf(true, false).forEach { linked ->
+      val edit = opened.withTrackLinked(uuid(3), linked)
+      assertTrue("linked = $linked", edit.hasUnsavedChanges)
+      assertTrue("linked = $linked", edit.canSave)
+
+      val back = edit.undone()
+      assertEquals(opened.current, back.current)
+      assertFalse("linked = $linked", back.hasUnsavedChanges)
+      assertFalse("linked = $linked", back.canSave)
+    }
+  }
+
+  /** 下書きに残した結び付きの予定が基準になる（開いただけでは変更なし。変えて戻せば、また変更なし）。 */
+  @Test
+  fun changingOnlyTheLinks_ofAnOpenedDraft_isComparedWithTheDraft() {
+    val draft = StoredPlanDraft(draftId = uuid(5), detail = base, updatedAt = Date(10), unlinkTrackIds = setOf(uuid(3)), linkTrackIds = setOf(uuid(4)))
+    val opened = PlanEditState.ofDraft(draft, saved = base)
+    assertFalse(opened.hasUnsavedChanges)
+    assertTrue("結び付きの予定だけの下書きも保存できる", opened.canSave)
+
+    // 予定を打ち消す（外す予定の経路を結び付け直す・結び付ける予定の経路を外す）のも変更。
+    listOf(opened.withTrackLinked(uuid(3), linked = true), opened.withTrackLinked(uuid(4), linked = false)).forEach { edit ->
+      assertTrue(edit.hasUnsavedChanges)
+      assertEquals(opened.current, edit.undone().current)
+      assertFalse(edit.undone().hasUnsavedChanges)
+    }
+  }
+
+  @Test
   fun freshPlaces_areNotCountedAsAnOperation() {
     val withPlace = base.withPlacesAdded(1, listOf(place)) { uuid(-1) }
-    val edit = PlanEditState(withPlace, saved = withPlace, persisted = withPlace)
+    val edit = PlanEditState(PlanEditSnapshot(withPlace), saved = withPlace, persisted = PlanEditSnapshot(withPlace))
     val renamed = place.copy(name = "新しい名前")
 
     val fresh = edit.withFreshPlaces(mapOf(uuid(7) to renamed))
@@ -134,12 +165,12 @@ class PlanEditStateTest {
 
   @Test
   fun writingADraft_keepsEditsMadeWhileWriting() {
-    val written = PlanEditState(base, saved = base, persisted = base).contentChanged { changed }
+    val written = PlanEditState(PlanEditSnapshot(base), saved = base, persisted = PlanEditSnapshot(base)).contentChanged { changed }
     val later = written.contentChanged { it.withTitle("さらに変えた") }
 
-    val after = later.draftWritten(written.snapshot, draftId = uuid(5), at = Date(10))
+    val after = later.draftWritten(written.current, draftId = uuid(5), at = Date(10))
     assertEquals("さらに変えた", after.detail.plan.title)
-    assertEquals("鎌倉と江の島", after.persisted.plan.title)
+    assertEquals("鎌倉と江の島", after.persisted.detail.plan.title)
     assertEquals(uuid(5), after.draftId)
     assertTrue("書いた後に続けた編集は、戻るときに聞く", after.hasUnsavedChanges)
   }
@@ -149,7 +180,7 @@ class PlanEditStateTest {
     val draft = StoredPlanDraft(draftId = uuid(5), detail = changed, updatedAt = Date(10), unlinkTrackIds = setOf(uuid(3)))
     val opened = PlanEditState.ofDraft(draft, saved = base)
     assertTrue(opened.hasEditsToReplace)
-    assertEquals(setOf(uuid(3)), opened.persistedUnlinkTrackIds)
+    assertEquals(setOf(uuid(3)), opened.persisted.unlinkTrackIds)
 
     val restored = opened.discarded()
     assertEquals(base, restored?.detail)
@@ -159,7 +190,7 @@ class PlanEditStateTest {
 
   @Test
   fun aRemovedDay_isNoLongerSelectable() {
-    val edit = PlanEditState(base, saved = base, persisted = base).withDates(null, 2)
+    val edit = PlanEditState(PlanEditSnapshot(base), saved = base, persisted = PlanEditSnapshot(base)).withDates(null, 2)
     assertEquals(2, edit.dayStillThere(2))
     assertNull(edit.dayStillThere(3))
     assertNull(edit.dayStillThere(null))
@@ -187,7 +218,7 @@ class PlanEditStateTest {
 
   @Test
   fun savedChanged_withoutEdits_takesTheNewSavedContent() {
-    val edit = PlanEditState(withAB, saved = withAB, persisted = withAB).withSavedChanged(withB)
+    val edit = PlanEditState(PlanEditSnapshot(withAB), saved = withAB, persisted = PlanEditSnapshot(withAB)).withSavedChanged(withB)
 
     assertEquals(withB, edit.detail)
     assertEquals(withB, edit.saved)
@@ -197,7 +228,7 @@ class PlanEditStateTest {
 
   @Test
   fun savedChanged_whileEditing_keepsTheEditsAndDropsTheDeletedRow_alsoFromUndo() {
-    val edit = PlanEditState(withAB, saved = withAB, persisted = withAB)
+    val edit = PlanEditState(PlanEditSnapshot(withAB), saved = withAB, persisted = PlanEditSnapshot(withAB))
       .contentChanged { it.withTitle("鎌倉と江の島") }
       .withSavedChanged(withB)
 
@@ -210,23 +241,23 @@ class PlanEditStateTest {
 
   @Test
   fun savedChanged_withADraft_keepsTheDraftAsLastWritten_soTheFixCanBeKept() {
-    val edit = PlanEditState(withAB, saved = withAB, persisted = withAB, draftId = uuid(1)).withSavedChanged(withB)
+    val edit = PlanEditState(PlanEditSnapshot(withAB), saved = withAB, persisted = PlanEditSnapshot(withAB), draftId = uuid(1)).withSavedChanged(withB)
 
     assertEquals(listOf(uuid(31)), edit.detail.items.map { it.id })
-    assertEquals(withAB, edit.persisted)
+    assertEquals(withAB, edit.persisted.detail)
     assertTrue(edit.hasUnsavedChanges)
   }
 
   @Test
   fun savedChanged_forANewPlan_doesNothing() {
-    val edit = PlanEditState(withAB, saved = null, persisted = base)
+    val edit = PlanEditState(PlanEditSnapshot(withAB), saved = null, persisted = PlanEditSnapshot(base))
     assertSame(edit, edit.withSavedChanged(withB))
   }
 
   @Test
   fun placeMerged_whenThePlaceListArrivesFirst_stillRepointsTheUnsavedRow() {
     // 保存済みは A。編集中に A をもう 1 行足した。A を B にまとめ、場所の一覧（A が消えた）が先に届いた。
-    val edit = PlanEditState(withA, saved = withA, persisted = withA)
+    val edit = PlanEditState(PlanEditSnapshot(withA), saved = withA, persisted = PlanEditSnapshot(withA))
       .contentChanged { it.withPlacesAdded(1, listOf(placeA)) { uuid(32) } }
       .withPlacesGone(setOf(placeA.placeId))
     val merged = withA.copy(items = withA.items.map { it.copy(place = placeB) })
@@ -239,7 +270,7 @@ class PlanEditStateTest {
   @Test
   fun placesGone_dropsUnsavedRowsOfThatPlace_butLeavesSavedRowsToTheSavedChange() {
     // 保存済みは A だけ。B は編集中に足した。
-    val edit = PlanEditState(withA, saved = withA, persisted = withA).contentChanged { withAB }
+    val edit = PlanEditState(PlanEditSnapshot(withA), saved = withA, persisted = PlanEditSnapshot(withA)).contentChanged { withAB }
 
     val gone = edit.withPlacesGone(setOf(placeA.placeId, placeB.placeId))
 

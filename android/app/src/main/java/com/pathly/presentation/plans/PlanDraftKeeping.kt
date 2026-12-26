@@ -80,10 +80,10 @@ internal class PlanDraftKeeping(
     if (e == null || e.isSaving || leaving || !shouldWrite(e)) return@inTurn false
     // 続けて聞かずに残すときは、はじめに控えた中身のままにする（途中でタブを移った分も今回の変更に入れる）。
     val continued = keptQuietly && e.draftId != null
-    val from = quietFrom.takeIf { continued } ?: e.persistedSnapshot
+    val from = quietFrom.takeIf { continued } ?: e.persisted
     val before = if (continued) beforeQuiet else from.takeIf { e.draftId != null }
     // 一つ戻すなどで変える前の中身に戻っていれば、今回残すものは無い（前に下書きが無ければ、聞かずに残した下書きを消す）。
-    val nothingChanged = quiet && continued && e.snapshot.sameAs(from)
+    val nothingChanged = quiet && continued && e.current.sameAs(from)
     if (nothingChanged && before == null) remove(e) else write(e)
     keptQuietly = quiet && !nothingChanged
     beforeQuiet = before.takeIf { keptQuietly }
