@@ -2,6 +2,7 @@
 
 - Status: Accepted
 - Date: 2026-11-28
+- Tags: 画面
 
 関連: 計画の下書きは [0052](0052-plan-edits-saved-explicitly-with-drafts.md)。決まりの今の姿は
 [designs/ui-direction.md](../designs/ui-direction.md) の「操作の確定のしかた」。#286 で決めた。

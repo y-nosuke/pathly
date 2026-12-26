@@ -2,6 +2,7 @@
 
 - Status: Accepted
 - Date: 2026-12-17
+- Tags: アーキテクチャ
 
 関連: 読み出しのクエリと通信の窓口 [0075](0075-read-side-queries-and-gateways.md)、集約 [0068](0068-aggregates-place-track-plan-recording.md)、
 アーキテクチャのテスト [0071](0071-architecture-tests-with-konsist.md)、場所の確保 [0073](0073-place-allocation-and-id-before-save.md)。

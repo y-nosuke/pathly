@@ -2,6 +2,7 @@
 
 - Status: Accepted（戻るときに聞く・下書きは自分で残す、は [0080](0080-plan-draft-kept-when-screen-hidden.md) で置き換え）
 - Date: 2026-11-27
+- Tags: 計画, 画面
 
 関連: 計画のデータは [0050](0050-plans-as-ordered-items-with-optional-dates.md)、画面は [0051](0051-plan-tab-and-overlay-on-maps.md)。
 仕様は [specs/plans.md](../specs/plans.md) の「保存と下書き」。#271 のスマホでの確認で決めた。

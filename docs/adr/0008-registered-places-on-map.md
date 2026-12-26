@@ -2,6 +2,7 @@
 
 - Status: Accepted
 - Date: 2026-08-08
+- Tags: 場所, 地図
 
 関連: 現状の設計は [../designs/ui.md](../designs/ui.md) / [../designs/places.md](../designs/places.md)。
 [ADR-0005](0005-place-source-and-lifecycle.md) の「今後の方針 2」を実装したもの。タップ挙動の全体像は [ADR-0009](0009-map-tap-behavior.md)。

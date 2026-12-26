@@ -2,6 +2,7 @@
 
 - Status: Accepted
 - Date: 2026-08-05
+- Tags: 場所, データ
 
 関連: 設計は [../designs/places.md](../designs/places.md)、仕様は [../specs/places.md](../specs/places.md)、データモデルは [../specs/model.md](../specs/model.md)。
 

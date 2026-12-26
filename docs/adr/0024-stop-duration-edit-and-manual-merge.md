@@ -2,6 +2,7 @@
 
 - Status: Accepted
 - Date: 2026-08-29
+- Tags: 立ち寄り
 
 関連: 非破壊の原則は [0012](0012-non-destructive-reanalysis.md)、付け替えの考え方は
 [0007](0007-reassign-stop-this-visit-only.md)、同一性の決め方は [0023](0023-place-identity-and-coordinate-anchor.md)。

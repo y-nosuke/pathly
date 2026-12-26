@@ -2,6 +2,7 @@
 
 - Status: Accepted
 - Date: 2026-12-16
+- Tags: アーキテクチャ
 
 関連: DDD と読み書きの分離 [0067](0067-domain-driven-design-with-cqrs-and-events.md)、集約 [0068](0068-aggregates-place-track-plan-recording.md)、
 場所の窓口の分け方 [0049](0049-split-place-repository-by-responsibility.md)、アーキテクチャのテスト [0071](0071-architecture-tests-with-konsist.md)、

@@ -2,6 +2,7 @@
 
 - Status: Accepted
 - Date: 2026-08-16
+- Tags: 場所, 画面
 
 関連: [ADR-0009](0009-map-tap-behavior.md) の「登録済みマーカー＝その場所の詳細を開く」を置き換える。
 確定版の表は [../specs/map.md](../specs/map.md)、置き場は [../designs/ui.md](../designs/ui.md)。

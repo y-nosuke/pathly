@@ -2,6 +2,7 @@
 
 - Status: Accepted
 - Date: 2026-11-26
+- Tags: 地図
 
 関連: チップの並べ方と保存しない考え方は [0043](0043-multiple-region-markers-kept-in-memory.md)（その「並び順は選んだ順のまま変えない」をこの決定で変える）。
 仕様は specs/map.md の「地域へ移動」。

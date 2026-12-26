@@ -2,6 +2,7 @@
 
 - Status: Accepted
 - Date: 2026-12-17
+- Tags: アーキテクチャ, データ
 
 関連: [0073](0073-place-allocation-and-id-before-save.md)（場所の id を保存の前に振る。id の振り方の部分をこの ADR が置き換える）、
 集約の切り方 [0068](0068-aggregates-place-track-plan-recording.md)、Unit of Work と取り消し [0070](0070-unit-of-work-undo-and-cross-aggregate-foreign-keys.md)、

@@ -2,6 +2,7 @@
 
 - Status: Accepted
 - Date: 2026-08-15
+- Tags: 経路, データ
 
 関連: 経路一覧の仕様は [../specs/tracks.md](../specs/tracks.md)、補正は [../designs/smoothing.md](../designs/smoothing.md)。
 一覧の他の派生値（立ち寄り件数）を集計で出す判断は [0003](0003-track-name-and-favorite.md)。

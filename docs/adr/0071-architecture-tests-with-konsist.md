@@ -2,6 +2,7 @@
 
 - Status: Accepted
 - Date: 2026-12-12
+- Tags: アーキテクチャ, 開発
 
 ## Context（背景）
 

@@ -2,6 +2,7 @@
 
 - Status: Accepted
 - Date: 2026-09-27
+- Tags: データ
 
 関連: 仕様は [../specs/backup.md](../specs/backup.md)。
 

@@ -32,6 +32,12 @@ jobs:
       - name: Test the Claude Code hook that guards devices and shared processes
         run: node --test .claude/hooks/guard-shared-processes.test.mjs
 
+      # ADR のタグ（docs/adr/README.md の「タグ」。#449）
+      - name: Check ADR tags
+        run: |
+          node --test scripts/adr.test.mjs
+          node scripts/adr.mjs --check
+
       # タイトル・本文は環境変数で渡す（${{ }} をコマンドに直に埋めると、本文の中身がシェルで動く）
       - name: Check PR title and body
         env:

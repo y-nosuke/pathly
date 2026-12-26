@@ -2,6 +2,7 @@
 
 - Status: Accepted
 - Date: 2026-11-13
+- Tags: 場所, 地図
 
 関連: ひとつの施設を持てる場所は 1 つだけ（[0025](0025-one-place-per-google-facility.md)）、
 課金の上限（[0014](0014-place-naming-cost-policy.md)）。仕様は [../specs/places.md](../specs/places.md)。

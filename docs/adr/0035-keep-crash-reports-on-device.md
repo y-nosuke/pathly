@@ -2,6 +2,7 @@
 
 - Status: Accepted
 - Date: 2026-11-14
+- Tags: 開発
 
 ## Context（背景）
 

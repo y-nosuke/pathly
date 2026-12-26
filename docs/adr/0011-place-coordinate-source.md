@@ -2,6 +2,7 @@
 
 - Status: Accepted
 - Date: 2026-08-14
+- Tags: 場所, 地図
 
 関連: 座標を Google のものへ置き換える決定そのものは [0008](0008-registered-places-on-map.md)。
 

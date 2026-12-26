@@ -2,6 +2,7 @@
 
 - Status: Accepted
 - Date: 2026-08-16
+- Tags: 地図
 
 関連: 登録済みの場所を地図に出す判断は [0008](0008-registered-places-on-map.md)、
 そのグリフを業種にしたのは [0017](0017-normalize-place-category.md)。

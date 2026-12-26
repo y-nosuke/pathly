@@ -2,6 +2,7 @@
 
 - Status: Accepted
 - Date: 2026-07-26（記録は 2026-08-15 に遡って作成）
+- Tags: 場所, 行きたい, データ
 
 関連: Google 由来データの分離は [0001](0001-place-data-separation.md)、
 場所の由来と自動回収は [0005](0005-place-source-and-lifecycle.md)。

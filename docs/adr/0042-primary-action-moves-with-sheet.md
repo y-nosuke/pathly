@@ -2,6 +2,7 @@
 
 - Status: Accepted（記録画面の開始・停止の置き場所は [0044](0044-record-start-stop-inside-sheet.md) で置き換え）
 - Date: 2026-11-18
+- Tags: 画面, 地図
 
 関連: 置き換える決定は [0038](0038-screen-layouts-four-corners-and-tool-row.md) の「主役はいつも見える」。
 非モーダルのシートは [0010](0010-non-modal-map-sheets.md)。

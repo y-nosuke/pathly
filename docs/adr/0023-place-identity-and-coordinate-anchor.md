@@ -2,6 +2,7 @@
 
 - Status: Accepted
 - Date: 2026-08-29
+- Tags: 場所, データ
 
 関連: 名前の分離は [0001](0001-place-data-separation.md)、ユーザー操作の ID 同定は
 [0006](0006-place-identity-by-googleplaceid.md)、座標を Google のものへ置き換える決定は

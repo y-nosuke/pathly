@@ -2,6 +2,7 @@
 
 - Status: Accepted
 - Date: 2026-08-15
+- Tags: データ
 
 関連: 約束は [../specs/security.md](../specs/security.md)、実現方法は [../designs/security.md](../designs/security.md)。
 

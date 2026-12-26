@@ -2,6 +2,7 @@
 
 - Status: Accepted（集約をメモリに持つこと・到達点の置き場は [0072](0072-recording-aggregate-persisted-in-recordings-table.md) で決め直した）
 - Date: 2026-12-09
+- Tags: アーキテクチャ, 記録
 
 関連: DDD を採ること [0067](0067-domain-driven-design-with-cqrs-and-events.md)、集約の切り方 [0068](0068-aggregates-place-track-plan-recording.md)、
 記録中の検出を境界以降の増分にする [0002](0002-incremental-live-stop-detection.md)、停止は確定を待たせる [0021](0021-stop-recording-durably.md)、

@@ -2,6 +2,7 @@
 
 - Status: Accepted
 - Date: 2026-08-18
+- Tags: 場所, 行きたい, データ
 
 関連: 場所・立ち寄り・行きたいをテーブルで分けた判断は [0013](0013-separate-place-stop-wishlist-tables.md)。
 ユーザー入力と Google 由来を分ける方針は [0001](0001-place-data-separation.md)。

@@ -2,6 +2,7 @@
 
 - Status: Accepted
 - Date: 2026-11-27
+- Tags: 計画, データ
 
 関連: 場所と状態を分ける考え方は [0013](0013-separate-place-stop-wishlist-tables.md)、
 行きたいの終わり方は [0036](0036-wishlist-ends-on-visit-and-keeps-history.md)、

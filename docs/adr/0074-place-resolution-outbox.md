@@ -2,6 +2,7 @@
 
 - Status: Accepted
 - Date: 2026-12-15
+- Tags: アーキテクチャ, 場所
 
 関連: DDD と後で処理するイベント [0067](0067-domain-driven-design-with-cqrs-and-events.md)、Unit of Work [0070](0070-unit-of-work-undo-and-cross-aggregate-foreign-keys.md)、
 場所の確保 [0073](0073-place-allocation-and-id-before-save.md)、名前を引く費用 [0014](0014-place-naming-cost-policy.md)、地域 [0029](0029-place-region-by-geocoder.md)、

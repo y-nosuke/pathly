@@ -2,6 +2,7 @@
 
 - Status: Accepted
 - Date: 2026-08-01（記録は 2026-08-15 に遡って作成）
+- Tags: 立ち寄り, 経路
 
 関連: 記録中の増分検出と境界の扱いは [0002](0002-incremental-live-stop-detection.md)。
 

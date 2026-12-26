@@ -2,6 +2,7 @@
 
 - Status: Accepted
 - Date: 2026-12-06
+- Tags: 地図, 行きたい
 
 関連: 行きたいは行くと終わる（[0036](0036-wishlist-ends-on-visit-and-keeps-history.md)）、地図の色は明暗で変えない固定色（[0040](0040-design-tokens-indigo-fixed-colors.md)）。
 

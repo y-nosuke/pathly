@@ -2,6 +2,7 @@
 
 - Status: Accepted（新しい場所の id の振り方は [0077](0077-uuid-ids-issued-by-the-app.md) が置き換え）
 - Date: 2026-12-13
+- Tags: アーキテクチャ, 場所
 
 関連: 集約の切り方 [0068](0068-aggregates-place-track-plan-recording.md)、Unit of Work と取り消し [0070](0070-unit-of-work-undo-and-cross-aggregate-foreign-keys.md)、
 場所の同定とアンカー [0023](0023-place-identity-and-coordinate-anchor.md)、1 つの施設に 1 つの場所 [0025](0025-one-place-per-google-facility.md)。

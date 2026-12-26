@@ -2,6 +2,7 @@
 
 - Status: Accepted
 - Date: 2026-12-05
+- Tags: 開発
 
 関連: 今の姿と測った値は [../development/ai-practice.md](../development/ai-practice.md) の「Context Engineering」。#333。
 
