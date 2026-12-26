@@ -45,7 +45,7 @@ Claude Code がこのリポジトリで作業するときの前提と約束。**
 ### 進め方
 
 - 作業は **Issue** から。「#12 をやって」と言われたら `gh issue view 12` で読み、[Project](https://github.com/users/y-nosuke/projects/3) で In Progress に移してから着手する。やる順番は Project の並び順。未決の案は Claude のメモリに置かず Issue にする（[development/issues-and-adr.md](docs/development/issues-and-adr.md)）。
-- **Claude Desktop では、頼まれた Issue が 1 つならそのセッションで worktree（`EnterWorktree`）を切って進め、2 つ以上なら Issue ごとに子のセッション（worktree）を立てる**。子が仕様を決めて報告し、親が並べ方・順番を計画してから、子が実装に進む。ユーザーは仕様の相談・コードの確認・承認を子のチャットで直接出す（`start-issue` の 2）。
+- **Claude Desktop では、頼まれた Issue が 1 つならそのセッションで worktree（`EnterWorktree`）を切って進め、2 つ以上なら、親が順番を計画して図で見せ、順番が来た Issue から子のセッション（worktree）を立てる**（ふだんは 1 件ずつ、急ぐときだけ 2 件まで）。子は仕様を決めてそのまま PR まで進め、親は前の子の PR が出てから次を立てる。ユーザーは仕様の相談・コードの確認・承認を子のチャットで直接出す（`start-issue` の 2）。
 - 設計の判断（なぜ・没案）は ADR、今の姿は specs / designs に書く。終わった作業の記録は設計書に残さない（[docs/README.md](docs/README.md) の運用ルール）。
 - **案は次の 2 つの観点で評価する**。ユーザーが「こうしたい」と案を出したら、実装の前に評価し、結論（同意 / 条件つき同意 / 反対）を先に述べ、理由と対案を添える。案に合わせるために評価を甘くしない。**Claude が案を出すときも**、推す案と別の選択肢をこの 2 つの観点で比べて示す。
   1. **一般的な設計方針・実装の慣習と比べて**：違うなら、その代償（保守性・性能・テストのしやすさなど）
