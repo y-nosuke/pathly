@@ -1,5 +1,6 @@
 package com.pathly.domain.usecase
 
+import com.pathly.domain.place.PickedFacility
 import com.pathly.domain.place.PlaceAllocation
 import com.pathly.domain.query.NearbyPlace
 import com.pathly.domain.query.PlaceAllocationQueries
@@ -19,6 +20,7 @@ import javax.inject.Singleton
 class StopPlaceCandidatesUseCase @Inject constructor(
   private val allocationQueries: PlaceAllocationQueries,
   private val placeQueries: PlaceQueries,
+  private val facilities: PickedFacilityResolver,
 ) {
 
   /**
@@ -37,7 +39,7 @@ class StopPlaceCandidatesUseCase @Inject constructor(
     .sortedBy { it.distanceMeters }
 
   /** 地図の施設を押したとき: その施設を紐付けている場所（あればそれを選ぶ。同じ施設を 2 つの行に分けない）。 */
-  suspend fun holding(googlePlaceId: String, origin: Coordinate): NearbyPlace? = allocationQueries.loadNearbyPlaceHolding(googlePlaceId, origin)
+  suspend fun holding(facility: PickedFacility, origin: Coordinate): NearbyPlace? = facilities.findHolder(facility)?.let { allocationQueries.loadNearbyPlace(it, origin) }
 
   /**
    * 地図の空き地点を押したとき: その近く（検出半径）にある、地図に見えていない場所（[isShownOnMap] が false）のうち近いもの。

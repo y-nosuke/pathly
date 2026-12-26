@@ -15,6 +15,7 @@ import com.pathly.domain.policy.RepointMergedPlaceRecordingPolicy
 import com.pathly.domain.policy.RepointMergedPlaceStopsPolicy
 import com.pathly.domain.recording.FakeRecordingQueries
 import com.pathly.domain.recording.FakeRecordingRepository
+import com.pathly.domain.shared.FakeOutbox
 import com.pathly.domain.shared.testUnitOfWork
 import com.pathly.domain.track.FakeTrackRepository
 import com.pathly.domain.track.TrackBackedPlaceStopsQueries
@@ -54,7 +55,8 @@ class PlaceMergeDeleteFixture(
     PlanHistoryProjection(history),
   ).filter { it::class.java !in without }
 
-  val unitOfWork = testUnitOfWork(*order(policies).toTypedArray())
+  val outbox = FakeOutbox()
+  val unitOfWork = testUnitOfWork(*order(policies).toTypedArray(), outbox = outbox)
   val merge = MergePlacesUseCase(unitOfWork, places, planQueries, clock)
   val delete = DeletePlaceUseCase(unitOfWork, places, stops, recordingQueries)
 

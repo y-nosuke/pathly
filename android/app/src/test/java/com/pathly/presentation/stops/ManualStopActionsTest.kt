@@ -52,7 +52,7 @@ class ManualStopActionsTest {
 
   private fun addReturns(result: AddManualStopUseCase.AddResult) {
     coEvery {
-      useCase.addWithNearbyCheck(any(), any(), any(), any(), any(), any(), any(), any(), any(), any())
+      useCase.addWithNearbyCheck(any(), any(), any(), any(), any(), any(), any(), any(), any())
     } returns result
   }
 
@@ -66,7 +66,7 @@ class ManualStopActionsTest {
     actions.addAtPoint()
     advanceUntilIdle()
 
-    coVerify { useCase.addWithNearbyCheck(uuid(7), 35.0, 139.0, arrival, departure, "新しい場所", null, any(), null, true) }
+    coVerify { useCase.addWithNearbyCheck(uuid(7), 35.0, 139.0, arrival, departure, "新しい場所", null, any(), true) }
     assertNull(actions.nearbyStopPrompt.value)
     assertEquals(listOf("立ち寄りを足しました"), messages)
   }
@@ -79,7 +79,7 @@ class ManualStopActionsTest {
     actions.addManualStopForPlace(uuid(5), arrival, departure)
     advanceUntilIdle()
 
-    coVerify(exactly = 0) { useCase.addWithNearbyCheck(any(), any(), any(), any(), any(), any(), any(), any(), any(), any()) }
+    coVerify(exactly = 0) { useCase.addWithNearbyCheck(any(), any(), any(), any(), any(), any(), any(), any(), any()) }
     coVerify(exactly = 0) { useCase.addForExistingPlace(any(), any(), any(), any()) }
     assertTrue(messages.isEmpty())
   }

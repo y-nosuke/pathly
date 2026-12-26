@@ -62,7 +62,7 @@ class DetectMissingStopsUseCase @Inject constructor(
     for (place in placeQueries.loadNamedPlacesNear(d.latitude, d.longitude)) {
       if (Geo.distanceMeters(place.latitude, place.longitude, d.latitude, d.longitude) > PlaceAllocation.SAME_PLACE_RADIUS_METERS) continue
       val name = place.name ?: place.googleName ?: continue
-      return StopCandidate(d, name, place.googleAddress, place.category, place.googlePlaceId, place.googleLatitude, place.googleLongitude)
+      return StopCandidate(d, name, place.googleAddress, place.category, place.googlePlaceId, place.googleLatitude, place.googleLongitude, namedAfter = place.placeId)
     }
     return null
   }

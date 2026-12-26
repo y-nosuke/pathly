@@ -5,18 +5,25 @@ import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.pathly.data.local.PathlyDatabase
+import com.pathly.data.local.entity.GoogleMapPoiEntity
 import com.pathly.data.local.entity.GooglePlaceEntity
 import com.pathly.data.local.entity.PlaceEntity
+import com.pathly.domain.gateway.PlaceNameLookup
 import com.pathly.domain.place.FacilityLink
+import com.pathly.domain.place.FacilityToLink
+import com.pathly.domain.place.PickedFacility
+import com.pathly.domain.place.PlaceSearchResult
 import com.pathly.domain.place.PlaceSource
 import com.pathly.domain.shared.Coordinate
 import com.pathly.domain.shared.PlaceId
 import com.pathly.domain.shared.PlaceName
 import com.pathly.testing.version
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotEquals
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
@@ -106,11 +113,66 @@ class PlaceAllocationRoomTest {
 
     val byCoordinate = kit.unitOfWork.run { kit.allocation.forDetectedStay(this, Coordinate(35.0001, 139.0)) }
     val byFacility = kit.unitOfWork.run {
-      kit.allocation.forUser(this, here, FacilityLink("gp-9", "スタバ"), name = null, newPlace = false, markResolved = true)
+      kit.allocation.forUser(this, here, FacilityToLink(FacilityLink("gp-9", "スタバ")), name = null, newPlace = false, markResolved = true)
     }
 
     assertEquals(near, byCoordinate.placeId)
     assertEquals(farWithFacility, byFacility.placeId)
     assertEquals(2, database.placeDao().getAll().size)
+  }
+
+  // ---- 地図のアイコンの ID（→ adr/0083） ----
+
+  private val icon = PickedFacility.OnMap("poi-1", "神社")
+
+  private suspend fun allocate(facility: PickedFacility) = kit.facilities.resolve(facility).let { toLink ->
+    kit.unitOfWork.run { kit.allocation.forUser(this, here, toLink, name = null, newPlace = false, markResolved = true) }
+  }
+
+  @Test
+  fun mapIcon_registeredOffline_showsItsName_thenIsConfirmedWhenBackOnline() = runBlocking {
+    val placeId = allocate(icon).placeId
+
+    // 確かめるまでは、アイコンに出ていた名前で出す。施設の情報は「未取得」のまま。
+    assertNull(database.googlePlaceDao().getByPlace(placeId.value))
+    val before = checkNotNull(kit.placeQueries.observePlace(placeId.value).first())
+    assertEquals("神社", before.displayName)
+    assertNull(before.place.googlePlaceId)
+    assertEquals("神社", kit.placeOperations.placeOf(placeId.value)?.googleName)
+    assertEquals(placeId, kit.facilities.findHolder(icon))
+
+    kit.nameLookup.byMapPoi["poi-1"] = PlaceNameLookup.Result.Found(FacilityLink("gp-shrine", "神社", "住所"))
+    kit.outboxProcessor.processAll()
+
+    assertEquals("gp-shrine", database.googlePlaceDao().getByPlace(placeId.value)?.googlePlaceId)
+    assertEquals("検索から選んでも同じ場所", placeId, kit.facilities.findHolder(PickedFacility.Confirmed("gp-shrine", "神社")))
+    assertEquals("アイコンでも同じ場所", placeId, kit.facilities.findHolder(icon))
+  }
+
+  @Test
+  fun mapIcon_ofAFacilityRegisteredFromSearch_findsThatPlace_andRemembersTheIcon() = runBlocking {
+    kit.facilityDetails["poi-1"] = PlaceSearchResult("gp-shrine", "神社", "住所", null, 35.0, 139.0)
+    val placeId = allocate(PickedFacility.Confirmed("gp-shrine", "神社")).placeId
+
+    assertEquals(placeId, kit.facilities.findHolder(icon))
+
+    kit.facilityDetails.clear()
+    assertEquals("2 回目は通信しなくても分かる", placeId, kit.facilities.findHolder(icon))
+    assertEquals(placeId, allocate(icon).placeId)
+    assertEquals(1, database.placeDao().getAll().size)
+  }
+
+  @Test
+  fun mergingPlaces_keepsBothIcons_andDeletingThePlaceForgetsThem() = runBlocking {
+    val kept = allocate(icon).placeId
+    val other = PlaceId(PlaceEntity(latitude = 36.0, longitude = 140.0).also { database.placeAggregateDao().insertPlace(it) }.id)
+    database.placeAggregateDao().insertMapPois(listOf(GoogleMapPoiEntity("poi-2", other.value, "神社の入口")))
+
+    kit.mergePlaces.merge(fromPlaceId = other.value, intoPlaceId = kept.value)
+
+    assertEquals(listOf("poi-1", "poi-2"), database.placeAggregateDao().mapPois(listOf(kept.value)).map { it.mapPoiId })
+
+    database.placeAggregateDao().deletePlace(kept.value)
+    assertNull(kit.facilities.findHolder(icon))
   }
 }

@@ -3,8 +3,11 @@ package com.pathly.domain.usecase
 import com.pathly.domain.gateway.PlaceSearch
 import com.pathly.domain.place.FacilityLink
 import com.pathly.domain.place.FacilityResolution
+import com.pathly.domain.place.FakePlaceAllocationQueries
 import com.pathly.domain.place.FakePlaceRepository
 import com.pathly.domain.place.FakePlaceStopsQueries
+import com.pathly.domain.place.MapPoi
+import com.pathly.domain.place.PickedFacility
 import com.pathly.domain.place.PlaceCategory
 import com.pathly.domain.place.PlaceSearchResult
 import com.pathly.domain.place.PlaceStops
@@ -98,6 +101,7 @@ class PlaceEditUseCaseTest {
     mockk<MergePlacesUseCase>(relaxed = true),
     mockk<DeletePlaceUseCase>(relaxed = true),
     clock,
+    PickedFacilityResolver(placeSearch, FakePlaceAllocationQueries(places), unitOfWork, places),
   )
 
   @Before
@@ -119,7 +123,7 @@ class PlaceEditUseCaseTest {
       priority = Priority.MEDIUM,
       visited = false,
       memo = null,
-      googlePlaceId = "gp-1",
+      facility = PickedFacility.Confirmed("gp-1", null),
       isShownOnMap = { false },
     )
 
@@ -151,7 +155,7 @@ class PlaceEditUseCaseTest {
       priority = Priority.MEDIUM,
       visited = false,
       memo = null,
-      googlePlaceId = "gp-1",
+      facility = PickedFacility.Confirmed("gp-1", null),
       isShownOnMap = { false },
       knownDetails = known,
     )
@@ -170,7 +174,7 @@ class PlaceEditUseCaseTest {
   fun `別の施設の取得済み情報は使わず引き直す`() = runTest {
     val other = PlaceSearchResult("gp-other", "別の店", null, null, 35.0, 139.0)
 
-    useCase.register(35.65, 139.9, null, false, Priority.MEDIUM, false, null, "gp-42", forceNewPlace = false, knownDetails = other)
+    useCase.register(35.65, 139.9, null, false, Priority.MEDIUM, false, null, PickedFacility.Confirmed("gp-42", null), forceNewPlace = false, knownDetails = other)
 
     // 別施設の情報を取り違えて焼き込まない。
     coVerify { placeSearch.fetch("gp-42") }
@@ -178,7 +182,7 @@ class PlaceEditUseCaseTest {
 
   @Test
   fun `施設情報が取れなくてもタップ時の施設名は残す`() = runTest {
-    useCase.register(35.0, 139.0, null, false, Priority.MEDIUM, false, null, "gp-9", forceNewPlace = false, googleName = "スタバ")
+    useCase.register(35.0, 139.0, null, false, Priority.MEDIUM, false, null, PickedFacility.Confirmed("gp-9", "スタバ"), forceNewPlace = false)
 
     // 住所・カテゴリは欠けても、タップ時に分かっている名前は残す（未命名にしない）。
     assertEquals(FacilityLink("gp-9", "スタバ"), places[places.created()]?.facility)
@@ -189,9 +193,55 @@ class PlaceEditUseCaseTest {
   fun `施設名がもう分かっている施設は引かない`() = runTest {
     coEvery { placeQueries.isFacilityNamed("gp-1") } returns true
 
-    useCase.register(35.0, 139.0, null, false, Priority.MEDIUM, false, null, "gp-1", forceNewPlace = false)
+    useCase.register(35.0, 139.0, null, false, Priority.MEDIUM, false, null, PickedFacility.Confirmed("gp-1", null), forceNewPlace = false)
 
     coVerify(exactly = 0) { placeSearch.fetch(any()) }
+  }
+
+  // ---- 地図のアイコンで選んだ施設（ID が API のものと違う → adr/0083） ----
+
+  private val icon = PickedFacility.OnMap("poi-1", "神社")
+  private val shrine = PlaceSearchResult("gp-shrine", "神社", "住所", null, 35.0, 139.0)
+
+  private suspend fun registerIcon() = useCase.register(35.0, 139.0, null, false, Priority.MEDIUM, false, null, icon, forceNewPlace = false)
+
+  @Test
+  fun `地図のアイコンから登録した施設は_もう一度押すと登録済みと分かり_二重に登録しても増えない`() = runTest {
+    coEvery { placeSearch.fetch("poi-1") } returns shrine
+    coEvery { placeQueries.loadNamedPlace(any()) } answers { SameFacilityPlace(firstArg(), "神社") }
+
+    val registered = registerIcon()
+
+    assertEquals("保存するのは API の ID", "gp-shrine", places[registered.placeId]?.facility?.googlePlaceId)
+    assertEquals(registered.placeId, useCase.findRegistered(icon)?.placeId)
+    assertEquals("検索から選んでも同じ場所", registered.placeId, useCase.findRegistered(PickedFacility.Confirmed("gp-shrine", "神社"))?.placeId)
+    assertEquals(PlaceEditUseCase.RegisterResult.Registered(registered.placeId, alreadyExisted = true), registerIcon())
+    assertEquals(1, places.createdIds.size)
+    coVerify(exactly = 1) { placeSearch.fetch("poi-1") }
+  }
+
+  @Test
+  fun `検索から登録した施設を地図のアイコンで押すと登録済みと分かり_次からは問い合わせない`() = runTest {
+    places.put(testPlace(uuid(7), facility = FacilityLink("gp-shrine", "神社")))
+    coEvery { placeSearch.fetch("poi-1") } returns shrine
+    coEvery { placeQueries.loadNamedPlace(uuid(7)) } returns SameFacilityPlace(uuid(7), "神社")
+
+    assertEquals(uuid(7), useCase.findRegistered(icon)?.placeId)
+    assertEquals(uuid(7), useCase.findRegistered(icon)?.placeId)
+
+    coVerify(exactly = 1) { placeSearch.fetch("poi-1") }
+  }
+
+  @Test
+  fun `通信できないときに地図のアイコンから登録しても_もう一度押すと登録済みと分かる`() = runTest {
+    coEvery { placeQueries.loadNamedPlace(any()) } answers { SameFacilityPlace(firstArg(), "神社") }
+
+    val registered = registerIcon()
+
+    val place = checkNotNull(places[registered.placeId])
+    assertNull("アイコンの ID を API の ID として保存しない", place.facility)
+    assertEquals(listOf(MapPoi("poi-1", "神社")), place.mapPois)
+    assertEquals(registered.placeId, useCase.findRegistered(icon)?.placeId)
   }
 
   @Test
@@ -217,7 +267,7 @@ class PlaceEditUseCaseTest {
       priority = Priority.MEDIUM,
       visited = false,
       memo = null,
-      googlePlaceId = null,
+      facility = null,
       isShownOnMap = { true },
     )
 
@@ -241,7 +291,7 @@ class PlaceEditUseCaseTest {
       priority = Priority.MEDIUM,
       visited = false,
       memo = null,
-      googlePlaceId = null,
+      facility = null,
       isShownOnMap = { it.isWishlisted },
     )
 
@@ -262,7 +312,7 @@ class PlaceEditUseCaseTest {
       priority = Priority.MEDIUM,
       visited = false,
       memo = null,
-      googlePlaceId = null,
+      facility = null,
       isShownOnMap = { false },
     )
 
@@ -283,7 +333,7 @@ class PlaceEditUseCaseTest {
       priority = Priority.MEDIUM,
       visited = false,
       memo = null,
-      googlePlaceId = null,
+      facility = null,
       isShownOnMap = { false },
     )
 

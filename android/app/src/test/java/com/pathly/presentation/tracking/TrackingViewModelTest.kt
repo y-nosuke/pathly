@@ -2,6 +2,7 @@ package com.pathly.presentation.tracking
 
 import com.pathly.data.tracking.TrackingController
 import com.pathly.domain.gateway.PlaceSearch
+import com.pathly.domain.place.PickedFacility
 import com.pathly.domain.place.Priority
 import com.pathly.domain.query.PlaceQueries
 import com.pathly.domain.query.PlanCompletePrompt
@@ -481,7 +482,7 @@ class TrackingViewModelTest {
     } returns PlaceEditUseCase.RegisterResult.Registered(uuid(9), alreadyExisted = false)
     val viewModel = createViewModel()
 
-    viewModel.placeEdit.registerPlaceWithNearbyCheck(35.0, 139.0, "カフェ", false, Priority.MEDIUM, false, null, "gp-1")
+    viewModel.placeEdit.registerPlaceWithNearbyCheck(35.0, 139.0, "カフェ", false, Priority.MEDIUM, false, null, PickedFacility.Confirmed("gp-1", "カフェ"))
     testDispatcher.scheduler.advanceUntilIdle()
 
     val state = viewModel.uiState.value

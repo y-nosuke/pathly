@@ -1,8 +1,8 @@
 package com.pathly.domain.usecase
 
 import com.pathly.domain.place.AllocatedPlace
-import com.pathly.domain.place.FacilityLink
 import com.pathly.domain.place.PlaceAllocation
+import com.pathly.domain.place.withoutLookup
 import com.pathly.domain.recording.Recording
 import com.pathly.domain.recording.RecordingRepository
 import com.pathly.domain.shared.Coordinate
@@ -49,6 +49,9 @@ class LiveStopUseCase @Inject constructor(
     arrivalTime: Date,
     place: StopPlaceChoice,
   ) {
+    // 記録中の操作なので、施設を API で確かめるのを待たずに始める（待つ間に記録を終える・選び直すと、後から上書きしてしまう）。
+    // アイコンで選んだ施設は後で確かめ、登録済みの場所と同じ施設ならそこへまとめる（→ adr/0083）。
+    val facility = (place as? StopPlaceChoice.Facility)?.facility?.withoutLookup()
     unitOfWork.run {
       val recording = load(recordings, TrackId(trackId)) ?: return@run
       val allocated = when (place) {
@@ -63,7 +66,7 @@ class LiveStopUseCase @Inject constructor(
         is StopPlaceChoice.Facility -> allocation.forUser(
           this,
           anchor = Coordinate(place.latitude, place.longitude),
-          facility = FacilityLink(googlePlaceId = place.googlePlaceId, name = place.name),
+          facility = facility,
           name = null,
           newPlace = false,
           markResolved = true,

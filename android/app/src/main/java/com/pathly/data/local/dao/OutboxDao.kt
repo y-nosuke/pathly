@@ -42,7 +42,8 @@ interface OutboxDao {
 
   companion object {
     /**
-     * 名前: 立ち寄りがある・立ち寄り中の場所で、解決の記録（`place_resolutions`）が無いもの（→ adr/0014。名前を引くのは使われた場所だけ）。
+     * 名前: 解決の記録（`place_resolutions`）が無い場所のうち、立ち寄りがある・立ち寄り中のもの（→ adr/0014。座標から名前を引くのは使われた
+     * 場所だけ）と、地図のアイコンの ID しか無いもの（自分で選んだ施設なので、立ち寄りが無くても確かめる → adr/0083）。
      * `:createdAt` は Room の型変換と同じ、エポックからのミリ秒。
      */
     const val SEED_NAME_SQL =
@@ -50,7 +51,8 @@ interface OutboxDao {
         "SELECT '${OutboxEventEntity.TYPE_RESOLVE_PLACE_NAME}', p.id, :createdAt FROM places p " +
         "WHERE NOT EXISTS (SELECT 1 FROM place_resolutions r WHERE r.placeId = p.id) " +
         "AND (EXISTS (SELECT 1 FROM stops s WHERE s.placeId = p.id) " +
-        "OR EXISTS (SELECT 1 FROM recordings c WHERE c.detectedPlaceId = p.id OR c.manualPlaceId = p.id)) " +
+        "OR EXISTS (SELECT 1 FROM recordings c WHERE c.detectedPlaceId = p.id OR c.manualPlaceId = p.id) " +
+        "OR EXISTS (SELECT 1 FROM google_map_pois m WHERE m.placeId = p.id)) " +
         "ORDER BY p.id"
 
     /** 地域: まだ引いていない場所の全部（→ adr/0029）。 */

@@ -1245,6 +1245,54 @@ class MigrationTest {
     db.close()
   }
 
+  @Test
+  fun migrate32To33_movesUnconfirmedFacilitiesToMapPois_andResolvesThemAgain() {
+    helper.createDatabase(TEST_DB, 32).apply {
+      (1..6).forEach { execSQL("INSERT INTO places (id, name, latitude, longitude, note, source, createdAt, updatedAt) VALUES ('${u(it)}', NULL, 35.0, 139.0, NULL, 'USER', 0, 0)") }
+      execSQL("INSERT INTO google_place_categories (id, code, displayName) VALUES ('${u(9)}', 'cafe', 'カフェ')")
+      fun google(place: Int, id: String, address: String?, category: String?, lat: String) = execSQL(
+        "INSERT INTO google_places (placeId, googlePlaceId, name, address, categoryId, latitude, longitude) VALUES " +
+          "('${u(place)}', '$id', '施設$place', ${address?.let { "'$it'" }}, ${category?.let { "'$it'" }}, $lat, $lat)",
+      )
+      // 詳細がある（API で確かめた）: 住所・業種・座標のどれか 1 つでもあれば残す。
+      google(1, "gp-1", "住所", null, "NULL")
+      google(2, "gp-2", null, u(9), "NULL")
+      google(3, "gp-3", null, null, "35.0")
+      // 詳細がどれも無い（アイコンの ID か API の ID か見分けられない）。
+      google(4, "unknown-4", null, null, "NULL")
+      google(5, "unknown-5", null, null, "NULL")
+      google(6, "unknown-6", null, null, "NULL")
+      (1..4).forEach { execSQL("INSERT INTO place_resolutions (placeId, resolvedAt, sameFacilityGooglePlaceId, keptSeparate) VALUES ('${u(it)}', 1, NULL, 0)") }
+      execSQL("INSERT INTO place_resolutions (placeId, resolvedAt, sameFacilityGooglePlaceId, keptSeparate) VALUES ('${u(5)}', 1, 'gp-1', 1)")
+      execSQL("INSERT INTO place_resolutions (placeId, resolvedAt, sameFacilityGooglePlaceId, keptSeparate) VALUES ('${u(6)}', 1, 'gp-1', 0)")
+      close()
+    }
+
+    // 表・索引・外部キーの DDL が Room の生成物とずれていればここで失敗する。
+    val db = helper.runMigrationsAndValidate(TEST_DB, 33, true, DatabaseMigrations.MIGRATION_32_33)
+
+    fun rows(sql: String): List<List<String?>> {
+      val out = mutableListOf<List<String?>>()
+      db.query(sql).use { c ->
+        while (c.moveToNext()) out += (0 until c.columnCount).map { c.getString(it) }
+      }
+      return out
+    }
+    assertEquals("確かめた施設だけが残る", listOf(listOf(u(1), "gp-1"), listOf(u(2), "gp-2"), listOf(u(3), "gp-3")), rows("SELECT placeId, googlePlaceId FROM google_places ORDER BY placeId"))
+    assertEquals(
+      "名前ごと移る",
+      listOf(listOf("unknown-4", u(4), "施設4"), listOf("unknown-5", u(5), "施設5"), listOf("unknown-6", u(6), "施設6")),
+      rows("SELECT mapPoiId, placeId, name FROM google_map_pois ORDER BY mapPoiId"),
+    )
+    assertEquals(
+      "移した場所は確かめ直す。別のまま残すと決めた場所・確認待ちの場所の記録は消さない",
+      listOf(listOf(u(1)), listOf(u(2)), listOf(u(3)), listOf(u(5)), listOf(u(6))),
+      rows("SELECT placeId FROM place_resolutions ORDER BY placeId"),
+    )
+    assertEquals("外部キーの違反が無い", emptyList<List<String?>>(), rows("PRAGMA foreign_key_check"))
+    db.close()
+  }
+
   /** 版 31 の id [n] が写る先（→ adr/0077）。 */
   private fun u(n: Long): String = "00000000-0000-7000-8000-%012x".format(n)
 

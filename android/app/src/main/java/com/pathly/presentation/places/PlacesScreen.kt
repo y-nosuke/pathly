@@ -58,6 +58,7 @@ import com.google.maps.android.compose.GoogleMap
 import com.google.maps.android.compose.MapUiSettings
 import com.google.maps.android.compose.rememberCameraPositionState
 import com.pathly.R
+import com.pathly.domain.place.PickedFacility
 import com.pathly.domain.place.PlaceCategory
 import com.pathly.domain.place.PlaceSearchResult
 import com.pathly.domain.place.Priority
@@ -87,8 +88,8 @@ fun PlacesListRoute(
   onAddBySearch: () -> Unit,
   onItemClick: (placeId: Uuid) -> Unit,
   onOpenTrack: (trackId: Uuid) -> Unit,
+  onOpenPlan: (planId: Uuid, draftId: Uuid?) -> Unit,
   modifier: Modifier = Modifier,
-  onOpenPlan: (planId: Uuid, draftId: Uuid?) -> Unit = { _, _ -> },
 ) {
   val uiState by viewModel.uiState.collectAsStateWithLifecycle()
   val statsExpanded by viewModel.statsExpanded.collectAsStateWithLifecycle()
@@ -167,7 +168,7 @@ fun SearchAddRoute(
     onSelectPrediction = viewModel::selectPrediction,
     onBackToPredictions = viewModel::clearSearchResult,
     onCancel = onDone,
-    onRegister = { lat, lng, name, wishlist, priority, visited, memo, googlePlaceId, googleName ->
+    onRegister = { lat, lng, name, wishlist, priority, visited, memo, facility ->
       // 地図タップと同じ登録経路に通す（近接確認の要否も UseCase 側の判断に任せる）。
       // 施設情報は検索時に取得済みなので渡して引き直させない。
       viewModel.placeEdit.registerPlaceWithNearbyCheck(
@@ -178,8 +179,7 @@ fun SearchAddRoute(
         priority,
         visited,
         memo,
-        googlePlaceId,
-        googleName = googleName,
+        facility,
         knownDetails = uiState.search.result,
       )
       onDone()
@@ -218,7 +218,7 @@ internal fun SearchAddContent(
   onSelectPrediction: (String) -> Unit,
   onBackToPredictions: () -> Unit,
   onCancel: () -> Unit,
-  onRegister: (lat: Double, lng: Double, name: String?, wishlist: Boolean, priority: Priority, visited: Boolean, memo: String?, googlePlaceId: String?, googleName: String?) -> Unit,
+  onRegister: (lat: Double, lng: Double, name: String?, wishlist: Boolean, priority: Priority, visited: Boolean, memo: String?, facility: PickedFacility?) -> Unit,
   placeEdit: PlaceEditUi,
   onOpenTrack: (trackId: Uuid) -> Unit,
   onOpenPlan: (planId: Uuid, draftId: Uuid?) -> Unit,
@@ -278,7 +278,7 @@ internal fun SearchAddContent(
 private fun SearchResultForm(
   result: PlaceSearchResult,
   onBack: () -> Unit,
-  onRegister: (lat: Double, lng: Double, name: String?, wishlist: Boolean, priority: Priority, visited: Boolean, memo: String?, googlePlaceId: String?, googleName: String?) -> Unit,
+  onRegister: (lat: Double, lng: Double, name: String?, wishlist: Boolean, priority: Priority, visited: Boolean, memo: String?, facility: PickedFacility?) -> Unit,
   // 選んだ施設が登録済みなら、その場所の編集をこの画面のシートで開く（地図の画面の場所シートと同じ）。
   placeEdit: PlaceEditUi,
   onOpenTrack: (trackId: Uuid) -> Unit,
@@ -335,24 +335,18 @@ private fun SearchResultForm(
     // 候補（カテゴリ・住所）は検索時に取得済みなので、シート側で引き直さない。
     PlaceActionSheet(
       target = PlaceSheetTarget.NewSearchResult(result),
+      placeEdit = placeEdit,
       onDismiss = requestBack,
       closeNow = onBack,
       unsaved = unsaved,
-      onFetchPoiDetails = { null },
-      onFindRegistered = placeEdit::registeredPlaceFor,
       onRegisterNew = onRegister,
-      onObservePlace = placeEdit::observePlace,
-      onObserveVisits = placeEdit::visitsFor,
-      onObserveWishHistory = placeEdit::wishHistoryFor,
-      onObservePlans = placeEdit::plansFor,
       onOpenTrack = onOpenTrack,
       onOpenPlan = onOpenPlan,
-      onSaveExisting = placeEdit::savePlaceEdits,
-      onDeletePlace = placeEdit::deletePlace,
-      onFetchNearbyPois = placeEdit::nearbyPois,
-      onSearchPredictions = placeEdit::predictPlaces,
-      onFetchPrediction = placeEdit::fetchPlaceResult,
-      mergeActions = placeEdit.mergeActions(),
+      // 選んだ施設は検索の状態が持っていて、戻ったら同じシートが出るので、覚え直すものは無い。
+      onBeforeOpenOther = {},
+      // 記録中の画面ではないので「立ち寄りに足す」は出さない。
+      onAddStop = null,
+      registerOptions = null,
       modifier = Modifier.align(Alignment.BottomCenter),
       sheetState = sheetState,
     )

@@ -156,20 +156,21 @@ internal fun PlacesListContent(
   // 地域の見出しから地図で見るときに、その地域（範囲と境界の Place ID）を引く（Places。2 つ目はその地域の場所が入る範囲）。
   // 引けなければ null。
   onFetchRegion: suspend (RegionKey, GeoBounds?) -> MapRegion?,
+  // 地図表示で押したものの場所のシート（マーカー＝編集・施設や空き地点＝登録）の操作。null なら地図で押しても
+  // シートを出さない（選ぶモード・地図を描かないテスト）。
+  placeEdit: PlaceEditUi?,
+  // 場所のシートのお出掛け・計画の行から、その経路・計画の詳細を開く。
+  onOpenTrack: (trackId: Uuid) -> Unit,
+  onOpenPlan: (planId: Uuid, draftId: Uuid?) -> Unit,
   modifier: Modifier = Modifier,
   // 地図表示の地図スロット。null（既定）は実マップ（GoogleMap）を描画する。
   // テストは空スロット（{}）を渡し、GMS 依存の地図描画を避けて切り替え・文言だけを検証する。
-  mapContent: (@Composable () -> Unit)? = null,
+  // 地図を押した代わりに、onSelect で場所のシートの対象を選べる。
+  mapContent: (@Composable (onSelect: (PlaceSheetTarget) -> Unit) -> Unit)? = null,
   // 地図で境界を描けるか（マップ ID・端末の対応）の初めの値。実マップが分かり次第置き換える。テストは地図を描かないので true を渡す。
   boundaryAvailableInitially: Boolean = false,
   // 選ぶモード（計画の「場所を足す」）。null なら場所タブのふつうの一覧。
   selection: PlaceSelection? = null,
-  // 地図表示で押したものの場所のシート（マーカー＝編集・施設や空き地点＝登録）の操作。null なら地図で押しても
-  // シートを出さない（選ぶモード・地図を描かないテスト）。
-  placeEdit: PlaceEditUi? = null,
-  // 場所のシートの訪問の行から、その経路を開く。
-  onOpenTrack: (trackId: Uuid) -> Unit = {},
-  onOpenPlan: (planId: Uuid, draftId: Uuid?) -> Unit = { _, _ -> },
 ) {
   val isMap = state.viewMode == ListMapMode.MAP
   // 地図表示で押したものの場所のシート。画面は移らず、地図をそこへ寄せてシートを出す（記録画面・場所詳細の地図と同じ）。

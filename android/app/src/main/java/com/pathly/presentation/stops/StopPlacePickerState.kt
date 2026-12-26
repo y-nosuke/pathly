@@ -4,7 +4,10 @@ import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import com.pathly.domain.place.PickedFacility
+import com.pathly.domain.place.PlaceCategory
 import com.pathly.domain.place.PlaceSearchResult
+import com.pathly.domain.place.toPickedFacility
 import com.pathly.domain.query.NearbyPlace
 import com.pathly.domain.query.RegisteredPlace
 import com.pathly.domain.shared.Coordinate
@@ -33,7 +36,7 @@ class StopPlacePickerState(val origin: Coordinate) {
     private set
 
   /** 引いた施設の候補（null = 読込中）。登録済みの場所と同じ施設は [facilities] で外して見せる。 */
-  private var fetchedFacilities by mutableStateOf<List<PlaceSearchResult>?>(null)
+  private var fetchedFacilities by mutableStateOf<List<FacilityOption>?>(null)
 
   /** 選んでいるもの。 */
   var choice by mutableStateOf<PlaceChoice?>(null)
@@ -58,7 +61,7 @@ class StopPlacePickerState(val origin: Coordinate) {
   private var areaSearched = false
 
   /** 地図の施設・名前の検索で選んだ施設が、一覧に無い登録済みの場所に付いていないかの問い合わせ（シートが引く）。 */
-  var facilityLookup by mutableStateOf<String?>(null)
+  var facilityLookup by mutableStateOf<PickedFacility?>(null)
     private set
 
   /** 地図の空き地点の近くに、地図に見えていない場所が無いかの問い合わせ（シートが引く）。 */
@@ -70,17 +73,17 @@ class StopPlacePickerState(val origin: Coordinate) {
     private set
 
   /** 一覧に出す施設の候補。登録済みの場所（一覧にあるもの）と同じ施設は外す（同じ場所が 2 つの行に並ばないように）。 */
-  val facilities: List<PlaceSearchResult>?
+  val facilities: List<FacilityOption>?
     get() {
       val held = places.mapNotNullTo(mutableSetOf()) { it.googlePlaceId }
-      return fetchedFacilities?.filterNot { it.googlePlaceId in held }
+      return fetchedFacilities?.filterNot { (it.facility as? PickedFacility.Confirmed)?.googlePlaceId in held }
     }
 
   /** 選んだ場所の地点（地図に印を出す）。何も選んでいなければ null。 */
   val pickedCoordinate: Coordinate?
     get() = when (val c = choice) {
       is PlaceChoice.Existing -> Coordinate(c.place.latitude, c.place.longitude)
-      is PlaceChoice.Facility -> Coordinate(c.result.latitude, c.result.longitude)
+      is PlaceChoice.Facility -> Coordinate(c.option.latitude, c.option.longitude)
       PlaceChoice.New -> newPlaceAt ?: origin
       null -> null
     }
@@ -105,8 +108,8 @@ class StopPlacePickerState(val origin: Coordinate) {
   }
 
   private fun showFacilities(loaded: List<PlaceSearchResult>) {
-    val picked = (choice as? PlaceChoice.Facility)?.result
-    fetchedFacilities = listOfNotNull(picked) + loaded.filterNot { it.googlePlaceId == picked?.googlePlaceId }
+    val picked = (choice as? PlaceChoice.Facility)?.option
+    fetchedFacilities = listOfNotNull(picked) + loaded.map { it.toFacilityOption() }.filterNot { it.facility.lookupId == picked?.facility?.lookupId }
   }
 
   /** 一覧で選ぶ。 */
@@ -122,23 +125,27 @@ class StopPlacePickerState(val origin: Coordinate) {
   /**
    * 施設を選ぶ（一覧・名前の検索・地図の施設）。一覧の登録済みの場所に同じ施設が付いていれば、その場所を選ぶ。
    * そうでなければ施設を選び、一覧に無い場所に付いていないかを問い合わせる（付いていれば [onFacilityHolder] で場所に替える）。
+   * 地図のアイコンの ID は一覧の場所と比べられないので、いつも問い合わせる（→ adr/0083）。
    */
-  fun chooseFacility(result: PlaceSearchResult) {
-    places.firstOrNull { it.googlePlaceId == result.googlePlaceId }?.let {
+  fun chooseFacility(option: FacilityOption) {
+    val facility = option.facility
+    places.firstOrNull { facility is PickedFacility.Confirmed && it.googlePlaceId == facility.googlePlaceId }?.let {
       choice = PlaceChoice.Existing(it)
       return
     }
-    fetchedFacilities = listOf(result) + (fetchedFacilities?.filterNot { it.googlePlaceId == result.googlePlaceId } ?: emptyList())
-    choice = PlaceChoice.Facility(result)
-    facilityLookup = result.googlePlaceId
+    fetchedFacilities = listOf(option) + (fetchedFacilities?.filterNot { it.facility.lookupId == facility.lookupId } ?: emptyList())
+    choice = PlaceChoice.Facility(option)
+    facilityLookup = facility
   }
 
   /** [facilityLookup] の答え。その施設を持つ登録済みの場所があれば一覧に足して選ぶ（施設を選んだままのときだけ）。 */
-  fun onFacilityHolder(googlePlaceId: String, holder: NearbyPlace?) {
-    if (facilityLookup == googlePlaceId) facilityLookup = null
+  fun onFacilityHolder(facility: PickedFacility, holder: NearbyPlace?) {
+    if (facilityLookup == facility) facilityLookup = null
     holder ?: return
+    // 登録済みの場所の行に替わるので、施設の行は外す（アイコンの ID では [facilities] が同じ施設と分からない）。
+    fetchedFacilities = fetchedFacilities?.filterNot { it.facility == facility }
     places = merge(places, listOf(holder))
-    if ((choice as? PlaceChoice.Facility)?.result?.googlePlaceId == googlePlaceId) choice = PlaceChoice.Existing(places.first { it.placeId == holder.placeId })
+    if ((choice as? PlaceChoice.Facility)?.option?.facility == facility) choice = PlaceChoice.Existing(places.first { it.placeId == holder.placeId })
   }
 
   /**
@@ -149,10 +156,7 @@ class StopPlacePickerState(val origin: Coordinate) {
    */
   fun pickOnMap(target: ManualStopTarget) {
     when (val o = target.origin) {
-      is ManualStopOrigin.Poi -> {
-        val id = o.googlePlaceId ?: return pickPoint(target)
-        chooseFacility(PlaceSearchResult(id, o.name, address = null, category = null, latitude = target.latitude, longitude = target.longitude))
-      }
+      is ManualStopOrigin.Poi -> chooseFacility(FacilityOption(o.facility, category = null, latitude = target.latitude, longitude = target.longitude))
 
       is ManualStopOrigin.ExistingPlace -> {
         val listed = places.firstOrNull { it.placeId == o.placeId }
@@ -220,7 +224,7 @@ class StopPlacePickerState(val origin: Coordinate) {
   /** 確定する場所。何も選んでいなければ新しい場所（名前は後で自動で付く）。 */
   fun toStopPlaceChoice(): StopPlaceChoice = when (val c = choice) {
     is PlaceChoice.Existing -> StopPlaceChoice.Existing(c.place.placeId)
-    is PlaceChoice.Facility -> StopPlaceChoice.Facility(c.result.googlePlaceId, c.result.name, c.result.latitude, c.result.longitude)
+    is PlaceChoice.Facility -> StopPlaceChoice.Facility(c.option.facility, c.option.latitude, c.option.longitude)
     PlaceChoice.New, null -> StopPlaceChoice.New(newPlaceName.trim().ifBlank { null }, at = newPlaceAt)
   }
 
@@ -236,9 +240,14 @@ class StopPlacePickerState(val origin: Coordinate) {
   data class AreaRequest(val area: GeoBounds, val center: Coordinate)
 }
 
+/** 場所を選ぶシートの施設の行（近くの施設・名前の検索・地図のアイコン）。座標は施設のもの。 */
+data class FacilityOption(val facility: PickedFacility, val category: PlaceCategory?, val latitude: Double, val longitude: Double)
+
+fun PlaceSearchResult.toFacilityOption() = FacilityOption(toPickedFacility(), category, latitude, longitude)
+
 /** 場所を選ぶシートで選んでいるもの（どれか 1 つ。混ぜない）。 */
 sealed interface PlaceChoice {
   data class Existing(val place: NearbyPlace) : PlaceChoice
-  data class Facility(val result: PlaceSearchResult) : PlaceChoice
+  data class Facility(val option: FacilityOption) : PlaceChoice
   data object New : PlaceChoice
 }

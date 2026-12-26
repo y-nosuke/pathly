@@ -139,7 +139,7 @@ class PlanDetailViewModelTest {
 
   private fun registerReturns(result: PlaceEditUseCase.RegisterResult) {
     coEvery {
-      useCase.registerWithNearbyCheck(any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any())
+      useCase.registerWithNearbyCheck(any(), any(), any(), any(), any(), any(), any(), any(), any(), any())
     } returns result
   }
 
@@ -214,7 +214,7 @@ class PlanDetailViewModelTest {
   fun `地図に見えている場所は近接確認で確かめない`() = runTest(testDispatcher) {
     var shown: ((RegisteredPlace) -> Boolean)? = null
     coEvery {
-      useCase.registerWithNearbyCheck(any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any())
+      useCase.registerWithNearbyCheck(any(), any(), any(), any(), any(), any(), any(), any(), any(), any())
     } answers {
       @Suppress("UNCHECKED_CAST")
       shown = args[8] as (RegisteredPlace) -> Boolean
@@ -250,7 +250,7 @@ class PlanDetailViewModelTest {
   @Test
   fun `続けて登録しても、それぞれ押したときの日に足す`() = runTest(testDispatcher) {
     coEvery {
-      useCase.registerWithNearbyCheck(any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any())
+      useCase.registerWithNearbyCheck(any(), any(), any(), any(), any(), any(), any(), any(), any(), any())
     } returnsMany listOf(
       PlaceEditUseCase.RegisterResult.Registered(uuid(9), alreadyExisted = false),
       PlaceEditUseCase.RegisterResult.Registered(uuid(5), alreadyExisted = false),

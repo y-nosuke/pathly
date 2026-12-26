@@ -8,6 +8,7 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextInput
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.pathly.domain.gateway.PlacePrediction
+import com.pathly.domain.place.PickedFacility
 import com.pathly.domain.place.PlaceSearchResult
 import com.pathly.domain.shared.GpsPoint
 import com.pathly.testing.uuid
@@ -70,8 +71,7 @@ class ManualStopSheetTest {
     composeTestRule.onNodeWithText("足す").performClick()
 
     val input = requireNotNull(confirmed)
-    assertEquals("gp-zoo", input.googlePlaceId)
-    assertEquals("テスト動物園", input.googleName)
+    assertEquals(PickedFacility.Confirmed("gp-zoo", "テスト動物園"), input.facility)
     // 座標は指した地点ではなく施設のものを使う（他の経路と揃えるため）。
     assertEquals(35.7, input.latitude, 0.0001)
     assertEquals(139.7, input.longitude, 0.0001)
@@ -84,7 +84,7 @@ class ManualStopSheetTest {
     composeTestRule.setContent {
       PathlyAndroidTheme {
         ManualStopSheet(
-          origin = ManualStopOrigin.Poi(name = "テストカフェ", googlePlaceId = "gp-cafe"),
+          origin = ManualStopOrigin.Poi(PickedFacility.OnMap("poi-cafe", "テストカフェ")),
           latitude = 35.0,
           longitude = 139.0,
           points = samplePoints(),

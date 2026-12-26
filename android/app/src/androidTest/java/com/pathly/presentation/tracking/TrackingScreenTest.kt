@@ -1093,7 +1093,7 @@ class TrackingScreenTest {
     composeTestRule.onNodeWithText("立ち寄り中にする").performClick()
     // 近くに登録済みの場所が無く、何も選ばずに始めた → 新しい場所（名前は後で自動で付く）。
     verify { manualStop.startStopHere(35.0, 139.0, any(), StopPlaceChoice.New(null)) }
-    verify(exactly = 0) { manualStop.addManualStopWithNearbyCheck(any(), any(), any(), any(), any(), any(), any(), any()) }
+    verify(exactly = 0) { manualStop.addManualStopWithNearbyCheck(any(), any(), any(), any(), any(), any(), any()) }
   }
 
   @Test

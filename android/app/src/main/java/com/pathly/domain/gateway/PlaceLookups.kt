@@ -11,6 +11,9 @@ interface PlaceNameLookup {
 
   suspend fun lookup(at: Coordinate): Result
 
+  /** 地図のアイコン [mapPoiId] の施設を引く（座標の最寄りではなく、選んだ施設そのもの → adr/0083）。 */
+  suspend fun lookupMapPoi(mapPoiId: String): Result
+
   sealed interface Result {
     /** 施設が見つかった。 */
     data class Found(val facility: FacilityLink) : Result

@@ -1,5 +1,6 @@
 package com.pathly.presentation.stops
 
+import com.pathly.domain.place.PickedFacility
 import com.pathly.domain.query.NearbyPlace
 import com.pathly.domain.query.RegisteredPlace
 import com.pathly.domain.shared.Coordinate
@@ -89,8 +90,7 @@ class ManualStopActions internal constructor(
     arrivalTime: Date,
     departureTime: Date,
     name: String?,
-    googlePlaceId: String?,
-    googleName: String?,
+    facility: PickedFacility?,
     pointedOnMap: Boolean,
   ) {
     val isShownOnMap = shownOnMap()
@@ -99,7 +99,7 @@ class ManualStopActions internal constructor(
       if (trackId() == null) return
       scope.launch {
         val nearby = try {
-          addManualStopUseCase.findHiddenNearby(latitude, longitude, googlePlaceId, isShownOnMap)
+          addManualStopUseCase.findHiddenNearby(latitude, longitude, facility, isShownOnMap)
         } catch (e: CancellationException) {
           throw e
         } catch (e: Exception) {
@@ -109,7 +109,7 @@ class ManualStopActions internal constructor(
         if (nearby != null) {
           _nearbyStopPrompt.value = NearbyStopPrompt(nearby, latitude, longitude, arrivalTime, departureTime, name)
         } else {
-          addToDraft(draft, arrivalTime, departureTime, NewStopPlace.manual(latitude, longitude, name, googlePlaceId, googleName, pointedOnMap))
+          addToDraft(draft, arrivalTime, departureTime, NewStopPlace.manual(latitude, longitude, name, facility, pointedOnMap))
         }
       }
       return
@@ -122,9 +122,8 @@ class ManualStopActions internal constructor(
         arrivalTime,
         departureTime,
         name,
-        googlePlaceId,
+        facility,
         isShownOnMap = isShownOnMap,
-        googleName = googleName,
         pointedOnMap = pointedOnMap,
       )
       when (result) {
@@ -207,7 +206,7 @@ class ManualStopActions internal constructor(
   override suspend fun stopPlacesInArea(area: GeoBounds, center: Coordinate, origin: Coordinate): List<NearbyPlace> = readOrReport(emptyList()) { stopPlaceCandidates.inArea(area, center, origin) }
 
   /** 施設を紐付けている場所。引けなければ知らせて null（施設のまま選ぶ。確定すると施設の同一性で同じ場所に寄る）。 */
-  override suspend fun stopPlaceHolding(googlePlaceId: String, origin: Coordinate): NearbyPlace? = readOrReport(null) { stopPlaceCandidates.holding(googlePlaceId, origin) }
+  override suspend fun stopPlaceHolding(facility: PickedFacility, origin: Coordinate): NearbyPlace? = readOrReport(null) { stopPlaceCandidates.holding(facility, origin) }
 
   /** 空き地点の近くの、地図に見えていない場所。引けなければ知らせて null（聞かずに新しい場所のまま）。 */
   override suspend fun hiddenPlaceNear(point: Coordinate): RegisteredPlace? = readOrReport(null) { stopPlaceCandidates.hiddenNear(point, shownOnMap()) }

@@ -4,6 +4,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.pathly.domain.place.PickedFacility
 import com.pathly.domain.query.NearbyPlace
 import com.pathly.domain.query.PlaceView
 import com.pathly.domain.query.RegisteredPlace
@@ -44,8 +45,7 @@ interface ManualStopUi {
     arrivalTime: Date,
     departureTime: Date,
     name: String?,
-    googlePlaceId: String?,
-    googleName: String? = null,
+    facility: PickedFacility?,
     pointedOnMap: Boolean = false,
   )
 
@@ -73,8 +73,8 @@ interface ManualStopUi {
   /** 「このエリアで探す」: 地図に映っている範囲 [area] の、中心 [center] に近いもの。 */
   suspend fun stopPlacesInArea(area: GeoBounds, center: Coordinate, origin: Coordinate): List<NearbyPlace>
 
-  /** 地図の施設・検索で選んだ施設 [googlePlaceId] を紐付けている場所。 */
-  suspend fun stopPlaceHolding(googlePlaceId: String, origin: Coordinate): NearbyPlace?
+  /** 地図の施設・検索で選んだ施設 [facility] を持つ場所。 */
+  suspend fun stopPlaceHolding(facility: PickedFacility, origin: Coordinate): NearbyPlace?
 
   /** 地図の空き地点 [point] の近くの、地図に見えていない場所（近接確認）。 */
   suspend fun hiddenPlaceNear(point: Coordinate): RegisteredPlace?
@@ -89,8 +89,7 @@ interface ManualStopUi {
       arrivalTime: Date,
       departureTime: Date,
       name: String?,
-      googlePlaceId: String?,
-      googleName: String?,
+      facility: PickedFacility?,
       pointedOnMap: Boolean,
     ) = Unit
 
@@ -102,7 +101,7 @@ interface ManualStopUi {
     override fun startStopHere(anchorLatitude: Double, anchorLongitude: Double, arrivalTime: Date, place: StopPlaceChoice) = Unit
     override suspend fun nearbyStopPlaces(origin: Coordinate): List<NearbyPlace> = emptyList()
     override suspend fun stopPlacesInArea(area: GeoBounds, center: Coordinate, origin: Coordinate): List<NearbyPlace> = emptyList()
-    override suspend fun stopPlaceHolding(googlePlaceId: String, origin: Coordinate): NearbyPlace? = null
+    override suspend fun stopPlaceHolding(facility: PickedFacility, origin: Coordinate): NearbyPlace? = null
     override suspend fun hiddenPlaceNear(point: Coordinate): RegisteredPlace? = null
   }
 }
@@ -193,8 +192,7 @@ internal fun ManualStopHost(
             input.arrivalTime,
             input.departureTime,
             input.name,
-            input.googlePlaceId,
-            input.googleName,
+            input.facility,
             pointedOnMap = origin is ManualStopOrigin.MapPoint,
           )
         }

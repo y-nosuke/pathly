@@ -55,7 +55,7 @@
 | **自分で付けた名前** | `places.name`        | ユーザーだけ。Google の名前は**絶対に入れない** |
 | **Google の名前**    | `google_places.name` | 自動命名・POI タップ・キーワード検索            |
 
-表示名は `places.name` → `google_places.name` → 住所 → 座標 の順にフォールバックする。
+表示名は `places.name` → `google_places.name`（まだ確かめていない施設は `google_map_pois.name`）→ 住所 → 座標 の順にフォールバックする。
 
 ### 座標の2つの出どころ（混ぜないこと）
 
@@ -158,6 +158,8 @@
 | 行きたい（集約の中） | wish                | 場所のいまの行きたい（優先度・入れた日時）。1 つの場所に最大 1 件                                                                                        | `Wish`                                                    |
 | 行きたいの回         | wish fulfillment    | 行きたいで行った 1 回（立ち寄りで終わった／選んだ立ち寄りで終わった／記録なしで行った）                                                                  | `WishFulfillment`                                         |
 | 施設の紐付け         | facility link       | 場所に紐付けた Google の施設（id・名前・住所・業種・座標）                                                                                               | `FacilityLink`                                            |
+| 地図のアイコンの ID  | map poi             | 地図に出ている施設のアイコンの ID。同じ施設でも施設の紐付けの id（Places API の ID）と違うことが多いので、別に持つ                                       | `MapPoi` / `google_map_pois`                              |
+| 選んだ施設           | picked facility     | 画面で選んだ施設。検索・候補から（確かめた ID）か、地図のアイコンから（アイコンの ID）か                                                                 | `PickedFacility`                                          |
 | 施設の解決の記録     | facility resolution | 施設を確かめた日時・同じ施設の相手・別の場所として残すと決めたか                                                                                         | `FacilityResolution`                                      |
 | 立ち寄りの事実       | stop facts          | 場所の立ち寄りの id と到着時刻の一覧。場所の集約が行きたい・訪問済みの判断に使う                                                                         | `PlaceStops`・`StopFact`                                  |
 | 計画（集約）         | plan                | 中身・状態・「完了にしますか？」を聞くか・結び付いた経路を一緒に持つ集約。下書きは別の集約                                                               | `Plan`・`PlanDraft`                                       |

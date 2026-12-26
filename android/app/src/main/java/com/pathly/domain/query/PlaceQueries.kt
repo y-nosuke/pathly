@@ -28,7 +28,7 @@ interface PlaceQueries {
   /** 地図の「登録済みの場所」表示用に、全 place（USER・DETECTED）を最小情報でリアクティブに取得する。 */
   fun observeRegisteredPlaces(): Flow<List<RegisteredPlace>>
 
-  /** その経路の未取得（googlePlaceId 無し）の place 件数（「場所を取得」ボタン表示用）。 */
+  /** その経路の未取得（API で確かめた施設が無い）の place 件数（「場所を取得」ボタン表示用）。 */
   fun observeUnresolvedCountForTrack(trackId: Uuid): Flow<Int>
 
   /**
@@ -58,6 +58,9 @@ interface PlaceQueries {
    * 場所の編集で施設を選んだ直後に、同じ施設の場所があるかを確かめる（→ docs/specs/places.md の「同じ施設の場所が 2 つになったとき」）。
    */
   suspend fun loadPlaceHoldingFacility(googlePlaceId: String, exceptPlaceId: Uuid): SameFacilityPlace?
+
+  /** [placeId] の場所の id と表示名。無ければ null。 */
+  suspend fun loadNamedPlace(placeId: Uuid): SameFacilityPlace?
 
   /**
    * 座標から同じ場所とみなす距離（[com.pathly.domain.place.PlaceAllocation.SAME_PLACE_RADIUS_METERS]）の矩形に入る場所の、

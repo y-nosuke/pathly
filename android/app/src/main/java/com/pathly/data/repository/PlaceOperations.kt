@@ -3,6 +3,7 @@ package com.pathly.data.repository
 import com.pathly.data.local.dao.GooglePlaceDao
 import com.pathly.data.local.dao.PlaceDao
 import com.pathly.data.local.dao.idOf
+import com.pathly.data.local.entity.GoogleMapPoiEntity
 import com.pathly.data.local.entity.GooglePlaceWithCategory
 import com.pathly.data.local.entity.PlaceEntity
 import com.pathly.data.local.entity.SmoothedPointEntity
@@ -26,19 +27,19 @@ class PlaceOperations @Inject constructor(
 ) {
 
   /** 表示用の [PlaceView]（Google 情報つき）。場所が無ければ null。 */
-  suspend fun placeOf(placeId: Uuid): PlaceView? = placeDao.getById(placeId)?.toPlace(googlePlaceDao.getWithCategoryByPlace(placeId))
+  suspend fun placeOf(placeId: Uuid): PlaceView? = placeDao.getById(placeId)?.toPlace(googlePlaceDao.getWithCategoryByPlace(placeId), googlePlaceDao.getMapPoisByPlace(placeId))
 }
 
 internal fun StopWithPlace.toStop(): StopView = StopView(
   id = stop.id,
-  place = place.toPlace(google),
+  place = place.toPlace(google, mapPois),
   trackId = stop.trackId,
   arrivalTime = stop.arrivalTime,
   departureTime = stop.departureTime,
   note = stop.note,
 )
 
-internal fun PlaceEntity.toPlace(google: GooglePlaceWithCategory?): PlaceView = PlaceView(
+internal fun PlaceEntity.toPlace(google: GooglePlaceWithCategory?, mapPois: List<GoogleMapPoiEntity>): PlaceView = PlaceView(
   id = id,
   name = name,
   // ドメインの PlaceView が持つのは**表示座標**（Google の代表点 → 無ければアンカー）。
@@ -46,7 +47,8 @@ internal fun PlaceEntity.toPlace(google: GooglePlaceWithCategory?): PlaceView = 
   latitude = google?.google?.latitude ?: latitude,
   longitude = google?.google?.longitude ?: longitude,
   note = note,
-  googleName = google?.google?.name,
+  // まだ確かめていない施設は、地図のアイコンに出ていた名前（一覧の問い合わせの GOOGLE_NAME と同じ選び方）。
+  googleName = google?.google?.name ?: mapPois.sortedBy { it.mapPoiId }.firstNotNullOfOrNull { it.name },
   googleAddress = google?.google?.address,
   category = google?.category?.let { PlaceCategory(it.code, it.displayName) },
   googlePlaceId = google?.google?.googlePlaceId,

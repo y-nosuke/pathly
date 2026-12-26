@@ -2,6 +2,8 @@ package com.pathly.domain.usecase
 
 import com.pathly.domain.gateway.PlaceSearch
 import com.pathly.domain.place.FacilityLink
+import com.pathly.domain.place.FacilityToLink
+import com.pathly.domain.place.PickedFacility
 import com.pathly.domain.place.Place
 import com.pathly.domain.place.PlaceAllocation
 import com.pathly.domain.place.PlaceRepository
@@ -13,6 +15,7 @@ import com.pathly.domain.query.PlaceQueries
 import com.pathly.domain.query.PlaceStopsQueries
 import com.pathly.domain.query.PlaceWithDistance
 import com.pathly.domain.query.RegisteredPlace
+import com.pathly.domain.query.SameFacilityPlace
 import com.pathly.domain.shared.Coordinate
 import com.pathly.domain.shared.Note
 import com.pathly.domain.shared.PlaceId
@@ -56,6 +59,7 @@ class PlaceEditUseCase @Inject constructor(
   private val mergePlaces: MergePlacesUseCase,
   private val deletePlaceUseCase: DeletePlaceUseCase,
   private val clock: Clock,
+  private val facilities: PickedFacilityResolver,
 ) {
 
   /** 登録の結果。 */
@@ -73,7 +77,7 @@ class PlaceEditUseCase @Inject constructor(
   /**
    * 地図タップからの場所登録。**近接確認の要否まで含めて判断する**。
    *
-   * - POI（[googlePlaceId] あり）は施設の同一性で同定するので確認しない
+   * - 施設（[facility] あり）は施設の同一性で同定するので確認しない
    * - 近くの既存のうち、地図に見えているもの（[isShownOnMap] が true）は、ユーザーがその目で見たうえで
    *   空き地点をタップしているので確認しない
    * - 見えていないもの（表示 OFF、または地図の絞り込みで隠れている）が近くにあれば、最寄りのそれを
@@ -90,12 +94,11 @@ class PlaceEditUseCase @Inject constructor(
     priority: Priority,
     visited: Boolean,
     memo: String?,
-    googlePlaceId: String?,
+    facility: PickedFacility?,
     isShownOnMap: (RegisteredPlace) -> Boolean,
     knownDetails: PlaceSearchResult? = null,
-    googleName: String? = null,
   ): RegisterResult {
-    if (googlePlaceId != null) {
+    if (facility != null) {
       // 施設同定に任せる（隣接する別施設に相乗りしない）。
       return register(
         latitude,
@@ -105,16 +108,15 @@ class PlaceEditUseCase @Inject constructor(
         priority,
         visited,
         memo,
-        googlePlaceId,
+        facility,
         forceNewPlace = false,
         knownDetails = knownDetails,
-        googleName = googleName,
       )
     }
     placeQueries.loadNearbyPlaces(latitude, longitude)
       .firstOrNull { !isShownOnMap(it) }
       ?.let { return RegisterResult.NearbyFound(it) }
-    return register(latitude, longitude, name, wishlist, priority, visited, memo, googlePlaceId = null, forceNewPlace = true)
+    return register(latitude, longitude, name, wishlist, priority, visited, memo, facility = null, forceNewPlace = true)
   }
 
   /**
@@ -133,25 +135,18 @@ class PlaceEditUseCase @Inject constructor(
     priority: Priority,
     visited: Boolean,
     memo: String?,
-    googlePlaceId: String?,
+    facility: PickedFacility?,
     forceNewPlace: Boolean,
     knownDetails: PlaceSearchResult? = null,
-    googleName: String? = null,
   ): RegisterResult.Registered {
-    // 施設名がもう分かっている施設なら、その場所に相乗りするだけなので引かない（Google を二度叩かない）。
-    val facility = googlePlaceId?.takeUnless { placeQueries.isFacilityNamed(it) }?.let { id ->
-      val details = knownDetails?.takeIf { it.googlePlaceId == id } ?: placeSearch.fetch(id)
-      // オフライン等で取れなくても、id とタップ時に分かっている施設名は控える（少なくとも未命名にはならない）。
-      details?.toFacilityLink() ?: FacilityLink(googlePlaceId = id, name = googleName)
-    }
+    val toLink = facility?.let { facilityToLink(it, knownDetails) }
     val allocated = unitOfWork.run {
-      // POI 由来（googlePlaceId あり）は施設の同一性で寄せる（隣の店と分け、同じ施設はまとめる）。forceNewPlace（近接確認で「新規」・
+      // 施設を選んだときは施設の同一性で寄せる（隣の店と分け、同じ施設はまとめる）。forceNewPlace（近接確認で「新規」・
       // 表示 ON でそのまま登録）なら座標で寄せず必ず新しく作る。どちらでもなければ 30m 以内に寄せる（→ PlaceAllocation）。
-      // 施設名がもう分かっている施設なら [facility] は null だが、施設の同一性では寄せる（名前の無い紐付けは、分かっている施設情報を上書きしない）。
       val allocated = allocation.forUser(
         this,
         anchor = Coordinate(latitude, longitude),
-        facility = facility ?: googlePlaceId?.let { FacilityLink(googlePlaceId = it, name = null) },
+        facility = toLink,
         name = PlaceName.of(name),
         newPlace = forceNewPlace,
         markResolved = false,
@@ -166,8 +161,26 @@ class PlaceEditUseCase @Inject constructor(
       allocated
     }
     // 相乗りと言うのは、施設の同一性で既存の場所に寄せたときだけ（座標で寄せたときは言わない。前からの決まり）。
-    return RegisterResult.Registered(allocated.placeId.value, alreadyExisted = googlePlaceId != null && !allocated.created)
+    return RegisterResult.Registered(allocated.placeId.value, alreadyExisted = facility != null && !allocated.created)
   }
+
+  /**
+   * 登録で場所に付ける施設。オフライン等で詳細が取れなくても、選んだときに分かっている ID と施設名は控える（少なくとも未命名には
+   * ならない）。地図のアイコンの ID は API の ID とは別に持ち、後で確かめる（→ adr/0083）。
+   */
+  private suspend fun facilityToLink(facility: PickedFacility, knownDetails: PlaceSearchResult?): FacilityToLink = when (facility) {
+    is PickedFacility.OnMap -> facilities.resolve(facility)
+
+    is PickedFacility.Confirmed -> {
+      val id = facility.googlePlaceId
+      // 施設名がもう分かっている施設なら、その場所に相乗りするだけなので引かない（Google を二度叩かない。分かっている施設情報は上書きしない）。
+      val details = if (placeQueries.isFacilityNamed(id)) null else knownDetails?.takeIf { it.googlePlaceId == id } ?: placeSearch.fetch(id)
+      FacilityToLink(details?.toFacilityLink() ?: FacilityLink(googlePlaceId = id, name = facility.name))
+    }
+  }
+
+  /** 選んだ施設（地図のアイコン・検索の結果）を持つ登録済みの場所。無ければ null（→ [PickedFacilityResolver.findHolder]）。 */
+  suspend fun findRegistered(facility: PickedFacility): SameFacilityPlace? = facilities.findHolder(facility)?.let { placeQueries.loadNamedPlace(it.value) }
 
   /** 近接確認で「この場所に紐付け」を選んだとき。既存の場所に行きたい／訪問済み／メモを反映する（新規は作らない）。 */
   suspend fun linkToExisting(placeId: Uuid, wishlist: Boolean, priority: Priority, visited: Boolean, memo: String?) {
@@ -222,7 +235,7 @@ class PlaceEditUseCase @Inject constructor(
         place.refuseFacility(link.googlePlaceId, now)
         linkRefused = true
       } else {
-        place.linkFacility(link.toFacilityLink(), now)
+        place.chooseFacility(link.toFacilityLink(), now)
       }
     }
     if (name.trim() != (item.place.name ?: "").trim()) place.rename(PlaceName.of(name), now)

@@ -70,6 +70,12 @@ Google の座標は `google_places` 側に持ち、アンカーには入れな�
 | 座標しか無い                       | 同一場所とみなす距離（30m）の中の既存（作った日時の早いもの）を再利用                                                                                                                                                 |
 | 近接確認で「新規」・地図の空き地点 | 座標同定をせず必ず新規（場所の登録・立ち寄りを追加で空き地点を指したとき）                                                                                                                                            |
 
+**施設の ID は 2 種類ある**（→ [ADR-0083](../adr/0083-keep-map-poi-id-apart-from-places-id.md)）。地図のアイコンを押したときの ID は、Places API の ID とたいてい違う。
+アイコンで選んだ施設（`PickedFacility.OnMap`）は `PickedFacilityResolver` が引き当てる。まず端末の中（`google_map_pois`。同じ ID が API の ID でもあれば
+`google_places` も → `loadPlaceKnownBy`）を引き、無ければ
+`fetchPlace` して返った ID で `google_places` を引く。見つけた場所にはアイコンの ID を覚えさせ、次からは問い合わせない。
+通信できなければアイコンの ID と名前だけを付け、アウトボックスで後から確かめる（`lookupMapPoi`。座標の最寄りでは引かない）。
+
 施設の同一性で既存が見つかったら、**座標は書き換えない**（施設名がまだ分かっていなければ施設情報だけ付ける）。
 POI タップで登録済みだったときに座標が動かないのはこのため（→ [ADR-0011](../adr/0011-place-coordinate-source.md)）。
 
@@ -172,12 +178,13 @@ API キー（地図と共用）を**そのまま安全に**使えるため。
 
 ## 表示名の解決
 
-`places.name → google_places.name → 住所 → 座標` のフォールバックを、**すべての読み取りで揃える**。
+`places.name → google_places.name → google_map_pois.name → 住所 → 座標` のフォールバックを、**すべての読み取りで揃える**。
 
 - 一覧・詳細（`PlaceDao` の射影）に加え、履歴の立ち寄り表示・関連経路一覧（`StopDao` の射影）も
   `google_places` を LEFT JOIN する。住所も同じ JOIN で取る。カテゴリはさらに
   `google_place_categories` を LEFT JOIN して `code` / `displayName` を引く
   （`@Relation` 側は `GooglePlaceWithCategory` が担う）。
+- `google_map_pois.name` は、まだ確かめていない施設のアイコンの名前。SQL は `dao/PlaceNameSql.kt` の `GOOGLE_NAME` を使う（`g.name` を直に使わない）。
 - 計算は 1 か所（表示名ヘルパ）に集約し、各射影から使う。
 - 地図のマーカー用には最小情報だけ返す射影を別に持つ（`observeRegisteredPlaces`・`NamedPlaceRow`）。
   以前は「全 place を読む → 近いものを探す → place ごとに `google_places` を引く」で N+1 になっていた。

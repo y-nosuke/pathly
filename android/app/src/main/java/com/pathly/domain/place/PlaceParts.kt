@@ -47,6 +47,7 @@ fun List<WishFulfillment>.lastWished(): WishFulfillment? = maxWithOrNull(compare
 /**
  * 施設の紐付け（`google_places` の 1 行）。Google の place ID・施設名・住所・業種・施設の座標の組。
  *
+ * @property googlePlaceId Places API が返した ID だけ。地図のアイコンの ID は [MapPoi] に持つ（→ adr/0083）。
  * @property coordinate 施設の代表点。表示にだけ使い、場所のアンカーは動かさない（→ adr/0023）。取れなければ null。
  */
 data class FacilityLink(

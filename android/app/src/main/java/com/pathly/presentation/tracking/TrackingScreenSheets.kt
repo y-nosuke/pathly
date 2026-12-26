@@ -162,6 +162,8 @@ internal fun BoxScope.TrackingScreenPlaceSheet(
     sheetState = screen.placeSheetState,
     onOpenTrack = onOpenTrack,
     onOpenPlan = onOpenPlan,
+    mainPlaceId = null,
+    registerOptions = null,
     // この訪問を既存 place にひも付ける手動追加へ流す。
     onAddStop = if (isTracking) {
       { item -> screen.addStopAt(item.place.latitude, item.place.longitude, item.place.id, item.displayName) }

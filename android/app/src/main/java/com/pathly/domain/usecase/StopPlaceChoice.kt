@@ -1,5 +1,6 @@
 package com.pathly.domain.usecase
 
+import com.pathly.domain.place.PickedFacility
 import com.pathly.domain.shared.Coordinate
 import com.pathly.domain.shared.PlaceName
 import kotlin.uuid.Uuid
@@ -13,7 +14,7 @@ sealed interface StopPlaceChoice {
   data class Existing(val placeId: Uuid) : StopPlaceChoice
 
   /** 施設（近くの施設・名前で検索・地図の施設）。施設の同一性で寄せ、無ければ施設の座標で作る。座標は施設のもの。 */
-  data class Facility(val googlePlaceId: String, val name: String?, val latitude: Double, val longitude: Double) : StopPlaceChoice
+  data class Facility(val facility: PickedFacility, val latitude: Double, val longitude: Double) : StopPlaceChoice
 
   /**
    * 新しい場所（名前は任意）。近くに場所があっても寄せない。作る地点は [at]（地図の空き地点を指したとき）、無ければ

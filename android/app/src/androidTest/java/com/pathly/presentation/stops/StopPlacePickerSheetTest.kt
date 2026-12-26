@@ -16,6 +16,7 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextInput
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import com.pathly.domain.place.PickedFacility
 import com.pathly.domain.place.PlaceSearchResult
 import com.pathly.domain.query.NearbyPlace
 import com.pathly.domain.shared.Coordinate
@@ -123,13 +124,13 @@ class StopPlacePickerSheetTest {
 
     // 畳んだまま地図の施設をタップして選び直し、帯の確定でそのまま立ち寄り中にする。
     composeTestRule.runOnIdle {
-      state.pickOnMap(ManualStopTarget(35.7, 139.7, ManualStopOrigin.Poi("テスト動物園", "gp-zoo")))
+      state.pickOnMap(ManualStopTarget(35.7, 139.7, ManualStopOrigin.Poi(PickedFacility.OnMap("poi-zoo", "テスト動物園"))))
     }
     composeTestRule.onNodeWithTag(STOP_PLACE_FOLDED_BAR_TAG).assertIsDisplayed()
     composeTestRule.onNode(inFoldedBar("テスト動物園")).assertIsDisplayed()
     composeTestRule.onNode(inFoldedBar("立ち寄り中にする")).performClick()
 
-    assertEquals(StopPlaceChoice.Facility("gp-zoo", "テスト動物園", 35.7, 139.7), started)
+    assertEquals(StopPlaceChoice.Facility(PickedFacility.OnMap("poi-zoo", "テスト動物園"), 35.7, 139.7), started)
   }
 
   @Test
@@ -155,7 +156,7 @@ class StopPlacePickerSheetTest {
     composeTestRule.onNodeWithText("テスト動物園").performClick()
     composeTestRule.onNodeWithText("立ち寄り中にする").performClick()
 
-    assertEquals(StopPlaceChoice.Facility("gp-zoo", "テスト動物園", 35.7, 139.7), started)
+    assertEquals(StopPlaceChoice.Facility(PickedFacility.Confirmed("gp-zoo", "テスト動物園"), 35.7, 139.7), started)
   }
 
   @Test

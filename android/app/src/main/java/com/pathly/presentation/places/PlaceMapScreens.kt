@@ -167,8 +167,8 @@ internal fun AddPlaceContent(
   registeredPlaces: MapRegisteredPlaces,
   // 押した施設が登録済みならその場所の編集が出る。その「この場所を含むお出掛け」から経路の詳細を、「この場所を入れた計画」から計画の詳細を開く。
   onOpenTrack: (trackId: Uuid) -> Unit,
+  onOpenPlan: (planId: Uuid, draftId: Uuid?) -> Unit,
   modifier: Modifier = Modifier,
-  onOpenPlan: (planId: Uuid, draftId: Uuid?) -> Unit = { _, _ -> },
   // 地図スロット。null（既定）は実マップ（GoogleMap）を描く。テストは空スロット（{}）を渡し、
   // GMS 依存の地図の描画を避けて上のバー・シートだけを確かめる（TrackDetailScreen と同じ）。
   // 地図を押した代わりに、onSelect で対象を選べる。
@@ -177,11 +177,8 @@ internal fun AddPlaceContent(
   // 選んだ対象。フォームの中身（名前・メモ・行きたい・優先度）と Google 情報の取得は
   // 場所シート側が持つので、この画面は「どこを選んだか」だけを持つ。
   var target by rememberPlaceSheetTarget()
-  val picked = when (val t = target) {
-    is PlaceSheetTarget.NewPoint -> t.latLng
-    is PlaceSheetTarget.NewPoi -> t.poi.latLng
-    else -> null
-  }
+  // 押した施設が登録済みなら、計画やお出掛けを開いて戻ったときに対象が場所へ変わる（→ [PlaceEditHost]）。ピンを消さないよう、場所の位置も引く。
+  val picked = target?.latLngIn(registeredPlaces.places)
   val context = LocalContext.current
   val hasLocationPermission = rememberLocationPermitted()
 
@@ -289,6 +286,12 @@ internal fun AddPlaceContent(
       onOpenTrack = onOpenTrack,
       onOpenPlan = onOpenPlan,
       onRestoreTarget = { target = it },
+      // 記録中の画面ではないので「立ち寄りに足す」は出さない。
+      onAddStop = null,
+      mainPlaceId = null,
+      registerOptions = null,
+      // 削除の取り消し・登録の一言は、一覧へ戻ってから出す。
+      snackbarHostState = null,
     )
   }
 }
@@ -304,7 +307,7 @@ internal fun PlaceDetailContent(
   lists: PlaceEditorLists?,
   onBack: () -> Unit,
   onOpenTrack: (trackId: Uuid) -> Unit,
-  onOpenPlan: (planId: Uuid, draftId: Uuid?) -> Unit = { _, _ -> },
+  onOpenPlan: (planId: Uuid, draftId: Uuid?) -> Unit,
   onDeleteRequest: () -> Unit,
   // この場所の保存・Google 施設の紐付け・まとめると、地図タップで開く場所シートの登録・編集。
   placeEdit: PlaceEditUi,
@@ -528,6 +531,9 @@ internal fun PlaceDetailContent(
       onOpenPlan = onOpenPlan,
       // この場所は主マーカーで見えているので、近接確認の対象にしない。
       mainPlaceId = item.place.id,
+      onAddStop = null,
+      registerOptions = null,
+      snackbarHostState = null,
     )
 
     UnsavedPlaceChangesDialog(unsaved)

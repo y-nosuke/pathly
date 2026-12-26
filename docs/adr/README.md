@@ -98,3 +98,4 @@
 | [0080](0080-plan-draft-kept-when-screen-hidden.md)                     | 計画の詳細は、どこから離れても変えた中身を聞かずに下書きに残す（0052 の戻るときに聞くを置き換え）                                         | Accepted           |
 | [0081](0081-track-detail-edits-saved-by-replaying-operations.md)       | 経路詳細の編集は操作を溜め、［保存］で最新の経路に順に当てて 1 回で書く                                                                   | Accepted           |
 | [0082](0082-fulfill-wish-at-chosen-stop.md)                            | 行きたいを終える「行った…」で、その場所の立ち寄りを選んで経路に結び付けられる（0064・0065 を補う）                                        | Accepted           |
+| [0083](0083-keep-map-poi-id-apart-from-places-id.md)                   | 地図のアイコンの ID を、Places API の ID と別の表 `google_map_pois` に持ち、押したら確かめて覚える（v33）                                 | Accepted           |

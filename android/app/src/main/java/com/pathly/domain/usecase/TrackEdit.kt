@@ -2,11 +2,14 @@ package com.pathly.domain.usecase
 
 import com.pathly.domain.place.AllocatedPlace
 import com.pathly.domain.place.FacilityLink
+import com.pathly.domain.place.FacilityToLink
+import com.pathly.domain.place.PickedFacility
 import com.pathly.domain.place.Place
 import com.pathly.domain.place.PlaceAllocation
 import com.pathly.domain.place.PlaceRepository
 import com.pathly.domain.place.PlaceStops
 import com.pathly.domain.place.Priority
+import com.pathly.domain.place.withoutLookup
 import com.pathly.domain.query.PlaceStopsQueries
 import com.pathly.domain.shared.Coordinate
 import com.pathly.domain.shared.Note
@@ -18,6 +21,7 @@ import com.pathly.domain.shared.UnitOfWorkScope
 import com.pathly.domain.track.Stop
 import com.pathly.domain.track.StopMerge
 import com.pathly.domain.track.Track
+import kotlinx.coroutines.withTimeoutOrNull
 import java.time.Instant
 
 /**
@@ -90,21 +94,21 @@ sealed interface NewStopPlace {
    * 手で指した地点（地図の施設・空き地点・名前で検索した施設）。自分で選んだ場所として寄せるか作る（[PlaceAllocation.forUser]）。
    * [newPlace] なら近くに場所があっても寄せない（施設を選んだときは施設で寄せるので見ない）。
    */
-  data class Pointed(val at: Coordinate, val name: PlaceName?, val facility: FacilityLink?, val newPlace: Boolean) : NewStopPlace
+  data class Pointed(val at: Coordinate, val name: PlaceName?, val facility: PickedFacility?, val newPlace: Boolean) : NewStopPlace
 
   /** 再解析の候補（検出した場所として寄せるか作る → [PlaceAllocation.forCandidate]）。 */
   data class Detected(val candidate: StopCandidate) : NewStopPlace
 
   companion object {
     /**
-     * 「地図で指して足す」で指した場所。施設（[googlePlaceId] あり）は施設の同一性で寄せ、地図の空き地点（[pointedOnMap]）は
+     * 「地図で指して足す」で指した場所。[facility] があれば施設の同一性で寄せ、地図の空き地点（[pointedOnMap]）は
      * 必ず新しい場所にする（見えている場所の近くの別の地点を指したとみなす → [AddManualStopUseCase]）。
      */
-    fun manual(latitude: Double, longitude: Double, name: String?, googlePlaceId: String?, googleName: String?, pointedOnMap: Boolean): Pointed = Pointed(
+    fun manual(latitude: Double, longitude: Double, name: String?, facility: PickedFacility?, pointedOnMap: Boolean): Pointed = Pointed(
       at = Coordinate(latitude, longitude),
       name = PlaceName.of(name),
-      facility = googlePlaceId?.let { FacilityLink(googlePlaceId = it, name = googleName) },
-      newPlace = pointedOnMap && googlePlaceId == null,
+      facility = facility,
+      newPlace = pointedOnMap && facility == null,
     )
   }
 }
@@ -187,11 +191,14 @@ internal fun Track.resolveStopPlace(placeId: PlaceId): PlaceId = stops.firstOrNu
 /**
  * 保存のときの場所の決め方（Unit of Work の中で確保する。→ docs/specs/stops.md の「場所を選ぶシート」・「手で直す」）。
  * 経路詳細の保存・記録画面のすぐ入る操作（[StopEditUseCase]・[AddManualStopUseCase]）で同じものを使う。
+ *
+ * @param facilities 選んだ施設を、Unit of Work に入る前に API で確かめた結果（[resolveFacilities]）。無い施設は、確かめずに分かる範囲で付ける。
  */
 internal class AllocatingTrackEditPlaces(
   private val scope: UnitOfWorkScope,
   private val allocation: PlaceAllocation,
   private val places: PlaceRepository,
+  private val facilities: Map<PickedFacility, FacilityToLink> = emptyMap(),
 ) : TrackEditPlaces {
   /** この保存で新しく作った場所（後の操作で使われなくなったら [finish] で消す）。 */
   private val created = LinkedHashSet<PlaceId>()
@@ -230,7 +237,7 @@ internal class AllocatingTrackEditPlaces(
     is StopPlaceChoice.Facility -> allocation.forUser(
       scope,
       anchor = Coordinate(choice.latitude, choice.longitude),
-      facility = FacilityLink(googlePlaceId = choice.googlePlaceId, name = choice.name),
+      facility = toLink(choice.facility),
       name = null,
       newPlace = false,
       markResolved = true,
@@ -249,13 +256,13 @@ internal class AllocatingTrackEditPlaces(
 
     // 手で足す立ち寄りは自分で選んだ場所。解決の記録も付けて、以後の自動の名前の解決（記録中のライブ検出）で近くの別の施設名に
     // 上書きされないようにする（名前なしで足したときも未命名のまま保つ）。
-    is NewStopPlace.Pointed -> allocation.forUser(scope, place.at, place.facility, place.name, place.newPlace, markResolved = true).remember()
+    is NewStopPlace.Pointed -> allocation.forUser(scope, place.at, place.facility?.let(::toLink), place.name, place.newPlace, markResolved = true).remember()
 
     // 候補は検出時に施設まで引けていることがある。分かっているなら施設の同一性で寄せる（座標だけだと、同じ施設の別の位置で作った場所が
     // 30m を外れて 2 つ目になる → adr/0025）。作るときのアンカーは検出した重心（施設の代表点は表示用 → adr/0023）。
     is NewStopPlace.Detected -> {
       val d = place.candidate.detected
-      allocation.forCandidate(scope, Coordinate(d.latitude, d.longitude), place.candidate.toFacilityLink()).remember()
+      allocation.forCandidate(scope, Coordinate(d.latitude, d.longitude), place.candidate.toFacilityLink(), namedAfter = place.candidate.namedAfter?.let(::PlaceId)).remember()
     }
   }
 
@@ -341,6 +348,8 @@ internal class AllocatingTrackEditPlaces(
     }
   }
 
+  private fun toLink(facility: PickedFacility): FacilityToLink = facilities[facility] ?: facility.withoutLookup()
+
   private fun AllocatedPlace.remember(): PlaceId = placeId.also { if (created) this@AllocatingTrackEditPlaces.created += it }
 
   // 行きたいの見直し（ポリシー）より先に指し直す。見直しに任せると、後の回がある回は履歴から消えてしまう。
@@ -348,6 +357,27 @@ internal class AllocatingTrackEditPlaces(
     val place = scope.load(places, merge.placeId) ?: return
     if (place.repointFulfillments(merge.absorbedIds, merge.survivorId)) scope.save(places, place)
   }
+}
+
+/**
+ * [edits] で選んだ施設を API で確かめる（通信するので Unit of Work の外で呼ぶ → [AllocatingTrackEditPlaces]）。
+ * 電波が弱いと 1 件ごとに長く待つので、全部で [FACILITIES_TIMEOUT_MS] までにする。間に合わなかった施設は結果に入れない（後で確かめる）。
+ */
+internal suspend fun PickedFacilityResolver.resolveFacilities(edits: List<TrackEdit>): Map<PickedFacility, FacilityToLink> {
+  val picked = edits.flatMap { it.pickedFacilities() }.distinct()
+  val resolved = mutableMapOf<PickedFacility, FacilityToLink>()
+  withTimeoutOrNull(FACILITIES_TIMEOUT_MS) {
+    for (facility in picked) resolved[facility] = resolve(facility)
+  }
+  return resolved
+}
+
+private const val FACILITIES_TIMEOUT_MS = 10_000L
+
+private fun TrackEdit.pickedFacilities(): List<PickedFacility> = when (this) {
+  is TrackEdit.ReassignStop -> listOfNotNull((choice as? StopPlaceChoice.Facility)?.facility)
+  is TrackEdit.AddStops -> stops.mapNotNull { (it.place as? NewStopPlace.Pointed)?.facility }
+  else -> emptyList()
 }
 
 /** 検出の候補が持つ施設（検出のときに引いたもの）。施設が分かっていなければ null。 */
