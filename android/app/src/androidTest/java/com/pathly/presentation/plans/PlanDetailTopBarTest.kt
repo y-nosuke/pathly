@@ -39,7 +39,7 @@ class PlanDetailTopBarTest {
         PlanDetailTopBar(
           screen = screen,
           // 保存済み（新しい計画ではない）・下書きなし。
-          edit = PlanEditState(plan, saved = plan, persisted = plan),
+          edit = PlanEditState(PlanEditSnapshot(plan), saved = plan, persisted = PlanEditSnapshot(plan)),
           day = null,
           savedPlan = null,
           overdue = false,
