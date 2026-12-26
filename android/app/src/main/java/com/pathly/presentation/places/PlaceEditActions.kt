@@ -120,7 +120,8 @@ class PlaceEditActions internal constructor(
           _nearbyRegisterPrompt.value = NearbyRegisterPrompt(result.nearby, latitude, longitude, name, wishlist, priority, visited, memo)
 
         is PlaceEditUseCase.RegisterResult.Registered -> {
-          onMessage(registeredMessage(result.alreadyExisted, name))
+          // 名前を付けていなければ施設名で知らせる（どこを登録したか分かるように）。
+          onMessage(registeredMessage(result.alreadyExisted, name?.ifBlank { null } ?: googleName))
           onRegistered(result.placeId)
         }
       }

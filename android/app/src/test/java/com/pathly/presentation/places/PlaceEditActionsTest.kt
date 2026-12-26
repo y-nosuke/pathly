@@ -65,7 +65,7 @@ class PlaceEditActionsTest {
     } returns result
   }
 
-  private fun PlaceEditActions.registerAtPoint(name: String? = "新しい場所", mainPlaceId: Uuid? = null) = registerPlaceWithNearbyCheck(35.0, 139.0, name, true, Priority.HIGH, false, "メモ", null, mainPlaceId = mainPlaceId)
+  private fun PlaceEditActions.registerAtPoint(name: String? = "新しい場所", googleName: String? = null, mainPlaceId: Uuid? = null) = registerPlaceWithNearbyCheck(35.0, 139.0, name, true, Priority.HIGH, false, "メモ", null, googleName, mainPlaceId = mainPlaceId)
 
   // ---- 登録 ----
 
@@ -114,6 +114,23 @@ class PlaceEditActionsTest {
 
     assertNull(actions.nearbyRegisterPrompt.value)
     assertEquals(listOf("「カフェ」を登録しました", "「場所」を登録しました"), messages)
+  }
+
+  @Test
+  fun `登録_名前を付けていなければ施設名で知らせる`() = runTest {
+    registerReturns(PlaceEditUseCase.RegisterResult.Registered(uuid(9), alreadyExisted = false))
+    val actions = actions()
+
+    actions.registerAtPoint(name = null, googleName = "神社")
+    actions.registerAtPoint(name = " ", googleName = "神社")
+    actions.registerAtPoint(name = "いつもの", googleName = "神社")
+    actions.registerAtPoint(name = null, googleName = " ")
+    advanceUntilIdle()
+
+    assertEquals(
+      listOf("「神社」を登録しました", "「神社」を登録しました", "「いつもの」を登録しました", "「場所」を登録しました"),
+      messages,
+    )
   }
 
   @Test
