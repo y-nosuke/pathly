@@ -13,10 +13,18 @@ import java.util.Date
 import kotlin.uuid.Uuid
 
 /**
- * 一つ戻す・進めるで戻す先（→ docs/specs/plans.md の「一つ戻す・進める」）。
- * 計画の中身と、外す・結び付ける予定の経路（どれも保存まで入らない編集）。
+ * 編集の中身の 1 組: 計画の中身と、外す・結び付ける予定の経路（どれも保存まで入らない編集）。
+ * 今の中身・最後に書いた中身・一つ戻す・進めるで戻す先（→ docs/specs/plans.md の「一つ戻す・進める」）を、どれもこの形で持つ。
+ * 編集できる項目を足すときは、ここと [sameAs] に足す。
  */
-data class PlanEditSnapshot(val detail: PlanDetail, val unlinkTrackIds: Set<Uuid>, val linkTrackIds: Set<Uuid> = emptySet()) {
+data class PlanEditSnapshot(
+  val detail: PlanDetail,
+  /** 外す予定の経路（手で外した・日付の変更で「結び付きを外す」を選んだ）。見た目では外し、「保存」で実際に外す。 */
+  val unlinkTrackIds: Set<Uuid> = emptySet(),
+  /** 結び付ける予定の経路（見た目では結び付け、「保存」で実際に結び付ける）。 */
+  val linkTrackIds: Set<Uuid> = emptySet(),
+) {
+  /** 同じ中身か（変更ありか・一つ戻すに数えるかは、どれもこれで決める）。 */
   internal fun sameAs(other: PlanEditSnapshot): Boolean = detail.sameContentAs(other.detail) && unlinkTrackIds == other.unlinkTrackIds && linkTrackIds == other.linkTrackIds
 
   /** [trackId] を結び付ける（[linked]）・外すことにした中身。外す予定・結び付ける予定を打ち消すだけのこともある。 */
@@ -30,57 +38,46 @@ data class PlanEditSnapshot(val detail: PlanDetail, val unlinkTrackIds: Set<Uuid
 /**
  * 計画の詳細で編集している中身（→ docs/specs/plans.md の「保存と下書き」）。
  *
- * 編集は [detail]（画面の中の下書き）にだけ入り、「保存」で計画に、「下書きに残す」で下書きに書く。
+ * 編集は [current]（画面の中の下書き）にだけ入り、「保存」で計画に、「下書きに残す」で下書きに書く。
  * 編集の決まり（一つ戻すの積み方・保存中は受け付けない・書いた後の作り直し）は、どれもこのクラスの関数が
  * 新しい状態を返す形で持つ。ViewModel は受けた操作をここへ渡して、返った状態を入れるだけにする（→ docs/designs/architecture.md）。
  */
 data class PlanEditState(
   /** 今の中身。 */
-  val detail: PlanDetail,
-  /** 保存済みの中身（一度も保存していなければ null）。 */
+  val current: PlanEditSnapshot,
+  /** 保存済みの中身（一度も保存していなければ null）。結び付きの予定は持たない。 */
   val saved: PlanDetail?,
-  /** 最後に書いた中身（保存か下書き）。離れるときに下書きに残すかの基準。 */
-  val persisted: PlanDetail,
+  /** 最後に書いた中身（保存か下書き。新しい計画なら開いたときの空の中身）。離れるときに下書きに残すかの基準。 */
+  val persisted: PlanEditSnapshot,
   /** 下書きの id と保存した日時（下書きが無ければ null）。 */
   val draftId: Uuid? = null,
   val draftUpdatedAt: Date? = null,
-  /**
-   * 外す予定の経路（手で外した・日付の変更で「結び付きを外す」を選んだ）。見た目では外し、「保存」で実際に外す。結び付きの変更も編集に数える。
-   */
-  val unlinkTrackIds: Set<Uuid> = emptySet(),
-  /** 最後に書いた（下書きに残した）ときの [unlinkTrackIds]。 */
-  val persistedUnlinkTrackIds: Set<Uuid> = emptySet(),
-  /** 結び付ける予定の経路（見た目では結び付け、「保存」で実際に結び付ける）。 */
-  val linkTrackIds: Set<Uuid> = emptySet(),
-  /** 最後に書いた（下書きに残した）ときの [linkTrackIds]。 */
-  val persistedLinkTrackIds: Set<Uuid> = emptySet(),
   /** 一つ戻すで戻る先（古い順。最後が直前の操作の前）。保存・下書きを捨てるで空になる。 */
   val undoStack: List<PlanEditSnapshot> = emptyList(),
   /** 一つ進めるで進む先（最後が直前に戻した操作の後）。新しい操作で空になる。 */
   val redoStack: List<PlanEditSnapshot> = emptyList(),
   /**
    * 保存を書いている最中（→ adr/0066）。この間は中身を見せたまま編集を受け付けず、［保存］は「保存中…」で押せない。
-   * 書けたら保存した中身で作り直し、書けなかったら下書き（[detail]）をそのまま残す。
+   * 書けたら保存した中身で作り直し、書けなかったら下書き（[current]）をそのまま残す。
    */
   val isSaving: Boolean = false,
 ) {
+  // 画面などが読むための近道（値は [current] だけが持つ）。
+  val detail: PlanDetail get() = current.detail
+  val unlinkTrackIds: Set<Uuid> get() = current.unlinkTrackIds
+  val linkTrackIds: Set<Uuid> get() = current.linkTrackIds
+
   val isNew: Boolean get() = saved == null
 
   val canUndo: Boolean get() = undoStack.isNotEmpty()
   val canRedo: Boolean get() = redoStack.isNotEmpty()
 
-  internal val snapshot: PlanEditSnapshot get() = PlanEditSnapshot(detail, unlinkTrackIds, linkTrackIds)
-
-  /** 最後に書いた中身（保存か下書き。新しい計画なら開いたときの空の中身）。 */
-  internal val persistedSnapshot: PlanEditSnapshot get() = PlanEditSnapshot(persisted, persistedUnlinkTrackIds, persistedLinkTrackIds)
-
-  private fun restored(to: PlanEditSnapshot): PlanEditState = copy(detail = to.detail, unlinkTrackIds = to.unlinkTrackIds, linkTrackIds = to.linkTrackIds)
-
   /** [next] の中身にする。中身が変わったら、今の中身を一つ戻すの先に積み、進めるの先は捨てる（変わらなければ数えない）。 */
   internal fun edited(next: PlanEditSnapshot): PlanEditState {
-    if (next.detail.sameContentAs(detail) && next.unlinkTrackIds == unlinkTrackIds && next.linkTrackIds == linkTrackIds) return this
-    return restored(next).copy(
-      undoStack = (undoStack + snapshot).takeLast(UNDO_LIMIT),
+    if (next.sameAs(current)) return this
+    return copy(
+      current = next,
+      undoStack = (undoStack + current).takeLast(UNDO_LIMIT),
       redoStack = emptyList(),
     )
   }
@@ -89,7 +86,7 @@ data class PlanEditState(
    * 1 つの操作（一つ戻すの 1 つ）で中身・結び付きの予定を変える（→ docs/specs/plans.md の「一つ戻す・進める」）。
    * 書いている間は受け付けない（書き終えると保存した中身で作り直すので、消えてしまう）。
    */
-  internal fun changed(transform: (PlanEditSnapshot) -> PlanEditSnapshot): PlanEditState = if (isSaving) this else edited(transform(snapshot))
+  internal fun changed(transform: (PlanEditSnapshot) -> PlanEditSnapshot): PlanEditState = if (isSaving) this else edited(transform(current))
 
   /** 1 つの操作で計画の中身を変える（[changed] の中身だけの形）。 */
   internal fun contentChanged(transform: (PlanDetail) -> PlanDetail): PlanEditState = changed { it.copy(detail = transform(it.detail)) }
@@ -105,13 +102,13 @@ data class PlanEditState(
   /** 一つ戻す（戻す先が無い・書いている間はそのまま）。 */
   internal fun undone(): PlanEditState {
     val back = undoStack.lastOrNull()?.takeUnless { isSaving } ?: return this
-    return restored(back).copy(undoStack = undoStack.dropLast(1), redoStack = redoStack + snapshot)
+    return copy(current = back, undoStack = undoStack.dropLast(1), redoStack = redoStack + current)
   }
 
   /** 一つ進める（進む先が無い・書いている間はそのまま）。 */
   internal fun redone(): PlanEditState {
     val forward = redoStack.lastOrNull()?.takeUnless { isSaving } ?: return this
-    return restored(forward).copy(undoStack = undoStack + snapshot, redoStack = redoStack.dropLast(1))
+    return copy(current = forward, undoStack = undoStack + current, redoStack = redoStack.dropLast(1))
   }
 
   /**
@@ -123,7 +120,7 @@ data class PlanEditState(
       val place = item.place?.let { known[it.placeId] }
       if (place != null && place != item.place) item.copy(place = place) else item
     }
-    return if (fresh == detail.items) this else copy(detail = detail.copy(items = fresh))
+    return if (fresh == detail.items) this else copy(current = current.copy(detail = detail.copy(items = fresh)))
   }
 
   /**
@@ -138,10 +135,10 @@ data class PlanEditState(
     fun PlanEditSnapshot.rebased() = copy(detail = detail.withSavedChanges(before, after))
     val untouched = draftId == null && detail.sameContentAs(before)
     return copy(
-      detail = if (untouched) after else detail.withSavedChanges(before, after),
+      current = if (untouched) current.copy(detail = after) else current.rebased(),
       saved = after,
       // 下書きが無ければ最後に書いたのは保存済みの中身。下書きがあれば下書きのまま（直した行は「下書き」で残せる）。
-      persisted = if (draftId == null) after else persisted,
+      persisted = if (draftId == null) persisted.copy(detail = after) else persisted,
       undoStack = undoStack.map { it.rebased() },
       redoStack = redoStack.map { it.rebased() },
     )
@@ -154,11 +151,11 @@ data class PlanEditState(
    */
   internal fun withPlacesGone(placeIds: Set<Uuid>): PlanEditState {
     if (placeIds.isEmpty()) return this
-    fun PlanDetail.cleaned() = withItemsOfPlacesRemoved(placeIds, saved)
+    fun PlanEditSnapshot.cleaned() = copy(detail = detail.withItemsOfPlacesRemoved(placeIds, saved))
     val next = copy(
-      detail = detail.cleaned(),
-      undoStack = undoStack.map { it.copy(detail = it.detail.cleaned()) },
-      redoStack = redoStack.map { it.copy(detail = it.detail.cleaned()) },
+      current = current.cleaned(),
+      undoStack = undoStack.map { it.cleaned() },
+      redoStack = redoStack.map { it.cleaned() },
     )
     return if (next == this) this else next
   }
@@ -166,20 +163,16 @@ data class PlanEditState(
   /** 保存を書き始めた・書けなかった（書けなかったら下書きを残したまま編集に戻す）。 */
   internal fun withSaving(saving: Boolean): PlanEditState = copy(isSaving = saving)
 
-  /** [written] を下書き [draftId] に書いた。書いている間に続けた編集は残す（[detail] は今のまま、最後に書いた中身だけ変える）。 */
+  /** [written] を下書き [draftId] に書いた。書いている間に続けた編集は残す（[current] は今のまま、最後に書いた中身だけ変える）。 */
   internal fun draftWritten(written: PlanEditSnapshot, draftId: Uuid, at: Date): PlanEditState = copy(
-    persisted = written.detail,
-    persistedUnlinkTrackIds = written.unlinkTrackIds,
-    persistedLinkTrackIds = written.linkTrackIds,
+    persisted = written,
     draftId = draftId,
     draftUpdatedAt = at,
   )
 
   /** 今の中身のまま、下書きを消した（下書きに残す前の中身に戻っていたとき）。一つ戻す・進めるの控えは残す。 */
   internal fun draftRemoved(): PlanEditState = copy(
-    persisted = detail,
-    persistedUnlinkTrackIds = unlinkTrackIds,
-    persistedLinkTrackIds = linkTrackIds,
+    persisted = current,
     draftId = null,
     draftUpdatedAt = null,
   )
@@ -193,14 +186,11 @@ data class PlanEditState(
   /** 「この版から編集する」で置き換えるものがある（保存していない変更か下書きがある）。 */
   val hasEditsToReplace: Boolean get() = hasUnsavedChanges || draftId != null
 
-  /** 結び付きを変える予定がある（外す・結び付ける）。 */
-  private val changesLinks: Boolean get() = unlinkTrackIds.isNotEmpty() || linkTrackIds.isNotEmpty()
-
   /** 保存できる（保存済みと違う・結び付きを変える。新しい計画は中身があれば）。 */
-  val canSave: Boolean get() = saved?.let { !detail.sameContentAs(it) || changesLinks } ?: (draftId != null || hasUnsavedChanges)
+  val canSave: Boolean get() = saved?.let { !current.sameAs(PlanEditSnapshot(it)) } ?: (draftId != null || hasUnsavedChanges)
 
   /** 離れるときに下書きに残す（最後に書いた中身・結び付きの予定から変えた）。 */
-  val hasUnsavedChanges: Boolean get() = !detail.sameContentAs(persisted) || unlinkTrackIds != persistedUnlinkTrackIds || linkTrackIds != persistedLinkTrackIds
+  val hasUnsavedChanges: Boolean get() = !current.sameAs(persisted)
 
   /** シートの下端の操作の行（戻す・進める・下書き・保存）を出す。押せるもの（保存・下書き・戻す・進める）があるときだけ。 */
   val showsEditActions: Boolean get() = canSave || hasUnsavedChanges || canUndo || canRedo
@@ -210,22 +200,14 @@ data class PlanEditState(
     const val UNDO_LIMIT = 50
 
     /** 保存済みの中身をそのまま開いた（保存した直後・下書きを捨てた後も）。 */
-    internal fun ofSaved(saved: PlanDetail): PlanEditState = PlanEditState(saved, saved, saved)
+    internal fun ofSaved(saved: PlanDetail): PlanEditState = PlanEditSnapshot(saved).let { PlanEditState(current = it, saved = saved, persisted = it) }
 
     /** 下書きを開いた（[saved] は保存済みの中身。一度も保存していなければ null）。 */
-    internal fun ofDraft(draft: StoredPlanDraft, saved: PlanDetail?): PlanEditState = PlanEditState(
-      draft.detail,
-      saved,
-      draft.detail,
-      draft.draftId,
-      draft.updatedAt,
-      unlinkTrackIds = draft.unlinkTrackIds,
-      persistedUnlinkTrackIds = draft.unlinkTrackIds,
-      linkTrackIds = draft.linkTrackIds,
-      persistedLinkTrackIds = draft.linkTrackIds,
-    )
+    internal fun ofDraft(draft: StoredPlanDraft, saved: PlanDetail?): PlanEditState = PlanEditSnapshot(draft.detail, draft.unlinkTrackIds, draft.linkTrackIds).let {
+      PlanEditState(current = it, saved = saved, persisted = it, draftId = draft.draftId, draftUpdatedAt = draft.updatedAt)
+    }
 
     /** 新しい計画を開いた（まだ何も書いていない）。 */
-    internal fun ofNew(title: String): PlanEditState = newPlanDetail(title).let { PlanEditState(it, null, it) }
+    internal fun ofNew(title: String): PlanEditState = PlanEditSnapshot(newPlanDetail(title)).let { PlanEditState(current = it, saved = null, persisted = it) }
   }
 }

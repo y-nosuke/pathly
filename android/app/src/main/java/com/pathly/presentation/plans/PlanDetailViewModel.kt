@@ -185,7 +185,7 @@ class PlanDetailViewModel @Inject constructor(
         val draftId = planEdit.saveDraft(e.draftId ?: draftIdArg, e.detail, e.unlinkTrackIds, e.linkTrackIds)
         savedStateHandle[ARG_DRAFT_ID] = draftId.toString()
         val writtenAt = outside.writtenAt(e.saved?.plan?.id ?: Uuid.NIL, draftId)
-        setEdit { it.draftWritten(e.snapshot, draftId, writtenAt) }
+        setEdit { it.draftWritten(e.current, draftId, writtenAt) }
       } catch (failure: Exception) {
         savedStateHandle[ARG_DRAFT_ID] = e.draftId?.toString()
         throw failure
