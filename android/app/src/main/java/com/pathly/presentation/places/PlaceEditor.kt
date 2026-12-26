@@ -546,6 +546,8 @@ internal fun ColumnScope.PlaceEditorBody(
   onSave: PlaceSaveAction,
   onDelete: () -> Unit,
   onOpenTrack: (trackId: Uuid) -> Unit,
+  // 計画の行から、その計画の詳細を開く（一度も保存していない計画は planId が 0 で、draftId の下書き）。
+  onOpenPlan: (planId: Uuid, draftId: Uuid?) -> Unit,
   // 「Googleで情報を取得」用: 登録座標の近くの POI 候補を取得し、選んだ施設を紐付ける。
   onFetchNearbyPois: suspend (lat: Double, lng: Double) -> List<PlaceSearchResult>,
   // 座標がずれて周辺に出ない施設用: 名前で検索するフォールバック。
@@ -564,8 +566,6 @@ internal fun ColumnScope.PlaceEditorBody(
   wishHistory: List<WishHistoryEntry> = emptyList(),
   // この場所を入れた計画（並べ終えたもの）。⋮ の「N 件の計画から外れます」もこの件数で出す。
   plans: List<PlanUsingPlace> = emptyList(),
-  // 計画の行から、その計画の詳細を開く（一度も保存していない計画は planId が 0 で、draftId の下書き）。
-  onOpenPlan: (planId: Uuid, draftId: Uuid?) -> Unit = { _, _ -> },
 ) {
   val context = LocalContext.current
   var wishHistoryOpen by rememberSaveable(item.place.id) { mutableStateOf(false) }

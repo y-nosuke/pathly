@@ -8,6 +8,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.junit4.v2.createComposeRule
@@ -15,7 +16,9 @@ import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.text.AnnotatedString
 import androidx.test.espresso.Espresso
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.google.android.gms.maps.model.LatLng
@@ -115,6 +118,7 @@ class PlaceUnsavedChangesTest {
               onSave = { _, onDone -> onDone(PlaceSaveOutcome.Saved) },
               onDelete = {},
               onOpenTrack = {},
+              onOpenPlan = { _, _ -> },
               onFetchNearbyPois = { _, _ -> emptyList() },
               onSearchPredictions = { emptyList() },
               onFetchPrediction = { null },
@@ -141,9 +145,8 @@ class PlaceUnsavedChangesTest {
   fun `シートで直してからシステムの戻るを押すと聞き破棄で閉じる`() {
     var target: PlaceSheetTarget? by mutableStateOf(existing)
     setHost(target = { target }, setTarget = { target = it })
-    composeTestRule.onNodeWithText("メモ（任意）").performTextInput("窓際の席")
-    // 入力中はキーボードが戻るを受けるので、先に閉じる。
-    Espresso.closeSoftKeyboard()
+    // キーボードを出すと、閉じ切る前の「戻る」をキーボードが受けてしまうので、フォーカスせずに入れる。
+    composeTestRule.onNodeWithText("メモ（任意）").performSemanticsAction(SemanticsActions.SetText) { it(AnnotatedString("窓際の席")) }
 
     Espresso.pressBack()
     composeTestRule.onNodeWithText("保存していない変更があります").assertIsDisplayed()
@@ -331,6 +334,7 @@ class PlaceUnsavedChangesTest {
           lists = PlaceEditorLists(),
           onBack = onBack,
           onOpenTrack = {},
+          onOpenPlan = { _, _ -> },
           onDeleteRequest = {},
           placeEdit = placeEdit,
           registeredPlaces = MapRegisteredPlaces(places = emptyList(), shown = false, onToggle = {}, filter = MapPlaceFilter(), onFilterChange = {}),
@@ -355,8 +359,12 @@ class PlaceUnsavedChangesTest {
             target = target(),
             onDismiss = { setTarget(null) },
             onOpenTrack = {},
+            onOpenPlan = { _, _ -> },
             onRestoreTarget = setTarget,
             onAddStop = onAddStop,
+            mainPlaceId = null,
+            registerOptions = null,
+            snackbarHostState = null,
             modifier = Modifier.align(Alignment.BottomCenter),
           )
         }

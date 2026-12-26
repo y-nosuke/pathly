@@ -22,6 +22,8 @@ import androidx.compose.ui.unit.dp
 import com.google.android.gms.maps.CameraUpdateFactory
 import com.pathly.domain.query.PlanView
 import com.pathly.presentation.common.toLatLngBounds
+import com.pathly.presentation.places.PlaceEditHost
+import com.pathly.presentation.places.PlaceEditUi
 import com.pathly.presentation.places.PlaceRegisterOptions
 import com.pathly.presentation.places.PlaceSheetTarget
 import com.pathly.presentation.tracking.RegionMarker
@@ -80,6 +82,33 @@ internal fun planRegisterOptions(plan: PlanView, screen: PlanDetailScreenState, 
     },
     belowHeadingHeight = if (plan.isDayTrip) 0.dp else RegisterDayRowHeight,
     onRegister = { onRegister(if (plan.isDayTrip) 1 else screen.registerDay) },
+  )
+}
+
+/** 新しく登録する場所のシート。登録済みの施設を選んでも、その場所の編集ではなく登録のシートのまま（その場所を足す）。 */
+@Composable
+internal fun BoxScope.PlanDetailRegisterSheet(
+  plan: PlanView,
+  screen: PlanDetailScreenState,
+  placeEdit: PlaceEditUi,
+  onRegister: (day: Int) -> Unit,
+) {
+  PlaceEditHost(
+    placeEdit = placeEdit,
+    target = screen.placeSheetTarget,
+    onDismiss = { screen.placeSheetTarget = null },
+    onRestoreTarget = { screen.placeSheetTarget = it },
+    // 場所の編集を出さないので、お出掛け・計画の行も「立ち寄りに足す」も出ない。
+    onOpenTrack = {},
+    onOpenPlan = { _, _ -> },
+    onAddStop = null,
+    mainPlaceId = null,
+    registerOptions = planRegisterOptions(plan, screen, onRegister),
+    // 場所の削除もここからはできないので、取り消しも出さない。
+    snackbarHostState = null,
+    modifier = Modifier.align(Alignment.BottomCenter),
+    infoWindow = screen.infoWindow,
+    sheetState = screen.placeSheetState,
   )
 }
 

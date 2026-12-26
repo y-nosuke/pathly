@@ -56,6 +56,10 @@ fun PlacePickerRoute(
       statsExpanded = statsExpanded,
       onStatsExpandedChange = viewModel::setStatsExpanded,
       onFetchRegion = viewModel::findRegion,
+      // 選ぶ画面なので、地図のマーカーを押しても場所のシートは出さない（選ぶだけ）。
+      placeEdit = null,
+      onOpenTrack = {},
+      onOpenPlan = { _, _ -> },
       selection = PlaceSelection(
         selectedIds = selected.toSet(),
         onToggle = { id -> selected = if (id in selected) selected - id else selected + id },

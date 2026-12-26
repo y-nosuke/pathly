@@ -94,6 +94,10 @@ class PlaceInPlansTest {
                 target = target,
                 onDismiss = { target = null },
                 onOpenTrack = {},
+                onAddStop = null,
+                mainPlaceId = null,
+                registerOptions = null,
+                snackbarHostState = null,
                 onRestoreTarget = { target = it },
                 onOpenPlan = { planId, draftId ->
                   openedPlans += planId to draftId

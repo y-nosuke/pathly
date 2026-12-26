@@ -88,8 +88,8 @@ fun PlacesListRoute(
   onAddBySearch: () -> Unit,
   onItemClick: (placeId: Uuid) -> Unit,
   onOpenTrack: (trackId: Uuid) -> Unit,
+  onOpenPlan: (planId: Uuid, draftId: Uuid?) -> Unit,
   modifier: Modifier = Modifier,
-  onOpenPlan: (planId: Uuid, draftId: Uuid?) -> Unit = { _, _ -> },
 ) {
   val uiState by viewModel.uiState.collectAsStateWithLifecycle()
   val statsExpanded by viewModel.statsExpanded.collectAsStateWithLifecycle()
@@ -335,24 +335,18 @@ private fun SearchResultForm(
     // 候補（カテゴリ・住所）は検索時に取得済みなので、シート側で引き直さない。
     PlaceActionSheet(
       target = PlaceSheetTarget.NewSearchResult(result),
+      placeEdit = placeEdit,
       onDismiss = requestBack,
       closeNow = onBack,
       unsaved = unsaved,
-      onFetchPoiDetails = { null },
-      onFindRegistered = placeEdit::registeredPlaceFor,
       onRegisterNew = onRegister,
-      onObservePlace = placeEdit::observePlace,
-      onObserveVisits = placeEdit::visitsFor,
-      onObserveWishHistory = placeEdit::wishHistoryFor,
-      onObservePlans = placeEdit::plansFor,
       onOpenTrack = onOpenTrack,
       onOpenPlan = onOpenPlan,
-      onSaveExisting = placeEdit::savePlaceEdits,
-      onDeletePlace = placeEdit::deletePlace,
-      onFetchNearbyPois = placeEdit::nearbyPois,
-      onSearchPredictions = placeEdit::predictPlaces,
-      onFetchPrediction = placeEdit::fetchPlaceResult,
-      mergeActions = placeEdit.mergeActions(),
+      // 選んだ施設は検索の状態が持っていて、戻ったら同じシートが出るので、覚え直すものは無い。
+      onBeforeOpenOther = {},
+      // 記録中の画面ではないので「立ち寄りに足す」は出さない。
+      onAddStop = null,
+      registerOptions = null,
       modifier = Modifier.align(Alignment.BottomCenter),
       sheetState = sheetState,
     )

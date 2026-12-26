@@ -139,6 +139,7 @@ class PlaceSheetOpenTrackTest {
         placeEdit = placeEdit,
         registeredPlaces = MapRegisteredPlaces(places = emptyList(), shown = false, onToggle = {}, filter = MapPlaceFilter(), onFilterChange = {}),
         onOpenTrack = openTrack,
+        onOpenPlan = { _, _ -> },
         mapContent = { onSelect ->
           Text("施設", modifier = Modifier.clickable { onSelect(PlaceSheetTarget.NewPoi(PointOfInterest(LatLng(35.32, 139.55), "gp-1", "喫茶ひなた"))) })
         },

@@ -25,7 +25,6 @@ import com.pathly.presentation.common.MapRegisteredPlaces
 import com.pathly.presentation.common.SheetDetent
 import com.pathly.presentation.common.SwipeDismissSnackbarHost
 import com.pathly.presentation.common.rememberLocationPermitted
-import com.pathly.presentation.places.PlaceEditHost
 import com.pathly.presentation.places.PlaceSheetTarget
 import com.pathly.presentation.places.PlacesViewModel
 import com.pathly.presentation.places.rememberSearchPick
@@ -292,18 +291,7 @@ private fun PlanDetailContent(
 
     // 新しく登録する場所のシート（場所タブ・記録画面と同じ登録のシートに、足す日と「登録して N日目に足す」を足す）。
     // 近くに登録済みの場所があれば、その場所を使うか新しく作るかを聞く（ADR-0009）。
-    PlaceEditHost(
-      placeEdit = viewModel.placeAdding.placeEdit,
-      target = screen.placeSheetTarget,
-      onDismiss = { screen.placeSheetTarget = null },
-      // 登録済みの施設でも登録のシートのまま（その場所を足す）なので、お出掛けの行は出ない。
-      onOpenTrack = {},
-      modifier = Modifier.align(Alignment.BottomCenter),
-      infoWindow = screen.infoWindow,
-      sheetState = screen.placeSheetState,
-      registerOptions = planRegisterOptions(plan, screen, onRegister = viewModel.placeAdding::prepareRegister),
-      onRestoreTarget = { screen.placeSheetTarget = it },
-    )
+    PlanDetailRegisterSheet(plan, screen, viewModel.placeAdding.placeEdit, onRegister = viewModel.placeAdding::prepareRegister)
 
     PlanSnackbarHost(screen, snackbarHost)
 

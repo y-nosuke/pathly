@@ -148,7 +148,15 @@ internal fun PlacesMapLayout(
   onViewModeChange: (ListMapMode) -> Unit,
   onControlsCollapsedChange: (Boolean) -> Unit,
   onPlaceClick: (Uuid) -> Unit,
+  // 地図で押したものの場所のシート（登録済み＝編集・施設や空き地点＝登録。記録画面・場所詳細の地図と同じ）。
+  // [onSheetTargetChange] が null（選ぶモード・テスト）なら、施設や空き地点を押しても何も出さない。
+  sheetTarget: PlaceSheetTarget?,
+  onSheetTargetChange: ((PlaceSheetTarget?) -> Unit)?,
+  placeEdit: PlaceEditUi,
+  // 一覧へ切り替える前に聞けるよう、呼び出し側（[PlacesListContent]）が持つ。
+  placeUnsaved: PlaceUnsavedChanges,
   onOpenTrack: (trackId: Uuid) -> Unit,
+  onOpenPlan: (planId: Uuid, draftId: Uuid?) -> Unit,
   focus: PlacesMapFocus?,
   onFocusConsumed: () -> Unit,
   // 境界を描いている地域（描けないときは null）。地図に境界を描き、重ねたものの下に地名のチップを出す。
@@ -157,17 +165,9 @@ internal fun PlacesMapLayout(
   onBoundaryRefit: () -> Unit,
   onBoundaryClear: () -> Unit,
   modifier: Modifier = Modifier,
-  mapContent: (@Composable () -> Unit)? = null,
+  mapContent: (@Composable (onSelect: (PlaceSheetTarget) -> Unit) -> Unit)? = null,
   // 選ぶモードで選んでいる場所（マーカーに印を付ける）。
   selectedPlaceIds: Set<Uuid> = emptySet(),
-  // 地図で押したものの場所のシート（登録済み＝編集・施設や空き地点＝登録。記録画面・場所詳細の地図と同じ）。
-  // [onSheetTargetChange] が null（選ぶモード・テスト）なら、施設や空き地点を押しても何も出さない。
-  sheetTarget: PlaceSheetTarget? = null,
-  onSheetTargetChange: ((PlaceSheetTarget?) -> Unit)? = null,
-  placeEdit: PlaceEditUi = PlaceEditUi.None,
-  onOpenPlan: (planId: Uuid, draftId: Uuid?) -> Unit = { _, _ -> },
-  // 一覧へ切り替える前に聞けるよう、呼び出し側（[PlacesListContent]）が持つ。
-  placeUnsaved: PlaceUnsavedChanges = rememberPlaceUnsavedChanges(),
   // 右下の地図の操作を隠す（下の追加のメニューを開いている間。開いた項目と重なるため）。
   mapControlsHidden: Boolean = false,
 ) {
@@ -219,7 +219,7 @@ internal fun PlacesMapLayout(
         onMapClick = onSheetTargetChange?.let { change -> { latLng -> change(PlaceSheetTarget.NewPoint(latLng)) } },
         // 下は右下の追加・現在地の丸（シートを開いている間はシート）の分。マーカーが隠れないように。
         contentPadding = PaddingValues(top = overlayHeight, bottom = mapBottomPadding),
-        mapContent = mapContent,
+        mapContent = mapContent?.let { content -> { content { onSheetTargetChange?.invoke(it) } } },
       )
     }
 
@@ -318,6 +318,11 @@ internal fun PlacesMapLayout(
         sheetState = placeSheetState,
         onOpenTrack = onOpenTrack,
         onOpenPlan = onOpenPlan,
+        // 記録中の画面ではないので「立ち寄りに足す」は出さない。
+        onAddStop = null,
+        mainPlaceId = null,
+        registerOptions = null,
+        snackbarHostState = null,
         unsaved = placeUnsaved,
       )
     }

@@ -262,6 +262,9 @@ fun TrackDetailScreen(
       sheetState = sheets.place,
       onOpenTrack = onOpenTrack,
       onOpenPlan = onOpenPlan,
+      onAddStop = null,
+      mainPlaceId = null,
+      registerOptions = null,
     )
   }
 

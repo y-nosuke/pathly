@@ -92,7 +92,7 @@ interface PlaceEditUi {
   fun mergeIntoSameFacility(placeId: Uuid, placeName: String?, other: SameFacilityPlace)
 
   /** [googlePlaceId] の施設を [exceptPlaceId] 以外の場所が持っていればその場所（施設を選んだ直後に確かめる）。 */
-  suspend fun loadPlaceHoldingFacility(googlePlaceId: String, exceptPlaceId: Uuid): SameFacilityPlace? = null
+  suspend fun loadPlaceHoldingFacility(googlePlaceId: String, exceptPlaceId: Uuid): SameFacilityPlace?
 
   /**
    * 選んだ施設を持つ場所（登録済みなら、登録のシートでなくその場所の編集を開く）。地図のアイコンは、初めて押したときだけ
@@ -130,6 +130,7 @@ interface PlaceEditUi {
     override fun savePlaceEdits(item: PlaceListItem, edits: PlaceEdits, onDone: (PlaceSaveOutcome) -> Unit) = onDone(PlaceSaveOutcome.Saved)
 
     override suspend fun fetchPoiDetails(lookupId: String): PlaceSearchResult? = null
+    override suspend fun loadPlaceHoldingFacility(googlePlaceId: String, exceptPlaceId: Uuid): SameFacilityPlace? = null
     override suspend fun registeredPlaceFor(facility: PickedFacility): SameFacilityPlace? = null
     override suspend fun nearbyPois(latitude: Double, longitude: Double): List<PlaceSearchResult> = emptyList()
     override suspend fun predictPlaces(query: String): List<PlacePrediction> = emptyList()
@@ -170,14 +171,17 @@ internal fun PlaceDeleteUndoEffect(placeEdit: PlaceEditUi, snackbarHostState: Sn
  * - [snackbarHostState] を渡すと、場所の削除（まとめる）の「取り消す」をそこに出す。削除の取り消しを
  *   別の画面に任せるとき（場所詳細は一覧に戻ってから出す）は渡さない。
  *
- * @param onOpenTrack 「この場所を含むお出掛け」・行きたいの履歴の行から、その経路の詳細を開く。渡し忘れると押しても何も起きないので、既定値は置かない。
+ * 画面によって渡すものが違う引数には既定値を置かない。渡し忘れても動いて見え、押しても何も起きない・聞かずに閉じるなどに気づけないため。
+ * 使わない画面は、使わない理由を添えて null などを渡す。
+ *
+ * @param onOpenTrack 「この場所を含むお出掛け」・行きたいの履歴の行から、その経路の詳細を開く。
  * @param onOpenPlan 「この場所を入れた計画」の行から、その計画の詳細を開く。
  * @param infoWindow シートと一緒に閉じるマーカーの吹き出し。
  * @param sheetState 地図の下パディングをシートに合わせたい画面は、自分で作った state を渡す。
  * @param onAddStop 既存の場所を「立ち寄りに追加」する（記録中だけ）。null なら出さない。
  * @param mainPlaceId 場所詳細の地図から登録するときの、その場所（→ [PlaceEditUi.registerPlaceWithNearbyCheck]）。
  * @param registerOptions 計画の詳細から登録するときの違い（足す日・行きたいの初期・登録のボタンの文言）。
- * @param onRestoreTarget 聞いて［編集を続ける］を選んだときに、呼び出し側の対象を元（いま出ているシート）に戻す。必ず渡す。
+ * @param onRestoreTarget 聞いて［編集を続ける］を選んだときに、呼び出し側の対象を元（いま出ているシート）に戻す。
  * @param unsaved シートの外の操作（場所タブの一覧への切り替えなど）の前にも聞きたい画面は、自分で作って渡す。
  */
 @Composable
@@ -185,16 +189,16 @@ internal fun PlaceEditHost(
   placeEdit: PlaceEditUi,
   target: PlaceSheetTarget?,
   onDismiss: () -> Unit,
+  onRestoreTarget: (PlaceSheetTarget) -> Unit,
   onOpenTrack: (trackId: Uuid) -> Unit,
+  onOpenPlan: (planId: Uuid, draftId: Uuid?) -> Unit,
+  onAddStop: ((item: PlaceListItem) -> Unit)?,
+  mainPlaceId: Uuid?,
+  registerOptions: PlaceRegisterOptions?,
+  snackbarHostState: SnackbarHostState?,
   modifier: Modifier = Modifier,
   infoWindow: MapInfoWindowState? = null,
-  snackbarHostState: SnackbarHostState? = null,
   sheetState: FloatingSheetState? = null,
-  onOpenPlan: (planId: Uuid, draftId: Uuid?) -> Unit = { _, _ -> },
-  onAddStop: ((item: PlaceListItem) -> Unit)? = null,
-  mainPlaceId: Uuid? = null,
-  registerOptions: PlaceRegisterOptions? = null,
-  onRestoreTarget: (PlaceSheetTarget) -> Unit = {},
   unsaved: PlaceUnsavedChanges = rememberPlaceUnsavedChanges(),
 ) {
   if (snackbarHostState != null) PlaceDeleteUndoEffect(placeEdit, snackbarHostState)
@@ -229,16 +233,11 @@ internal fun PlaceEditHost(
     infoWindow?.let { CloseInfoWindowWithSheet(it) }
     PlaceActionSheet(
       target = t,
+      placeEdit = placeEdit,
       // 戻る・「閉じる」は、保存していない変更があれば聞いてから閉じる。
       onDismiss = { unsaved.confirmLeave(proceed = closeNow) },
       closeNow = closeNow,
       unsaved = unsaved,
-      onFetchPoiDetails = placeEdit::fetchPoiDetails,
-      onFindRegistered = placeEdit::registeredPlaceFor,
-      onObservePlace = placeEdit::observePlace,
-      onObserveVisits = placeEdit::visitsFor,
-      onObserveWishHistory = placeEdit::wishHistoryFor,
-      onObservePlans = placeEdit::plansFor,
       // POI か空き地点か、近接確認が要るかの判断は ViewModel（PlaceEditUseCase）が持つ。
       // 検索で選んだ場所は施設情報を取得済みなので、それを渡して引き直させない。
       onRegisterNew = { lat, lng, name, wishlist, priority, visited, memo, facility ->
@@ -255,8 +254,6 @@ internal fun PlaceEditHost(
           mainPlaceId = mainPlaceId,
         )
       },
-      onSaveExisting = placeEdit::savePlaceEdits,
-      onDeletePlace = placeEdit::deletePlace,
       onOpenTrack = onOpenTrack,
       onOpenPlan = onOpenPlan,
       // 地図の施設・検索結果から開いた登録済みの場所も、場所として覚えておく（戻ったときに同じシートを出すため
@@ -268,11 +265,7 @@ internal fun PlaceEditHost(
           onRestoreTarget(existing)
         }
       },
-      onFetchNearbyPois = placeEdit::nearbyPois,
-      onSearchPredictions = placeEdit::predictPlaces,
-      onFetchPrediction = placeEdit::fetchPlaceResult,
       onAddStop = onAddStop,
-      mergeActions = placeEdit.mergeActions(),
       modifier = modifier,
       sheetState = sheetState ?: rememberFloatingSheetState(peekFraction = PLACE_SHEET_PEEK_FRACTION),
       registerOptions = registerOptions,

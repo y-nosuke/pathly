@@ -27,6 +27,7 @@ import com.pathly.domain.query.SameFacilityPlace
 import com.pathly.presentation.common.rememberFloatingSheetState
 import com.pathly.testing.uuid
 import com.pathly.ui.theme.PathlyAndroidTheme
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flowOf
 import org.junit.Assert.assertEquals
 import org.junit.Rule
@@ -68,6 +69,17 @@ class PlaceRegisterAlreadyRegisteredTest {
     options: PlaceRegisterOptions? = null,
   ) {
     this.target = target
+    val placeEdit = object : PlaceEditUi by PlaceEditUi.None {
+      override suspend fun registeredPlaceFor(facility: PickedFacility): SameFacilityPlace? {
+        lookups++
+        return registered[facility]
+      }
+      override fun observePlace(placeId: Uuid): Flow<PlaceListItem?> = flowOf(item(placeId))
+      override fun savePlaceEdits(item: PlaceListItem, edits: PlaceEdits, onDone: (PlaceSaveOutcome) -> Unit) {
+        savedNote = edits.note
+        onDone(PlaceSaveOutcome.Saved)
+      }
+    }
     composeTestRule.setContent {
       PathlyAndroidTheme {
         val state = rememberFloatingSheetState(peekFraction = 0.9f)
@@ -75,18 +87,14 @@ class PlaceRegisterAlreadyRegisteredTest {
           PlaceActionSheet(
             target = checkNotNull(this@PlaceRegisterAlreadyRegisteredTest.target),
             onDismiss = {},
+            placeEdit = placeEdit,
             onOpenTrack = {},
-            onFetchPoiDetails = { null },
-            onFindRegistered = {
-              lookups++
-              registered[it]
-            },
+            onOpenPlan = { _, _ -> },
+            onBeforeOpenOther = {},
+            onAddStop = null,
+            unsaved = rememberPlaceUnsavedChanges(),
+            closeNow = {},
             onRegisterNew = { _, _, _, _, _, _, _, _ -> registers++ },
-            onObservePlace = { id -> flowOf(item(id)) },
-            onSaveExisting = { _, edits, onDone ->
-              savedNote = edits.note
-              onDone(PlaceSaveOutcome.Saved)
-            },
             sheetState = state,
             registerOptions = options,
             modifier = Modifier.align(Alignment.BottomCenter),
