@@ -17,6 +17,8 @@ import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -30,6 +32,8 @@ import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.google.android.gms.maps.model.BitmapDescriptor
 import com.google.maps.android.compose.GoogleMapComposable
 import com.google.maps.android.compose.Marker
@@ -38,6 +42,8 @@ import com.google.maps.android.compose.MarkerInfoWindow
 import com.google.maps.android.compose.MarkerInfoWindowComposable
 import com.google.maps.android.compose.MarkerState
 import com.pathly.ui.theme.PathlySpacing
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
 
 // マーカーの吹き出し（InfoWindow）は Compose ではなく地図（GoogleMap）が出しているので、
 // 放っておくとシステムバックの対象にならない。一度出すと地図の別の場所をタップするまで消えず、
@@ -142,7 +148,7 @@ internal fun MapMarker(
   onClick: () -> Unit = {},
   // 吹き出しの末尾に添える、押すと何が起きるかの 1 行（「計画を開く ›」）。[onInfoWindowClick] と一緒に渡す。
   bubbleAction: String? = null,
-  // 吹き出しを押したとき。null なら押しても何もしない（地図の既定）。
+  // 吹き出しを押したとき。null なら押しても何もしない（地図の既定）。画面を移ってよい（[rememberMapInfoBubbleClick] を通す）。
   onInfoWindowClick: (() -> Unit)? = null,
   // MarkerComposable と同じく、中身は地図ではなく通常の UI として描く（ビットマップに焼く）。
   content: @Composable @UiComposable () -> Unit,
@@ -169,6 +175,7 @@ internal fun MapMarker(
       content = content,
     )
   } else {
+    val handleBubbleClick = rememberMapInfoBubbleClick { onInfoWindowClick?.invoke() }
     MarkerInfoWindowComposable(
       *keys,
       state = state,
@@ -177,11 +184,35 @@ internal fun MapMarker(
       anchor = anchor,
       zIndex = zIndex,
       onClick = handleClick,
-      onInfoWindowClick = { onInfoWindowClick?.invoke() },
+      onInfoWindowClick = { handleBubbleClick() },
       onInfoWindowClose = { infoWindow.onInfoWindowClose(state) },
       infoContent = { MapInfoBubble(title = bubbleTitle, snippet = snippet, color = bubbleColor, action = bubbleAction) },
       content = content,
     )
+  }
+}
+
+/**
+ * 吹き出しを押したときの [onClick] を、地図からの知らせを抜けた後（主スレッドの次の順番）で呼ぶ形にする。
+ *
+ * 地図は内部のロックを持ったまま押下を知らせる。その中で画面を移ると、`MapView.onStop` が地図の描画スレッドの
+ * 停止を待ち、描画スレッドはそのロックを待つので、互いに待ってアプリが固まる。
+ *
+ * 呼ぶ時点で画面が前面（RESUMED）でなければ捨てる。素早く 2 回押したとき、1 回目で画面を移った後の
+ * 2 回目が同じ画面をもう 1 つ開かないように。
+ */
+@Composable
+internal fun rememberMapInfoBubbleClick(onClick: () -> Unit): () -> Unit {
+  val lifecycleOwner = LocalLifecycleOwner.current
+  val scope = rememberCoroutineScope()
+  val currentOnClick by rememberUpdatedState(onClick)
+  return remember(lifecycleOwner, scope) {
+    {
+      // Main.immediate では知らせの中でそのまま走ってしまうので、必ず順番待ちに並ぶ Main を使う。
+      scope.launch(Dispatchers.Main) {
+        if (lifecycleOwner.lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) currentOnClick()
+      }
+    }
   }
 }
 
