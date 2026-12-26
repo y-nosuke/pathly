@@ -4,7 +4,6 @@ import android.content.ActivityNotFoundException
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
-import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -87,8 +86,8 @@ fun PlacesListRoute(
   onAddByMap: () -> Unit,
   onAddBySearch: () -> Unit,
   onItemClick: (placeId: Uuid) -> Unit,
+  onOpenTrack: (trackId: Uuid) -> Unit,
   modifier: Modifier = Modifier,
-  onOpenTrack: (trackId: Uuid) -> Unit = {},
   onOpenPlan: (planId: Uuid, draftId: Uuid?) -> Unit = { _, _ -> },
 ) {
   val uiState by viewModel.uiState.collectAsStateWithLifecycle()
@@ -150,6 +149,7 @@ fun PlacesListRoute(
 fun SearchAddRoute(
   viewModel: PlacesViewModel,
   onDone: () -> Unit,
+  onOpenTrack: (trackId: Uuid) -> Unit,
   onOpenPlan: (planId: Uuid, draftId: Uuid?) -> Unit,
   modifier: Modifier = Modifier,
 ) {
@@ -160,9 +160,6 @@ fun SearchAddRoute(
     if (!started || uiState.search == SearchState()) viewModel.startSearch()
     started = true
   }
-  // 候補確定後（result 表示中）の戻るは、候補一覧へ戻す（画面自体は閉じない）。
-  BackHandler(enabled = uiState.search.result != null) { viewModel.clearSearchResult() }
-
   SearchAddContent(
     modifier = modifier,
     search = uiState.search,
@@ -188,6 +185,7 @@ fun SearchAddRoute(
       onDone()
     },
     placeEdit = viewModel.placeEdit,
+    onOpenTrack = onOpenTrack,
     onOpenPlan = onOpenPlan,
     registeredPlaces = remember(uiState.items) { uiState.items.map { it.toRegisteredPlace() } },
   )
@@ -214,7 +212,7 @@ internal fun PlaceMessageEffect(message: String?, snackbarHostState: SnackbarHos
 // ---------------------------------------------------------------------------
 
 @Composable
-private fun SearchAddContent(
+internal fun SearchAddContent(
   search: SearchState,
   onQueryChange: (String) -> Unit,
   onSelectPrediction: (String) -> Unit,
@@ -222,9 +220,12 @@ private fun SearchAddContent(
   onCancel: () -> Unit,
   onRegister: (lat: Double, lng: Double, name: String?, wishlist: Boolean, priority: Priority, visited: Boolean, memo: String?, googlePlaceId: String?, googleName: String?) -> Unit,
   placeEdit: PlaceEditUi,
+  onOpenTrack: (trackId: Uuid) -> Unit,
   onOpenPlan: (planId: Uuid, draftId: Uuid?) -> Unit,
   registeredPlaces: List<RegisteredPlace>,
   modifier: Modifier = Modifier,
+  // 地図スロット。null（既定）は実マップ（GoogleMap）を描く。テストは空スロット（{}）を渡し、シートだけを確かめる。
+  mapContent: (@Composable () -> Unit)? = null,
 ) {
   val result = search.result
   if (result != null) {
@@ -234,9 +235,11 @@ private fun SearchAddContent(
       onBack = onBackToPredictions,
       onRegister = onRegister,
       placeEdit = placeEdit,
+      onOpenTrack = onOpenTrack,
       onOpenPlan = onOpenPlan,
       registeredPlaces = registeredPlaces,
       modifier = modifier,
+      mapContent = mapContent,
     )
     return
   }
@@ -278,10 +281,12 @@ private fun SearchResultForm(
   onRegister: (lat: Double, lng: Double, name: String?, wishlist: Boolean, priority: Priority, visited: Boolean, memo: String?, googlePlaceId: String?, googleName: String?) -> Unit,
   // 選んだ施設が登録済みなら、その場所の編集をこの画面のシートで開く（地図の画面の場所シートと同じ）。
   placeEdit: PlaceEditUi,
+  onOpenTrack: (trackId: Uuid) -> Unit,
   onOpenPlan: (planId: Uuid, draftId: Uuid?) -> Unit,
   // 全部の登録済みの場所（選んだ施設が登録済みのとき、その場所の印を出すため）。
   registeredPlaces: List<RegisteredPlace>,
   modifier: Modifier = Modifier,
+  mapContent: (@Composable () -> Unit)? = null,
 ) {
   val position = LatLng(result.latitude, result.longitude)
   val cameraPositionState = rememberCameraPositionState {
@@ -291,26 +296,34 @@ private fun SearchResultForm(
   // マーカーの吹き出しをシステムバックで閉じられるようにする。
   val infoWindow = rememberMapInfoWindowState()
   val pick = rememberSearchPick(result, registeredPlaces, placeEdit::registeredPlaceFor)
+  // 保存していない変更・登録のシートの入力があるまま候補へ戻るときは聞く（→ docs/specs/places.md の「編集して保存する」）。
+  // シートの「閉じる」とシステムの戻る（シートが受ける）・左上の「候補に戻る」のどれもここを通す。
+  val unsaved = rememberPlaceUnsavedChanges()
+  val requestBack = { unsaved.confirmLeave(proceed = onBack) }
 
   Box(modifier = modifier.fillMaxSize()) {
     // 検索で選んだ場所を地図で示す（どこか視覚的に分かるように）。
     // 下パディングをシートの段に合わせて、選んだ場所がシートの下に隠れないようにする。
-    GoogleMap(
-      modifier = Modifier.fillMaxSize(),
-      cameraPositionState = cameraPositionState,
-      contentPadding = PaddingValues(bottom = sheetState.heightOf(sheetState.detent)),
-      uiSettings = MapUiSettings(
-        zoomControlsEnabled = false,
-        mapToolbarEnabled = false,
-        myLocationButtonEnabled = false,
-      ),
-    ) {
-      // 検索結果のプレビュー。未登録＝これから決めるものなのでピン、登録済みならその場所の丸い印。
-      SearchPickMarker(result, pick, infoWindow)
+    if (mapContent != null) {
+      mapContent()
+    } else {
+      GoogleMap(
+        modifier = Modifier.fillMaxSize(),
+        cameraPositionState = cameraPositionState,
+        contentPadding = PaddingValues(bottom = sheetState.heightOf(sheetState.detent)),
+        uiSettings = MapUiSettings(
+          zoomControlsEnabled = false,
+          mapToolbarEnabled = false,
+          myLocationButtonEnabled = false,
+        ),
+      ) {
+        // 検索結果のプレビュー。未登録＝これから決めるものなのでピン、登録済みならその場所の丸い印。
+        SearchPickMarker(result, pick, infoWindow)
+      }
     }
 
     FilledTonalIconButton(
-      onClick = onBack,
+      onClick = requestBack,
       modifier = Modifier
         .align(Alignment.TopStart)
         .padding(PathlySpacing.md),
@@ -322,7 +335,9 @@ private fun SearchResultForm(
     // 候補（カテゴリ・住所）は検索時に取得済みなので、シート側で引き直さない。
     PlaceActionSheet(
       target = PlaceSheetTarget.NewSearchResult(result),
-      onDismiss = onBack,
+      onDismiss = requestBack,
+      closeNow = onBack,
+      unsaved = unsaved,
       onFetchPoiDetails = { null },
       onFindRegistered = placeEdit::registeredPlaceFor,
       onRegisterNew = onRegister,
@@ -330,6 +345,7 @@ private fun SearchResultForm(
       onObserveVisits = placeEdit::visitsFor,
       onObserveWishHistory = placeEdit::wishHistoryFor,
       onObservePlans = placeEdit::plansFor,
+      onOpenTrack = onOpenTrack,
       onOpenPlan = onOpenPlan,
       onSaveExisting = placeEdit::savePlaceEdits,
       onDeletePlace = placeEdit::deletePlace,
@@ -340,6 +356,7 @@ private fun SearchResultForm(
       modifier = Modifier.align(Alignment.BottomCenter),
       sheetState = sheetState,
     )
+    UnsavedPlaceChangesDialog(unsaved)
   }
 }
 

@@ -296,6 +296,8 @@ private fun PlanDetailContent(
       placeEdit = viewModel.placeAdding.placeEdit,
       target = screen.placeSheetTarget,
       onDismiss = { screen.placeSheetTarget = null },
+      // 登録済みの施設でも登録のシートのまま（その場所を足す）なので、お出掛けの行は出ない。
+      onOpenTrack = {},
       modifier = Modifier.align(Alignment.BottomCenter),
       infoWindow = screen.infoWindow,
       sheetState = screen.placeSheetState,

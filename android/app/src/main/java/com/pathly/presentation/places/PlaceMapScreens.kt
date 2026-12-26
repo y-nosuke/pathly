@@ -29,9 +29,6 @@ import com.google.maps.android.compose.rememberCameraPositionState
 import com.pathly.R
 import com.pathly.domain.place.PlaceCategoryGroup
 import com.pathly.domain.query.PlaceListItem
-import com.pathly.domain.query.PlaceVisit
-import com.pathly.domain.query.PlanUsingPlace
-import com.pathly.domain.query.WishHistoryEntry
 import com.pathly.domain.settings.MapSurface
 import com.pathly.presentation.common.DefaultMapLocation
 import com.pathly.presentation.common.FloatingSheet
@@ -69,6 +66,7 @@ import kotlin.uuid.Uuid
 fun AddPlaceRoute(
   viewModel: PlacesViewModel,
   onDone: () -> Unit,
+  onOpenTrack: (trackId: Uuid) -> Unit,
   onOpenPlan: (planId: Uuid, draftId: Uuid?) -> Unit,
   modifier: Modifier = Modifier,
 ) {
@@ -87,6 +85,7 @@ fun AddPlaceRoute(
   AddPlaceContent(
     modifier = modifier,
     onCancel = onDone,
+    onOpenTrack = onOpenTrack,
     onOpenPlan = onOpenPlan,
     placeEdit = viewModel.placeEdit,
     registeredPlaces = MapRegisteredPlaces(
@@ -120,12 +119,8 @@ fun PlaceDetailRoute(
     return
   }
 
-  val visitsFlow = remember(placeId) { viewModel.placeEdit.visitsFor(placeId) }
-  val visits by visitsFlow.collectAsStateWithLifecycle(emptyList())
-  val wishHistoryFlow = remember(placeId) { viewModel.placeEdit.wishHistoryFor(placeId) }
-  val wishHistory by wishHistoryFlow.collectAsStateWithLifecycle(emptyList())
-  val plansFlow = remember(placeId) { viewModel.placeEdit.plansFor(placeId) }
-  val plans by plansFlow.collectAsStateWithLifecycle(emptyList())
+  val placeEdit = viewModel.placeEdit
+  val lists = rememberPlaceEditorLists(placeId, placeEdit::visitsFor, placeEdit::wishHistoryFor, placeEdit::plansFor)
   val showRegisteredPlaces by viewModel.showRegisteredPlaces(MapSurface.PLACE_DETAIL).collectAsStateWithLifecycle()
   val mapPlaceFilter by viewModel.mapPlaceFilter(MapSurface.PLACE_DETAIL).collectAsStateWithLifecycle()
   val snackbarHostState = remember { SnackbarHostState() }
@@ -135,9 +130,7 @@ fun PlaceDetailRoute(
   Box(modifier = modifier.fillMaxSize()) {
     PlaceDetailContent(
       item = item,
-      visits = visits,
-      wishHistory = wishHistory,
-      plans = plans,
+      lists = lists,
       onOpenTrack = onOpenTrack,
       onOpenPlan = onOpenPlan,
       onBack = onBack,
@@ -172,12 +165,14 @@ internal fun AddPlaceContent(
   // 登録と、近くに既存があるときの確認（判断は ViewModel の PlaceEditUseCase 側）。
   placeEdit: PlaceEditUi,
   registeredPlaces: MapRegisteredPlaces,
+  // 押した施設が登録済みならその場所の編集が出る。その「この場所を含むお出掛け」から経路の詳細を、「この場所を入れた計画」から計画の詳細を開く。
+  onOpenTrack: (trackId: Uuid) -> Unit,
   modifier: Modifier = Modifier,
-  // 押した施設が登録済みならその場所の編集が出る。その「この場所を入れた計画」から計画の詳細を開く。
   onOpenPlan: (planId: Uuid, draftId: Uuid?) -> Unit = { _, _ -> },
   // 地図スロット。null（既定）は実マップ（GoogleMap）を描く。テストは空スロット（{}）を渡し、
   // GMS 依存の地図の描画を避けて上のバー・シートだけを確かめる（TrackDetailScreen と同じ）。
-  mapContent: (@Composable () -> Unit)? = null,
+  // 地図を押した代わりに、onSelect で対象を選べる。
+  mapContent: (@Composable (onSelect: (PlaceSheetTarget) -> Unit) -> Unit)? = null,
 ) {
   // 選んだ対象。フォームの中身（名前・メモ・行きたい・優先度）と Google 情報の取得は
   // 場所シート側が持つので、この画面は「どこを選んだか」だけを持つ。
@@ -216,7 +211,7 @@ internal fun AddPlaceContent(
 
   Box(modifier = modifier.fillMaxSize()) {
     if (mapContent != null) {
-      mapContent()
+      mapContent { target = it }
     } else {
       GoogleMap(
         modifier = Modifier.fillMaxSize(),
@@ -291,6 +286,7 @@ internal fun AddPlaceContent(
       modifier = Modifier.align(Alignment.BottomCenter),
       infoWindow = infoWindow,
       sheetState = sheetState,
+      onOpenTrack = onOpenTrack,
       onOpenPlan = onOpenPlan,
       onRestoreTarget = { target = it },
     )
@@ -304,9 +300,8 @@ internal fun AddPlaceContent(
 @Composable
 internal fun PlaceDetailContent(
   item: PlaceListItem,
-  visits: List<PlaceVisit>,
-  wishHistory: List<WishHistoryEntry> = emptyList(),
-  plans: List<PlanUsingPlace> = emptyList(),
+  // 訪問・行きたいの履歴・計画。揃うまで（null）はシートの中身だけを待ち、地図と上のバーは先に出す。
+  lists: PlaceEditorLists?,
   onBack: () -> Unit,
   onOpenTrack: (trackId: Uuid) -> Unit,
   onOpenPlan: (planId: Uuid, draftId: Uuid?) -> Unit = { _, _ -> },
@@ -440,7 +435,7 @@ internal fun PlaceDetailContent(
             item = item,
             state = editorState,
             canMerge = true,
-            planCount = plans.size,
+            planCount = lists?.plans.orEmpty().size,
             onDelete = onDeleteRequest,
             close = close,
           )
@@ -482,25 +477,29 @@ internal fun PlaceDetailContent(
       ) {
         // 地図のマーカーをタップして開くシートと同じ本体（入口が違うだけで中身は同じ）。
         // 見出しと ⋮ は上のバーにあるので、シートには出さない。
-        PlaceEditorBody(
-          item = item,
-          visits = visits,
-          wishHistory = wishHistory,
-          plans = plans,
-          onSave = onSave,
-          onDelete = onDeleteRequest,
-          onOpenTrack = onOpenTrack,
-          onOpenPlan = onOpenPlan,
-          // 「Googleで情報を取得」: 登録座標の近くの候補から選ぶ（保存で確定・選び直しと同じ仕組み）。
-          onFetchNearbyPois = placeEdit::nearbyPois,
-          // 座標がずれて周辺に出ないときの名前検索フォールバック。
-          onSearchPredictions = placeEdit::predictPlaces,
-          onFetchPrediction = placeEdit::fetchPlaceResult,
-          mergeActions = mergeActions,
-          state = editorState,
-          showHeader = false,
-          hostDialogs = false,
-        )
+        if (lists == null) {
+          PlaceEditorLoading()
+        } else {
+          PlaceEditorBody(
+            item = item,
+            visits = lists.visits,
+            wishHistory = lists.wishHistory,
+            plans = lists.plans,
+            onSave = onSave,
+            onDelete = onDeleteRequest,
+            onOpenTrack = onOpenTrack,
+            onOpenPlan = onOpenPlan,
+            // 「Googleで情報を取得」: 登録座標の近くの候補から選ぶ（保存で確定・選び直しと同じ仕組み）。
+            onFetchNearbyPois = placeEdit::nearbyPois,
+            // 座標がずれて周辺に出ないときの名前検索フォールバック。
+            onSearchPredictions = placeEdit::predictPlaces,
+            onFetchPrediction = placeEdit::fetchPlaceResult,
+            mergeActions = mergeActions,
+            state = editorState,
+            showHeader = false,
+            hostDialogs = false,
+          )
+        }
       }
     }
 

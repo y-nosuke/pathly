@@ -31,6 +31,7 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.emptyFlow
+import kotlinx.coroutines.flow.flowOf
 import kotlin.uuid.Uuid
 
 /**
@@ -120,9 +121,9 @@ interface PlaceEditUi {
     override fun confirmNearbyNew() = Unit
     override fun dismissNearbyPrompt() = Unit
     override fun observePlace(placeId: Uuid): Flow<PlaceListItem?> = emptyFlow()
-    override fun visitsFor(placeId: Uuid): Flow<List<PlaceVisit>> = emptyFlow()
-    override fun wishHistoryFor(placeId: Uuid): Flow<List<WishHistoryEntry>> = emptyFlow()
-    override fun plansFor(placeId: Uuid): Flow<List<PlanUsingPlace>> = emptyFlow()
+    override fun visitsFor(placeId: Uuid): Flow<List<PlaceVisit>> = flowOf(emptyList())
+    override fun wishHistoryFor(placeId: Uuid): Flow<List<WishHistoryEntry>> = flowOf(emptyList())
+    override fun plansFor(placeId: Uuid): Flow<List<PlanUsingPlace>> = flowOf(emptyList())
     override fun savePlaceEdits(item: PlaceListItem, edits: PlaceEdits, onDone: (PlaceSaveOutcome) -> Unit) = onDone(PlaceSaveOutcome.Saved)
 
     override suspend fun fetchPoiDetails(googlePlaceId: String): PlaceSearchResult? = null
@@ -165,6 +166,7 @@ internal fun PlaceDeleteUndoEffect(placeEdit: PlaceEditUi, snackbarHostState: Sn
  * - [snackbarHostState] を渡すと、場所の削除（まとめる）の「取り消す」をそこに出す。削除の取り消しを
  *   別の画面に任せるとき（場所詳細は一覧に戻ってから出す）は渡さない。
  *
+ * @param onOpenTrack 「この場所を含むお出掛け」・行きたいの履歴の行から、その経路の詳細を開く。渡し忘れると押しても何も起きないので、既定値は置かない。
  * @param onOpenPlan 「この場所を入れた計画」の行から、その計画の詳細を開く。
  * @param infoWindow シートと一緒に閉じるマーカーの吹き出し。
  * @param sheetState 地図の下パディングをシートに合わせたい画面は、自分で作った state を渡す。
@@ -179,11 +181,11 @@ internal fun PlaceEditHost(
   placeEdit: PlaceEditUi,
   target: PlaceSheetTarget?,
   onDismiss: () -> Unit,
+  onOpenTrack: (trackId: Uuid) -> Unit,
   modifier: Modifier = Modifier,
   infoWindow: MapInfoWindowState? = null,
   snackbarHostState: SnackbarHostState? = null,
   sheetState: FloatingSheetState? = null,
-  onOpenTrack: (trackId: Uuid) -> Unit = {},
   onOpenPlan: (planId: Uuid, draftId: Uuid?) -> Unit = { _, _ -> },
   onAddStop: ((item: PlaceListItem) -> Unit)? = null,
   mainPlaceId: Uuid? = null,

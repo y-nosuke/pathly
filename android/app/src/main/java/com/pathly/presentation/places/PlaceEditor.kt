@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.material3.Button
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.HorizontalDivider
@@ -24,6 +25,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -38,6 +40,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.pathly.R
 import com.pathly.domain.gateway.PlacePrediction
 import com.pathly.domain.place.PlaceCategory
@@ -59,6 +62,8 @@ import com.pathly.presentation.common.SheetTodoBanner
 import com.pathly.presentation.plans.PlanRow
 import com.pathly.ui.theme.PathlySpacing
 import com.pathly.util.DateFormatters
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.launch
 import java.time.LocalDate
 import kotlin.uuid.Uuid
@@ -78,6 +83,43 @@ class PlaceMergeActions(
   /** [googlePlaceId] の施設をほかの場所（[item] 以外）がもう持っていればその場所。施設を選んだ直後に確かめる。 */
   val onFindSameFacility: suspend (googlePlaceId: String, item: PlaceListItem) -> SameFacilityPlace? = { _, _ -> null },
 )
+
+/**
+ * 場所の編集に並べる一覧（訪問・行きたいの履歴・計画）。DB から別々に届くので、揃ってから本文を出す（→ [rememberPlaceEditorLists]）。
+ */
+data class PlaceEditorLists(
+  val visits: List<PlaceVisit> = emptyList(),
+  val wishHistory: List<WishHistoryEntry> = emptyList(),
+  val plans: List<PlanUsingPlace> = emptyList(),
+)
+
+/**
+ * [placeId] の [PlaceEditorLists] を購読する。3 つとも届くまでは null（読み込み前と 0 件を分ける）。
+ *
+ * 空の一覧で本文を先に出すと、ほかの画面から戻ったときに短い本文の範囲へスクロールの位置が切り詰められ、
+ * 後から一覧が届いても元に戻らない（#439）。null の間は本文の代わりに [PlaceEditorLoading] を出す。
+ */
+@Composable
+internal fun rememberPlaceEditorLists(
+  placeId: Uuid,
+  onObserveVisits: (placeId: Uuid) -> Flow<List<PlaceVisit>>,
+  onObserveWishHistory: (placeId: Uuid) -> Flow<List<WishHistoryEntry>>,
+  onObservePlans: (placeId: Uuid) -> Flow<List<PlanUsingPlace>>,
+): PlaceEditorLists? {
+  // 購読先を替えても前の値は残るので、場所ごとに作り直す。
+  return key(placeId) {
+    val flow = remember { combine(onObserveVisits(placeId), onObserveWishHistory(placeId), onObservePlans(placeId), ::PlaceEditorLists) }
+    flow.collectAsStateWithLifecycle(null).value
+  }
+}
+
+/** 場所の編集の中身が揃うまで、本文の代わりに出す。 */
+@Composable
+internal fun PlaceEditorLoading() {
+  Box(modifier = Modifier.fillMaxWidth().padding(PathlySpacing.xxl), contentAlignment = Alignment.Center) {
+    CircularProgressIndicator()
+  }
+}
 
 /**
  * 場所の編集部のうち、本文の外（⋮ のメニュー・ダイアログ）からも触る状態。

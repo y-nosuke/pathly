@@ -18,6 +18,7 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
@@ -54,6 +55,7 @@ import com.pathly.presentation.common.rememberFloatingSheetState
 import com.pathly.ui.theme.PathlySpacing
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.emptyFlow
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 import kotlin.uuid.Uuid
 
@@ -133,18 +135,20 @@ internal fun PlaceActionSheet(
   onFetchPoiDetails: suspend (googlePlaceId: String) -> PlaceSearchResult?,
   // 新規登録（空き地点/POI/検索結果）を確定する。近接確認（表示ON=新規/OFF=確認）は呼び出し側に委ねる。
   onRegisterNew: (lat: Double, lng: Double, name: String?, wishlist: Boolean, priority: Priority, visited: Boolean, memo: String?, googlePlaceId: String?, googleName: String?) -> Unit,
+  // 登録済みの場所の編集の「この場所を含むお出掛け」の行から、その経路の詳細を開く。渡し忘れると押しても何も起きないので、既定値は置かない。
+  onOpenTrack: (trackId: Uuid) -> Unit,
   modifier: Modifier = Modifier,
   // 施設（POI・検索結果）を既に持っている場所。あれば登録のシートでなくその場所の編集を開く（下の Existing 用の引数を使う）。
   onFindRegistered: suspend (googlePlaceId: String) -> SameFacilityPlace? = { null },
   // 以下は [PlaceSheetTarget.Existing] を渡す画面だけが必要（新規登録専用の画面は既定のままでよい）。
   // 編集中に保存しても最新値を保てるよう、単一 place はリアクティブに購読する。
   onObservePlace: (placeId: Uuid) -> Flow<PlaceListItem?> = { emptyFlow() },
-  onObserveVisits: (placeId: Uuid) -> Flow<List<PlaceVisit>> = { emptyFlow() },
-  onObserveWishHistory: (placeId: Uuid) -> Flow<List<WishHistoryEntry>> = { emptyFlow() },
-  onObservePlans: (placeId: Uuid) -> Flow<List<PlanUsingPlace>> = { emptyFlow() },
+  // 一覧は 3 つとも揃うまで本文を出さないので、既定も空の一覧を流す（何も流さないと待ち続ける）。
+  onObserveVisits: (placeId: Uuid) -> Flow<List<PlaceVisit>> = { flowOf(emptyList()) },
+  onObserveWishHistory: (placeId: Uuid) -> Flow<List<WishHistoryEntry>> = { flowOf(emptyList()) },
+  onObservePlans: (placeId: Uuid) -> Flow<List<PlanUsingPlace>> = { flowOf(emptyList()) },
   onSaveExisting: (item: PlaceListItem, edits: PlaceEdits, onDone: (PlaceSaveOutcome) -> Unit) -> Unit = { _, _, onDone -> onDone(PlaceSaveOutcome.Saved) },
   onDeletePlace: (placeId: Uuid) -> Unit = {},
-  onOpenTrack: (trackId: Uuid) -> Unit = {},
   onOpenPlan: (planId: Uuid, draftId: Uuid?) -> Unit = { _, _ -> },
   // 登録済みの場所の編集から、ほかの画面（経路・計画の詳細）を上に開く直前に呼ぶ。
   onBeforeOpenOther: (placeId: Uuid) -> Unit = {},
@@ -217,32 +221,35 @@ internal fun PlaceActionSheet(
       else -> null
     }
     when {
-      existing != null -> ExistingPlaceEditor(
-        placeId = existing.first,
-        onObservePlace = onObservePlace,
-        onObserveVisits = onObserveVisits,
-        onObserveWishHistory = onObserveWishHistory,
-        onObservePlans = onObservePlans,
-        onSaveExisting = onSaveExisting,
-        onDeletePlace = onDeletePlace,
-        onOpenTrack = { trackId ->
-          onBeforeOpenOther(existing.first)
-          onOpenTrack(trackId)
-        },
-        onOpenPlan = { planId, draftId ->
-          onBeforeOpenOther(existing.first)
-          onOpenPlan(planId, draftId)
-        },
-        onFetchNearbyPois = onFetchNearbyPois,
-        onSearchPredictions = onSearchPredictions,
-        onFetchPrediction = onFetchPrediction,
-        onAddStop = onAddStop,
-        mergeActions = mergeActions,
-        openLinkPicker = existing.second,
-        onDismiss = onDismiss,
-        closeNow = closeNow,
-        unsaved = unsaved,
-      )
+      // 場所ごとに作り直す（シートを出したまま別の場所に替えたら、先頭から始める。前の場所の値も残さない）。
+      existing != null -> key(existing.first) {
+        ExistingPlaceEditor(
+          placeId = existing.first,
+          onObservePlace = onObservePlace,
+          onObserveVisits = onObserveVisits,
+          onObserveWishHistory = onObserveWishHistory,
+          onObservePlans = onObservePlans,
+          onSaveExisting = onSaveExisting,
+          onDeletePlace = onDeletePlace,
+          onOpenTrack = { trackId ->
+            onBeforeOpenOther(existing.first)
+            onOpenTrack(trackId)
+          },
+          onOpenPlan = { planId, draftId ->
+            onBeforeOpenOther(existing.first)
+            onOpenPlan(planId, draftId)
+          },
+          onFetchNearbyPois = onFetchNearbyPois,
+          onSearchPredictions = onSearchPredictions,
+          onFetchPrediction = onFetchPrediction,
+          onAddStop = onAddStop,
+          mergeActions = mergeActions,
+          openLinkPicker = existing.second,
+          onDismiss = onDismiss,
+          closeNow = closeNow,
+          unsaved = unsaved,
+        )
+      }
 
       // 登録済みかを引いている間（端末の中を引くだけなのですぐ終わる）。登録のシートを出してから入れ替えないように待つ。
       lookup == RegisteredLookup.Checking -> Box(
@@ -518,12 +525,7 @@ private fun ColumnScope.ExistingPlaceEditor(
   // 読み込み前（null）と、読んだら場所が無かった（[ObservedPlace.item] が null）を分ける。
   val placeFlow = remember(placeId) { onObservePlace(placeId).map { ObservedPlace(it) } }
   val observed by placeFlow.collectAsStateWithLifecycle(null)
-  val visitsFlow = remember(placeId) { onObserveVisits(placeId) }
-  val visits by visitsFlow.collectAsStateWithLifecycle(emptyList())
-  val wishHistoryFlow = remember(placeId) { onObserveWishHistory(placeId) }
-  val wishHistory by wishHistoryFlow.collectAsStateWithLifecycle(emptyList())
-  val plansFlow = remember(placeId) { onObservePlans(placeId) }
-  val plans by plansFlow.collectAsStateWithLifecycle(emptyList())
+  val lists = rememberPlaceEditorLists(placeId, onObserveVisits, onObserveWishHistory, onObservePlans)
 
   // 削除されたら（自分で消した・上に開いた画面で消して戻ったときも）閉じる。その場所が無くなったので、保存していない変更があっても聞かない。
   val gone = observed?.let { it.item == null } == true
@@ -531,9 +533,7 @@ private fun ColumnScope.ExistingPlaceEditor(
 
   val loaded = observed?.item
   if (loaded == null) {
-    Box(modifier = Modifier.fillMaxWidth().padding(PathlySpacing.xxl), contentAlignment = Alignment.Center) {
-      CircularProgressIndicator()
-    }
+    PlaceEditorLoading()
     return
   }
 
@@ -541,11 +541,17 @@ private fun ColumnScope.ExistingPlaceEditor(
   val onSave: PlaceSaveAction = { edits, onDone -> onSaveExisting(loaded, edits, onDone) }
   unsaved?.let { AttachPlaceEditor(it, state, loaded, onSave) }
 
+  // 本文は一覧が揃うまで待つ。待つ間に閉じようとしても残っている変更を聞けるよう、上の登録は先に済ませる。
+  if (lists == null) {
+    PlaceEditorLoading()
+    return
+  }
+
   PlaceEditorBody(
     item = loaded,
-    visits = visits,
-    wishHistory = wishHistory,
-    plans = plans,
+    visits = lists.visits,
+    wishHistory = lists.wishHistory,
+    plans = lists.plans,
     onSave = onSave,
     // 消えると購読が null を流し、上の LaunchedEffect がシートを閉じる。
     onDelete = { onDeletePlace(loaded.place.id) },

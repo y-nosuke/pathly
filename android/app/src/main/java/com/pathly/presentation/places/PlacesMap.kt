@@ -148,6 +148,7 @@ internal fun PlacesMapLayout(
   onViewModeChange: (ListMapMode) -> Unit,
   onControlsCollapsedChange: (Boolean) -> Unit,
   onPlaceClick: (Uuid) -> Unit,
+  onOpenTrack: (trackId: Uuid) -> Unit,
   focus: PlacesMapFocus?,
   onFocusConsumed: () -> Unit,
   // 境界を描いている地域（描けないときは null）。地図に境界を描き、重ねたものの下に地名のチップを出す。
@@ -164,7 +165,6 @@ internal fun PlacesMapLayout(
   sheetTarget: PlaceSheetTarget? = null,
   onSheetTargetChange: ((PlaceSheetTarget?) -> Unit)? = null,
   placeEdit: PlaceEditUi = PlaceEditUi.None,
-  onOpenTrack: (trackId: Uuid) -> Unit = {},
   onOpenPlan: (planId: Uuid, draftId: Uuid?) -> Unit = { _, _ -> },
   // 一覧へ切り替える前に聞けるよう、呼び出し側（[PlacesListContent]）が持つ。
   placeUnsaved: PlaceUnsavedChanges = rememberPlaceUnsavedChanges(),

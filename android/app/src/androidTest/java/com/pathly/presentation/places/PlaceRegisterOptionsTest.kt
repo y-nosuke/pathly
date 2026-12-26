@@ -39,6 +39,7 @@ class PlaceRegisterOptionsTest {
           PlaceActionSheet(
             target = newPoint,
             onDismiss = {},
+            onOpenTrack = {},
             onFetchPoiDetails = { null },
             onRegisterNew = { _, _, _, wishlist, _, _, memo, _, _ -> onRegisterNew(Registered(wishlist, memo)) },
             sheetState = state,

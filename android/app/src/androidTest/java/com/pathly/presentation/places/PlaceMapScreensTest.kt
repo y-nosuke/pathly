@@ -204,7 +204,7 @@ class PlaceMapScreensTest {
       PathlyAndroidTheme {
         PlaceDetailContent(
           item = item(visitCount = 0),
-          visits = emptyList(),
+          lists = PlaceEditorLists(),
           onBack = {},
           onOpenTrack = {},
           onDeleteRequest = {},
@@ -231,7 +231,7 @@ class PlaceMapScreensTest {
       PathlyAndroidTheme {
         PlaceDetailContent(
           item = item(visitCount = 0),
-          visits = emptyList(),
+          lists = PlaceEditorLists(),
           onBack = {},
           onOpenTrack = {},
           onDeleteRequest = {},
@@ -257,6 +257,7 @@ class PlaceMapScreensTest {
       PathlyAndroidTheme {
         AddPlaceContent(
           onCancel = { cancelled = true },
+          onOpenTrack = {},
           placeEdit = PlaceEditUi.None,
           registeredPlaces = registeredPlaces(shown = false, onToggle = {}),
           mapContent = {},
@@ -332,7 +333,7 @@ class PlaceMapScreensTest {
       PathlyAndroidTheme {
         PlaceDetailContent(
           item = item,
-          visits = visits,
+          lists = PlaceEditorLists(visits = visits),
           onBack = onBack,
           onOpenTrack = {},
           onDeleteRequest = onDelete,
