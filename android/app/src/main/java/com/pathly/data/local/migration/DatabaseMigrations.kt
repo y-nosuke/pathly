@@ -899,6 +899,31 @@ object DatabaseMigrations {
   /** v31 → v32（→ adr/0077・#415）: id を UUID の文字列にする（→ [UuidIdsMigration]）。 */
   val MIGRATION_31_32 = loggedMigration(31, 32) { db -> UuidIdsMigration.migrate(db) }
 
+  /**
+   * v32 → v33（→ adr/0083・#442）: 地図のアイコンの ID の表 `google_map_pois` を足し、`google_places` を API で確かめた施設だけにする。
+   *
+   * 住所・業種・座標がどれも無い行は、詳細を取らずに保存したもので、アイコンの ID か API の ID か見分けられない。新しい表へ移し、
+   * 解決の記録を消して、起動時の突き合わせ（`OutboxDao.seedNames`）が確かめ直すようにする。別のまま残すと決めた場所（`keptSeparate`）と
+   * 確認待ちの場所（`sameFacilityGooglePlaceId`）の記録は、ユーザーの決定とその待ちなので残す（確かめ直さない）。
+   */
+  val MIGRATION_32_33 = loggedMigration(32, 33) { db ->
+    db.execSQL(
+      "CREATE TABLE IF NOT EXISTS `google_map_pois` (" +
+        "`mapPoiId` TEXT NOT NULL, " +
+        "`placeId` TEXT NOT NULL, " +
+        "`name` TEXT, " +
+        "PRIMARY KEY(`mapPoiId`), " +
+        "FOREIGN KEY(`placeId`) REFERENCES `places`(`id`) ON UPDATE NO ACTION ON DELETE CASCADE )",
+    )
+    db.execSQL("CREATE INDEX IF NOT EXISTS `index_google_map_pois_placeId` ON `google_map_pois` (`placeId`)")
+    db.execSQL(
+      "INSERT INTO `google_map_pois` (`mapPoiId`, `placeId`, `name`) SELECT `googlePlaceId`, `placeId`, `name` FROM `google_places` " +
+        "WHERE `address` IS NULL AND `categoryId` IS NULL AND `latitude` IS NULL AND `longitude` IS NULL",
+    )
+    db.execSQL("DELETE FROM `google_places` WHERE `placeId` IN (SELECT `placeId` FROM `google_map_pois`)")
+    db.execSQL("DELETE FROM `place_resolutions` WHERE `keptSeparate` = 0 AND `sameFacilityGooglePlaceId` IS NULL AND `placeId` IN (SELECT `placeId` FROM `google_map_pois`)")
+  }
+
   val ALL_MIGRATIONS = arrayOf(
     MIGRATION_1_2,
     MIGRATION_2_3,
@@ -931,6 +956,7 @@ object DatabaseMigrations {
     MIGRATION_29_30,
     MIGRATION_30_31,
     MIGRATION_31_32,
+    MIGRATION_32_33,
     // 将来のマイグレーションをここに追加
   )
 }

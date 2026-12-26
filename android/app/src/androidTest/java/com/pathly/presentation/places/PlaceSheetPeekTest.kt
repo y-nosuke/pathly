@@ -62,9 +62,15 @@ class PlaceSheetPeekTest {
             PlaceActionSheet(
               target = it,
               onDismiss = {},
+              placeEdit = PlaceEditUi.None,
               onOpenTrack = {},
-              onFetchPoiDetails = { null },
-              onRegisterNew = { _, _, _, _, _, _, _, _, _ -> },
+              onOpenPlan = { _, _ -> },
+              onBeforeOpenOther = {},
+              onAddStop = null,
+              registerOptions = null,
+              unsaved = rememberPlaceUnsavedChanges(),
+              closeNow = {},
+              onRegisterNew = { _, _, _, _, _, _, _, _ -> },
               sheetState = state,
               modifier = Modifier.align(Alignment.BottomCenter),
             )

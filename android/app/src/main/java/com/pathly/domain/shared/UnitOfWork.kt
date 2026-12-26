@@ -197,6 +197,12 @@ class UnitOfWork @Inject constructor(
       return aggregates
     }
 
+    override fun <ID : Any, A : AggregateRoot<ID>> isKeptForUndo(repository: AggregateRepository<ID, A>, id: ID): Boolean {
+      checkOpen()
+      val key = Key(repository, id)
+      return lastUndo?.touched.orEmpty().any { it.key == key }
+    }
+
     override suspend fun <ID : Any, A : AggregateRoot<ID>> save(repository: AggregateRepository<ID, A>, aggregate: A): ID {
       checkOpen()
       val id = aggregate.id

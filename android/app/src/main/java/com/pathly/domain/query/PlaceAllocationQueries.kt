@@ -24,9 +24,18 @@ interface PlaceAllocationQueries {
    */
   suspend fun loadPlacesInArea(area: GeoBounds, from: Coordinate): List<NearbyPlace>
 
-  /** [googlePlaceId] の施設を紐付けている場所を、[from] からの距離を添えて（地図の施設を押したときに登録済みの場所を選ぶ）。無ければ null。 */
-  suspend fun loadNearbyPlaceHolding(googlePlaceId: String, from: Coordinate): NearbyPlace?
+  /** [placeId] の場所を、[from] からの距離を添えて（地図の施設を押したときに登録済みの場所を選ぶ）。無ければ null。 */
+  suspend fun loadNearbyPlace(placeId: PlaceId, from: Coordinate): NearbyPlace?
 
   /** [googlePlaceId] の施設を紐付けている場所（施設は 1 つの場所にしか付かない → adr/0025）。無ければ null。 */
   suspend fun loadPlaceHolding(googlePlaceId: String): PlaceId?
+
+  /** 地図のアイコン [mapPoiId] が指す場所（一度押して覚えたもの → adr/0083）。無ければ null。 */
+  suspend fun loadPlaceHoldingMapPoi(mapPoiId: String): PlaceId?
+
+  /**
+   * [id] の施設の場所（選んだ施設の寄せ先を探すとき）。確かめた施設の ID とアイコンの ID のどちらで持っていても見つける。性質は違うが、
+   * どちらも Google の施設の ID なので、同じ文字列なら同じ施設（アイコンの ID が API の ID と同じ施設・v33 で移した行がある → adr/0083）。
+   */
+  suspend fun loadPlaceKnownBy(id: String): PlaceId? = loadPlaceHolding(id) ?: loadPlaceHoldingMapPoi(id)
 }

@@ -29,6 +29,7 @@ import androidx.compose.ui.unit.Dp
 import com.google.android.gms.maps.model.LatLng
 import com.pathly.domain.gateway.PlacePrediction
 import com.pathly.domain.place.PlaceSearchResult
+import com.pathly.domain.place.toPickedFacility
 import com.pathly.domain.query.StopView
 import com.pathly.domain.query.TrackView
 import com.pathly.domain.shared.GpsPoint
@@ -293,7 +294,7 @@ private fun BoxScope.ManualAddPanels(
           ManualStopTarget(
             latitude = result.latitude,
             longitude = result.longitude,
-            origin = ManualStopOrigin.Poi(name = result.name, googlePlaceId = result.googlePlaceId),
+            origin = ManualStopOrigin.Poi(result.toPickedFacility()),
           ),
         )
       },

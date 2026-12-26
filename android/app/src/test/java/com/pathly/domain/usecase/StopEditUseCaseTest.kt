@@ -2,6 +2,7 @@ package com.pathly.domain.usecase
 
 import com.pathly.domain.place.FacilityLink
 import com.pathly.domain.place.FakePlaceRepository
+import com.pathly.domain.place.PickedFacility
 import com.pathly.domain.place.Place
 import com.pathly.domain.place.PlaceSource
 import com.pathly.domain.place.Priority
@@ -9,6 +10,7 @@ import com.pathly.domain.place.ResolvePlaceName
 import com.pathly.domain.place.Wish
 import com.pathly.domain.place.WishFulfillment
 import com.pathly.domain.place.WishFulfillmentSource
+import com.pathly.domain.place.testFacilityResolver
 import com.pathly.domain.place.testPlace
 import com.pathly.domain.place.testPlaceAllocation
 import com.pathly.domain.plan.FakePlanDraftRepository
@@ -69,7 +71,7 @@ class StopEditUseCaseTest {
     RequestPlaceNamePolicy(places, TrackBackedPlaceStopsQueries(tracks)),
     outbox = outbox,
   )
-  private val useCase = StopEditUseCase(unitOfWork, tracks, places, testPlaceAllocation(places, clock), clock)
+  private val useCase = StopEditUseCase(unitOfWork, tracks, places, testPlaceAllocation(places, clock), clock, testFacilityResolver(places))
 
   /** 行きたい（[T0] から 60 分後に入れた）がある場所。 */
   private fun wishedPlace(id: Uuid, source: PlaceSource = PlaceSource.USER): Place = testPlace(id, wish = Wish(uuid(500 + id.n), Priority.HIGH, at(60), at(60))).withSource(source)
@@ -128,7 +130,7 @@ class StopEditUseCaseTest {
     places.put(testPlace(uuid(20), facility = FacilityLink("g-1", "売店")))
     // 行きたいが戻るので、前の場所は使われている（検出由来でも片付けない）。
 
-    useCase.reassign(uuid(1), uuid(1), StopPlaceChoice.Facility("g-1", "売店", 35.0, 139.0))
+    useCase.reassign(uuid(1), uuid(1), StopPlaceChoice.Facility(PickedFacility.Confirmed("g-1", "売店"), 35.0, 139.0))
 
     assertEquals(PlaceId(uuid(20)), tracks.loadStopsOf(uuid(1)).single().placeId)
     assertEquals(listOf(StopsChanged(setOf(PlaceId(uuid(10)), PlaceId(uuid(20))))), stopsChanged())
@@ -358,6 +360,7 @@ class StopEditUseCaseTest {
     note = note,
     region = region,
     facility = facility,
+    mapPois = mapPois,
     resolution = resolution,
     wish = wish,
     visitedMarkedAt = visitedMarkedAt,

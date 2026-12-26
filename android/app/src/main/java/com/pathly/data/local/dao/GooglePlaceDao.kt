@@ -4,6 +4,7 @@ import androidx.room.Dao
 import androidx.room.Query
 import androidx.room.Transaction
 import androidx.room.Upsert
+import com.pathly.data.local.entity.GoogleMapPoiEntity
 import com.pathly.data.local.entity.GooglePlaceEntity
 import com.pathly.data.local.entity.GooglePlaceWithCategory
 import kotlin.uuid.Uuid
@@ -29,6 +30,10 @@ interface GooglePlaceDao {
   @Transaction
   @Query("SELECT * FROM google_places WHERE placeId = :placeId")
   suspend fun getWithCategoryByPlace(placeId: Uuid): GooglePlaceWithCategory?
+
+  /** 場所が持つ地図のアイコンの ID（→ adr/0083）。 */
+  @Query("SELECT * FROM google_map_pois WHERE placeId = :placeId ORDER BY mapPoiId")
+  suspend fun getMapPoisByPlace(placeId: Uuid): List<GoogleMapPoiEntity>
 
   /** その googlePlaceId を持つ place の id（施設の同一性での同定に使う）。無ければ null。 */
   @Query("SELECT placeId FROM google_places WHERE googlePlaceId = :googlePlaceId LIMIT 1")

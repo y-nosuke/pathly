@@ -154,6 +154,7 @@ class PlaceWishHistoryTest {
               onDone(PlaceSaveOutcome.Saved)
             },
             onDelete = {},
+            onOpenPlan = { _, _ -> },
             onOpenTrack = { openedTrack = it },
             onFetchNearbyPois = { _, _ -> emptyList() },
             onSearchPredictions = { emptyList() },

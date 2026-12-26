@@ -3,11 +3,15 @@ package com.pathly.data.places
 import android.content.Context
 import android.net.ConnectivityManager
 import android.net.NetworkCapabilities
+import com.google.android.gms.common.api.ApiException
 import com.google.android.gms.maps.model.LatLng
 import com.google.android.gms.tasks.Tasks
 import com.google.android.libraries.places.api.Places
 import com.google.android.libraries.places.api.model.CircularBounds
+import com.google.android.libraries.places.api.model.Place
+import com.google.android.libraries.places.api.net.FetchPlaceRequest
 import com.google.android.libraries.places.api.net.PlacesClient
+import com.google.android.libraries.places.api.net.PlacesStatusCodes
 import com.google.android.libraries.places.api.net.SearchNearbyRequest
 import com.pathly.domain.place.PlaceCategory
 import com.pathly.domain.place.PlaceSearchResult
@@ -15,6 +19,7 @@ import com.pathly.util.Logger
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import java.util.concurrent.TimeUnit
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -69,17 +74,38 @@ class PlacesNameResolver @Inject constructor(
         .build()
 
       val response = Tasks.await(placesClient.searchNearby(request))
-      val place = response.places.firstOrNull() ?: return@withContext Outcome.NoMatch
-      val googlePlaceId = place.id?.takeIf { it.isNotBlank() } ?: return@withContext Outcome.NoMatch
-      val name = place.displayName?.takeIf { it.isNotBlank() }
-      val address = place.formattedAddress?.takeIf { it.isNotBlank() }
-      val category = place.toPlaceCategory()
-      val loc = place.location
-      Outcome.Found(name, address, category, googlePlaceId, loc?.latitude, loc?.longitude)
+      response.places.firstOrNull()?.toOutcome() ?: Outcome.NoMatch
     } catch (e: Exception) {
       logger.w("searchNearby failed", e)
       Outcome.NotAttempted
     }
+  }
+
+  /**
+   * ID（地図のアイコンの ID でもよい）の施設を引く。返る ID は Places API のもので、渡した ID と違うことがある（→ adr/0083）。
+   * その ID の施設がもう無ければ [Outcome.NoMatch]（引き直しても見つからない）、それ以外の失敗は [Outcome.NotAttempted]（後で引き直す）。
+   */
+  suspend fun resolveById(placeId: String): Outcome = withContext(Dispatchers.IO) {
+    if (!isOnline()) return@withContext Outcome.NotAttempted
+    val placesClient = client ?: return@withContext Outcome.NotAttempted
+    try {
+      Tasks.await(placesClient.fetchPlace(FetchPlaceRequest.newInstance(placeId, PLACE_DETAIL_FIELDS)), FETCH_TIMEOUT_SECONDS, TimeUnit.SECONDS).place.toOutcome()
+    } catch (e: Exception) {
+      logger.w("fetchPlace by id failed", e)
+      if ((e.cause as? ApiException)?.statusCode in GONE_STATUS_CODES) Outcome.NoMatch else Outcome.NotAttempted
+    }
+  }
+
+  private fun Place.toOutcome(): Outcome {
+    val googlePlaceId = id?.takeIf { it.isNotBlank() } ?: return Outcome.NoMatch
+    return Outcome.Found(
+      name = displayName?.takeIf { it.isNotBlank() },
+      address = formattedAddress?.takeIf { it.isNotBlank() },
+      category = toPlaceCategory(),
+      googlePlaceId = googlePlaceId,
+      latitude = location?.latitude,
+      longitude = location?.longitude,
+    )
   }
 
   /**
@@ -132,6 +158,9 @@ class PlacesNameResolver @Inject constructor(
 
   companion object {
     private const val SEARCH_RADIUS_METERS = 50.0
+
+    /** その ID の施設が無い（閉店・ID が変わった・壊れた ID）。引き直しても変わらない。 */
+    private val GONE_STATUS_CODES = setOf(PlacesStatusCodes.NOT_FOUND, PlacesStatusCodes.INVALID_REQUEST)
 
     // 候補検索は取り違えを避けるため少し広めに取り、複数件から選ばせる。
     private const val CANDIDATE_RADIUS_METERS = 80.0

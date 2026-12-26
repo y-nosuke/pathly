@@ -6,6 +6,7 @@ import androidx.room.Query
 import androidx.room.Transaction
 import androidx.room.Update
 import androidx.room.Upsert
+import com.pathly.data.local.entity.GoogleMapPoiEntity
 import com.pathly.data.local.entity.GooglePlaceEntity
 import com.pathly.data.local.entity.GooglePlaceWithCategory
 import com.pathly.data.local.entity.PlaceEntity
@@ -33,6 +34,9 @@ interface PlaceAggregateDao {
   @Transaction
   @Query("SELECT * FROM google_places WHERE placeId IN (:placeIds)")
   suspend fun googlePlaces(placeIds: List<Uuid>): List<GooglePlaceWithCategory>
+
+  @Query("SELECT * FROM google_map_pois WHERE placeId IN (:placeIds) ORDER BY mapPoiId")
+  suspend fun mapPois(placeIds: List<Uuid>): List<GoogleMapPoiEntity>
 
   @Query("SELECT * FROM place_resolutions WHERE placeId IN (:placeIds)")
   suspend fun resolutions(placeIds: List<Uuid>): List<PlaceResolutionEntity>
@@ -66,6 +70,13 @@ interface PlaceAggregateDao {
 
   @Query("DELETE FROM google_places WHERE placeId = :placeId")
   suspend fun deleteGooglePlace(placeId: Uuid)
+
+  /** 地図のアイコンの ID を足す。ほかの場所が持っていれば主キーの違反で失敗する（黙って付け替えない）。 */
+  @Insert
+  suspend fun insertMapPois(rows: List<GoogleMapPoiEntity>)
+
+  @Query("DELETE FROM google_map_pois WHERE placeId = :placeId")
+  suspend fun deleteMapPois(placeId: Uuid)
 
   @Upsert
   suspend fun upsertResolution(resolution: PlaceResolutionEntity)
@@ -118,7 +129,7 @@ interface PlaceAggregateDao {
    * 「今ここを立ち寄り」のシートで寄せ先の候補を見せるのに使う（押したときに 1 度だけ引く）。
    */
   @Query(
-    "SELECT p.id AS id, p.latitude AS latitude, p.longitude AS longitude, COALESCE(p.name, g.name, g.address) AS name, " +
+    "SELECT p.id AS id, p.latitude AS latitude, p.longitude AS longitude, COALESCE(p.name, $GOOGLE_NAME, g.address) AS name, " +
       "g.googlePlaceId AS googlePlaceId " +
       "FROM places p LEFT JOIN google_places g ON g.placeId = p.id " +
       "WHERE p.latitude BETWEEN :minLatitude AND :maxLatitude " +
@@ -127,17 +138,21 @@ interface PlaceAggregateDao {
   )
   suspend fun namedAnchorsInBounds(minLatitude: Double, maxLatitude: Double, minLongitude: Double, maxLongitude: Double): List<NamedPlaceAnchorRow>
 
-  /** [googlePlaceId] の施設を紐付けている場所を、[namedAnchorsInBounds] と同じ形で。無ければ null。 */
+  /** [placeId] の場所を、[namedAnchorsInBounds] と同じ形で。無ければ null。 */
   @Query(
-    "SELECT p.id AS id, p.latitude AS latitude, p.longitude AS longitude, COALESCE(p.name, g.name, g.address) AS name, " +
+    "SELECT p.id AS id, p.latitude AS latitude, p.longitude AS longitude, COALESCE(p.name, $GOOGLE_NAME, g.address) AS name, " +
       "g.googlePlaceId AS googlePlaceId " +
-      "FROM places p JOIN google_places g ON g.placeId = p.id WHERE g.googlePlaceId = :googlePlaceId LIMIT 1",
+      "FROM places p LEFT JOIN google_places g ON g.placeId = p.id WHERE p.id = :placeId",
   )
-  suspend fun namedAnchorHolding(googlePlaceId: String): NamedPlaceAnchorRow?
+  suspend fun namedAnchor(placeId: Uuid): NamedPlaceAnchorRow?
 
   /** [googlePlaceId] の施設を紐付けている場所の id。無ければ null。 */
   @Query("SELECT placeId FROM google_places WHERE googlePlaceId = :googlePlaceId LIMIT 1")
   suspend fun placeIdHolding(googlePlaceId: String): Uuid?
+
+  /** 地図のアイコン [mapPoiId] が指す場所の id。無ければ null。 */
+  @Query("SELECT placeId FROM google_map_pois WHERE mapPoiId = :mapPoiId")
+  suspend fun placeIdHoldingMapPoi(mapPoiId: String): Uuid?
 
   // ---- 行きたいの見直しが読む事実 ----
 

@@ -1,8 +1,10 @@
 package com.pathly.domain.place
 
+import com.pathly.domain.place.ResolvePlaceName
 import com.pathly.domain.policy.Policy
 import com.pathly.domain.shared.Coordinate
 import com.pathly.domain.shared.DomainEvent
+import com.pathly.domain.shared.FakeOutbox
 import com.pathly.domain.shared.PlaceId
 import com.pathly.domain.shared.PlaceName
 import com.pathly.domain.shared.UnitOfWorkScope
@@ -28,6 +30,7 @@ class PlaceAllocationTest {
   private val clock = Clock.fixed(Instant.parse("2026-05-01T00:00:00Z"), ZoneOffset.UTC)
   private val places = FakePlaceRepository()
   private val created = mutableListOf<PlaceCreated>()
+  private val outbox = FakeOutbox()
   private val unitOfWork = testUnitOfWork(
     object : Policy {
       override fun handles(event: DomainEvent) = event is PlaceCreated
@@ -36,6 +39,7 @@ class PlaceAllocationTest {
         created += event as PlaceCreated
       }
     },
+    outbox = outbox,
   )
   private val allocation = testPlaceAllocation(places, clock)
 
@@ -49,10 +53,13 @@ class PlaceAllocationTest {
   private suspend fun user(
     anchor: Coordinate = here,
     facility: FacilityLink? = null,
+    mapPoi: MapPoi? = null,
     name: String? = null,
     newPlace: Boolean = false,
     markResolved: Boolean = true,
-  ) = unitOfWork.run { allocation.forUser(this, anchor, facility, PlaceName.of(name), newPlace, markResolved) }
+  ) = unitOfWork.run { allocation.forUser(this, anchor, facility.toLink(mapPoi), PlaceName.of(name), newPlace, markResolved) }
+
+  private fun FacilityLink?.toLink(mapPoi: MapPoi?) = if (this == null && mapPoi == null) null else FacilityToLink(this, mapPoi)
 
   // ---- 座標で寄せる ----
 
@@ -232,6 +239,18 @@ class PlaceAllocationTest {
   }
 
   @Test
+  fun candidate_goesToThePlaceWhoseNameItShowed_notToAnOlderUnnamedNeighbour() = runTest {
+    places.put(testPlace(id = uuid(7), anchor = here))
+    places.put(testPlace(id = uuid(8), anchor = north(10.0), mapPois = listOf(icon)))
+
+    val allocated = unitOfWork.run { allocation.forCandidate(this, here, facility = null, namedAfter = PlaceId(uuid(8))) }
+    val gone = unitOfWork.run { allocation.forCandidate(this, here, facility = null, namedAfter = PlaceId(uuid(99))) }
+
+    assertEquals(PlaceId(uuid(8)), allocated.placeId)
+    assertEquals("名前を借りた場所が消えていたら座標で寄せる", PlaceId(uuid(7)), gone.placeId)
+  }
+
+  @Test
   fun candidate_withoutFacility_reusesNearbyPlace_withoutMarkingResolved() = runTest {
     places.put(testPlace(id = uuid(7), anchor = here, source = PlaceSource.DETECTED))
 
@@ -263,5 +282,70 @@ class PlaceAllocationTest {
     assertTrue(unitOfWork.undo(undoable.undoToken))
 
     assertTrue("作った場所は取り消しで消える", places.all.isEmpty())
+  }
+
+  // ---- 地図のアイコンの ID（→ adr/0083） ----
+
+  private val icon = MapPoi("poi-1", "神社")
+  private val shrine = FacilityLink("gp-shrine", "神社", "住所")
+
+  @Test
+  fun mapPoi_confirmed_keepsBothIdsApart_andNextTimeFindsThePlaceByEither() = runTest {
+    val first = user(facility = shrine, mapPoi = icon)
+
+    val place = checkNotNull(places[first.placeId.value])
+    assertEquals("確かめた施設は API の ID", shrine, place.facility)
+    assertEquals("アイコンの ID は別に持つ", listOf(icon), place.mapPois)
+    assertTrue("確かめ終わっているので仕事は積まない", outbox.pending.isEmpty())
+
+    // 遠くの座標で選んでも、アイコンの ID・API の ID のどちらでも同じ場所。
+    assertEquals(first.placeId, user(anchor = north(500.0), mapPoi = icon).placeId)
+    assertEquals(first.placeId, user(anchor = north(500.0), facility = shrine).placeId)
+    assertEquals(1, places.all.size)
+  }
+
+  @Test
+  fun mapPoi_notConfirmed_waitsForFacility_andAsksToResolveLater() = runTest {
+    val allocated = user(mapPoi = icon, name = "いつもの")
+
+    val place = checkNotNull(places[allocated.placeId.value])
+    assertNull("確かめるまで施設は付けない", place.facility)
+    assertEquals(listOf(icon), place.mapPois)
+    assertNull("自分で名前を付けても、確かめる仕事は残す", place.resolution)
+    assertEquals(setOf(ResolvePlaceName(allocated.placeId)), outbox.pending)
+  }
+
+  @Test
+  fun mapPoi_ofRegisteredFacility_isRememberedByThatPlace() = runTest {
+    places.put(testPlace(id = uuid(7), facility = shrine, anchor = north(500.0)))
+
+    val allocated = user(facility = shrine, mapPoi = icon)
+
+    assertEquals(PlaceId(uuid(7)), allocated.placeId)
+    assertEquals(listOf(icon), places[uuid(7)]?.mapPois)
+  }
+
+  @Test
+  fun sameIdOnEitherSide_isTheSamePlace() = runTest {
+    // アイコンの ID が API の ID と同じ施設・どちらか分からないまま移した行（v33）。
+    places.put(testPlace(id = uuid(7), facility = FacilityLink("same-1", "神社"), anchor = north(500.0)))
+    places.put(testPlace(id = uuid(8), mapPois = listOf(MapPoi("same-2", "カフェ")), anchor = north(500.0)))
+
+    assertEquals(PlaceId(uuid(7)), user(mapPoi = MapPoi("same-1", "神社")).placeId)
+    assertEquals(PlaceId(uuid(8)), user(facility = FacilityLink("same-2", "カフェ")).placeId)
+    assertEquals("same-2", places[uuid(8)]?.facility?.googlePlaceId)
+  }
+
+  @Test
+  fun mapPoi_heldByAPlace_doesNotStealFacilityOfAnother() = runTest {
+    // アイコンの ID を持つ場所と、API の ID を持つ場所が別々にある（通信できないときに登録して、まだまとめていない）。
+    places.put(testPlace(id = uuid(7), mapPois = listOf(icon)))
+    places.put(testPlace(id = uuid(8), facility = shrine, anchor = north(500.0)))
+
+    val allocated = user(facility = shrine, mapPoi = icon)
+
+    assertEquals(PlaceId(uuid(7)), allocated.placeId)
+    assertNull(places[uuid(7)]?.facility)
+    assertEquals(shrine, places[uuid(8)]?.facility)
   }
 }

@@ -2,13 +2,16 @@ package com.pathly.presentation.places
 
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import com.google.android.gms.maps.model.LatLng
 import com.google.maps.android.compose.GoogleMapComposable
 import com.google.maps.android.compose.MarkerState
 import com.pathly.R
+import com.pathly.domain.place.PickedFacility
 import com.pathly.domain.place.PlaceSearchResult
+import com.pathly.domain.place.toPickedFacility
 import com.pathly.domain.query.RegisteredPlace
 import com.pathly.domain.query.SameFacilityPlace
 import com.pathly.presentation.common.MapInfoWindowState
@@ -34,13 +37,16 @@ internal data class SearchPickState(val checked: Boolean, val place: RegisteredP
 internal fun rememberSearchPick(
   result: PlaceSearchResult?,
   places: List<RegisteredPlace>,
-  onFindRegistered: suspend (googlePlaceId: String) -> SameFacilityPlace?,
+  onFindRegistered: suspend (PickedFacility) -> SameFacilityPlace?,
 ): SearchPickState {
-  val googlePlaceId = result?.googlePlaceId
-  val holder by produceState<Pair<Boolean, Uuid?>>((googlePlaceId == null) to null, googlePlaceId) {
-    if (googlePlaceId != null) {
-      // 引けなかったら未登録の扱い（場所のシートも登録のシートを出す）。
-      value = true to runCatching { onFindRegistered(googlePlaceId) }.getOrNull()?.placeId
+  val facility = result?.toPickedFacility()
+  // produceState は対象が替わっても前の値が残るので、施設ごとに作り直す（前の施設の答えで印を出さない）。
+  val holder by key(facility) {
+    produceState<Pair<Boolean, Uuid?>>((facility == null) to null) {
+      if (facility != null) {
+        // 引けなかったら未登録の扱い（場所のシートも登録のシートを出す）。
+        value = true to runCatching { onFindRegistered(facility) }.getOrNull()?.placeId
+      }
     }
   }
   val (checked, placeId) = holder

@@ -12,7 +12,11 @@ class PlacesPlaceNameLookup @Inject constructor(
   private val resolver: PlacesNameResolver,
 ) : PlaceNameLookup {
 
-  override suspend fun lookup(at: Coordinate): PlaceNameLookup.Result = when (val outcome = resolver.resolve(at.latitude, at.longitude)) {
+  override suspend fun lookup(at: Coordinate): PlaceNameLookup.Result = resolver.resolve(at.latitude, at.longitude).toResult()
+
+  override suspend fun lookupMapPoi(mapPoiId: String): PlaceNameLookup.Result = resolver.resolveById(mapPoiId).toResult()
+
+  private fun PlacesNameResolver.Outcome.toResult(): PlaceNameLookup.Result = when (val outcome = this) {
     is PlacesNameResolver.Outcome.Found -> PlaceNameLookup.Result.Found(
       FacilityLink(
         googlePlaceId = outcome.googlePlaceId,

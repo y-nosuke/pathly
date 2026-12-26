@@ -130,7 +130,7 @@ internal fun StopPlacePickerSheet(
             onSearchPredictions = onSearchPredictions,
             onFetchPrediction = onFetchPrediction,
             // 検索で選んだ施設は候補の先頭に足して選んだ状態にする（そのまま確定できる）。
-            onPicked = state::chooseFacility,
+            onPicked = { state.chooseFacility(it.toFacilityOption()) },
             heading = "地図に出ていない場所は名前で検索",
           )
         }
@@ -215,7 +215,7 @@ private fun StopPlacePickerFoldedBar(state: StopPlacePickerState, onRestore: () 
 /** 選んでいる場所の名前（畳んだときの帯）。何も選んでいなければ新しい場所（確定するとそうなる → [StopPlacePickerState.toStopPlaceChoice]）。 */
 private fun StopPlacePickerState.choiceLabel(): String = when (val c = choice) {
   is PlaceChoice.Existing -> c.place.name ?: "名前の無い場所"
-  is PlaceChoice.Facility -> c.result.name ?: "（名称不明）"
+  is PlaceChoice.Facility -> c.option.facility.name ?: "（名称不明）"
   PlaceChoice.New, null -> newPlaceName.trim().ifEmpty { "新しい場所" } + if (newPlaceAt != null) "（地図で指した地点）" else ""
 }
 
@@ -280,8 +280,8 @@ private fun StopPlaceChoices(state: StopPlacePickerState, onSearchArea: () -> Un
         }
         facilities.forEach { poi ->
           ChoiceRow(
-            selected = (choice as? PlaceChoice.Facility)?.result?.googlePlaceId == poi.googlePlaceId,
-            title = poi.name ?: "（名称不明）",
+            selected = (choice as? PlaceChoice.Facility)?.option?.facility == poi.facility,
+            title = poi.facility.name ?: "（名称不明）",
             subtitle = poi.category?.label,
             onClick = { state.chooseFacility(poi) },
           )

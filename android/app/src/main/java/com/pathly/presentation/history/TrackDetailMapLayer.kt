@@ -15,6 +15,7 @@ import com.google.android.gms.maps.model.LatLng
 import com.google.maps.android.compose.CameraPositionState
 import com.google.maps.android.compose.rememberCameraPositionState
 import com.pathly.R
+import com.pathly.domain.place.PickedFacility
 import com.pathly.domain.query.StopView
 import com.pathly.domain.query.TrackView
 import com.pathly.domain.shared.GpsPoint
@@ -141,7 +142,7 @@ internal fun TrackDetailMapLayer(
     showMyLocation = showMyLocation,
     onPoiClick = { poi ->
       if (manualMode) {
-        state.pickManual(ManualStopTarget(poi.latLng.latitude, poi.latLng.longitude, ManualStopOrigin.Poi(poi.displayName, poi.placeId)))
+        state.pickManual(ManualStopTarget(poi.latLng.latitude, poi.latLng.longitude, ManualStopOrigin.Poi(PickedFacility.OnMap(poi.placeId, poi.displayName))))
       } else {
         state.placeSheetTarget = PlaceSheetTarget.NewPoi(poi)
         state.focusOn(poi.latLng)

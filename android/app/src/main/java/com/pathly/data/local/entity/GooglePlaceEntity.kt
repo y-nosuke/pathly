@@ -10,7 +10,8 @@ import kotlin.uuid.Uuid
  * Google Places が返した場所データ（place 単位）。ユーザー入力（places）とは分けて持つ。
  * 詳細は docs/designs/place-info-enrichment.md / adr/0001 を参照。
  *
- * **行がある＝Google で該当 POI が見つかった**（[googlePlaceId] は非 null）。
+ * **行がある＝Places API で確かめた施設**（[googlePlaceId] は非 null で、API が返した ID だけ。地図のアイコンの ID は入れない
+ * → [GoogleMapPoiEntity]・adr/0083）。
  * 「叩いたが該当なし」は place_resolutions に行だけ残し、ここには作らない。
  * name/address/categoryId は POI に無ければ null。
  */

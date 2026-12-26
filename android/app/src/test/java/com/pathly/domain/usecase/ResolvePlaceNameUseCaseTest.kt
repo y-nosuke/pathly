@@ -5,6 +5,7 @@ import com.pathly.domain.place.FacilityLink
 import com.pathly.domain.place.FacilityResolution
 import com.pathly.domain.place.FakePlaceAllocationQueries
 import com.pathly.domain.place.FakePlaceRepository
+import com.pathly.domain.place.MapPoi
 import com.pathly.domain.place.ResolvePlaceName
 import com.pathly.domain.place.testPlace
 import com.pathly.domain.plan.FakePlanDraftRepository
@@ -66,6 +67,11 @@ class ResolvePlaceNameUseCaseTest {
       during()
       return result
     }
+
+    /** アイコンの ID で引いたときの答え（無い ID は見つからない）。 */
+    val byMapPoi = mutableMapOf<String, PlaceNameLookup.Result>()
+
+    override suspend fun lookupMapPoi(mapPoiId: String): PlaceNameLookup.Result = byMapPoi[mapPoiId] ?: PlaceNameLookup.Result.NoMatch
   }
 
   private class FakeNameQueries : PlaceNameQueries {
@@ -89,6 +95,59 @@ class ResolvePlaceNameUseCaseTest {
     assertEquals(shrine, places[uuid(1)]?.facility)
     assertEquals(FacilityResolution(now), places[uuid(1)]?.resolution)
     assertTrue(outbox.pending.isEmpty())
+  }
+
+  /** 通信できないときに地図のアイコンから登録した場所（→ adr/0083）。 */
+  private suspend fun pendingMapPoi(id: Uuid) {
+    places.put(testPlace(id, mapPois = listOf(MapPoi("poi-1", "神社"))))
+    outbox.add(listOf(ResolvePlaceName(PlaceId(id))))
+  }
+
+  @Test
+  fun mapPoi_isLookedUpByItsId_notByTheNearestFacility() = runTest {
+    pendingMapPoi(uuid(1))
+    lookup.result = PlaceNameLookup.Result.Found(FacilityLink("gp-next", "隣の店"))
+    lookup.byMapPoi["poi-1"] = PlaceNameLookup.Result.Found(shrine)
+
+    assertEquals(ResolvePlaceNameUseCase.Outcome.DONE, useCase.resolveDeferred(PlaceId(uuid(1))))
+
+    assertEquals(shrine, places[uuid(1)]?.facility)
+    assertEquals("アイコンの ID は残す（次に押したとき分かる）", listOf("poi-1"), places[uuid(1)]?.mapPois?.map { it.id })
+    assertEquals("座標では引かない", 0, lookup.calls)
+  }
+
+  @Test
+  fun mapPoi_goneFromGoogle_isResolvedWithoutTheNearestFacility() = runTest {
+    pendingMapPoi(uuid(1))
+    lookup.result = PlaceNameLookup.Result.Found(FacilityLink("gp-next", "隣の店"))
+
+    assertEquals(ResolvePlaceNameUseCase.Outcome.DONE, useCase.resolveDeferred(PlaceId(uuid(1))))
+
+    assertNull(places[uuid(1)]?.facility)
+    assertEquals(FacilityResolution(now), places[uuid(1)]?.resolution)
+    assertTrue(outbox.pending.isEmpty())
+  }
+
+  @Test
+  fun mapPoi_offline_keepsTheEvent() = runTest {
+    pendingMapPoi(uuid(1))
+    lookup.byMapPoi["poi-1"] = PlaceNameLookup.Result.NotAttempted
+
+    assertEquals(ResolvePlaceNameUseCase.Outcome.NOT_ATTEMPTED, useCase.resolveDeferred(PlaceId(uuid(1))))
+    assertEquals(setOf(ResolvePlaceName(PlaceId(uuid(1)))), outbox.pending)
+  }
+
+  @Test
+  fun mapPoi_thatWasTheApiId_isNotKeptTwice() = runTest {
+    // v33 への移行で、API の ID だった行もアイコンの ID として移ってくる。確かめて同じ ID だったら外す。
+    places.put(testPlace(uuid(1), mapPois = listOf(MapPoi("gp-shrine", "神社"))))
+    outbox.add(listOf(ResolvePlaceName(PlaceId(uuid(1)))))
+    lookup.byMapPoi["gp-shrine"] = PlaceNameLookup.Result.Found(shrine)
+
+    useCase.resolveDeferred(PlaceId(uuid(1)))
+
+    assertEquals(shrine, places[uuid(1)]?.facility)
+    assertEquals(emptyList<MapPoi>(), places[uuid(1)]?.mapPois)
   }
 
   @Test

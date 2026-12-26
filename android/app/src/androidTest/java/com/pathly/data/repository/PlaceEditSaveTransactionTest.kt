@@ -67,6 +67,7 @@ class PlaceEditSaveTransactionTest {
     kit.mergePlaces,
     kit.deletePlace,
     kit.clock,
+    kit.facilities,
   )
 
   @Test

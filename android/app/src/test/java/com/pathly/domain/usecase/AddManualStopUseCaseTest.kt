@@ -2,8 +2,11 @@ package com.pathly.domain.usecase
 
 import com.pathly.domain.place.AllocatedPlace
 import com.pathly.domain.place.FacilityLink
+import com.pathly.domain.place.FacilityToLink
 import com.pathly.domain.place.FakePlaceRepository
+import com.pathly.domain.place.PickedFacility
 import com.pathly.domain.place.PlaceAllocation
+import com.pathly.domain.place.testFacilityResolver
 import com.pathly.domain.place.testPlace
 import com.pathly.domain.query.PlaceQueries
 import com.pathly.domain.query.RegisteredPlace
@@ -53,6 +56,7 @@ class AddManualStopUseCaseTest {
     places,
     allocation,
     Clock.fixed(Instant.parse("2026-05-01T00:00:00Z"), ZoneOffset.UTC),
+    testFacilityResolver(places),
   )
 
   private val arrival = Date(1_000L)
@@ -72,13 +76,13 @@ class AddManualStopUseCaseTest {
       arrivalTime = arrival,
       departureTime = departure,
       name = "カフェ",
-      googlePlaceId = "gp-1",
+      facility = PickedFacility.Confirmed("gp-1", null),
       isShownOnMap = { false },
     )
 
     assertEquals(AddManualStopUseCase.AddResult.Added(tracks.createdStop()), result)
     coVerify(exactly = 0) { placeQueries.loadNearbyPlaces(any(), any()) }
-    coVerify { allocation.forUser(any(), Coordinate(35.0, 139.0), FacilityLink("gp-1", null), PlaceName.of("カフェ"), false, markResolved = true) }
+    coVerify { allocation.forUser(any(), Coordinate(35.0, 139.0), FacilityToLink(FacilityLink("gp-1", null)), PlaceName.of("カフェ"), false, markResolved = true) }
   }
 
   @Test
@@ -93,7 +97,7 @@ class AddManualStopUseCaseTest {
       arrivalTime = arrival,
       departureTime = departure,
       name = null,
-      googlePlaceId = null,
+      facility = null,
       isShownOnMap = { true },
     )
 
@@ -113,7 +117,7 @@ class AddManualStopUseCaseTest {
       arrivalTime = arrival,
       departureTime = departure,
       name = null,
-      googlePlaceId = null,
+      facility = null,
       isShownOnMap = { true },
       pointedOnMap = true,
     )
@@ -134,7 +138,7 @@ class AddManualStopUseCaseTest {
       arrivalTime = arrival,
       departureTime = departure,
       name = null,
-      googlePlaceId = null,
+      facility = null,
       isShownOnMap = { true },
       pointedOnMap = false,
     )
@@ -151,12 +155,12 @@ class AddManualStopUseCaseTest {
       arrivalTime = arrival,
       departureTime = departure,
       name = "カフェ",
-      googlePlaceId = "gp-1",
+      facility = PickedFacility.Confirmed("gp-1", null),
       isShownOnMap = { true },
       pointedOnMap = true,
     )
 
-    coVerify { allocation.forUser(any(), Coordinate(35.0, 139.0), FacilityLink("gp-1", null), PlaceName.of("カフェ"), false, markResolved = true) }
+    coVerify { allocation.forUser(any(), Coordinate(35.0, 139.0), FacilityToLink(FacilityLink("gp-1", null)), PlaceName.of("カフェ"), false, markResolved = true) }
   }
 
   @Test
@@ -173,7 +177,7 @@ class AddManualStopUseCaseTest {
       arrivalTime = arrival,
       departureTime = departure,
       name = null,
-      googlePlaceId = null,
+      facility = null,
       isShownOnMap = { it.isWishlisted },
     )
 
@@ -192,7 +196,7 @@ class AddManualStopUseCaseTest {
       arrivalTime = arrival,
       departureTime = departure,
       name = null,
-      googlePlaceId = null,
+      facility = null,
       isShownOnMap = { false },
     )
 
@@ -213,7 +217,7 @@ class AddManualStopUseCaseTest {
       arrivalTime = arrival,
       departureTime = departure,
       name = "名無し",
-      googlePlaceId = null,
+      facility = null,
       isShownOnMap = { false },
     )
 

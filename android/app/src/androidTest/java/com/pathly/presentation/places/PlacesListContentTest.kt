@@ -604,6 +604,9 @@ class PlacesListContentTest {
         regionResult
       },
       // CI のエミュレータでは GMS の地図が落ちることがあるので、地図は描かない（ほかの画面のテストと同じ）。
+      placeEdit = null,
+      onOpenTrack = {},
+      onOpenPlan = { _, _ -> },
       mapContent = {},
       // 地図を描かないので、境界を描ける端末として扱う（チップの出方を見る）。
       boundaryAvailableInitially = true,

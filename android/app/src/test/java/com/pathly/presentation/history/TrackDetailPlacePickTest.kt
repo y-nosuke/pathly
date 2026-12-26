@@ -1,5 +1,6 @@
 package com.pathly.presentation.history
 
+import com.pathly.domain.place.PickedFacility
 import com.pathly.domain.query.PlaceView
 import com.pathly.domain.query.StopView
 import com.pathly.domain.usecase.StopPlaceChoice
@@ -49,10 +50,10 @@ class TrackDetailPlacePickTest {
     val picker = checkNotNull(state.placePicker)
 
     // 地図の施設をタップ → シートでその施設を選ぶ（立ち寄りを足すシートに替わらない）。
-    state.pickManual(ManualStopTarget(35.001, 139.0, ManualStopOrigin.Poi("本屋", "g-book")))
+    state.pickManual(ManualStopTarget(35.001, 139.0, ManualStopOrigin.Poi(PickedFacility.OnMap("g-book", "本屋"))))
 
     assertEquals(ManualStopOrigin.ReassignStop::class, state.manualPick?.origin?.let { it::class })
-    assertEquals(StopPlaceChoice.Facility("g-book", "本屋", 35.001, 139.0), picker.toStopPlaceChoice())
+    assertEquals(StopPlaceChoice.Facility(PickedFacility.OnMap("g-book", "本屋"), 35.001, 139.0), picker.toStopPlaceChoice())
   }
 
   @Test

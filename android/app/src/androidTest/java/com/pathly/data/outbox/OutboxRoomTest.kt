@@ -5,6 +5,7 @@ import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.pathly.data.local.PathlyDatabase
+import com.pathly.data.local.entity.GoogleMapPoiEntity
 import com.pathly.data.local.entity.GpsTrackEntity
 import com.pathly.data.local.entity.OutboxEventEntity.Companion.TYPE_RESOLVE_PLACE_NAME
 import com.pathly.data.local.entity.OutboxEventEntity.Companion.TYPE_RESOLVE_PLACE_REGION
@@ -64,6 +65,21 @@ class OutboxRoomTest {
 
     assertEquals(listOf(TYPE_RESOLVE_PLACE_NAME to placeId, TYPE_RESOLVE_PLACE_REGION to placeId), queued())
     assertEquals(2, kit.outboxScheduled)
+  }
+
+  @Test
+  fun reconcile_queuesUnconfirmedMapIcon_evenWithoutAnyStop() = runTest {
+    // 登録しただけの場所でも、地図のアイコンで選んだ施設なら確かめる（v33 への移行で移した行もここで積まれる → adr/0083）。
+    kit.outbox.reconcile()
+    val registered = PlaceEntity(latitude = 36.0, longitude = 140.0).also { database.placeAggregateDao().insertPlace(it) }.id
+    val untouched = PlaceEntity(latitude = 37.0, longitude = 140.0).also { database.placeAggregateDao().insertPlace(it) }.id
+    database.placeAggregateDao().insertMapPois(listOf(GoogleMapPoiEntity("poi-1", registered, "神社")))
+
+    kit.outbox.reconcile()
+
+    val names = queued().filter { it.first == TYPE_RESOLVE_PLACE_NAME }.map { it.second }
+    assertEquals(setOf(placeId, registered), names.toSet())
+    assertFalse("アイコンの ID が無く立ち寄りも無い場所は、これまでどおり引かない", untouched in names)
   }
 
   @Test

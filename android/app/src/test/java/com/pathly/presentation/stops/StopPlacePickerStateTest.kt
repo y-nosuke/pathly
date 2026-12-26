@@ -1,5 +1,6 @@
 package com.pathly.presentation.stops
 
+import com.pathly.domain.place.PickedFacility
 import com.pathly.domain.place.PlaceSearchResult
 import com.pathly.domain.query.NearbyPlace
 import com.pathly.domain.query.RegisteredPlace
@@ -24,6 +25,7 @@ class StopPlacePickerStateTest {
   private val luup = place(uuid(2), "LUUP", googlePlaceId = "g-luup")
   private val cafe = PlaceSearchResult("g-cafe", "カフェ", null, null, 35.0002, 139.0)
   private val luupFacility = PlaceSearchResult("g-luup", "LUUP", null, null, 35.0001, 139.0)
+  private val cafeIcon = PickedFacility.OnMap("poi-cafe", "カフェ")
 
   private fun place(id: kotlin.uuid.Uuid, name: String, googlePlaceId: String? = null, lat: Double = 35.0001) = NearbyPlace(id, name, lat, 139.0, distanceMeters = 11.0, googlePlaceId = googlePlaceId)
 
@@ -56,7 +58,7 @@ class StopPlacePickerStateTest {
     }
 
     // 同じ施設は「登録済み」の行だけにし、「近くの施設」には出さない。
-    assertEquals(listOf(cafe), state.facilities)
+    assertEquals(listOf(cafe.toFacilityOption()), state.facilities)
   }
 
   @Test
@@ -66,26 +68,29 @@ class StopPlacePickerStateTest {
       onFacilitiesLoaded(emptyList())
     }
 
-    state.pickOnMap(ManualStopTarget(35.0002, 139.0, ManualStopOrigin.Poi("カフェ", "g-cafe")))
-    assertEquals(StopPlaceChoice.Facility("g-cafe", "カフェ", 35.0002, 139.0), state.toStopPlaceChoice())
-    assertEquals("g-cafe", state.facilityLookup)
+    state.pickOnMap(ManualStopTarget(35.0002, 139.0, ManualStopOrigin.Poi(cafeIcon)))
+    assertEquals(StopPlaceChoice.Facility(cafeIcon, 35.0002, 139.0), state.toStopPlaceChoice())
+    assertEquals(cafeIcon, state.facilityLookup)
 
-    // 一覧の登録済みの場所に付いている施設は、その場所を選ぶ。
-    state.pickOnMap(ManualStopTarget(35.0001, 139.0, ManualStopOrigin.Poi("LUUP", "g-luup")))
+    // 一覧の登録済みの場所に付いている施設は、確かめた答えが来たらその場所を選ぶ。施設の行は残さない（同じ場所が 2 行に並ばない）。
+    val icon = PickedFacility.OnMap("poi-luup", "LUUP")
+    state.pickOnMap(ManualStopTarget(35.0001, 139.0, ManualStopOrigin.Poi(icon)))
+    state.onFacilityHolder(icon, luup)
+    assertTrue(state.facilities.orEmpty().none { it.facility == icon })
     assertEquals(StopPlaceChoice.Existing(uuid(2)), state.toStopPlaceChoice())
   }
 
   @Test
   fun facilityHeldByAnUnlistedPlace_switchesToThatPlaceWhenTheLookupAnswers() {
     val state = opened().apply { onNearbyPlacesLoaded(emptyList()) }
-    state.chooseFacility(cafe)
+    state.chooseFacility(cafe.toFacilityOption())
 
     val holder = place(uuid(3), "駅前のカフェ", googlePlaceId = "g-cafe", lat = 35.0002)
-    state.onFacilityHolder("g-cafe", holder)
+    state.onFacilityHolder(cafe.toFacilityOption().facility, holder)
 
     assertNull(state.facilityLookup)
     assertEquals(StopPlaceChoice.Existing(uuid(3)), state.toStopPlaceChoice())
-    assertTrue(state.facilities.orEmpty().none { it.googlePlaceId == "g-cafe" })
+    assertTrue(state.facilities.orEmpty().none { it.facility.lookupId == "g-cafe" })
   }
 
   @Test
@@ -148,7 +153,7 @@ class StopPlacePickerStateTest {
 
     assertNull(state.areaRequest)
     assertEquals(listOf(uuid(1), uuid(6)), state.places.map { it.placeId })
-    assertEquals(listOf(farFacility), state.facilities)
+    assertEquals(listOf(farFacility.toFacilityOption()), state.facilities)
     // 選んでいたもの（いまの場所）はそのまま。
     assertEquals(StopPlaceChoice.Existing(uuid(1)), state.toStopPlaceChoice())
   }
@@ -166,7 +171,7 @@ class StopPlacePickerStateTest {
     state.onFacilitiesLoaded(listOf(cafe))
 
     assertEquals(listOf(uuid(1), uuid(6)), state.places.map { it.placeId })
-    assertEquals(listOf(farFacility), state.facilities)
+    assertEquals(listOf(farFacility.toFacilityOption()), state.facilities)
     assertTrue("確定できる", state.placesLoaded)
   }
 

@@ -136,7 +136,7 @@ abstract class PlanDao {
 
   /** 計画の行（日・順番どおり）。場所の行には名前とアンカーの座標を添える。 */
   @Query(
-    "SELECT i.*, p.name AS placeName, g.name AS googleName, g.address AS googleAddress, " +
+    "SELECT i.*, p.name AS placeName, $GOOGLE_NAME AS googleName, g.address AS googleAddress, " +
       "p.latitude AS placeLatitude, p.longitude AS placeLongitude " +
       "FROM plan_items i " +
       "LEFT JOIN places p ON p.id = i.placeId " +
@@ -147,7 +147,7 @@ abstract class PlanDao {
 
   /** [getItemsWithPlace] と同じ行を、変わるたびに流す（計画の詳細が、ほかの画面での変化に合わせるため）。 */
   @Query(
-    "SELECT i.*, p.name AS placeName, g.name AS googleName, g.address AS googleAddress, " +
+    "SELECT i.*, p.name AS placeName, $GOOGLE_NAME AS googleName, g.address AS googleAddress, " +
       "p.latitude AS placeLatitude, p.longitude AS placeLongitude " +
       "FROM plan_items i " +
       "LEFT JOIN places p ON p.id = i.placeId " +
@@ -169,7 +169,7 @@ abstract class PlanDao {
 
   /** 場所の名前とアンカーの座標（下書きの行を場所に結び付けるため）。 */
   @Query(
-    "SELECT p.id AS id, p.name AS placeName, g.name AS googleName, g.address AS googleAddress, " +
+    "SELECT p.id AS id, p.name AS placeName, $GOOGLE_NAME AS googleName, g.address AS googleAddress, " +
       "p.latitude AS latitude, p.longitude AS longitude " +
       "FROM places p LEFT JOIN google_places g ON g.placeId = p.id",
   )

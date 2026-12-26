@@ -6,7 +6,9 @@ import com.pathly.data.outbox.OutboxProcessor
 import com.pathly.data.outbox.RoomOutbox
 import com.pathly.domain.gateway.PlaceNameLookup
 import com.pathly.domain.gateway.PlaceRegionLookup
+import com.pathly.domain.gateway.PlaceSearch
 import com.pathly.domain.place.PlaceAllocation
+import com.pathly.domain.place.PlaceSearchResult
 import com.pathly.domain.plan.PlanStatus
 import com.pathly.domain.plan.PlanTrackSource
 import com.pathly.domain.policy.AddRecordedStopPolicy
@@ -33,6 +35,7 @@ import com.pathly.domain.shared.UndoToken
 import com.pathly.domain.shared.UnitOfWork
 import com.pathly.domain.usecase.DeletePlaceUseCase
 import com.pathly.domain.usecase.MergePlacesUseCase
+import com.pathly.domain.usecase.PickedFacilityResolver
 import com.pathly.domain.usecase.PlanCompletionUseCase
 import com.pathly.domain.usecase.PlanEditUseCase
 import com.pathly.domain.usecase.RecordingUseCase
@@ -40,6 +43,8 @@ import com.pathly.domain.usecase.ResolvePlaceNameUseCase
 import com.pathly.domain.usecase.ResolvePlaceRegionUseCase
 import com.pathly.domain.usecase.TrackEditUseCase
 import com.pathly.domain.usecase.TrackMaintenanceUseCase
+import io.mockk.coEvery
+import io.mockk.mockk
 import java.time.Clock
 import java.time.Instant
 import java.time.ZoneId
@@ -109,11 +114,16 @@ class PlaceAggregateTestKit(
     ),
     outbox,
   )
+
+  /** 施設の検索（Places）の偽物。渡した ID → 返る施設（アイコンの ID と API の ID が違う場面を作る）。無ければ通信できないときと同じ null。 */
+  val facilityDetails = mutableMapOf<String, PlaceSearchResult>()
+  private val placeSearch = mockk<PlaceSearch> { coEvery { fetch(any()) } answers { facilityDetails[firstArg()] } }
+  val facilities = PickedFacilityResolver(placeSearch, RoomPlaceAllocationQueries(database.placeAggregateDao()), unitOfWork, places)
   val planEdit = PlanEditUseCase(unitOfWork, plans, planDrafts, planLinks, planHistory, clock)
   val mergePlaces: MergePlacesUseCase = MergePlacesUseCase(unitOfWork, places, planLinks, clock)
   val deletePlace = DeletePlaceUseCase(unitOfWork, places, placeStops, this.recordingQueries)
   val recording = RecordingUseCase(unitOfWork, tracks, recordings, recordedPoints, planLinks, PlanCompletionUseCase(planQueries, planEdit), clock)
-  val trackEdit = TrackEditUseCase(unitOfWork, tracks, places, allocation, placeStops, clock)
+  val trackEdit = TrackEditUseCase(unitOfWork, tracks, places, allocation, placeStops, clock, facilities)
 
   // 画面の読み出し（クエリ）と、起動時の作り直し。
   val trackQueries = RoomTrackQueries(database.gpsTrackDao(), database.gpsPointDao(), database.smoothedPointDao(), database.stopDao())
@@ -185,6 +195,11 @@ class FakePlaceNameLookup : PlaceNameLookup {
     calls++
     return result
   }
+
+  /** アイコンの ID で引いたときの答え（無い ID は見つからない）。 */
+  val byMapPoi = mutableMapOf<String, PlaceNameLookup.Result>()
+
+  override suspend fun lookupMapPoi(mapPoiId: String): PlaceNameLookup.Result = byMapPoi[mapPoiId] ?: PlaceNameLookup.Result.NoMatch
 }
 
 /** テスト用の Geocoder（通信しない）。 */

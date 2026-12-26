@@ -16,6 +16,7 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.test.espresso.Espresso
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import com.pathly.domain.place.PickedFacility
 import com.pathly.domain.place.PlaceSearchResult
 import com.pathly.domain.query.PlaceListItem
 import com.pathly.domain.query.PlaceView
@@ -116,7 +117,7 @@ class PlaceSearchUnsavedTest {
 
   private fun setSearch(registered: Boolean) {
     val placeEdit = object : PlaceEditUi by PlaceEditUi.None {
-      override suspend fun registeredPlaceFor(googlePlaceId: String) = if (registered) SameFacilityPlace(uuid(1), "喫茶ひなた") else null
+      override suspend fun registeredPlaceFor(facility: PickedFacility) = if (registered) SameFacilityPlace(uuid(1), "喫茶ひなた") else null
       override fun observePlace(placeId: Uuid): Flow<PlaceListItem?> = flowOf(item(placeId))
     }
     composeTestRule.setContent {
@@ -127,7 +128,7 @@ class PlaceSearchUnsavedTest {
           onSelectPrediction = {},
           onBackToPredictions = { search = search.copy(result = null) },
           onCancel = {},
-          onRegister = { _, _, _, _, _, _, _, _, _ -> registers++ },
+          onRegister = { _, _, _, _, _, _, _, _ -> registers++ },
           placeEdit = placeEdit,
           onOpenTrack = {},
           onOpenPlan = { _, _ -> },

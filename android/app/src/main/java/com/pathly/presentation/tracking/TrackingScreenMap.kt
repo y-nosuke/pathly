@@ -6,6 +6,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import com.google.android.gms.maps.model.LatLng
+import com.pathly.domain.place.PickedFacility
 import com.pathly.domain.place.PlaceSearchResult
 import com.pathly.domain.query.RegisteredPlace
 import com.pathly.domain.settings.MapPlaceFilter
@@ -65,7 +66,7 @@ internal fun TrackingScreenMap(
     infoWindow = screen.infoWindow,
     // 施設は確定しているので、名前と placeId を持ったまま渡す（候補の選び直しは出さない）。通常は場所シート（POI登録）。
     onPoiClick = { poi ->
-      screen.onMapTap(isTracking, ManualStopTarget(poi.latLng.latitude, poi.latLng.longitude, ManualStopOrigin.Poi(poi.displayName, poi.placeId))) {
+      screen.onMapTap(isTracking, ManualStopTarget(poi.latLng.latitude, poi.latLng.longitude, ManualStopOrigin.Poi(PickedFacility.OnMap(poi.placeId, poi.displayName)))) {
         screen.placeSheetTarget = PlaceSheetTarget.NewPoi(poi)
       }
     },

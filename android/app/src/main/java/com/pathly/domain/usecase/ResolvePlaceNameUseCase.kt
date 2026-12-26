@@ -24,6 +24,8 @@ import kotlin.uuid.Uuid
  * **Places に問い合わせるのは Unit of Work の外**で、結果だけを Unit of Work で書く（ロックを持ったまま通信しない → adr/0067）。
  * 問い合わせている間に場所がまとめられた・消されたら、何も書かずに終える（正常）。
  *
+ * 地図のアイコンで選んだ施設をまだ確かめていない場所（[Place.awaitsFacility]）は、座標の最寄りではなくアイコンの ID で引く（→ adr/0083）。
+ *
  * - [resolveDeferred]: アウトボックスのワーカーから（後で処理するイベント [ResolvePlaceName]）。まだ引いていない場所だけ引く（1 つの場所に 1 回）。
  * - [resolveAgain]: 経路詳細の「場所を取得」から（ユーザーが待つので同期。引いたが見つからなかった場所も引き直す）。
  */
@@ -56,12 +58,12 @@ class ResolvePlaceNameUseCase @Inject constructor(
    */
   suspend fun resolveDeferred(placeId: PlaceId): Outcome {
     val request = ResolvePlaceName(placeId)
-    val anchor = unitOfWork.run {
+    val target = unitOfWork.run {
       val place = load(places, placeId)?.takeIf { it.resolution == null }
       if (place == null) completeDeferred(request)
-      place?.anchor
+      place?.let(::LookupTarget)
     } ?: return Outcome.DONE
-    return resolve(placeId, anchor, force = false, request)
+    return resolve(placeId, target, force = false, request)
   }
 
   /**
@@ -70,22 +72,22 @@ class ResolvePlaceNameUseCase @Inject constructor(
    * @return 同じ施設をほかの場所が持っていたので施設を付けなかった件数（画面がまとめるかを聞くのに使う → adr/0037）。
    */
   suspend fun resolveAgain(trackId: Uuid): Int {
-    val anchors = unitOfWork.run {
-      loadAll(places, targets.loadPlacesWithoutFacility(TrackId(trackId))).map { it.id to it.anchor }
+    val found = unitOfWork.run {
+      loadAll(places, targets.loadPlacesWithoutFacility(TrackId(trackId))).map { it.id to LookupTarget(it) }
     }
     var refused = 0
-    for ((placeId, anchor) in anchors) {
-      if (resolve(placeId, anchor, force = true, request = null) == Outcome.REFUSED) refused++
+    for ((placeId, target) in found) {
+      if (resolve(placeId, target, force = true, request = null) == Outcome.REFUSED) refused++
     }
     return refused
   }
 
   /**
-   * [anchor] で引き、[placeId] の場所に書く。[force] が false なら、書く時点で解決の記録がもうあれば何もしない（ほかで引いた）。
+   * [target] で引き、[placeId] の場所に書く。[force] が false なら、書く時点で解決の記録がもうあれば何もしない（ほかで引いた）。
    * [request] があれば、書くのと同じトランザクションで済んだことにする。
    */
-  private suspend fun resolve(placeId: PlaceId, anchor: Coordinate, force: Boolean, request: ResolvePlaceName?): Outcome {
-    val result = lookup.lookup(anchor)
+  private suspend fun resolve(placeId: PlaceId, target: LookupTarget, force: Boolean, request: ResolvePlaceName?): Outcome {
+    val result = lookUp(target)
     if (result == PlaceNameLookup.Result.NotAttempted) return Outcome.NOT_ATTEMPTED
     return unitOfWork.run {
       request?.let { completeDeferred(it) }
@@ -104,6 +106,26 @@ class ResolvePlaceNameUseCase @Inject constructor(
         PlaceNameLookup.Result.NotAttempted -> error("上で返している")
       }
     }
+  }
+
+  /** 何で引くか。アイコンで選んだ施設ならアイコンの ID、そうでなければアンカーの最寄り。 */
+  private class LookupTarget(place: Place) {
+    val anchor: Coordinate = place.anchor
+    val mapPoiIds: List<String> = if (place.facility == null) place.mapPois.map { it.id } else emptyList()
+  }
+
+  /** アイコンの ID は順に引き、見つかったものを使う。見つからなくても最寄りの施設にはしない（選んだ施設と違うものが付くため）。 */
+  private suspend fun lookUp(target: LookupTarget): PlaceNameLookup.Result {
+    if (target.mapPoiIds.isEmpty()) return lookup.lookup(target.anchor)
+    var result: PlaceNameLookup.Result = PlaceNameLookup.Result.NoMatch
+    for (id in target.mapPoiIds) {
+      when (val r = lookup.lookupMapPoi(id)) {
+        is PlaceNameLookup.Result.Found -> return r
+        PlaceNameLookup.Result.NotAttempted -> result = r
+        PlaceNameLookup.Result.NoMatch -> Unit
+      }
+    }
+    return result
   }
 
   private suspend fun link(scope: UnitOfWorkScope, place: Place, found: PlaceNameLookup.Result.Found, now: Instant): Outcome {

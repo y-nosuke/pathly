@@ -33,6 +33,7 @@ class Place(
   note: Note?,
   region: ResolvedRegion?,
   facility: FacilityLink?,
+  mapPois: List<MapPoi>,
   resolution: FacilityResolution?,
   wish: Wish?,
   visitedMarkedAt: Instant?,
@@ -59,8 +60,15 @@ class Place(
     private set
   var facility: FacilityLink? = facility
     private set
+
+  /** この場所を指す地図のアイコンの ID（id 順。→ adr/0083）。 */
+  var mapPois: List<MapPoi> = mapPois.sortedBy { it.id }
+    private set
   var resolution: FacilityResolution? = resolution
     private set
+
+  /** 地図のアイコンで選んだ施設を、まだ API で確かめていない（通信できないときに登録した など）。後で確かめる（→ adr/0083）。 */
+  val awaitsFacility: Boolean get() = facility == null && mapPois.isNotEmpty() && resolution == null
 
   /** いまの行きたい。null なら行きたいでない。 */
   var wish: Wish? = wish
@@ -321,6 +329,7 @@ class Place(
    */
   fun linkFacility(link: FacilityLink, now: Instant) {
     facility = link
+    dropMapPoiOfFacility()
     resolution = FacilityResolution(resolvedAt = now)
     record(PlaceLinked(id))
   }
@@ -330,6 +339,34 @@ class Place(
     if (facility?.name != null) return false
     linkFacility(link, now)
     return true
+  }
+
+  /**
+   * 施設を選び直した（場所の編集）。前の施設のアイコンの ID は捨てる（残すと、前の施設のアイコンでこの場所が開く。
+   * 選んだ施設のアイコンの ID は、次に押したときに覚え直す）。
+   */
+  fun chooseFacility(link: FacilityLink, now: Instant) {
+    if (facility?.googlePlaceId != link.googlePlaceId) mapPois = emptyList()
+    linkFacility(link, now)
+  }
+
+  /**
+   * 地図のアイコン [poi] がこの場所を指すと覚える（次からは問い合わせずに分かる）。ほかの場所が持っていないことは呼び出し側が確かめる。
+   *
+   * @return 足したら true（保存が要る）。
+   */
+  fun rememberMapPoi(poi: MapPoi): Boolean {
+    if (mapPois.any { it.id == poi.id }) return false
+    mapPois = (mapPois + poi).sortedBy { it.id }
+    return true
+  }
+
+  /**
+   * 確かめた施設の ID と同じなら、アイコンの ID ではなく API の ID だったので外す（どちらか分からないまま移した行 → adr/0083）。
+   * 本当にアイコンの ID も同じ施設なら、次に押したときに覚え直す。
+   */
+  private fun dropMapPoiOfFacility() {
+    mapPois = mapPois.filterNot { it.id == facility?.googlePlaceId }
   }
 
   /**
@@ -374,6 +411,7 @@ class Place(
    * - 行きたい・手動の訪問済みの印は、どちらかにあれば付ける。行きたいが両方にあれば、優先度は高い方。
    * - 行きたいの履歴は、[other] の回もこの場所の回にする。
    * - 施設の紐付けはこの場所を優先し、無ければ [other] のものを移す（[other] からは外す。施設は 1 つの場所にしか付かない）。
+   *   地図のアイコンの ID は両方のものを合わせる（どちらのアイコンを押してもこの場所が開く → adr/0083）。
    * - どちらかが自分で作った場所（USER）なら、この場所も USER にする（自動の回収から守る）。
    *
    * 立ち寄り・計画の行は、ほかの集約にあるので [PlaceMerged] を受けたポリシーが付け替える。
@@ -407,6 +445,12 @@ class Place(
       if (resolution == null) resolution = FacilityResolution(resolvedAt = other.resolution?.resolvedAt ?: now)
     }
     other.facility = null
+    // 相手がまだ確かめていない施設なら、引き継いで確かめる（この場所の「見つからなかった」「自分で名前を決めた」の記録に止めさせない）。
+    // 別のまま残す・確認待ちは、ユーザーの決定とその待ちなので消さない。
+    if (facility == null && other.awaitsFacility && resolution?.let { !it.keptSeparate && it.sameFacilityGooglePlaceId == null } == true) resolution = null
+    mapPois = (mapPois + other.mapPois).sortedBy { it.id }
+    other.mapPois = emptyList()
+    dropMapPoiOfFacility()
     updatedAt = now
     other.record(PlaceMerged(other.id, id))
     return true
@@ -483,6 +527,7 @@ class Place(
       note = null,
       region = null,
       facility = null,
+      mapPois = emptyList(),
       resolution = null,
       wish = null,
       visitedMarkedAt = null,

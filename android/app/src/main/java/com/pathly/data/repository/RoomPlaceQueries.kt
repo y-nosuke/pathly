@@ -106,14 +106,17 @@ class RoomPlaceQueries @Inject constructor(
 
   override suspend fun loadPlaceHoldingFacility(googlePlaceId: String, exceptPlaceId: Uuid): SameFacilityPlace? {
     val holder = googlePlaceDao.getPlaceIdByGoogleId(googlePlaceId)?.takeIf { it != exceptPlaceId } ?: return null
-    return SameFacilityPlace(holder, placeDao.getPlaceWithWishlist(holder)?.toPlaceListItem()?.displayName)
+    return loadNamedPlace(holder)
   }
+
+  override suspend fun loadNamedPlace(placeId: Uuid): SameFacilityPlace? = placeDao.getPlaceWithWishlist(placeId)?.let { SameFacilityPlace(placeId, it.toPlaceListItem().displayName) }
 
   // 近傍だけを Google 情報つきの 1 クエリで取る（場所ごとに google_places を引き直さない）。
   override suspend fun loadNamedPlacesNear(latitude: Double, longitude: Double): List<NamedPlace> {
     val bounds = Geo.boundsAround(latitude, longitude, PlaceAllocation.SAME_PLACE_RADIUS_METERS)
     return placeDao.getNamedPlacesInBounds(bounds.minLatitude, bounds.maxLatitude, bounds.minLongitude, bounds.maxLongitude).map {
       NamedPlace(
+        placeId = it.id,
         latitude = it.latitude,
         longitude = it.longitude,
         name = it.name,

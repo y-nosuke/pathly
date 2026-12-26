@@ -1,8 +1,15 @@
 package com.pathly.domain.usecase
 
 import com.pathly.domain.place.FacilityLink
+import com.pathly.domain.place.FacilityResolution
+import com.pathly.domain.place.FakePlaceSearch
+import com.pathly.domain.place.MapPoi
+import com.pathly.domain.place.PickedFacility
+import com.pathly.domain.place.PlaceSearchResult
 import com.pathly.domain.place.Priority
+import com.pathly.domain.place.ResolvePlaceName
 import com.pathly.domain.place.Wish
+import com.pathly.domain.place.testFacilityResolver
 import com.pathly.domain.place.testPlace
 import com.pathly.domain.plan.PlanVersionReason
 import com.pathly.domain.plan.testContent
@@ -23,6 +30,7 @@ import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.time.Instant
 
 /**
  * 場所をまとめる手順（→ adr/0037・docs/specs/places.md の「手で場所をまとめる」）。立ち寄り・計画の行の付け替え、付け替えた立ち寄りからの
@@ -126,5 +134,47 @@ class MergePlacesUseCaseTest {
     assertEquals(PlaceId(uuid(1)), f.tracks.loadStopsOf(uuid(1)).single().placeId)
     assertNotNull(f.places[uuid(3)])
     assertNotNull(f.places[uuid(4)])
+  }
+
+  // ---- まだ確かめていない施設（→ adr/0083） ----
+
+  @Test
+  fun merge_takesOverTheFacilityStillToBeConfirmed() = runTest {
+    val f = PlaceMergeDeleteFixture()
+    f.places.put(testPlace(uuid(1), name = "いつもの店", resolution = FacilityResolution(Instant.EPOCH)))
+    f.places.put(testPlace(uuid(2), mapPois = listOf(MapPoi("poi-1", "カフェ"))))
+
+    f.merge.merge(fromPlaceId = uuid(2), intoPlaceId = uuid(1))
+
+    assertTrue(f.places[uuid(1)]!!.awaitsFacility)
+    assertEquals(setOf(ResolvePlaceName(PlaceId(uuid(1)))), f.outbox.pending)
+  }
+
+  @Test
+  fun merge_keepsTheDecisionToStaySeparate() = runTest {
+    val f = PlaceMergeDeleteFixture()
+    val separate = FacilityResolution(Instant.EPOCH, keptSeparate = true)
+    f.places.put(testPlace(uuid(1), resolution = separate))
+    f.places.put(testPlace(uuid(2), mapPois = listOf(MapPoi("poi-1", "カフェ"))))
+
+    f.merge.merge(fromPlaceId = uuid(2), intoPlaceId = uuid(1))
+
+    assertEquals(separate, f.places[uuid(1)]!!.resolution)
+    assertTrue(f.outbox.pending.isEmpty())
+  }
+
+  @Test
+  fun tappingAnIconRightAfterMerging_doesNotSpoilTheUndo() = runTest {
+    val f = PlaceMergeDeleteFixture()
+    f.places.put(testPlace(uuid(1), facility = FacilityLink("gp-1", "カフェ")))
+    f.places.put(testPlace(uuid(2), name = "カフェの入口"))
+    val search = FakePlaceSearch().apply { details["poi-1"] = PlaceSearchResult("gp-1", "カフェ", null, null, 35.0, 139.0) }
+    val facilities = testFacilityResolver(f.places, search, f.unitOfWork)
+    val token = f.merge.merge(fromPlaceId = uuid(2), intoPlaceId = uuid(1))!!
+
+    assertEquals(PlaceId(uuid(1)), facilities.findHolder(PickedFacility.OnMap("poi-1", "カフェ")))
+
+    assertTrue(f.merge.undo(token))
+    assertNotNull(f.places[uuid(2)])
   }
 }

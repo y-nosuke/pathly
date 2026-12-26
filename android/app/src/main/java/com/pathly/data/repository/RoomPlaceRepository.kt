@@ -4,6 +4,7 @@ import com.pathly.data.local.dao.GooglePlaceCategoryDao
 import com.pathly.data.local.dao.NamedPlaceAnchorRow
 import com.pathly.data.local.dao.PlaceAggregateDao
 import com.pathly.data.local.dao.idOf
+import com.pathly.data.local.entity.GoogleMapPoiEntity
 import com.pathly.data.local.entity.GooglePlaceEntity
 import com.pathly.data.local.entity.GooglePlaceWithCategory
 import com.pathly.data.local.entity.PlaceEntity
@@ -13,6 +14,7 @@ import com.pathly.data.local.entity.WishlistEntity
 import com.pathly.data.local.entity.WishlistFulfillmentEntity
 import com.pathly.domain.place.FacilityLink
 import com.pathly.domain.place.FacilityResolution
+import com.pathly.domain.place.MapPoi
 import com.pathly.domain.place.Place
 import com.pathly.domain.place.PlaceCategory
 import com.pathly.domain.place.PlaceRegion
@@ -42,7 +44,7 @@ import javax.inject.Singleton
 import kotlin.uuid.Uuid
 
 /**
- * 場所の集約の Repository の実装（Room の 6 表 → docs/designs/domain-model.md の「場所」）。
+ * 場所の集約の Repository の実装（Room の 7 表 → docs/designs/domain-model.md の「場所」）。
  * 場所の読み出し（画面・近くの場所・確認待ち）は [RoomPlaceQueries] で、集約は通さない。
  *
  * - 読むのは場所の id の一覧でまとめて（表ごとに 1 回）。
@@ -69,6 +71,7 @@ class RoomPlaceRepository @Inject constructor(
       note = note,
       region = region,
       facility = facility,
+      mapPois = mapPois,
       resolution = resolution,
       wish = wish,
       visitedMarkedAt = visitedMarkedAt,
@@ -94,6 +97,11 @@ class RoomPlaceRepository @Inject constructor(
       } else {
         dao.upsertGooglePlace(facility.toEntity(placeId, googlePlaceCategoryDao.idOf(facility.category)))
       }
+    }
+
+    if (aggregate.mapPois != stored?.mapPois.orEmpty()) {
+      dao.deleteMapPois(placeId)
+      dao.insertMapPois(aggregate.mapPois.map { GoogleMapPoiEntity(it.id, placeId, it.name) })
     }
 
     val resolution = aggregate.resolution
@@ -154,6 +162,7 @@ class RoomPlaceRepository @Inject constructor(
   private class Rows(
     val place: PlaceEntity,
     val google: GooglePlaceWithCategory?,
+    val mapPois: List<GoogleMapPoiEntity>,
     val resolution: PlaceResolutionEntity?,
     val wish: WishlistEntity?,
     val visited: VisitedPlaceEntity?,
@@ -166,12 +175,13 @@ class RoomPlaceRepository @Inject constructor(
     if (places.isEmpty()) return emptyList()
     val ids = places.map { it.id }
     val google = ids.chunkedQuery { dao.googlePlaces(it) }.associateBy { it.google.placeId }
+    val mapPois = ids.chunkedQuery { dao.mapPois(it) }.groupBy { it.placeId }
     val resolutions = ids.chunkedQuery { dao.resolutions(it) }.associateBy { it.placeId }
     val wishes = ids.chunkedQuery { dao.wishes(it) }.associateBy { it.placeId }
     val visited = ids.chunkedQuery { dao.visitedMarks(it) }.associateBy { it.placeId }
     val fulfillments = ids.chunkedQuery { dao.fulfillments(it) }.groupBy { it.placeId }
     return places.map { p ->
-      Rows(p, google[p.id], resolutions[p.id], wishes[p.id], visited[p.id], fulfillments[p.id].orEmpty().sortedWith(compareBy({ it.wishedAt }, { it.id })))
+      Rows(p, google[p.id], mapPois[p.id].orEmpty(), resolutions[p.id], wishes[p.id], visited[p.id], fulfillments[p.id].orEmpty().sortedWith(compareBy({ it.wishedAt }, { it.id })))
     }
   }
 
@@ -185,6 +195,7 @@ class RoomPlaceRepository @Inject constructor(
       Place.ResolvedRegion(PlaceRegion(place.countryCode, place.prefecture, place.city), it.toInstant())
     },
     facility = google?.toFacilityLink(),
+    mapPois = mapPois.map { MapPoi(it.mapPoiId, it.name) },
     resolution = resolution?.let { FacilityResolution(it.resolvedAt.toInstant(), it.sameFacilityGooglePlaceId, it.keptSeparate) },
     wish = wish?.let { Wish(it.id, Priority.fromValue(it.priority), it.createdAt.toInstant(), it.updatedAt.toInstant()) },
     visitedMarkedAt = visited?.markedAt?.toInstant(),
@@ -298,9 +309,11 @@ class RoomPlaceAllocationQueries @Inject constructor(private val dao: PlaceAggre
       .map { it.toNearbyPlace(from) }
   }
 
-  override suspend fun loadNearbyPlaceHolding(googlePlaceId: String, from: Coordinate): NearbyPlace? = dao.namedAnchorHolding(googlePlaceId)?.toNearbyPlace(from)
+  override suspend fun loadNearbyPlace(placeId: PlaceId, from: Coordinate): NearbyPlace? = dao.namedAnchor(placeId.value)?.toNearbyPlace(from)
 
   override suspend fun loadPlaceHolding(googlePlaceId: String): PlaceId? = dao.placeIdHolding(googlePlaceId)?.let(::PlaceId)
+
+  override suspend fun loadPlaceHoldingMapPoi(mapPoiId: String): PlaceId? = dao.placeIdHoldingMapPoi(mapPoiId)?.let(::PlaceId)
 }
 
 private fun NamedPlaceAnchorRow.toNearbyPlace(from: Coordinate) = NearbyPlace(

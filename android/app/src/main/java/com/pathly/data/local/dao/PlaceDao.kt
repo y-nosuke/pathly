@@ -47,7 +47,7 @@ interface PlaceDao {
    */
   @Query(
     "SELECT p.id AS id, p.name AS name, p.latitude AS latitude, p.longitude AS longitude, " +
-      "g.googlePlaceId AS googlePlaceId, g.name AS googleName, g.address AS googleAddress, " +
+      "g.googlePlaceId AS googlePlaceId, $GOOGLE_NAME AS googleName, g.address AS googleAddress, " +
       "g.latitude AS googleLatitude, g.longitude AS googleLongitude, " +
       "c.code AS categoryCode, c.displayName AS categoryDisplayName " +
       "FROM places p LEFT JOIN google_places g ON g.placeId = p.id " +
@@ -74,7 +74,7 @@ interface PlaceDao {
     "SELECT p.id AS id, p.name AS name, " +
       "COALESCE(g.latitude, p.latitude) AS latitude, COALESCE(g.longitude, p.longitude) AS longitude, " +
       "p.note AS note, p.createdAt AS createdAt, p.updatedAt AS updatedAt, " +
-      "g.googlePlaceId AS googlePlaceId, g.name AS googleName, g.address AS googleAddress, " +
+      "g.googlePlaceId AS googlePlaceId, $GOOGLE_NAME AS googleName, g.address AS googleAddress, " +
       "c.code AS categoryCode, c.displayName AS categoryDisplayName, " +
       "w.id AS wishlistId, w.priority AS priority, v.markedAt AS markedVisitedAt, " +
       "(SELECT COUNT(*) FROM stops s WHERE s.placeId = p.id) AS visitCount, " +
@@ -97,7 +97,7 @@ interface PlaceDao {
     "SELECT p.id AS id, p.name AS name, " +
       "COALESCE(g.latitude, p.latitude) AS latitude, COALESCE(g.longitude, p.longitude) AS longitude, " +
       "p.note AS note, p.createdAt AS createdAt, p.updatedAt AS updatedAt, " +
-      "g.googlePlaceId AS googlePlaceId, g.name AS googleName, g.address AS googleAddress, " +
+      "g.googlePlaceId AS googlePlaceId, $GOOGLE_NAME AS googleName, g.address AS googleAddress, " +
       "c.code AS categoryCode, c.displayName AS categoryDisplayName, " +
       "w.id AS wishlistId, w.priority AS priority, v.markedAt AS markedVisitedAt, " +
       "(SELECT COUNT(*) FROM stops s WHERE s.placeId = p.id) AS visitCount, " +
@@ -120,13 +120,13 @@ interface PlaceDao {
 
   /**
    * 地図に出す「登録済みの場所」全件（USER・DETECTED どちらも）。名前は
-   * places.name → google_places.name → google_places.address の順にフォールバック。
+   * places.name → 施設名（[GOOGLE_NAME]）→ google_places.address の順にフォールバック。
    * 状態（行きたい／訪問済み）を描き分けるため、wishlist 件数・立ち寄り件数・手動訪問日時も返す。
    *
    * 座標は**表示座標**（Google の代表点 → 無ければアンカー）。地図に出す位置だから（→ adr/0023）。
    */
   @Query(
-    "SELECT p.id AS placeId, COALESCE(p.name, g.name, g.address) AS name, " +
+    "SELECT p.id AS placeId, COALESCE(p.name, $GOOGLE_NAME, g.address) AS name, " +
       "COALESCE(g.latitude, p.latitude) AS latitude, COALESCE(g.longitude, p.longitude) AS longitude, " +
       "(SELECT COUNT(*) FROM wishlist w WHERE w.placeId = p.id) AS wishlistCount, " +
       "(SELECT COUNT(*) FROM wishlist_fulfillments f WHERE f.placeId = p.id) AS fulfilledWishCount, " +
@@ -148,7 +148,7 @@ interface PlaceDao {
    * アンカー）とは別。熱い方の索引は保たれる。
    */
   @Query(
-    "SELECT p.id AS placeId, COALESCE(p.name, g.name, g.address) AS name, " +
+    "SELECT p.id AS placeId, COALESCE(p.name, $GOOGLE_NAME, g.address) AS name, " +
       "COALESCE(g.latitude, p.latitude) AS latitude, COALESCE(g.longitude, p.longitude) AS longitude, " +
       "(SELECT COUNT(*) FROM wishlist w WHERE w.placeId = p.id) AS wishlistCount, " +
       "(SELECT COUNT(*) FROM wishlist_fulfillments f WHERE f.placeId = p.id) AS fulfilledWishCount, " +
@@ -171,7 +171,8 @@ interface PlaceDao {
    * ある経路の場所のうち、Google の place ID が付いていないもの（手動「場所を取得」の対象）。
    * POI 無し・過去失敗・未実施を、ユーザー操作で取り直すため。
    * 同じ施設の確認待ちと、施設情報なしで残すと決めた場所は除く（問い合わせ直しても付かない → adr/0037）。
-   * 「取得済み」は google_places の行の有無で判定する（行がある＝googlePlaceId あり）。
+   * 「取得済み」は google_places の行の有無で判定する（行がある＝API で確かめた施設。
+   * 地図のアイコンの ID しか無い場所は、まだ確かめていないので対象に入る → adr/0083）。
    */
   @Query(
     "SELECT DISTINCT p.* FROM places p INNER JOIN stops s ON s.placeId = p.id " +
@@ -195,7 +196,7 @@ interface PlaceDao {
    * 経路詳細の「確認待ち」に出す。並びはその経路で最初に立ち寄った順。
    */
   @Query(
-    "SELECT p.id AS placeId, COALESCE(p.name, pg.name, pg.address) AS placeName, " +
+    "SELECT p.id AS placeId, COALESCE(p.name, pg.name, $MAP_POI_NAME, pg.address) AS placeName, " +
       "h.placeId AS otherPlaceId, COALESCE(hp.name, h.name, h.address) AS otherName " +
       "FROM places p INNER JOIN stops s ON s.placeId = p.id " +
       "INNER JOIN place_resolutions r ON r.placeId = p.id " +
