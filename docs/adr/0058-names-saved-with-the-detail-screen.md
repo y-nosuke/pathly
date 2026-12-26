@@ -2,6 +2,7 @@
 
 - Status: Accepted（経路詳細の立ち寄りの行の「名前を編集」とメモは [0081](0081-track-detail-edits-saved-by-replaying-operations.md) で［保存］を待つ形に置き換え）
 - Date: 2026-11-30
+- Tags: 画面
 
 関連: 確定のしかたの決まりは [0053](0053-confirm-only-what-cannot-be-undone.md)（今の姿は
 [designs/ui-direction.md](../designs/ui-direction.md) の「操作の確定のしかた」）、計画の編集は [0052](0052-plan-edits-saved-explicitly-with-drafts.md)、

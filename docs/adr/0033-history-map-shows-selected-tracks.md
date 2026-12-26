@@ -2,6 +2,7 @@
 
 - Status: Accepted
 - Date: 2026-11-13
+- Tags: 経路, 地図
 
 関連: 場所タブの一覧／地図の切り替えは #134・#140、「この範囲の経路」は #137（specs/map.md）、絞り込みの欄は [0031](0031-list-filters-in-a-panel.md)。
 

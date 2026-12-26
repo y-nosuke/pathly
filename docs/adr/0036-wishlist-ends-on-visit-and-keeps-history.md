@@ -2,6 +2,7 @@
 
 - Status: Accepted（「履歴は元の立ち寄りを消しても残す」は [0065](0065-restore-wish-when-its-stop-is-lost.md) で改めた。終わらせた立ち寄りが無くなったら行きたいに戻す）
 - Date: 2026-11-14
+- Tags: 行きたい, 立ち寄り, データ
 
 関連: 行きたいを別テーブルに分けた判断は [0013](0013-separate-place-stop-wishlist-tables.md)、
 訪問済みを行きたいから独立させた判断は [0020](0020-visited-independent-from-wishlist.md)。

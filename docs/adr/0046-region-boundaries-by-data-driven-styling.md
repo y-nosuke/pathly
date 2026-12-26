@@ -2,6 +2,7 @@
 
 - Status: Accepted
 - Date: 2026-11-25
+- Tags: 地図
 
 関連: 地域へ移動と目印は [0032](0032-jump-to-region-by-places-autocomplete.md)・[0043](0043-multiple-region-markers-kept-in-memory.md)、
 場所一覧の見出しから地図で見るのは [0045](0045-region-header-map-fits-whole-region.md)、費用の考え方は [0014](0014-place-naming-cost-policy.md)、

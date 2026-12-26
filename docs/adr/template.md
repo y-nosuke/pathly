@@ -2,6 +2,7 @@
 
 - Status: Proposed | Accepted | Superseded by NNNN
 - Date: YYYY-MM-DD
+- Tags: （[README.md](README.md) の「タグ」から 1〜3 個。例: 計画, 地図）
 
 ## Context（背景）
 

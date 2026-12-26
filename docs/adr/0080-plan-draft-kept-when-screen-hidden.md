@@ -2,6 +2,7 @@
 
 - Status: Accepted
 - Date: 2026-12-22
+- Tags: 計画, 画面
 
 関連: 保存と下書きの決まりは [0052](0052-plan-edits-saved-explicitly-with-drafts.md)（戻るときに聞く・下書きは自分で残す、をここで置き換える）。
 仕様は [specs/plans.md](../specs/plans.md) の「保存と下書き」、画面の決まりは [designs/ui-direction.md](../designs/ui-direction.md) の「操作の確定のしかた」の②。

@@ -2,6 +2,7 @@
 
 - Status: Accepted
 - Date: 2026-12-01
+- Tags: 計画, 経路
 
 関連: 結び付きのデータは [0050](0050-plans-as-ordered-items-with-optional-dates.md)、保存と下書きは [0052](0052-plan-edits-saved-explicitly-with-drafts.md)、
 確定のしかたの決まりは [0053](0053-confirm-only-what-cannot-be-undone.md)（今の姿は [designs/ui-direction.md](../designs/ui-direction.md) の「操作の確定のしかた」）、

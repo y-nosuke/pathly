@@ -2,6 +2,7 @@
 
 - Status: Accepted（0038 の脇役・しまうの置き場所を置き換え）
 - Date: 2026-12-17
+- Tags: 画面, 地図
 
 関連: 置き換える決定は [0038](0038-screen-layouts-four-corners-and-tool-row.md) の「対象への操作（名前・お気に入り・再解析・開発用）は ⋮ の中」と
 「今ここを立ち寄り・地図で指して追加はシートの中」。主役の動き方は [0042](0042-primary-action-moves-with-sheet.md)（変えない）、

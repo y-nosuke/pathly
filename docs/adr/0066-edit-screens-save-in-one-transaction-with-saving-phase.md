@@ -2,6 +2,7 @@
 
 - Status: Accepted
 - Date: 2026-12-08
+- Tags: 画面, アーキテクチャ
 
 関連: 保存まで待つ編集 [0053](0053-confirm-only-what-cannot-be-undone.md)（②）、計画の保存と下書き [0052](0052-plan-edits-saved-explicitly-with-drafts.md)、
 名前は詳細と一緒に保存 [0058](0058-names-saved-with-the-detail-screen.md)、場所の編集を 1 つに [0019](0019-single-place-editor.md)、記録なしで行った [0064](0064-fulfill-wish-without-record.md)。

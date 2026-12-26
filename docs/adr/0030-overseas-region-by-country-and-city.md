@@ -2,6 +2,7 @@
 
 - Status: Accepted
 - Date: 2026-11-11
+- Tags: 場所, データ
 
 関連: 地域の引き方・持ち方は [0029](0029-place-region-by-geocoder.md)。
 

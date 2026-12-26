@@ -2,6 +2,7 @@
 
 - Status: Accepted
 - Date: 2026-11-29
+- Tags: 計画, データ
 
 関連: 計画のデータは [0050](0050-plans-as-ordered-items-with-optional-dates.md)、保存と下書きは [0052](0052-plan-edits-saved-explicitly-with-drafts.md)、
 確認の決まりは [0053](0053-confirm-only-what-cannot-be-undone.md)。仕様は [specs/plans.md](../specs/plans.md) の「計画の状態」「変更の履歴」。

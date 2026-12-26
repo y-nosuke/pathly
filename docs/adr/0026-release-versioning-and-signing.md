@@ -2,6 +2,7 @@
 
 - Status: Accepted
 - Date: 2026-09-26
+- Tags: 開発
 
 関連: 手順と現状は [../designs/release.md](../designs/release.md)。
 

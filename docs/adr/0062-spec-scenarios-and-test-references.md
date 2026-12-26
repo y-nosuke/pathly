@@ -2,6 +2,7 @@
 
 - Status: Accepted
 - Date: 2026-12-05
+- Tags: 開発
 
 関連: 今の姿と学びは [../development/ai-practice.md](../development/ai-practice.md) の「Spec-Driven Development」。#334。
 書き方の原則は [../README.md](../README.md) の「書くときの原則」、仕組みは [../designs/testing.md](../designs/testing.md) の「仕様とテストの対応」。

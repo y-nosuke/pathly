@@ -2,6 +2,7 @@
 
 - Status: Accepted
 - Date: 2026-07-24（記録は 2026-08-15 に遡って作成）
+- Tags: 場所
 
 関連: 名前をどの列に入れるかは [0001](0001-place-data-separation.md)。
 

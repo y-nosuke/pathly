@@ -2,6 +2,7 @@
 
 - Status: Accepted
 - Date: 2026-11-19
+- Tags: 地図
 
 関連: 「地域へ移動」と目印は [0032](0032-jump-to-region-by-places-autocomplete.md)、置き場所（上の下）は
 [0038](0038-screen-layouts-four-corners-and-tool-row.md)、Places の内容を保存しない考え方は [0029](0029-place-region-by-geocoder.md)。

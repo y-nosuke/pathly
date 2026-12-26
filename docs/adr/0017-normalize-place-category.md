@@ -2,6 +2,7 @@
 
 - Status: Accepted
 - Date: 2026-08-15
+- Tags: 場所, データ
 
 関連: Google 由来データを別テーブルに分けた判断は [0001](0001-place-data-separation.md)。
 自動命名の課金方針は [0014](0014-place-naming-cost-policy.md)（この ADR はその一度きりの例外を含む）。

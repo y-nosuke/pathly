@@ -2,6 +2,7 @@
 
 - Status: Accepted
 - Date: 2026-11-16
+- Tags: 地図, 場所
 
 関連: 置き換える決定は [0032](0032-jump-to-region-by-places-autocomplete.md) の「入口は『検索して登録』と分ける」。
 画面の型は [0038](0038-screen-layouts-four-corners-and-tool-row.md)。費用の考え方は [0014](0014-place-naming-cost-policy.md)。

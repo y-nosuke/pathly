@@ -2,6 +2,7 @@
 
 - Status: Accepted
 - Date: 2026-11-18
+- Tags: 画面
 
 関連: トークンは [0040](0040-design-tokens-indigo-fixed-colors.md)、画面の型は [0038](0038-screen-layouts-four-corners-and-tool-row.md)。
 入れる作業は #201。

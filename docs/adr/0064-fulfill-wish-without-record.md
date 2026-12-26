@@ -2,6 +2,7 @@
 
 - Status: Accepted
 - Date: 2026-12-06
+- Tags: 行きたい
 
 関連: 行きたいは立ち寄りの記録で終わる [0036](0036-wishlist-ends-on-visit-and-keeps-history.md)、
 訪問済みは行きたいから独立 [0020](0020-visited-independent-from-wishlist.md)、

@@ -2,6 +2,7 @@
 
 - Status: Accepted
 - Date: 2026-11-14
+- Tags: 場所, データ
 
 関連: ひとつの施設を持てる場所は 1 つだけ（[0025](0025-one-place-per-google-facility.md)）、
 空き地点からは施設を問い合わせない（[0034](0034-no-same-facility-check-on-empty-tap.md)）、

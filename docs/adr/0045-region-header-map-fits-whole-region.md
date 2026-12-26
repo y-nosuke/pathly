@@ -2,6 +2,7 @@
 
 - Status: Accepted
 - Date: 2026-11-25
+- Tags: 地図, 場所
 
 関連: 地域の範囲を Places で引くのは [0032](0032-jump-to-region-by-places-autocomplete.md)（記録画面の地域へ移動）と同じ。
 費用の考え方は [0014](0014-place-naming-cost-policy.md)、地域の区分は [0029](0029-place-region-by-geocoder.md)。仕様は specs/screens.md「5. 場所画面」・specs/places.md。

@@ -2,6 +2,7 @@
 
 - Status: Accepted
 - Date: 2026-12-07
+- Tags: 行きたい, 立ち寄り, データ
 
 関連: 行きたいは立ち寄りの記録で終わる [0036](0036-wishlist-ends-on-visit-and-keeps-history.md)（その一部を改める）、
 記録なしで行った [0064](0064-fulfill-wish-without-record.md)、誤検知の付け替え [0007](0007-reassign-stop-this-visit-only.md)。

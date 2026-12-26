@@ -2,6 +2,7 @@
 
 - Status: Accepted
 - Date: 2026-12-23
+- Tags: 行きたい, 立ち寄り
 
 関連: 記録なしで行った [0064](0064-fulfill-wish-without-record.md)（その入口を広げる）、
 終わらせた立ち寄りが無くなったら戻す [0065](0065-restore-wish-when-its-stop-is-lost.md)（その判定を補う）、

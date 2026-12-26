@@ -2,6 +2,7 @@
 
 - Status: Superseded by [0075](0075-read-side-queries-and-gateways.md)
 - Date: 2026-11-26
+- Tags: アーキテクチャ, 場所, 立ち寄り
 
 関連: 今の姿は [designs/architecture.md](../designs/architecture.md) の「場所と立ち寄りは 3 つの窓口に分け、ロックと状態は 1 つを共有する」。
 

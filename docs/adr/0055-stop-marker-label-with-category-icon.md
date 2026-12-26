@@ -2,6 +2,7 @@
 
 - Status: Accepted
 - Date: 2026-11-28
+- Tags: 地図, 立ち寄り
 
 ## Context（背景）
 

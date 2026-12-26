@@ -2,6 +2,7 @@
 
 - Status: Accepted
 - Date: 2026-08-08
+- Tags: 場所
 
 関連: 現状の設計は [../designs/places.md](../designs/places.md) の「同定」。[ADR-0005](0005-place-source-and-lifecycle.md) の「今後の方針 1」を実装したもの。
 

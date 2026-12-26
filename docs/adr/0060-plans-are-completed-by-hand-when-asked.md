@@ -2,6 +2,7 @@
 
 - Status: Accepted
 - Date: 2026-12-02
+- Tags: 計画
 
 関連: 計画の状態は [0054](0054-plan-status-and-version-history.md)（この ADR で一部を見直した）、確定のしかたの決まりは
 [0053](0053-confirm-only-what-cannot-be-undone.md)、帯の置き場所は [0038](0038-screen-layouts-four-corners-and-tool-row.md)。

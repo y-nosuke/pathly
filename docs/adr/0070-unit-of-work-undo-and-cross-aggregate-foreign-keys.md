@@ -2,6 +2,7 @@
 
 - Status: Accepted
 - Date: 2026-12-10
+- Tags: アーキテクチャ, データ
 
 関連: ドメイン層の作り [0067](0067-domain-driven-design-with-cqrs-and-events.md)、集約の切り方 [0068](0068-aggregates-place-track-plan-recording.md)、
 場所のまとめの取り消し [0037](0037-ask-merge-or-keep-separate-on-same-facility.md)、行きたいを戻す [0065](0065-restore-wish-when-its-stop-is-lost.md)。

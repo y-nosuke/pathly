@@ -2,6 +2,7 @@
 
 - Status: Accepted
 - Date: 2026-11-07
+- Tags: 地図, 場所
 
 関連: 登録済みの場所を地図に出す判断は [0008](0008-registered-places-on-map.md)、
 マーカーの形は [0018](0018-marker-shape-conveys-certainty.md)。

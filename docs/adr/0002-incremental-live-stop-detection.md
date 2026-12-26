@@ -2,6 +2,7 @@
 
 - Status: Accepted
 - Date: 2026-08-07
+- Tags: 記録, 立ち寄り
 
 関連: 現状の設計は [../designs/stops.md](../designs/stops.md) の「記録中の検出」。
 

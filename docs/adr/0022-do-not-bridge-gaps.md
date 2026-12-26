@@ -2,6 +2,7 @@
 
 - Status: Accepted
 - Date: 2026-08-18
+- Tags: 記録, 経路, 地図
 
 関連: 補正（平滑化）の設計は [../designs/smoothing.md](../designs/smoothing.md)。
 記録の仕様は [../specs/recording.md](../specs/recording.md)。

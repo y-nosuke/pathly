@@ -2,6 +2,7 @@
 
 - Status: Accepted
 - Date: 2026-08-07
+- Tags: 経路, データ
 
 関連: 現状の仕様は [../specs/tracks.md](../specs/tracks.md)。距離だけ扱いが違う理由は [0015](0015-bake-track-distance.md)。
 

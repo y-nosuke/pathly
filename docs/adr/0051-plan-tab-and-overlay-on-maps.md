@@ -2,6 +2,7 @@
 
 - Status: Accepted（記録画面で計画を選ぶ入口をレイヤーとダイアログに置いた点は [0057](0057-tracking-sheet-tabs.md) で置き換え）
 - Date: 2026-11-27
+- Tags: 計画, 地図
 
 関連: データの持ち方は [0050](0050-plans-as-ordered-items-with-optional-dates.md)。
 画面の型は [0038](0038-screen-layouts-four-corners-and-tool-row.md)（その「タブは 4 つのまま」をこの決定で変える）。

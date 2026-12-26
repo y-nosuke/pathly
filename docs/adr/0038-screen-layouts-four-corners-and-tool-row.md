@@ -2,6 +2,7 @@
 
 - Status: Accepted（主役を「いつも見える」とした点は [0042](0042-primary-action-moves-with-sheet.md) で読み替え。「この範囲の経路」をレイヤーに残す点は [0057](0057-tracking-sheet-tabs.md) で置き換え。脇役・しまう（⋮）の置き場所は [0078](0078-operation-placement-by-target-and-one-entry.md) で置き換え）
 - Date: 2026-11-16
+- Tags: 画面, 地図
 
 関連: 型の中身は [designs/ui-direction.md](../designs/ui-direction.md)。一覧の絞り込みの欄は [0031](0031-list-filters-in-a-panel.md)、
 地図の上のシートは [0010](0010-non-modal-map-sheets.md)、検索窓のまとめ方は [0039](0039-one-search-box-for-places-and-regions.md)。

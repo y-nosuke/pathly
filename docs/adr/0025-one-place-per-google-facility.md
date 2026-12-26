@@ -2,6 +2,7 @@
 
 - Status: Accepted（自動でまとめる条件は [0037](0037-ask-merge-or-keep-separate-on-same-facility.md) で改めた。由来は見ず、中身が無ければまとめる）
 - Date: 2026-08-31
+- Tags: 場所, データ
 
 関連: 同一性の決め方は [0023](0023-place-identity-and-coordinate-anchor.md)、ID での同定は
 [0006](0006-place-identity-by-googleplaceid.md)、非破壊の原則は

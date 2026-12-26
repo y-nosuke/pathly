@@ -2,6 +2,7 @@
 
 - Status: Accepted
 - Date: 2026-12-18
+- Tags: 場所, 画面
 
 関連: 確定のしかたの決まりは [0053](0053-confirm-only-what-cannot-be-undone.md)（今の姿は
 [designs/ui-direction.md](../designs/ui-direction.md) の「操作の確定のしかた」）。仕様は [specs/places.md](../specs/places.md) の

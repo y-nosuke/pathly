@@ -2,6 +2,7 @@
 
 - Status: Accepted
 - Date: 2026-12-26
+- Tags: 場所, 地図, データ
 
 関連: 施設の同一性で同定する [0006](0006-place-identity-by-googleplaceid.md)、ひとつの施設を持てる場所は 1 つ
 [0025](0025-one-place-per-google-facility.md)、同じ施設と分かったときの扱い [0037](0037-ask-merge-or-keep-separate-on-same-facility.md)、

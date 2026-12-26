@@ -2,6 +2,7 @@
 
 - Status: Accepted
 - Date: 2026-11-30
+- Tags: 記録, 画面
 
 ## Context（背景）
 

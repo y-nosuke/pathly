@@ -2,6 +2,7 @@
 
 - Status: Accepted
 - Date: 2026-08-18
+- Tags: 記録
 
 関連: 異常終了からの自己回復（START_STICKY）と中断記録の扱いは
 [../specs/recording.md](../specs/recording.md)。確定処理の中身は

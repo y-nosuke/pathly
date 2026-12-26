@@ -2,6 +2,7 @@
 
 - Status: Accepted
 - Date: 2026-12-21
+- Tags: 経路, 画面, アーキテクチャ
 
 関連: 保存まで待つ編集 [0053](0053-confirm-only-what-cannot-be-undone.md)（②）、名前は詳細と一緒に保存 [0058](0058-names-saved-with-the-detail-screen.md)、
 保存は 1 つのトランザクション [0066](0066-edit-screens-save-in-one-transaction-with-saving-phase.md)、計画の下書き [0052](0052-plan-edits-saved-explicitly-with-drafts.md)、

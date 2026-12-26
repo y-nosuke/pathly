@@ -2,6 +2,7 @@
 
 - Status: Accepted
 - Date: 2026-12-09
+- Tags: アーキテクチャ
 
 関連: 集約の切り方 [0068](0068-aggregates-place-track-plan-recording.md)、記録と GPS の点 [0069](0069-recording-aggregate-and-raw-points-as-facts.md)、
 画面は domain を使う [0048](0048-screens-use-domain-except-device-features.md)、場所と立ち寄りの窓口とロック [0049](0049-split-place-repository-by-responsibility.md)、

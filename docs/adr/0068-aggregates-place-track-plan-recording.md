@@ -2,6 +2,7 @@
 
 - Status: Accepted
 - Date: 2026-12-09
+- Tags: アーキテクチャ
 
 関連: DDD を採ること [0067](0067-domain-driven-design-with-cqrs-and-events.md)、記録と GPS の点 [0069](0069-recording-aggregate-and-raw-points-as-facts.md)、
 行きたいの決まり [0036](0036-wishlist-ends-on-visit-and-keeps-history.md)・[0064](0064-fulfill-wish-without-record.md)・[0065](0065-restore-wish-when-its-stop-is-lost.md)、

@@ -2,6 +2,7 @@
 
 - Status: Accepted
 - Date: 2026-08-13
+- Tags: 地図, 画面
 
 関連: 地図タップの挙動は [0009](0009-map-tap-behavior.md) / [../specs/map.md](../specs/map.md)。
 

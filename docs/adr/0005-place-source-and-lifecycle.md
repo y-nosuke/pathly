@@ -2,6 +2,7 @@
 
 - Status: Accepted
 - Date: 2026-08-08
+- Tags: 場所, データ
 
 関連: 現状の設計は [../designs/places.md](../designs/places.md) の「由来（source）と自動回収」。
 

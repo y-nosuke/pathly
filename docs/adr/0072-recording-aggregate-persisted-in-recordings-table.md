@@ -2,6 +2,7 @@
 
 - Status: Accepted
 - Date: 2026-12-12
+- Tags: アーキテクチャ, 記録, データ
 
 関連: 記録の集約と点の列 [0069](0069-recording-aggregate-and-raw-points-as-facts.md)（この ADR が「メモリに持つ」「到達点をどこに置くか」を決め直す）、
 記録中の検出を境界以降の増分にする [0002](0002-incremental-live-stop-detection.md)、停止は確定を待たせる [0021](0021-stop-recording-durably.md)、

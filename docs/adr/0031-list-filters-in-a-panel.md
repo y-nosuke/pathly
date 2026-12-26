@@ -2,6 +2,7 @@
 
 - Status: Accepted
 - Date: 2026-11-12
+- Tags: 画面
 
 関連: 業種の件数の出し方は場所一覧の仕様（specs/places.md）、地域は [0029](0029-place-region-by-geocoder.md)・[0030](0030-overseas-region-by-country-and-city.md)。
 

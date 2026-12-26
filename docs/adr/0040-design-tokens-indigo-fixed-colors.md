@@ -2,6 +2,7 @@
 
 - Status: Accepted
 - Date: 2026-11-17
+- Tags: 画面
 
 関連: UI の 4 層（構成・画面の型・部品・トークン）は [designs/ui-direction.md](../designs/ui-direction.md)、
 画面の型は [0038](0038-screen-layouts-four-corners-and-tool-row.md)、マーカーの形と色の役割は [0018](0018-marker-shape-confirmed-vs-pending.md)。

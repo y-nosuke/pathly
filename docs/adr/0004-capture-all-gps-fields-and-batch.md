@@ -2,6 +2,7 @@
 
 - Status: Accepted
 - Date: 2026-08-07
+- Tags: 記録, データ
 
 関連: 現状の仕様は [../specs/recording.md](../specs/recording.md)（保存するもの）。列は `GpsPointEntity` を正とする。
 
