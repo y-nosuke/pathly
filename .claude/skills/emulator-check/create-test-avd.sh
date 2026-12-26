@@ -7,7 +7,7 @@
 #   .claude/skills/emulator-check/create-test-avd.sh snapshot   # 冷えた状態から起動し、落ち着いたらスナップショットを保存する
 #
 # 手元の環境を変えるので、Claude は 1 つずつユーザーに確かめてから回す（image は SDK のライセンスも受け入れる）。作り直すとき（スナップショットから起動できない・
-# エミュレータやイメージを更新した・テストが重い）は emulator-check の SKILL.md の「テスト用の AVD」。
+# エミュレータやイメージを更新した・テストが重い）は emulator-check の troubleshooting.md の「AVD とスナップショットを作る・作り直す」。
 #
 # - イメージは CI と同じ Play なしの google_apis（API 36・x86_64）、端末は使っているスマホと同じ pixel_10a（CI の profile も同じ）。
 # - メモリ 6GB・6 コア。カメラ・音・使わないセンサーは切る（GPS と加速度センサーだけ残す）。

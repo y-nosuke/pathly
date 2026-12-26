@@ -61,21 +61,18 @@ Claude Code がこのリポジトリで作業するときの前提と約束。**
 
 ## 確かめ方
 
-| いつ                     | 何をする                                                                                                                                                                                                                                                                                                              |
-| ------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| push 前                  | `.claude/skills/emulator-check/run-build.sh`（1〜2 分）。lint・release 版は CI の `build` に任せる。Kotlin を触ったら `spotlessCheck --rerun-tasks`（増分ビルドで検査が飛ばされることがある）。詳しくは [designs/testing.md](docs/designs/testing.md#ci-と-push-前のゲート)                                           |
-| UI・DB を変えたとき      | `.claude/skills/emulator-check/run-instrumented.sh` で、変えた画面のクラスだけ（DB を変えたら `com.pathly.data` のパッケージ）。素の `connectedDebugAndroidTest` は Wi-Fi のスマホを巻き込むので使わない。全部は PR の CI に任せる。UI はスマホに入れる前にエミュレータで画面も見る。詳しくは `emulator-check` スキル |
-| PR を出す前              | コードを変えたら `code-review` スキルで自分の変更をレビューし、指摘を直す（ドキュメントだけなら省く）                                                                                                                                                                                                                 |
-| PR を出した後            | Claude Desktop では CI を自分でポーリングしない。アプリの CI 監視（Auto-fix）を有効にし、失敗したら起こしてもらう。通っても知らせは来ない。自動マージにした Issue を閉じる PR は、マージでアプリがセッションをアーカイブする                                                                                          |
-| リリース前               | R8 はリリース版にしかかからない。`./gradlew assembleRelease` をエミュレータに入れて一通り触る（[designs/release.md](docs/designs/release.md)）                                                                                                                                                                        |
-| 実機でしか見られないもの | GPS の長時間記録など。ユーザーに頼む（Issue の完了の条件に書く）                                                                                                                                                                                                                                                      |
+- **push 前**: `.claude/skills/emulator-check/run-build.sh`（1〜2 分）。lint・release 版は CI の `build` に任せる。Kotlin を触ったら `spotlessCheck --rerun-tasks`（増分ビルドで検査が飛ばされることがある）。詳しくは [designs/testing.md](docs/designs/testing.md#ci-と-push-前のゲート)
+- **UI・DB を変えたとき**: `.claude/skills/emulator-check/run-instrumented.sh` で、変えた画面のクラスだけ（DB を変えたら `com.pathly.data` のパッケージ）。素の `connectedDebugAndroidTest` は Wi-Fi のスマホを巻き込むので使わない。全部は PR の CI に任せる。UI はスマホに入れる前にエミュレータで画面も見る。詳しくは `emulator-check` スキル
+- **PR を出す前**: コードを変えたら `code-review` スキルで自分の変更をレビューし、指摘を直す（ドキュメントだけなら省く）
+- **PR を出した後**: Claude Desktop では CI を自分でポーリングしない。アプリの CI 監視（Auto-fix）を有効にし、失敗したら起こしてもらう。通っても知らせは来ない。自動マージにした Issue を閉じる PR は、マージでアプリがセッションをアーカイブする
+- **リリース前**: R8 はリリース版にしかかからない。`./gradlew assembleRelease` をエミュレータに入れて一通り触る（[designs/release.md](docs/designs/release.md)）
+- **実機でしか見られないもの**: GPS の長時間記録など。ユーザーに頼む（Issue の完了の条件に書く）
 
 ## 手元の環境（Windows + Git Bash）の落とし穴
 
-- **シェルの使い分け**: コマンドとスキルのスクリプト（`.sh`）は Git Bash で回す（Android Studio・エミュレータ・adb が Windows 側にあるため）。PowerShell はユーザーが自分で打つ用で、示すコマンドは PowerShell で書く。WSL は Windows で動かない道具（`scripts/skill-trigger-eval.sh`）だけに使う。WSL の `claude` は Windows と別に入っていて、ログインと版を別に保つ。WSL の git は worktree の `.git`（Windows のパス）を読めず、`/mnt` 越しの CRLF と実行権を「変更」と見る。
+- **シェルの使い分け**: コマンドとスキルのスクリプト（`.sh`）は Git Bash で回す（Android Studio・エミュレータ・adb が Windows 側にあるため）。PowerShell はユーザーが自分で打つ用で、示すコマンドは PowerShell で書く。WSL は Windows で動かない道具（`scripts/skill-trigger-eval.sh`）だけに使う。
 - adb に端末側のパス（`/data/local/tmp/...`）を渡すときは `MSYS_NO_PATHCONV=1` を付ける。付けないと Git Bash が Windows のパスに書き換える。
 - `adb` が PATH に無いシェルでは `C:/Users/yoichi/AppData/Local/Android/Sdk/platform-tools/adb` を使う。Wi-Fi の接続が切れたら `adb mdns services` で見つけ直す。
-- エミュレータの UI を adb で操作するときは、1 操作ごとに画面を待つ（メニューが開き切る前に次を押すと空振りする）。
 
 ## よく使うコマンド（`android/` で実行）
 

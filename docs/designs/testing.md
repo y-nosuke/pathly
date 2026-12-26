@@ -162,7 +162,7 @@ main の ruleset で **`build` と `instrumented-test` の両方が必須**（PR
 - **起動の直後は重い**ので、落ち着いた状態をスナップショット（`pathly_test`）に保存し、テストは毎回そこから起動する。
   Play ストア入り・4GB・4 コアの AVD を冷えた状態から使っていた頃は、起動の直後に load が 35 まで上がり、ランチャーや
   systemui の「応答なし」が画面テストのフォーカスを奪って落ち、時間の測定も回ごとに数倍ぶれた（#364・#374）。
-- 作り方・作り直すときは、スクリプト `create-test-avd.sh` とスキル `emulator-check` の「テスト用の AVD とスナップショット」。
+- 作り方・作り直すときは、スクリプト `create-test-avd.sh` とスキル `emulator-check` の [troubleshooting.md](../../.claude/skills/emulator-check/troubleshooting.md)。
 - `avdmanager` / `sdkmanager` は JDK 25 だと「Java 17 以上が必要」と誤って止まる。`JAVA_HOME` を Android Studio の JBR
   （`C:\Program Files\Android\Android Studio\jbr`）に向けると動く。Gradle は自前の JDK で動くので影響しない。
   Git Bash から `sdkmanager.bat` に `system-images;android-36;…` を渡すと `;` で別々の引数に分かれる。`/` 区切り
