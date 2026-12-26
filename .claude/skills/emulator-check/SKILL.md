@@ -141,7 +141,16 @@ $ADB -s emulator-5554 shell am start -n <パッケージ>/com.pathly.MainActivit
   `dumpsys deviceidle whitelist -<パッケージ>` で戻す。
 
 - 位置を動かす: `$ADB -s emulator-5554 emu geo fix <経度> <緯度>`（`bc` は無い。計算は `awk "BEGIN{printf \"%.6f\", 139.7671 + $i*0.0006}"`）。
-- 画面を見る: `$ADB -s emulator-5554 exec-out screencap -p > <scratchpad>/x.png` を Read する（画像は 1080x2424、表示は縮小されるので座標は元の大きさに直す）。
+- **文字や項目が出ているかだけなら、画像より先に文字で見る**（画像は読み込む量が多く、使用量がかさむ）:
+
+  ```bash
+  $ADB -s emulator-5554 shell "rm -f /sdcard/ui.xml; uiautomator dump /sdcard/ui.xml >/dev/null; cat /sdcard/ui.xml" | grep -oE '(text|content-desc)="[^"]+"'
+  ```
+
+  何も出ないときは dump に失敗している（画面が動き続けているときなど）。「項目が無い」と読まずに、画像で見る。
+  余白・はみ出し・重なり・色・地図の上のものは文字では分からないので、画像で見る。UI を変えたときの確認（下の「スマホに入れる前に画面を確かめる」）も画像で見る。
+
+- 画像で見る: `$ADB -s emulator-5554 exec-out screencap -p > <scratchpad>/x.png` を Read する（画像は 1080x2424、表示は縮小されるので座標は元の大きさに直す）。
 - 要素をタップする: 1 操作ごとに dump して位置を取る。**メニューやダイアログが開き切る前に次を押すと空振りする**（不具合と取り違えやすい）。
 
   ```bash
