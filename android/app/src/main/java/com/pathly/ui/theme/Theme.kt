@@ -39,7 +39,13 @@ fun PathlyAndroidTheme(
   val statusColors = if (darkTheme) PathlyDarkStatusColors else PathlyLightStatusColors
   val diffColors = if (darkTheme) PathlyDarkDiffColors else PathlyLightDiffColors
 
-  CompositionLocalProvider(LocalPathlyStatusColors provides statusColors, LocalPathlyDiffColors provides diffColors) {
+  val weatherColors = if (darkTheme) PathlyDarkWeatherColors else PathlyLightWeatherColors
+
+  CompositionLocalProvider(
+    LocalPathlyStatusColors provides statusColors,
+    LocalPathlyDiffColors provides diffColors,
+    LocalPathlyWeatherColors provides weatherColors,
+  ) {
     MaterialExpressiveTheme(
       colorScheme = colorScheme,
       motionScheme = MotionScheme.expressive(),
@@ -52,6 +58,8 @@ fun PathlyAndroidTheme(
 
 private val LocalPathlyStatusColors = staticCompositionLocalOf { PathlyLightStatusColors }
 private val LocalPathlyDiffColors = staticCompositionLocalOf { PathlyLightDiffColors }
+
+private val LocalPathlyWeatherColors = staticCompositionLocalOf { PathlyLightWeatherColors }
 
 /** MaterialTheme に無い Pathly のトークンの入口。 */
 object PathlyTheme {
@@ -66,4 +74,10 @@ object PathlyTheme {
     @Composable
     @ReadOnlyComposable
     get() = LocalPathlyDiffColors.current
+
+  /** 天気予報の色（晴れ・雨・雪・雷・最高気温・最低気温）。 */
+  val weatherColors: PathlyWeatherColors
+    @Composable
+    @ReadOnlyComposable
+    get() = LocalPathlyWeatherColors.current
 }

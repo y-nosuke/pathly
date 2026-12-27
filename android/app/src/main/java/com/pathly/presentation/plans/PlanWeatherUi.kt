@@ -14,6 +14,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.layout.SubcomposeLayout
 import androidx.compose.ui.platform.LocalUriHandler
@@ -21,6 +22,10 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.constrainHeight
@@ -30,11 +35,27 @@ import com.pathly.R
 import com.pathly.domain.weather.DailyForecast
 import com.pathly.domain.weather.WeatherCondition
 import com.pathly.ui.theme.PathlySpacing
+import com.pathly.ui.theme.PathlyTheme
+import com.pathly.ui.theme.PathlyWeatherColors
 
-/** 「14°/6° ☂10%」。降水確率が取れなければ気温だけ。 */
-internal fun forecastNumbers(forecast: DailyForecast): String {
-  val temperatures = "${forecast.maxCelsius}°/${forecast.minCelsius}°"
-  return forecast.precipitationPercent?.let { "$temperatures ☂$it%" } ?: temperatures
+/** 「14°/6° ☂10%」。最高気温・最低気温・降水確率に色を付ける。降水確率が取れなければ気温だけ。 */
+private fun forecastNumbers(forecast: DailyForecast, colors: PathlyWeatherColors): AnnotatedString = buildAnnotatedString {
+  withStyle(SpanStyle(color = colors.high)) { append("${forecast.maxCelsius}°") }
+  append("/")
+  withStyle(SpanStyle(color = colors.low)) { append("${forecast.minCelsius}°") }
+  forecast.precipitationPercent?.let {
+    append(" ")
+    withStyle(SpanStyle(color = colors.rain)) { append("☂$it%") }
+  }
+}
+
+@Composable
+private fun colorOf(condition: WeatherCondition): Color = when (condition) {
+  WeatherCondition.CLEAR, WeatherCondition.PARTLY_CLOUDY -> PathlyTheme.weatherColors.sun
+  WeatherCondition.CLOUDY, WeatherCondition.FOG -> MaterialTheme.colorScheme.onSurfaceVariant
+  WeatherCondition.RAIN -> PathlyTheme.weatherColors.rain
+  WeatherCondition.SNOW -> PathlyTheme.weatherColors.snow
+  WeatherCondition.THUNDER -> PathlyTheme.weatherColors.thunder
 }
 
 /** 読み上げの文。「晴れ、最高14度、最低6度、降水確率10%」。 */
@@ -112,12 +133,12 @@ private fun ForecastContent(forecast: DailyForecast, withNumbers: Boolean) {
       painterResource(iconOf(forecast.condition)),
       contentDescription = null,
       modifier = Modifier.size(ForecastIconSize),
-      tint = MaterialTheme.colorScheme.onSurfaceVariant,
+      tint = colorOf(forecast.condition),
     )
     if (withNumbers) {
       Spacer(modifier = Modifier.width(PathlySpacing.xs))
       Text(
-        text = forecastNumbers(forecast),
+        text = forecastNumbers(forecast, PathlyTheme.weatherColors),
         style = MaterialTheme.typography.bodySmall,
         color = MaterialTheme.colorScheme.onSurfaceVariant,
         maxLines = 1,
