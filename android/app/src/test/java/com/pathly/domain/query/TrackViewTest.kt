@@ -62,9 +62,9 @@ class TrackViewTest {
   fun `totalDistanceMeters_複数の座標点_距離が累積される`() {
     // Given - 直線上の3点（各点間100m）
     val points = listOf(
-      createGpsPoint(latitude = 35.0000, longitude = 139.0000),
-      createGpsPoint(latitude = 35.0009, longitude = 139.0000), // 約100m北
-      createGpsPoint(latitude = 35.0018, longitude = 139.0000), // さらに約100m北
+      createGpsPoint(latitude = 35.0000, longitude = 139.0000, timestamp = Date(0)),
+      createGpsPoint(latitude = 35.0009, longitude = 139.0000, timestamp = Date(72_000)), // 約100m北
+      createGpsPoint(latitude = 35.0018, longitude = 139.0000, timestamp = Date(144_000)), // さらに約100m北
     )
     val track = createTrackView(points = points)
 
@@ -139,7 +139,8 @@ class TrackViewTest {
     accuracy: Float? = null,
     speed: Float? = null,
     bearing: Float? = null,
-    timestamp: Date = Date(),
+    // 作る速さで時刻がずれると、補正が「飛び」とみなして点を外すので固定する。間隔が要るテストは明示する。
+    timestamp: Date = Date(0),
     createdAt: Date = Date(),
   ): GpsPoint = GpsPoint(
     id = id,

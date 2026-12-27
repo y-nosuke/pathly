@@ -146,8 +146,12 @@ internal fun ColumnScope.PlanSheetContent(
   stopColorOf: (ActualStop) -> Color = { PathlyMapColors.PlanActualTrack },
   /** 保存済みの計画の状態（要約に添える。一度も保存していなければ null）。 */
   status: PlanStatus? = null,
+  /** 天気を添える場所の行の予報（行の id → 予報）。 */
+  forecasts: Map<Uuid, PlanForecast> = emptyMap(),
 ) {
   val plan = detail.plan
+  // 開始日を変えた直後は、前の日付の予報が残っていることがある。日付の合うものだけを出す。
+  val shownForecasts = forecasts.filter { (id, forecast) -> detail.items.any { it.id == id && plan.dateOf(it.dayIndex) == forecast.date } }
   val original = remember(detail) { slotsOf(detail) }
   val reorder = remember { PlanReorderState() }
   LaunchedEffect(original) { reorder.sync(original) }
@@ -198,6 +202,7 @@ internal fun ColumnScope.PlanSheetContent(
     item(key = "summary") {
       PlanSummaryHeader(
         summary = planSummaryText(plan, status),
+        showForecastCredit = shownForecasts.values.any { it is PlanForecast.Available },
         visited = visitedSummary(detail, actuals),
         onSummaryClick = actions.onSummaryClick,
         note = plan.note,
@@ -269,6 +274,8 @@ internal fun ColumnScope.PlanSheetContent(
               number = numbers[item.id],
               visited = item.place?.placeId?.let { it in actuals.visitedPlaceIds } == true,
               visits = item.place?.placeId?.let { merged.visitsByPlace[it] }.orEmpty(),
+              // 掴んで別の日に入っている間は出さない（元の日の天気なので）。
+              forecast = shownForecasts[item.id].takeUnless { lifted && originalDay != null && day != originalDay },
               rowDay = day,
               sheetDayOf = sheetDayOf,
               stopColorOf = stopColorOf,
@@ -465,6 +472,8 @@ internal fun PlanSummaryHeader(
   /** 「実際も見る」が今オンか（結び付いた経路が無ければ null で出さない）。 */
   showActuals: Boolean? = null,
   onToggleActuals: () -> Unit = {},
+  /** 天気をどこかに出しているか（出典を添える）。 */
+  showForecastCredit: Boolean = false,
 ) {
   Column(modifier = Modifier.padding(horizontal = SheetContentHorizontalPadding)) {
     // 押すと「日付と日数」を開く（日付の印で押せると分かるように）。
@@ -490,6 +499,7 @@ internal fun PlanSummaryHeader(
         VisitedCount(text = it)
       }
     }
+    if (showForecastCredit) ForecastCredit()
     // 計画のメモは、それが付いている計画の要約の下に、書いた中身が見える形で出し、そこから書く（→ designs/ui-direction.md）。
     // 空なら、見出しの「名前を付ける」と同じく色を付けた「メモを書く」（→ ADR-0078 の ①）。
     if (onNoteClick != null) PlanNoteRow(note = note, onClick = onNoteClick)
@@ -647,6 +657,8 @@ private fun PlanItemRow(
   visited: Boolean,
   /** この場所への実際の立ち寄り（「実際も見る」の間だけ。着いた順）。 */
   visits: List<ActualStop>,
+  /** この行に添える天気（添えない行は null）。 */
+  forecast: PlanForecast?,
   /** 行が入っている日（別の日に行った立ち寄りに日付を添えるため）。 */
   rowDay: Int,
   sheetDayOf: (LocalDate?) -> Int?,
@@ -749,8 +761,21 @@ private fun PlanItemRow(
               )
             }
           }
-          itemTimeLine(item)?.let {
-            Text(text = it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
+          // 2 行目: 時刻と天気（どちらかだけのこともある）。
+          val time = itemTimeLine(item)
+          val timeText: @Composable (String) -> Unit = {
+            Text(
+              text = it,
+              style = MaterialTheme.typography.bodySmall,
+              color = MaterialTheme.colorScheme.onSurfaceVariant,
+              maxLines = 1,
+              overflow = TextOverflow.Ellipsis,
+            )
+          }
+          when {
+            forecast == null -> time?.let { timeText(it) }
+            time == null -> ForecastBadge(forecast)
+            else -> WithForecast(forecast, gap = PathlySpacing.sm) { timeText(time) }
           }
           // 実際に立ち寄った時刻（地図と同じ番号）。別の日に行ったものは日付を添える。
           visits.take(MAX_VISIT_LINES).forEach { visit ->

@@ -136,6 +136,31 @@ data class PathlyDiffColors(val added: Color, val removed: Color, val changed: C
 internal val PathlyLightDiffColors = PathlyDiffColors(added = Color(0xFF2E7D32), removed = Color(0xFFBA1A1A), changed = Color(0xFFA8501F))
 internal val PathlyDarkDiffColors = PathlyDiffColors(added = Color(0xFF8FD49A), removed = Color(0xFFFFB4AB), changed = Color(0xFFFFB68F))
 
+/**
+ * 天気予報の色（→ docs/specs/plans.md の「天気予報」）。アイコンは天気の種類で、数字は最高気温・最低気温・降水確率で分ける。
+ * 壁紙の色（ダイナミックカラー）でも変えない（色が意味を表すので）。色だけに頼らず、アイコンの形と数字も出す。
+ * 曇りと霧は色を付けず、本文の控えめな色にする。`PathlyTheme.weatherColors` で取る。
+ */
+@Immutable
+data class PathlyWeatherColors(val sun: Color, val rain: Color, val snow: Color, val thunder: Color, val high: Color, val low: Color)
+
+internal val PathlyLightWeatherColors = PathlyWeatherColors(
+  sun = Color(0xFFB26A00),
+  rain = Color(0xFF1565C0),
+  snow = Color(0xFF00798F),
+  thunder = Color(0xFF8A6D00),
+  high = Color(0xFFC62828),
+  low = Color(0xFF1565C0),
+)
+internal val PathlyDarkWeatherColors = PathlyWeatherColors(
+  sun = Color(0xFFFFB74D),
+  rain = Color(0xFF90CAF9),
+  snow = Color(0xFF80DEEA),
+  thunder = Color(0xFFFFE082),
+  high = Color(0xFFFF8A95),
+  low = Color(0xFF90CAF9),
+)
+
 /** ビルドの種類の印の色。テーマに従わない。 */
 object PathlyBuildColors {
   /** 開発版（com.pathly.debug）の印。アイコンの地（src/debug/res）と同じ黄。上端の帯に使う。 */

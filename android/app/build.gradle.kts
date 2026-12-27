@@ -233,6 +233,8 @@ dependencies {
   // BOM で core/json を同じ版に揃える（androidTest 側も追従する）。BOM は room-testing が
   // 引く版以上であれば上げてよい（揃っていることが要点）。
   implementation(platform(libs.kotlinx.serialization.bom))
+  // 天気予報の応答（JSON）の読み取り。版は上の BOM。
+  implementation(libs.kotlinx.serialization.json)
 
   testImplementation(libs.junit)
 

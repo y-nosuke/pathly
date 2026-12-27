@@ -5,6 +5,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.pathly.di.ComputeDispatcher
 import com.pathly.domain.gateway.PlaceSearch
+import com.pathly.domain.gateway.WeatherForecasts
 import com.pathly.domain.query.PlaceQueries
 import com.pathly.domain.query.PlanActuals
 import com.pathly.domain.query.PlanDetail
@@ -98,6 +99,7 @@ class PlanDetailViewModel @Inject constructor(
   @ComputeDispatcher computeDispatcher: CoroutineDispatcher,
   // 保存した後に「完了にしますか？」の条件に当たっていれば聞く（→ docs/specs/plans.md の「完了にするか聞く」）。
   completion: PlanCompletionUseCase,
+  weatherForecasts: WeatherForecasts,
 ) : ViewModel() {
 
   private val logger = Logger("PlanDetailViewModel")
@@ -143,6 +145,9 @@ class PlanDetailViewModel @Inject constructor(
     scope = viewModelScope,
     computeDispatcher = { computeDispatcher },
   )
+
+  /** 場所の行に添える天気予報（→ docs/specs/plans.md の「天気予報」）。 */
+  internal val forecasts = PlanForecasts(_state.map { (it as? PlanDetailState.Loaded)?.edit?.detail }, weatherForecasts, viewModelScope)
 
   /** 計画の状態・完了の帯・「完了にしますか？」・日付の重なり（→ docs/specs/plans.md の「計画の状態」）。 */
   internal val status = PlanStatusActions(viewModelScope, planQueries, planEdit, completion, state, ::reportFailure)

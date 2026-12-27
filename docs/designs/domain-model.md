@@ -37,7 +37,7 @@ com/pathly/domain/
 ├── recording/
 ├── policy/       ポリシー（イベントを受けて別の集約を直す）・投影
 ├── query/        読み出しの interface（`〜Queries`。画面と、アプリケーションサービス・ポリシーの判断の材料）・読み出しの形・その上の計算
-├── gateway/      外への通信の interface（Places・Geocoder。集約とポリシーは使わない）とその戻り値
+├── gateway/      外への通信の interface（Places・Geocoder・天気予報。集約とポリシーは使わない）とその戻り値
 ├── settings/     設定（端末に残す値。集約でも通信でもない）とその値の型
 └── shared/       集約をまたぐ値オブジェクト・id の型・イベントと集約の土台・Unit of Work とトランザクションの部品
 ```

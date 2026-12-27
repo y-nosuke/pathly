@@ -140,6 +140,7 @@ class PlanOpenedTwiceTest {
       recordingQueries = kit.recordingQueries,
       computeDispatcher = Dispatchers.Default,
       completion = PlanCompletionUseCase(kit.planQueries, kit.planEdit),
+      weatherForecasts = mockk(relaxed = true),
     )
     opened += viewModel
     viewModel.await("開いた") { true }
