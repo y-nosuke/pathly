@@ -1,4 +1,4 @@
-package com.pathly.domain.weather
+package com.pathly.domain.gateway
 
 import java.time.LocalDate
 

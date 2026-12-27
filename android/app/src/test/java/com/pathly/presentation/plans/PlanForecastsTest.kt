@@ -1,12 +1,12 @@
 package com.pathly.presentation.plans
 
+import com.pathly.domain.gateway.DailyForecast
+import com.pathly.domain.gateway.WeatherCondition
 import com.pathly.domain.gateway.WeatherForecasts
 import com.pathly.domain.query.PlanDetail
 import com.pathly.domain.query.PlanItemView
 import com.pathly.domain.query.PlanPlace
 import com.pathly.domain.query.PlanView
-import com.pathly.domain.weather.DailyForecast
-import com.pathly.domain.weather.WeatherCondition
 import com.pathly.testing.uuid
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.delay
@@ -57,7 +57,7 @@ class PlanForecastsTest {
     backgroundScope.launch { forecasts.byItem.collect {} }
 
     advanceTimeBy(4_000)
-    assertEquals(PlanForecast.Unavailable(today), forecasts.byItem.value[uuid(2)])
+    assertEquals(PlanForecast.Loading(today), forecasts.byItem.value[uuid(2)])
     advanceTimeBy(2_100)
     assertEquals(35, forecasts.maxAt(uuid(2)))
 
@@ -80,7 +80,7 @@ class PlanForecastsTest {
 
     detail.value = detail(43.0)
     advanceTimeBy(500)
-    assertEquals(null, forecasts.byItem.value[uuid(2)])
+    assertEquals(PlanForecast.Loading(today), forecasts.byItem.value[uuid(2)])
 
     advanceTimeBy(600)
     assertEquals(43, forecasts.maxAt(uuid(2)))

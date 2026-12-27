@@ -1,7 +1,7 @@
 package com.pathly.data.weather
 
-import com.pathly.domain.weather.DailyForecast
-import com.pathly.domain.weather.WeatherCondition
+import com.pathly.domain.gateway.DailyForecast
+import com.pathly.domain.gateway.WeatherCondition
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.async

@@ -1,10 +1,10 @@
 package com.pathly.data.weather
 
 import android.os.SystemClock
+import com.pathly.domain.gateway.DailyForecast
+import com.pathly.domain.gateway.WeatherCondition
 import com.pathly.domain.gateway.WeatherForecasts
 import com.pathly.domain.query.FORECAST_DAYS
-import com.pathly.domain.weather.DailyForecast
-import com.pathly.domain.weather.WeatherCondition
 import com.pathly.util.Logger
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -62,7 +62,8 @@ class OpenMeteoForecasts(
 
   private suspend fun request(query: String): List<DailyForecast> = try {
     val days = parse(fetch("$ENDPOINT?$query&$PARAMETERS"))
-    cache[query] = Cached(nowMillis(), days)
+    // 使える日が 1 つも無い応答は失敗と同じ扱いなので覚えない（取り直せるように）。
+    if (days.isNotEmpty()) cache[query] = Cached(nowMillis(), days)
     days
   } catch (e: CancellationException) {
     throw e

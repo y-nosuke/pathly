@@ -2,11 +2,13 @@ package com.pathly.presentation.plans
 
 import androidx.annotation.DrawableRes
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -32,8 +34,8 @@ import androidx.compose.ui.unit.constrainHeight
 import androidx.compose.ui.unit.constrainWidth
 import androidx.compose.ui.unit.dp
 import com.pathly.R
-import com.pathly.domain.weather.DailyForecast
-import com.pathly.domain.weather.WeatherCondition
+import com.pathly.domain.gateway.DailyForecast
+import com.pathly.domain.gateway.WeatherCondition
 import com.pathly.ui.theme.PathlySpacing
 import com.pathly.ui.theme.PathlyTheme
 import com.pathly.ui.theme.PathlyWeatherColors
@@ -104,14 +106,16 @@ internal fun WithForecast(forecast: PlanForecast, gap: Dp, modifier: Modifier = 
 }
 
 private val ForecastIconSize = 20.dp
+private val LoadingSize = 14.dp
 
 private const val UNAVAILABLE_TEXT = "天気を取れませんでした"
 
-/** 天気のアイコンと数字（取れなかった行は「？」の印と一言）。**幅に入りきらなければ文字を省いてアイコンを残す**。 */
+/** 天気のアイコンと数字（取っている最中は回る印、取れなかった行は「？」の印と一言）。**幅に入りきらなければ文字を省いてアイコンを残す**。 */
 @Composable
 internal fun ForecastBadge(forecast: PlanForecast, modifier: Modifier = Modifier) {
   val description = when (forecast) {
     is PlanForecast.Available -> forecastDescription(forecast.daily)
+    is PlanForecast.Loading -> "天気を取っています"
     is PlanForecast.Unavailable -> UNAVAILABLE_TEXT
   }
   SubcomposeLayout(
@@ -133,11 +137,18 @@ internal fun ForecastBadge(forecast: PlanForecast, modifier: Modifier = Modifier
 
 @Composable
 private fun ForecastContent(forecast: PlanForecast, withText: Boolean) {
+  if (forecast is PlanForecast.Loading) {
+    Box(modifier = Modifier.size(ForecastIconSize), contentAlignment = Alignment.Center) {
+      CircularProgressIndicator(modifier = Modifier.size(LoadingSize), strokeWidth = 2.dp)
+    }
+    return
+  }
   Row(verticalAlignment = Alignment.CenterVertically) {
     Icon(
       painterResource(
         when (forecast) {
           is PlanForecast.Available -> iconOf(forecast.daily.condition)
+          is PlanForecast.Loading -> error("取っている最中はアイコンを出さない")
           is PlanForecast.Unavailable -> R.drawable.ic_help
         },
       ),
@@ -145,7 +156,10 @@ private fun ForecastContent(forecast: PlanForecast, withText: Boolean) {
       modifier = Modifier.size(ForecastIconSize),
       tint = when (forecast) {
         is PlanForecast.Available -> colorOf(forecast.daily.condition)
-        is PlanForecast.Unavailable -> MaterialTheme.colorScheme.onSurfaceVariant
+
+        is PlanForecast.Loading,
+        is PlanForecast.Unavailable,
+        -> MaterialTheme.colorScheme.onSurfaceVariant
       },
     )
     if (withText) {
@@ -153,7 +167,10 @@ private fun ForecastContent(forecast: PlanForecast, withText: Boolean) {
       Text(
         text = when (forecast) {
           is PlanForecast.Available -> forecastNumbers(forecast.daily, PathlyTheme.weatherColors)
-          is PlanForecast.Unavailable -> AnnotatedString(UNAVAILABLE_TEXT)
+
+          is PlanForecast.Loading,
+          is PlanForecast.Unavailable,
+          -> AnnotatedString(UNAVAILABLE_TEXT)
         },
         style = MaterialTheme.typography.bodySmall,
         color = MaterialTheme.colorScheme.onSurfaceVariant,
