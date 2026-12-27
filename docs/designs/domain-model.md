@@ -35,6 +35,7 @@ com/pathly/domain/
 ├── track/
 ├── plan/
 ├── recording/
+├── weather/      立ち寄りの天気と、その置き場の interface（集約ではない）
 ├── policy/       ポリシー（イベントを受けて別の集約を直す）・投影
 ├── query/        読み出しの interface（`〜Queries`。画面と、アプリケーションサービス・ポリシーの判断の材料）・読み出しの形・その上の計算
 ├── gateway/      外への通信の interface（Places・Geocoder・天気予報。集約とポリシーは使わない）とその戻り値

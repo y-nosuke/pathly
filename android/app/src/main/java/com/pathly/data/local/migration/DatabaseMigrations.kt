@@ -924,6 +924,22 @@ object DatabaseMigrations {
     db.execSQL("DELETE FROM `place_resolutions` WHERE `keptSeparate` = 0 AND `sameFacilityGooglePlaceId` IS NULL AND `placeId` IN (SELECT `placeId` FROM `google_map_pois`)")
   }
 
+  /** v33 → v34（→ adr/0086・#468）: 立ち寄りの天気の表 `stop_weathers` を足す。 */
+  val MIGRATION_33_34 = loggedMigration(33, 34) { db ->
+    db.execSQL(
+      "CREATE TABLE IF NOT EXISTS `stop_weathers` (" +
+        "`stopId` TEXT NOT NULL, " +
+        "`hour` INTEGER NOT NULL, " +
+        "`latitude` REAL NOT NULL, " +
+        "`longitude` REAL NOT NULL, " +
+        "`condition` TEXT NOT NULL, " +
+        "`celsius` INTEGER NOT NULL, " +
+        "`precipitationMm` REAL NOT NULL, " +
+        "PRIMARY KEY(`stopId`), " +
+        "FOREIGN KEY(`stopId`) REFERENCES `stops`(`id`) ON UPDATE NO ACTION ON DELETE CASCADE )",
+    )
+  }
+
   val ALL_MIGRATIONS = arrayOf(
     MIGRATION_1_2,
     MIGRATION_2_3,
@@ -957,6 +973,7 @@ object DatabaseMigrations {
     MIGRATION_30_31,
     MIGRATION_31_32,
     MIGRATION_32_33,
+    MIGRATION_33_34,
     // 将来のマイグレーションをここに追加
   )
 }

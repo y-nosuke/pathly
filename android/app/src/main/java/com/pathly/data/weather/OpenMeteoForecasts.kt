@@ -115,7 +115,7 @@ internal fun conditionOf(code: Int): WeatherCondition? = when (code) {
 
 private const val TIMEOUT_MILLIS = 10_000
 
-private suspend fun httpGet(url: String): String = withContext(Dispatchers.IO) {
+internal suspend fun httpGet(url: String): String = withContext(Dispatchers.IO) {
   val connection = URL(url).openConnection() as HttpURLConnection
   try {
     connection.connectTimeout = TIMEOUT_MILLIS

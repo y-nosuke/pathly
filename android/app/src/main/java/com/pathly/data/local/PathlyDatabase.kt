@@ -20,6 +20,7 @@ import com.pathly.data.local.dao.PlanDao
 import com.pathly.data.local.dao.RecordingDao
 import com.pathly.data.local.dao.SmoothedPointDao
 import com.pathly.data.local.dao.StopDao
+import com.pathly.data.local.dao.StopWeatherDao
 import com.pathly.data.local.dao.TrackAggregateDao
 import com.pathly.data.local.dao.VisitedPlaceDao
 import com.pathly.data.local.dao.WishlistDao
@@ -41,6 +42,7 @@ import com.pathly.data.local.entity.PlanVersionEntity
 import com.pathly.data.local.entity.RecordingEntity
 import com.pathly.data.local.entity.SmoothedPointEntity
 import com.pathly.data.local.entity.StopEntity
+import com.pathly.data.local.entity.StopWeatherEntity
 import com.pathly.data.local.entity.VisitedPlaceEntity
 import com.pathly.data.local.entity.WishlistEntity
 import com.pathly.data.local.entity.WishlistFulfillmentEntity
@@ -53,6 +55,7 @@ import com.pathly.util.Logger
     GpsPointEntity::class,
     PlaceEntity::class,
     StopEntity::class,
+    StopWeatherEntity::class,
     SmoothedPointEntity::class,
     PlaceResolutionEntity::class,
     GooglePlaceEntity::class,
@@ -81,6 +84,7 @@ abstract class PathlyDatabase : RoomDatabase() {
   abstract fun placeDao(): PlaceDao
   abstract fun placeAggregateDao(): PlaceAggregateDao
   abstract fun stopDao(): StopDao
+  abstract fun stopWeatherDao(): StopWeatherDao
   abstract fun trackAggregateDao(): TrackAggregateDao
   abstract fun smoothedPointDao(): SmoothedPointDao
   abstract fun placeResolutionDao(): PlaceResolutionDao
@@ -97,7 +101,7 @@ abstract class PathlyDatabase : RoomDatabase() {
     const val DATABASE_NAME = "pathly_database"
 
     /** スキーマのバージョン。上げるときは DatabaseMigrations にマイグレーションを足す。 */
-    const val VERSION = 33
+    const val VERSION = 34
     private val logger = Logger("PathlyDatabase")
 
     @Volatile

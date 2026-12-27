@@ -68,6 +68,7 @@ import com.pathly.domain.query.PlanItemView
 import com.pathly.domain.query.TrackView
 import com.pathly.presentation.common.LIST_SEPARATOR
 import com.pathly.presentation.common.SheetContentHorizontalPadding
+import com.pathly.presentation.common.WeatherCredit
 import com.pathly.ui.theme.PathlyElevation
 import com.pathly.ui.theme.PathlyMapColors
 import com.pathly.ui.theme.PathlySpacing
@@ -499,7 +500,7 @@ internal fun PlanSummaryHeader(
         VisitedCount(text = it)
       }
     }
-    if (showForecastCredit) ForecastCredit()
+    if (showForecastCredit) WeatherCredit(testTag = "planForecastCredit")
     // 計画のメモは、それが付いている計画の要約の下に、書いた中身が見える形で出し、そこから書く（→ designs/ui-direction.md）。
     // 空なら、見出しの「名前を付ける」と同じく色を付けた「メモを書く」（→ ADR-0078 の ①）。
     if (onNoteClick != null) PlanNoteRow(note = note, onClick = onNoteClick)

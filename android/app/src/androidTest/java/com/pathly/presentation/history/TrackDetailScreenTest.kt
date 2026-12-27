@@ -19,6 +19,7 @@ import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.longClick
 import androidx.compose.ui.test.onAllNodesWithContentDescription
+import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
@@ -28,7 +29,9 @@ import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.test.performTouchInput
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import com.pathly.domain.gateway.HourlyWeather
 import com.pathly.domain.gateway.PlacePrediction
+import com.pathly.domain.gateway.WeatherCondition
 import com.pathly.domain.place.PlaceSearchResult
 import com.pathly.domain.query.PlaceView
 import com.pathly.domain.query.RegisteredPlace
@@ -662,6 +665,31 @@ class TrackDetailScreenTest {
     composeTestRule.onNodeWithContentDescription("行きたいに入れる").assertIsDisplayed()
     composeTestRule.onNodeWithText("動物園").performTouchInput { longClick() }
     composeTestRule.onAllNodesWithContentDescription("行きたいに入れる").assertCountEquals(0)
+  }
+
+  @Test
+  fun trackDetailScreen_stopWeather_showsOnItsRowWithCredit() {
+    val track = createSampleTrack()
+    val stops = listOf(
+      sampleStop(id = uuid(1), placeId = uuid(9), name = "動物園"),
+      sampleStop(id = uuid(2), placeId = uuid(10), name = "売店"),
+    )
+
+    composeTestRule.setContent {
+      PathlyAndroidTheme {
+        TrackDetailScreen(
+          track = track,
+          onBackClick = mockOnBackClick,
+          mapContent = {},
+          stops = stops,
+          stopWeather = mapOf(uuid(1) to StopWeatherState.Available(HourlyWeather(WeatherCondition.RAIN, 6, 2.0))),
+        )
+      }
+    }
+
+    composeTestRule.onNodeWithContentDescription("雨、6度、降水量2mm", useUnmergedTree = true).assertIsDisplayed()
+    composeTestRule.onAllNodesWithTag("stopWeather", useUnmergedTree = true).assertCountEquals(1)
+    composeTestRule.onNodeWithTag("stopWeatherCredit").assertIsDisplayed()
   }
 
   @Test

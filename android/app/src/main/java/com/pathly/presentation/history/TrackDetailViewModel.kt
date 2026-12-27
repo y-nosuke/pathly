@@ -5,6 +5,7 @@ import androidx.lifecycle.viewModelScope
 import com.pathly.data.tracking.TrackingController
 import com.pathly.domain.gateway.PlacePrediction
 import com.pathly.domain.gateway.PlaceSearch
+import com.pathly.domain.gateway.WeatherHistory
 import com.pathly.domain.place.PlaceSearchResult
 import com.pathly.domain.place.Priority
 import com.pathly.domain.query.PlaceListItem
@@ -43,6 +44,7 @@ import com.pathly.domain.usecase.StopPlaceTarget
 import com.pathly.domain.usecase.TrackEdit
 import com.pathly.domain.usecase.TrackEditUseCase
 import com.pathly.domain.usecase.overlaps
+import com.pathly.domain.weather.StopWeatherStore
 import com.pathly.presentation.common.NearbyRegisterPrompt
 import com.pathly.presentation.common.NearbyStopPrompt
 import com.pathly.presentation.common.failureMessage
@@ -107,6 +109,8 @@ class TrackDetailViewModel @Inject constructor(
   private val trackDeletionQueue: TrackDeletionQueue,
   // 記録中の経路の「今ここを立ち寄り」に使う現在地（記録サービスが受けている最新の位置）。
   private val trackingController: TrackingController,
+  weatherHistory: WeatherHistory,
+  stopWeatherStore: StopWeatherStore,
 ) : ViewModel() {
 
   /** 保存済みの立ち寄り（画面に出すのは下書きを当てた [preview]）。 */
@@ -205,6 +209,9 @@ class TrackDetailViewModel @Inject constructor(
   ) { track, stops, edits, places ->
     track?.let { previewTrackEdits(it, stops, edits, places) }
   }.stateIn(viewModelScope, SharingStarted.Eagerly, null)
+
+  /** 立ち寄りの行に添える天気（→ adr/0086）。 */
+  internal val stopWeather = TrackStopWeather(loadedTrackId, preview.map { it?.stops.orEmpty() }, savedStops, weatherHistory, stopWeatherStore, viewModelScope)
 
   /** この経路に立ち寄りを手で足す・付け直す（記録画面と共有。足す・選び直すは下書きに溜める）。 */
   val manualStop = ManualStopActions(

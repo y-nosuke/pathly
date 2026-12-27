@@ -151,6 +151,8 @@ UseCase を呼ぶだけの ViewModel の関数でも、確認待ち・結果の�
 - 起動時の作り直し（総移動距離の埋め戻し・補正の点の作り直し）は `TrackMaintenanceUseCase`。
 - Places への問い合わせ（場所の検索・近くの施設の候補・施設の詳細）は `domain/gateway` の `PlaceSearch`。
 - 天気予報の問い合わせは `domain/gateway` の `WeatherForecasts`（→ [ADR-0085](../adr/0085-weather-from-open-meteo.md)）。
+- 過ぎた時刻の天気の問い合わせは `domain/gateway` の `WeatherHistory`。取った値は `domain/weather` の `StopWeatherStore` に残す。
+  集約ではないので、Unit of Work を通さずに 1 行ずつ書く（→ [ADR-0086](../adr/0086-stop-weather-at-arrival-hour.md)）。
 
 書き込みのロックは 1 つ（`data/repository/SessionWriteLock`。domain の `WriteLock`）で、Unit of Work だけが使う。`Mutex` は再入できないので、
 **Unit of Work の中から別のアプリケーションサービスを呼ばない**。**ロックを持ったまま通信しない**。名前・地域の解決・再解析の候補の名前
