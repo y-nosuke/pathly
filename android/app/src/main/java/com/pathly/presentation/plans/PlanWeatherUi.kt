@@ -1,0 +1,141 @@
+package com.pathly.presentation.plans
+
+import androidx.annotation.DrawableRes
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.layout.Layout
+import androidx.compose.ui.layout.SubcomposeLayout
+import androidx.compose.ui.platform.LocalUriHandler
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.unit.Constraints
+import androidx.compose.ui.unit.constrainHeight
+import androidx.compose.ui.unit.constrainWidth
+import androidx.compose.ui.unit.dp
+import com.pathly.R
+import com.pathly.domain.weather.DailyForecast
+import com.pathly.domain.weather.WeatherCondition
+import com.pathly.ui.theme.PathlySpacing
+
+/** 「14°/6° ☂10%」。降水確率が取れなければ気温だけ。 */
+internal fun forecastNumbers(forecast: DailyForecast): String {
+  val temperatures = "${forecast.maxCelsius}°/${forecast.minCelsius}°"
+  return forecast.precipitationPercent?.let { "$temperatures ☂$it%" } ?: temperatures
+}
+
+/** 読み上げの文。「晴れ、最高14度、最低6度、降水確率10%」。 */
+internal fun forecastDescription(forecast: DailyForecast): String = listOfNotNull(
+  forecast.condition.label,
+  "最高${forecast.maxCelsius}度",
+  "最低${forecast.minCelsius}度",
+  forecast.precipitationPercent?.let { "降水確率$it%" },
+).joinToString("、")
+
+@DrawableRes
+private fun iconOf(condition: WeatherCondition): Int = when (condition) {
+  WeatherCondition.CLEAR -> R.drawable.ic_weather_clear
+  WeatherCondition.PARTLY_CLOUDY -> R.drawable.ic_weather_partly_cloudy
+  WeatherCondition.CLOUDY -> R.drawable.ic_weather_cloudy
+  WeatherCondition.FOG -> R.drawable.ic_weather_fog
+  WeatherCondition.RAIN -> R.drawable.ic_weather_rain
+  WeatherCondition.SNOW -> R.drawable.ic_weather_snow
+  WeatherCondition.THUNDER -> R.drawable.ic_weather_thunder
+}
+
+/**
+ * [lead]（要約・日の見出し）の後ろに天気を添える。**アイコンの幅を先に残して** [lead] を測るので、
+ * 文字が大きくても天気が消えたり、後ろの部品を押し出したりしない。
+ */
+@Composable
+internal fun WithForecast(forecast: DailyForecast, modifier: Modifier = Modifier, lead: @Composable () -> Unit) {
+  Layout(
+    content = {
+      lead()
+      ForecastBadge(forecast)
+    },
+    modifier = modifier,
+  ) { measurables, constraints ->
+    val reserved = (PathlySpacing.sm + ForecastIconSize).roundToPx()
+    val leading = measurables[0].measure(Constraints(maxWidth = (constraints.maxWidth - reserved).coerceAtLeast(0)))
+    val badge = measurables[1].measure(Constraints(maxWidth = (constraints.maxWidth - leading.width).coerceAtLeast(0)))
+    val width = constraints.constrainWidth(leading.width + badge.width)
+    val height = constraints.constrainHeight(maxOf(leading.height, badge.height))
+    layout(width, height) {
+      leading.placeRelative(0, (height - leading.height) / 2)
+      badge.placeRelative(leading.width, (height - badge.height) / 2)
+    }
+  }
+}
+
+private val ForecastIconSize = 20.dp
+
+/** 天気のアイコンと数字。**幅に入りきらなければ数字を省いてアイコンを残す**。 */
+@Composable
+internal fun ForecastBadge(forecast: DailyForecast, modifier: Modifier = Modifier) {
+  val description = forecastDescription(forecast)
+  SubcomposeLayout(
+    modifier = modifier
+      .testTag("planForecast")
+      .clearAndSetSemantics { contentDescription = description },
+  ) { constraints ->
+    val unbounded = Constraints()
+    val full = subcompose("full") { ForecastContent(forecast, withNumbers = true) }.first().measure(unbounded)
+    val shown = if (full.width <= constraints.maxWidth) {
+      full
+    } else {
+      subcompose("icon") { ForecastContent(forecast, withNumbers = false) }.first().measure(unbounded)
+    }
+    val width = shown.width.coerceIn(constraints.minWidth, constraints.maxWidth)
+    layout(width, shown.height) { shown.placeRelative(0, 0) }
+  }
+}
+
+@Composable
+private fun ForecastContent(forecast: DailyForecast, withNumbers: Boolean) {
+  Row(modifier = Modifier.padding(start = PathlySpacing.sm), verticalAlignment = Alignment.CenterVertically) {
+    Icon(
+      painterResource(iconOf(forecast.condition)),
+      contentDescription = null,
+      modifier = Modifier.size(ForecastIconSize),
+      tint = MaterialTheme.colorScheme.onSurfaceVariant,
+    )
+    if (withNumbers) {
+      Spacer(modifier = Modifier.width(PathlySpacing.xs))
+      Text(
+        text = forecastNumbers(forecast),
+        style = MaterialTheme.typography.bodySmall,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        maxLines = 1,
+      )
+    }
+  }
+}
+
+/** 予報の出典（CC BY 4.0 の表示。押すと Open-Meteo のページを開く）。 */
+@Composable
+internal fun ForecastCredit() {
+  val uriHandler = LocalUriHandler.current
+  Text(
+    text = "天気: Open-Meteo.com",
+    style = MaterialTheme.typography.labelSmall,
+    color = MaterialTheme.colorScheme.primary,
+    modifier = Modifier
+      .clip(MaterialTheme.shapes.small)
+      .clickable(onClickLabel = "Open-Meteo のページを開く") { uriHandler.openUri("https://open-meteo.com/") }
+      .padding(vertical = PathlySpacing.xs)
+      .testTag("planForecastCredit"),
+  )
+}

@@ -11,9 +11,11 @@ import com.pathly.data.repository.RoomPlanQueries
 import com.pathly.data.repository.RoomStopQueries
 import com.pathly.data.repository.RoomTrackQueries
 import com.pathly.data.settings.PrefsAppSettings
+import com.pathly.data.weather.OpenMeteoForecasts
 import com.pathly.domain.gateway.PlaceNameLookup
 import com.pathly.domain.gateway.PlaceRegionLookup
 import com.pathly.domain.gateway.PlaceSearch
+import com.pathly.domain.gateway.WeatherForecasts
 import com.pathly.domain.query.PlaceQueries
 import com.pathly.domain.query.PlanLinkQueries
 import com.pathly.domain.query.PlanQueries
@@ -69,6 +71,10 @@ abstract class DomainBindingsModule {
   @Binds
   @Singleton
   abstract fun bindPlaceRegionLookup(lookup: GeocoderPlaceRegionLookup): PlaceRegionLookup
+
+  @Binds
+  @Singleton
+  abstract fun bindWeatherForecasts(forecasts: OpenMeteoForecasts): WeatherForecasts
 
   // ---- 設定・端末の情報 ----
 

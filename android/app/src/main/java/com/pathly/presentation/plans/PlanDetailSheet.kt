@@ -20,6 +20,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.google.android.gms.maps.CameraUpdateFactory
 import com.google.android.gms.maps.model.LatLng
 import com.pathly.R
@@ -74,6 +75,7 @@ internal fun BoxScope.PlanDetailSheet(
   ) {
     PlanSheetContent(
       detail = detail,
+      forecasts = viewModel.forecasts.byDay.collectAsStateWithLifecycle().value,
       listState = screen.sheetListState,
       selectedDay = day,
       status = status,

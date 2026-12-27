@@ -2,6 +2,7 @@ package com.pathly.presentation.plans
 
 import androidx.lifecycle.SavedStateHandle
 import com.pathly.domain.gateway.PlaceSearch
+import com.pathly.domain.gateway.WeatherForecasts
 import com.pathly.domain.place.Priority
 import com.pathly.domain.plan.PlanStatus
 import com.pathly.domain.plan.PlanTrackSource
@@ -119,6 +120,8 @@ class PlanDetailViewModelTest {
     Dispatchers.resetMain()
   }
 
+  private val weatherForecasts = mockk<WeatherForecasts>(relaxed = true)
+
   private fun viewModel(
     handle: SavedStateHandle = SavedStateHandle(mapOf(PlanDetailViewModel.ARG_PLAN_ID to uuid(1).toString())),
   ) = PlanDetailViewModel(
@@ -135,6 +138,7 @@ class PlanDetailViewModelTest {
     // Main へ戻ろうとして次のテストを落とす）。
     testDispatcher,
     completion,
+    weatherForecasts,
   )
 
   private fun registerReturns(result: PlaceEditUseCase.RegisterResult) {
@@ -606,7 +610,7 @@ class PlanDetailViewModelTest {
     coEvery { planEdit.savePlan(any(), any(), any(), any()) } returns uuid(2)
     coEvery { planEdit.saveDraft(any(), any(), any(), any()) } returns uuid(5)
     tracks.value = listOf(gpsTrack(uuid(30), Date(0)))
-    val vm = PlanDetailViewModel(planRepository, planEdit, SavedStateHandle(), useCase, placeQueries, placeSearch, trackQueries, stopQueries, recordingQueries, testDispatcher, completion)
+    val vm = PlanDetailViewModel(planRepository, planEdit, SavedStateHandle(), useCase, placeQueries, placeSearch, trackQueries, stopQueries, recordingQueries, testDispatcher, completion, weatherForecasts)
     backgroundScope.launch { vm.actuals.state.collect {} }
     advanceUntilIdle()
 

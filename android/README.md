@@ -59,6 +59,7 @@ app/src/main/java/com/pathly/
 │   ├── local/         # Room（database・DAO・entity・migration）
 │   ├── repository/    # 集約の Repository とクエリの実装（Room）
 │   ├── places/        # Google Places 連携（命名・テキスト検索）
+│   ├── weather/       # 天気予報（Open-Meteo）
 │   ├── settings/      # SharedPreferences（記録間隔・位置の取り方・地図の表示）
 │   ├── tracking/      # 記録サービスの制御と端末の状態（TrackingController）
 │   ├── outbox/        # アウトボックス（後で引く名前・地域の表と処理）
@@ -73,7 +74,8 @@ app/src/main/java/com/pathly/
 │   ├── plan/          # 計画の集約（行の並び・状態の決まり）と計画の下書きの集約・イベント・集約の Repository の interface・計画の状態
 │   ├── recording/     # 記録中の集約（記録中の立ち寄りの決まり）・イベント・集約の Repository と点の列の interface・立ち寄りの検出（StopDetector）
 │   ├── query/         # 読み出しの interface（経路・立ち寄り・場所と行きたい・計画・記録中の立ち寄り中・集約の判断の材料）と読み出しの形（〜View など）
-│   ├── gateway/       # 外への通信の interface（場所の検索・最寄りの施設・地域）とその戻り値
+│   ├── gateway/       # 外への通信の interface（場所の検索・最寄りの施設・地域・天気予報）とその戻り値
+│   ├── weather/       # 天気予報の値の型
 │   ├── settings/      # 設定の interface（記録間隔・位置の取り方・地図の表示など）と値の型
 │   └── policy/        # ポリシー（イベントを受けて別の集約を直す）・投影（版と状態の変化を書き足す）
 ├── presentation/      # プレゼン層（画面ごとの ViewModel・State・Screen）

@@ -66,6 +66,7 @@ import com.pathly.domain.plan.PlanStatus
 import com.pathly.domain.query.PlanDetail
 import com.pathly.domain.query.PlanItemView
 import com.pathly.domain.query.TrackView
+import com.pathly.domain.weather.DailyForecast
 import com.pathly.presentation.common.LIST_SEPARATOR
 import com.pathly.presentation.common.SheetContentHorizontalPadding
 import com.pathly.ui.theme.PathlyElevation
@@ -146,8 +147,12 @@ internal fun ColumnScope.PlanSheetContent(
   stopColorOf: (ActualStop) -> Color = { PathlyMapColors.PlanActualTrack },
   /** 保存済みの計画の状態（要約に添える。一度も保存していなければ null）。 */
   status: PlanStatus? = null,
+  /** 日ごとの天気予報（何日目 → 予報）。 */
+  forecasts: Map<Int, DailyForecast> = emptyMap(),
 ) {
   val plan = detail.plan
+  // 開始日を変えた直後は、前の日付の予報が残っていることがある。日付の合うものだけを出す。
+  val shownForecasts = forecasts.filter { (day, forecast) -> day <= plan.dayCount && plan.dateOf(day) == forecast.date }
   val original = remember(detail) { slotsOf(detail) }
   val reorder = remember { PlanReorderState() }
   LaunchedEffect(original) { reorder.sync(original) }
@@ -198,6 +203,9 @@ internal fun ColumnScope.PlanSheetContent(
     item(key = "summary") {
       PlanSummaryHeader(
         summary = planSummaryText(plan, status),
+        // 日帰りは日の見出しが無いので、要約の行に添える。
+        forecast = shownForecasts[1].takeIf { plan.isDayTrip },
+        showForecastCredit = shownForecasts.isNotEmpty(),
         visited = visitedSummary(detail, actuals),
         onSummaryClick = actions.onSummaryClick,
         note = plan.note,
@@ -226,6 +234,7 @@ internal fun ColumnScope.PlanSheetContent(
               label = dayLabel(plan, entry.day),
               color = planDayColor(entry.day),
               selected = entry.day == selectedDay,
+              forecast = shownForecasts[entry.day],
               onClick = { actions.onDayClick(entry.day) },
               onRemove = { actions.onRemoveDay(entry.day) },
             )
@@ -465,6 +474,10 @@ internal fun PlanSummaryHeader(
   /** 「実際も見る」が今オンか（結び付いた経路が無ければ null で出さない）。 */
   showActuals: Boolean? = null,
   onToggleActuals: () -> Unit = {},
+  /** 要約の行に添える天気（日帰りだけ）。 */
+  forecast: DailyForecast? = null,
+  /** 天気をどこかに出しているか（出典を添える）。 */
+  showForecastCredit: Boolean = false,
 ) {
   Column(modifier = Modifier.padding(horizontal = SheetContentHorizontalPadding)) {
     // 押すと「日付と日数」を開く（日付の印で押せると分かるように）。
@@ -478,18 +491,20 @@ internal fun PlanSummaryHeader(
     ) {
       Icon(painterResource(R.drawable.ic_event_note), contentDescription = null, modifier = Modifier.size(20.dp), tint = MaterialTheme.colorScheme.primary)
       Spacer(modifier = Modifier.width(PathlySpacing.sm))
-      Text(
-        text = summary,
-        style = MaterialTheme.typography.titleMedium,
-        maxLines = 1,
-        overflow = TextOverflow.Ellipsis,
-        modifier = Modifier.weight(1f, fill = false),
-      )
+      val summaryText: @Composable (Modifier) -> Unit = { modifier ->
+        Text(text = summary, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = modifier)
+      }
+      if (forecast == null) {
+        summaryText(Modifier.weight(1f, fill = false))
+      } else {
+        WithForecast(forecast, modifier = Modifier.weight(1f, fill = false)) { summaryText(Modifier) }
+      }
       visited?.let {
         Spacer(modifier = Modifier.width(PathlySpacing.md))
         VisitedCount(text = it)
       }
     }
+    if (showForecastCredit) ForecastCredit()
     // 計画のメモは、それが付いている計画の要約の下に、書いた中身が見える形で出し、そこから書く（→ designs/ui-direction.md）。
     // 空なら、見出しの「名前を付ける」と同じく色を付けた「メモを書く」（→ ADR-0078 の ①）。
     if (onNoteClick != null) PlanNoteRow(note = note, onClick = onNoteClick)
@@ -585,7 +600,14 @@ private fun AddPlaceMenuItem(text: String, @DrawableRes icon: Int, tag: String, 
  * 右の × でその日を消す（行は前の日の末尾へ）。
  */
 @Composable
-internal fun DayHeader(label: String, color: Color, selected: Boolean, onClick: () -> Unit, onRemove: (() -> Unit)?) {
+internal fun DayHeader(
+  label: String,
+  color: Color,
+  selected: Boolean,
+  onClick: () -> Unit,
+  onRemove: (() -> Unit)?,
+  forecast: DailyForecast? = null,
+) {
   Row(
     modifier = Modifier
       .fillMaxWidth()
@@ -603,15 +625,22 @@ internal fun DayHeader(label: String, color: Color, selected: Boolean, onClick: 
         .background(color),
     )
     Spacer(modifier = Modifier.width(PathlySpacing.sm))
-    Text(
-      text = label,
-      style = MaterialTheme.typography.titleSmall,
-      fontWeight = FontWeight.Bold,
-      color = color,
-      maxLines = 1,
-      overflow = TextOverflow.Ellipsis,
-      modifier = Modifier.weight(1f),
-    )
+    val dayText: @Composable (Modifier) -> Unit = { modifier ->
+      Text(
+        text = label,
+        style = MaterialTheme.typography.titleSmall,
+        fontWeight = FontWeight.Bold,
+        color = color,
+        maxLines = 1,
+        overflow = TextOverflow.Ellipsis,
+        modifier = modifier,
+      )
+    }
+    if (forecast == null) {
+      dayText(Modifier.weight(1f))
+    } else {
+      WithForecast(forecast, modifier = Modifier.weight(1f)) { dayText(Modifier) }
+    }
     if (onRemove != null) {
       IconButton(onClick = onRemove, modifier = Modifier.testTag("planDayRemove")) {
         Icon(painterResource(R.drawable.ic_close), contentDescription = "${label}を消す", tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(20.dp))
