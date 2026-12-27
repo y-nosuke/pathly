@@ -19,6 +19,7 @@ gh pr list --repo y-nosuke/pathly --state merged --search "merged:>=<前のリ�
 - main の最新の CI（`build`・`instrumented-test`）が成功していること。
 - 前のリリース以降に**依存・ビルド・R8 に効く変更**があれば、`emulator-check` スキルでリリース版（R8 込み）を触って確かめる。
 - 実機でしか見られない項目（`docs/designs/testing.md`）で、今回の変更に関わるものはユーザーに頼む。
+- `bug-trend` スキルで不具合の傾向を見て、リリースの前に手を打つものがあるかをユーザーに示す。
 
 ## 2. 版を決める（ユーザーと合意）
 
