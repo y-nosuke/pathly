@@ -82,7 +82,7 @@ private fun iconOf(condition: WeatherCondition): Int = when (condition) {
  * 文字が大きくても天気が消えない。
  */
 @Composable
-internal fun WithForecast(forecast: DailyForecast, gap: Dp, modifier: Modifier = Modifier, lead: @Composable () -> Unit) {
+internal fun WithForecast(forecast: PlanForecast, gap: Dp, modifier: Modifier = Modifier, lead: @Composable () -> Unit) {
   Layout(
     content = {
       lead()
@@ -105,21 +105,26 @@ internal fun WithForecast(forecast: DailyForecast, gap: Dp, modifier: Modifier =
 
 private val ForecastIconSize = 20.dp
 
-/** 天気のアイコンと数字。**幅に入りきらなければ数字を省いてアイコンを残す**。 */
+private const val UNAVAILABLE_TEXT = "天気を取れませんでした"
+
+/** 天気のアイコンと数字（取れなかった行は「？」の印と一言）。**幅に入りきらなければ文字を省いてアイコンを残す**。 */
 @Composable
-internal fun ForecastBadge(forecast: DailyForecast, modifier: Modifier = Modifier) {
-  val description = forecastDescription(forecast)
+internal fun ForecastBadge(forecast: PlanForecast, modifier: Modifier = Modifier) {
+  val description = when (forecast) {
+    is PlanForecast.Available -> forecastDescription(forecast.daily)
+    is PlanForecast.Unavailable -> UNAVAILABLE_TEXT
+  }
   SubcomposeLayout(
     modifier = modifier
       .testTag("planForecast")
       .clearAndSetSemantics { contentDescription = description },
   ) { constraints ->
     val unbounded = Constraints()
-    val full = subcompose("full") { ForecastContent(forecast, withNumbers = true) }.first().measure(unbounded)
+    val full = subcompose("full") { ForecastContent(forecast, withText = true) }.first().measure(unbounded)
     val shown = if (full.width <= constraints.maxWidth) {
       full
     } else {
-      subcompose("icon") { ForecastContent(forecast, withNumbers = false) }.first().measure(unbounded)
+      subcompose("icon") { ForecastContent(forecast, withText = false) }.first().measure(unbounded)
     }
     val width = shown.width.coerceIn(constraints.minWidth, constraints.maxWidth)
     layout(width, shown.height) { shown.placeRelative(0, 0) }
@@ -127,18 +132,29 @@ internal fun ForecastBadge(forecast: DailyForecast, modifier: Modifier = Modifie
 }
 
 @Composable
-private fun ForecastContent(forecast: DailyForecast, withNumbers: Boolean) {
+private fun ForecastContent(forecast: PlanForecast, withText: Boolean) {
   Row(verticalAlignment = Alignment.CenterVertically) {
     Icon(
-      painterResource(iconOf(forecast.condition)),
+      painterResource(
+        when (forecast) {
+          is PlanForecast.Available -> iconOf(forecast.daily.condition)
+          is PlanForecast.Unavailable -> R.drawable.ic_help
+        },
+      ),
       contentDescription = null,
       modifier = Modifier.size(ForecastIconSize),
-      tint = colorOf(forecast.condition),
+      tint = when (forecast) {
+        is PlanForecast.Available -> colorOf(forecast.daily.condition)
+        is PlanForecast.Unavailable -> MaterialTheme.colorScheme.onSurfaceVariant
+      },
     )
-    if (withNumbers) {
+    if (withText) {
       Spacer(modifier = Modifier.width(PathlySpacing.xs))
       Text(
-        text = forecastNumbers(forecast, PathlyTheme.weatherColors),
+        text = when (forecast) {
+          is PlanForecast.Available -> forecastNumbers(forecast.daily, PathlyTheme.weatherColors)
+          is PlanForecast.Unavailable -> AnnotatedString(UNAVAILABLE_TEXT)
+        },
         style = MaterialTheme.typography.bodySmall,
         color = MaterialTheme.colorScheme.onSurfaceVariant,
         maxLines = 1,
@@ -157,7 +173,10 @@ internal fun ForecastCredit() {
     color = MaterialTheme.colorScheme.primary,
     modifier = Modifier
       .clip(MaterialTheme.shapes.small)
-      .clickable(onClickLabel = "Open-Meteo のページを開く") { uriHandler.openUri("https://open-meteo.com/") }
+      .clickable(onClickLabel = "Open-Meteo のページを開く") {
+        // 開けるアプリが無い端末では openUri が例外を投げる。何もしない。
+        runCatching { uriHandler.openUri("https://open-meteo.com/") }
+      }
       .padding(vertical = PathlySpacing.xs)
       .testTag("planForecastCredit"),
   )

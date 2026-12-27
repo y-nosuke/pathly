@@ -1,5 +1,6 @@
 package com.pathly.data.weather
 
+import android.os.SystemClock
 import com.pathly.domain.gateway.WeatherForecasts
 import com.pathly.domain.query.FORECAST_DAYS
 import com.pathly.domain.weather.DailyForecast
@@ -38,7 +39,7 @@ class OpenMeteoForecasts(
 ) : WeatherForecasts {
 
   @Inject
-  constructor() : this(::httpGet, System::currentTimeMillis)
+  constructor() : this(::httpGet, SystemClock::elapsedRealtime)
 
   private class Cached(val fetchedAt: Long, val days: List<DailyForecast>)
 

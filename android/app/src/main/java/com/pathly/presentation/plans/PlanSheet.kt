@@ -66,7 +66,6 @@ import com.pathly.domain.plan.PlanStatus
 import com.pathly.domain.query.PlanDetail
 import com.pathly.domain.query.PlanItemView
 import com.pathly.domain.query.TrackView
-import com.pathly.domain.weather.DailyForecast
 import com.pathly.presentation.common.LIST_SEPARATOR
 import com.pathly.presentation.common.SheetContentHorizontalPadding
 import com.pathly.ui.theme.PathlyElevation
@@ -148,7 +147,7 @@ internal fun ColumnScope.PlanSheetContent(
   /** 保存済みの計画の状態（要約に添える。一度も保存していなければ null）。 */
   status: PlanStatus? = null,
   /** 天気を添える場所の行の予報（行の id → 予報）。 */
-  forecasts: Map<Uuid, DailyForecast> = emptyMap(),
+  forecasts: Map<Uuid, PlanForecast> = emptyMap(),
 ) {
   val plan = detail.plan
   // 開始日を変えた直後は、前の日付の予報が残っていることがある。日付の合うものだけを出す。
@@ -203,7 +202,7 @@ internal fun ColumnScope.PlanSheetContent(
     item(key = "summary") {
       PlanSummaryHeader(
         summary = planSummaryText(plan, status),
-        showForecastCredit = shownForecasts.isNotEmpty(),
+        showForecastCredit = shownForecasts.values.any { it is PlanForecast.Available },
         visited = visitedSummary(detail, actuals),
         onSummaryClick = actions.onSummaryClick,
         note = plan.note,
@@ -275,7 +274,8 @@ internal fun ColumnScope.PlanSheetContent(
               number = numbers[item.id],
               visited = item.place?.placeId?.let { it in actuals.visitedPlaceIds } == true,
               visits = item.place?.placeId?.let { merged.visitsByPlace[it] }.orEmpty(),
-              forecast = shownForecasts[item.id],
+              // 掴んで別の日に入っている間は出さない（元の日の天気なので）。
+              forecast = shownForecasts[item.id].takeUnless { lifted && originalDay != null && day != originalDay },
               rowDay = day,
               sheetDayOf = sheetDayOf,
               stopColorOf = stopColorOf,
@@ -658,7 +658,7 @@ private fun PlanItemRow(
   /** この場所への実際の立ち寄り（「実際も見る」の間だけ。着いた順）。 */
   visits: List<ActualStop>,
   /** この行に添える天気（添えない行は null）。 */
-  forecast: DailyForecast?,
+  forecast: PlanForecast?,
   /** 行が入っている日（別の日に行った立ち寄りに日付を添えるため）。 */
   rowDay: Int,
   sheetDayOf: (LocalDate?) -> Int?,
@@ -764,7 +764,13 @@ private fun PlanItemRow(
           // 2 行目: 時刻と天気（どちらかだけのこともある）。
           val time = itemTimeLine(item)
           val timeText: @Composable (String) -> Unit = {
-            Text(text = it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
+            Text(
+              text = it,
+              style = MaterialTheme.typography.bodySmall,
+              color = MaterialTheme.colorScheme.onSurfaceVariant,
+              maxLines = 1,
+              overflow = TextOverflow.Ellipsis,
+            )
           }
           when {
             forecast == null -> time?.let { timeText(it) }
