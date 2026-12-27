@@ -38,6 +38,10 @@ jobs:
           node --test scripts/adr.test.mjs
           node scripts/adr.mjs --check
 
+      # 不具合の集計（.claude/skills/bug-trend。#457）
+      - name: Test the bug trend script
+        run: node --test scripts/bug-trend.test.mjs
+
       # タイトル・本文は環境変数で渡す（${{ }} をコマンドに直に埋めると、本文の中身がシェルで動く）
       - name: Check PR title and body
         env:

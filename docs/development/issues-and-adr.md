@@ -102,6 +102,8 @@ gh issue list --state all --label feat --limit 500 --search '-label:no-requireme
 - 立てるときに分からない行は「不明」にし、直すときに書き直す。ユーザーが立てた Issue にこの見出しが無ければ、直すときに Claude が足す。
 - 機能・パッケージは書かない（直した PR のファイルから分かる。そのため、直す PR は必ず `Closes` で結ぶ）。
 
+記録は `scripts/bug-trend.mjs` で集計して、テストや作りの変更につなげる（手順は [bug-trend](../../.claude/skills/bug-trend/SKILL.md)）。
+
 同じブランチで直すか分けるかは [branch-and-pr.md](branch-and-pr.md) の「作業中に不具合を見つけたとき」。
 
 ### 1 つの Issue を何本かの PR に分けるとき
