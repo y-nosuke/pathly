@@ -10,7 +10,11 @@ description: Pathly のリリース（vX.Y.Z のタグ → CI が署名済み AP
 
 ## 1. 出してよいか確かめる
 
+出す時期の基準は `docs/designs/release.md` の「いつ出すか」。次のスクリプトが、未リリースの `feat`・`fix` の件数と日数を出す。
+基準に当たらなくても、ユーザーが出すと言えば出す（当たっていないことは伝える）。
+
 ```bash
+.claude/skills/release/unreleased.sh
 gh run list --repo y-nosuke/pathly --branch main --limit 1 --json headSha,conclusion,status
 git fetch --tags && git describe --tags          # 前のタグから何コミット先か
 gh pr list --repo y-nosuke/pathly --state merged --search "merged:>=<前のリリースの日付>" --json number,title
@@ -22,7 +26,7 @@ gh pr list --repo y-nosuke/pathly --state merged --search "merged:>=<前のリ�
 
 ## 2. 版を決める（ユーザーと合意）
 
-SemVer。`0.x` の間は: 機能の追加 → マイナー（0.4.0 → 0.5.0）、修正だけ → パッチ（0.4.0 → 0.4.1）。
+SemVer。`0.x` の間は: 機能の追加 → マイナー（0.4.0 → 0.5.0）、機能の追加が無い（修正・作り直しだけ） → パッチ（0.4.0 → 0.4.1）。
 入る PR の一覧と、提案する版をユーザーに示して確認を取る。
 
 ## 3. タグを付けて push（確認を取ってから）
