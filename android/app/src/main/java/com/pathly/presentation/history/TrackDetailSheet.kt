@@ -46,6 +46,7 @@ import com.pathly.domain.query.WishlistFlag
 import com.pathly.presentation.common.LIST_SEPARATOR
 import com.pathly.presentation.common.SheetContentHorizontalPadding
 import com.pathly.presentation.common.SheetTodoBanner
+import com.pathly.presentation.common.WeatherCredit
 import com.pathly.presentation.common.WishlistFlagButton
 import com.pathly.presentation.common.formatDuration
 import com.pathly.presentation.common.formatKm
@@ -95,6 +96,8 @@ internal fun TrackDetailSheet(
   // 記録中の経路の立ち寄り中（まだ保存していない）。一覧は古い順なので最後に出す。⋮ は保存前でもできることだけ。
   liveStop: StopView? = null,
   liveActions: LiveStopActions = LiveStopActions(),
+  // 立ち寄り id ごとの天気（添える行だけ）。
+  stopWeather: Map<Uuid, StopWeatherState> = emptyMap(),
 ) {
   val listState = rememberLazyListState()
   // 地図のピン／行タップで選ばれた立ち寄りを、一覧の見える位置へ寄せる（地図↔一覧の連動）。
@@ -127,6 +130,7 @@ internal fun TrackDetailSheet(
         onResolveNames = onResolveNames,
         sameFacilityPendingCount = sameFacilityPendingCount,
         onOpenSameFacility = onOpenSameFacility,
+        showWeatherCredit = stops.any { stopWeather[it.id] is StopWeatherState.Available },
       )
     }
     // 立ち寄り一覧（ここだけスクロール）。シートの残り領域を埋め、独立してスクロールする。
@@ -156,6 +160,7 @@ internal fun TrackDetailSheet(
           onEnterSelection = { onEnterSelection(stop) },
           wishlistFlag = wishlistFlags[stop.place.id] ?: WishlistFlag.NONE,
           onToggleWishlist = { onToggleWishlist(stop) },
+          weather = stopWeather[stop.id],
         )
       }
       // 選んでまとめて消す間は、まだ保存していない立ち寄り中は出さない（選べないため）。
@@ -219,6 +224,7 @@ internal fun TrackSummaryHeader(
   onResolveNames: () -> Unit,
   sameFacilityPendingCount: Int = 0,
   onOpenSameFacility: () -> Unit = {},
+  showWeatherCredit: Boolean = false,
 ) {
   Column(
     modifier = Modifier
@@ -264,6 +270,8 @@ internal fun TrackSummaryHeader(
           color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
       }
+      // 天気を 1 つでも出しているときだけ、出典を添える。
+      if (showWeatherCredit) WeatherCredit(testTag = "stopWeatherCredit")
     }
 
     // 出ているときだけの「やること」。条件付きで出るものは目立たせる（→ docs/designs/ui-direction.md の段分け）。
@@ -345,6 +353,7 @@ internal fun StopRow(
   // 立ち寄り中（まだ保存していない）の行。頭はティールの丸、時刻は「滞在中」、長押しの選択は無し。⋮ は保存前でもできることだけ
   // （到着時刻を編集・立ち寄り中をやめる。[onEditDuration] が到着時刻の編集、[onDelete] がやめる）。
   live: Boolean = false,
+  weather: StopWeatherState? = null,
 ) {
   val title = stop.place.displayName
   val note = stop.note?.takeIf { it.isNotBlank() }
@@ -393,6 +402,10 @@ internal fun StopRow(
         style = MaterialTheme.typography.bodyMedium,
         color = MaterialTheme.colorScheme.onSurfaceVariant,
       )
+      // 着いた時刻の天気（添える立ち寄りだけ）。
+      if (weather != null) {
+        StopWeatherBadge(weather, modifier = Modifier.padding(top = PathlySpacing.xxs))
+      }
       // メモがあれば時刻の下にインライン表示（長文は省略）。
       if (note != null) {
         Text(

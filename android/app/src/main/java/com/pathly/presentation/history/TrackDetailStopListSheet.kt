@@ -26,6 +26,7 @@ import com.pathly.presentation.stops.ManualStopOrigin
 import com.pathly.presentation.stops.ManualStopTarget
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
+import kotlin.uuid.Uuid
 
 /**
  * 立ち寄りの一覧のシート（通常モード）。隠しているときは、下部中央に復帰ボタンが出る。
@@ -50,6 +51,7 @@ internal fun BoxScope.StopListSheet(
   liveStop: StopView?,
   edit: TrackEditUi,
   scope: CoroutineScope,
+  stopWeather: Map<Uuid, StopWeatherState> = emptyMap(),
 ) {
   val snackbarHostState = state.snackbarHostState
   // 保存しても画面に残り、書けたら「保存しました」を出す（計画・場所の詳細と同じ。書けなかったら失敗を知らせる）。
@@ -71,6 +73,7 @@ internal fun BoxScope.StopListSheet(
     TrackDetailSheet(
       track = track,
       stops = stops,
+      stopWeather = stopWeather,
       unresolvedCount = unresolvedCount,
       selectionMode = state.selectionMode,
       selectedStopIds = state.selectedStopIds,

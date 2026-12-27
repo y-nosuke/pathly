@@ -413,11 +413,13 @@ private fun TrackDetailRoute(
   val mapPlaceFilter by viewModel.mapPlaceFilter.collectAsStateWithLifecycle()
   val sameFacilityPending by viewModel.stopEdit.sameFacilityPending.collectAsStateWithLifecycle()
   val sameFacilityDialogOpen by viewModel.stopEdit.sameFacilityDialogOpen.collectAsStateWithLifecycle()
+  val stopWeather by viewModel.stopWeather.byStop.collectAsStateWithLifecycle()
 
   TrackDetailScreen(
     track = preview?.applyTo(track) ?: track,
     onBackClick = onBack,
     stops = preview?.stops.orEmpty(),
+    stopWeather = stopWeather,
     currentStop = currentStop,
     addStopHereTarget = addStopHereTarget,
     unresolvedCount = unresolvedCount,

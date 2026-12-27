@@ -1298,6 +1298,14 @@ class MigrationTest {
 
   private fun u(n: Int): String = u(n.toLong())
 
+  @Test
+  fun migrate33To34_addsStopWeathers() {
+    helper.createDatabase(TEST_DB, 33).close()
+
+    // 表と外部キーの DDL が Room の生成物とずれていればここで失敗する。
+    helper.runMigrationsAndValidate(TEST_DB, 34, true, DatabaseMigrations.MIGRATION_33_34)
+  }
+
   companion object {
     private const val TEST_DB = "migration-test"
   }

@@ -14,6 +14,7 @@ import com.pathly.data.local.dao.PlanDao
 import com.pathly.data.local.dao.RecordingDao
 import com.pathly.data.local.dao.SmoothedPointDao
 import com.pathly.data.local.dao.StopDao
+import com.pathly.data.local.dao.StopWeatherDao
 import com.pathly.data.local.dao.TrackAggregateDao
 import com.pathly.data.local.dao.VisitedPlaceDao
 import com.pathly.data.local.dao.WishlistDao
@@ -47,6 +48,9 @@ object DatabaseModule {
 
   @Provides
   fun provideStopDao(database: PathlyDatabase): StopDao = database.stopDao()
+
+  @Provides
+  fun provideStopWeatherDao(database: PathlyDatabase): StopWeatherDao = database.stopWeatherDao()
 
   @Provides
   fun provideTrackAggregateDao(database: PathlyDatabase): TrackAggregateDao = database.trackAggregateDao()

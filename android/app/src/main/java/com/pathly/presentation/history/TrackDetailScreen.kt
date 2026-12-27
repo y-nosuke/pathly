@@ -80,6 +80,7 @@ fun TrackDetailScreen(
   onOpenTrack: (trackId: Uuid) -> Unit = {},
   onOpenPlan: (planId: Uuid, draftId: Uuid?) -> Unit = { _, _ -> },
   mapContent: (@Composable () -> Unit)? = null,
+  stopWeather: Map<Uuid, StopWeatherState> = emptyMap(),
 ) {
   val state = rememberTrackDetailScreenState()
   val sheets = rememberTrackDetailSheets()
@@ -222,6 +223,7 @@ fun TrackDetailScreen(
         liveStop = currentStop,
         edit = edit,
         scope = scope,
+        stopWeather = stopWeather,
       )
     }
 

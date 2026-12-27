@@ -9,19 +9,23 @@ import com.pathly.data.repository.RoomPlaceQueries
 import com.pathly.data.repository.RoomPlanLinkQueries
 import com.pathly.data.repository.RoomPlanQueries
 import com.pathly.data.repository.RoomStopQueries
+import com.pathly.data.repository.RoomStopWeatherStore
 import com.pathly.data.repository.RoomTrackQueries
 import com.pathly.data.settings.PrefsAppSettings
 import com.pathly.data.weather.OpenMeteoForecasts
+import com.pathly.data.weather.OpenMeteoHistory
 import com.pathly.domain.gateway.PlaceNameLookup
 import com.pathly.domain.gateway.PlaceRegionLookup
 import com.pathly.domain.gateway.PlaceSearch
 import com.pathly.domain.gateway.WeatherForecasts
+import com.pathly.domain.gateway.WeatherHistory
 import com.pathly.domain.query.PlaceQueries
 import com.pathly.domain.query.PlanLinkQueries
 import com.pathly.domain.query.PlanQueries
 import com.pathly.domain.query.StopQueries
 import com.pathly.domain.query.TrackQueries
 import com.pathly.domain.settings.AppSettings
+import com.pathly.domain.weather.StopWeatherStore
 import dagger.Binds
 import dagger.Module
 import dagger.hilt.InstallIn
@@ -75,6 +79,14 @@ abstract class DomainBindingsModule {
   @Binds
   @Singleton
   abstract fun bindWeatherForecasts(forecasts: OpenMeteoForecasts): WeatherForecasts
+
+  @Binds
+  @Singleton
+  abstract fun bindWeatherHistory(history: OpenMeteoHistory): WeatherHistory
+
+  @Binds
+  @Singleton
+  abstract fun bindStopWeatherStore(store: RoomStopWeatherStore): StopWeatherStore
 
   // ---- 設定・端末の情報 ----
 
