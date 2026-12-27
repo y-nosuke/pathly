@@ -2,6 +2,11 @@ package com.pathly.data.weather
 
 import com.pathly.domain.weather.DailyForecast
 import com.pathly.domain.weather.WeatherCondition
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.async
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -11,6 +16,7 @@ import java.io.IOException
 import java.time.LocalDate
 
 /** 天気予報の取り方。→ docs/specs/plans.md の「天気予報」 */
+@OptIn(ExperimentalCoroutinesApi::class)
 class OpenMeteoForecastsTest {
 
   private val urls = mutableListOf<String>()
@@ -53,6 +59,28 @@ class OpenMeteoForecastsTest {
     now = 60 * 60 * 1000L
     forecasts.daily(35.001, 139.0)
     assertEquals(2, urls.size)
+  }
+
+  @Test
+  fun cancellingOneWaiter_doesNotStopTheRequest_andTheSamePlaceSharesIt() = runTest {
+    val gate = CompletableDeferred<Unit>()
+    var calls = 0
+    val slow = OpenMeteoForecasts(
+      fetch = {
+        calls++
+        gate.await()
+        BODY
+      },
+      nowMillis = { 0L },
+    )
+
+    val first = launch(UnconfinedTestDispatcher(testScheduler)) { slow.daily(35.0, 139.0) }
+    val second = async(UnconfinedTestDispatcher(testScheduler)) { slow.daily(35.001, 139.0) }
+    first.cancel()
+    gate.complete(Unit)
+
+    assertEquals(2, second.await().size)
+    assertEquals(1, calls)
   }
 
   @Test

@@ -146,7 +146,7 @@ class PlanDetailViewModel @Inject constructor(
     computeDispatcher = { computeDispatcher },
   )
 
-  /** 日ごとの天気予報（→ docs/specs/plans.md の「天気予報」）。 */
+  /** 場所の行に添える天気予報（→ docs/specs/plans.md の「天気予報」）。 */
   internal val forecasts = PlanForecasts(_state.map { (it as? PlanDetailState.Loaded)?.edit?.detail }, weatherForecasts, viewModelScope)
 
   /** 計画の状態・完了の帯・「完了にしますか？」・日付の重なり（→ docs/specs/plans.md の「計画の状態」）。 */

@@ -6,7 +6,12 @@ import com.pathly.domain.weather.DailyForecast
 import com.pathly.domain.weather.WeatherCondition
 import com.pathly.util.Logger
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.async
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
@@ -38,22 +43,32 @@ class OpenMeteoForecasts(
   private class Cached(val fetchedAt: Long, val days: List<DailyForecast>)
 
   private val cache = ConcurrentHashMap<String, Cached>()
+
+  // 通信は呼び手と切り離して走らせる: 呼び手の取り消し（添える行が変わった）は待つのをやめるだけで、次の取得を止めない
+  // （ソケットの読み取りは取り消せないため）。同じ地点の取得中は相乗りする。
+  private val requests = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
+  private val inFlight = ConcurrentHashMap<String, Deferred<List<DailyForecast>>>()
   private val logger = Logger("OpenMeteoForecasts")
 
   override suspend fun daily(latitude: Double, longitude: Double): List<DailyForecast> {
     val query = String.format(Locale.US, "latitude=%.2f&longitude=%.2f", latitude, longitude)
     cache[query]?.let { if (nowMillis() - it.fetchedAt < CACHE_MILLIS) return it.days }
-    return try {
-      val days = parse(fetch("$ENDPOINT?$query&$PARAMETERS"))
-      cache[query] = Cached(nowMillis(), days)
-      days
-    } catch (e: CancellationException) {
-      throw e
-    } catch (e: Exception) {
-      // 例外の文には URL（座標）が入りうるので、種類だけを出す。
-      logger.w("天気予報を取れなかった: ${e.javaClass.simpleName}")
-      emptyList()
-    }
+    val request = inFlight.computeIfAbsent(query) { requests.async(start = CoroutineStart.LAZY) { request(query) } }
+    // 待ち手が全員いなくなっても、終われば取得中の表から外す。
+    request.invokeOnCompletion { inFlight.remove(query, request) }
+    return request.await()
+  }
+
+  private suspend fun request(query: String): List<DailyForecast> = try {
+    val days = parse(fetch("$ENDPOINT?$query&$PARAMETERS"))
+    cache[query] = Cached(nowMillis(), days)
+    days
+  } catch (e: CancellationException) {
+    throw e
+  } catch (e: Exception) {
+    // 例外の文には URL（座標）が入りうるので、種類だけを出す。
+    logger.w("天気予報を取れなかった: ${e.javaClass.simpleName}")
+    emptyList()
   }
 
   private fun parse(body: String): List<DailyForecast> {

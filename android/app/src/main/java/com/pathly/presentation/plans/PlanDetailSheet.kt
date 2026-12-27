@@ -75,7 +75,7 @@ internal fun BoxScope.PlanDetailSheet(
   ) {
     PlanSheetContent(
       detail = detail,
-      forecasts = viewModel.forecasts.byDay.collectAsStateWithLifecycle().value,
+      forecasts = viewModel.forecasts.byItem.collectAsStateWithLifecycle().value,
       listState = screen.sheetListState,
       selectedDay = day,
       status = status,

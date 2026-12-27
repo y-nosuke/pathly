@@ -43,16 +43,16 @@ class PlanForecastsTest {
   fun changingThePlace_hidesTheOldForecast_untilTheNewOneArrives() = runTest {
     val detail = MutableStateFlow<PlanDetail?>(detail(35.0))
     val forecasts = PlanForecasts(detail, gateway, backgroundScope, today = { today })
-    backgroundScope.launch { forecasts.byDay.collect {} }
+    backgroundScope.launch { forecasts.byItem.collect {} }
     advanceUntilIdle()
     advanceTimeBy(1_100)
-    assertEquals(35, forecasts.byDay.value[1]?.maxCelsius)
+    assertEquals(35, forecasts.byItem.value[uuid(2)]?.maxCelsius)
 
     detail.value = detail(43.0)
     advanceTimeBy(500)
-    assertEquals(null, forecasts.byDay.value[1])
+    assertEquals(null, forecasts.byItem.value[uuid(2)])
 
     advanceTimeBy(600)
-    assertEquals(43, forecasts.byDay.value[1]?.maxCelsius)
+    assertEquals(43, forecasts.byItem.value[uuid(2)]?.maxCelsius)
   }
 }

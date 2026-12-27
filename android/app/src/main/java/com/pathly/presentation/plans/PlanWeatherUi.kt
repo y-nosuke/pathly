@@ -22,6 +22,7 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.unit.Constraints
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.constrainHeight
 import androidx.compose.ui.unit.constrainWidth
 import androidx.compose.ui.unit.dp
@@ -56,11 +57,11 @@ private fun iconOf(condition: WeatherCondition): Int = when (condition) {
 }
 
 /**
- * [lead]（要約・日の見出し）の後ろに天気を添える。**アイコンの幅を先に残して** [lead] を測るので、
- * 文字が大きくても天気が消えたり、後ろの部品を押し出したりしない。
+ * [lead]（行の時刻）の後ろに [gap] を空けて天気を添える。**アイコンの幅を先に残して** [lead] を測るので、
+ * 文字が大きくても天気が消えない。
  */
 @Composable
-internal fun WithForecast(forecast: DailyForecast, modifier: Modifier = Modifier, lead: @Composable () -> Unit) {
+internal fun WithForecast(forecast: DailyForecast, gap: Dp, modifier: Modifier = Modifier, lead: @Composable () -> Unit) {
   Layout(
     content = {
       lead()
@@ -68,14 +69,15 @@ internal fun WithForecast(forecast: DailyForecast, modifier: Modifier = Modifier
     },
     modifier = modifier,
   ) { measurables, constraints ->
-    val reserved = (PathlySpacing.sm + ForecastIconSize).roundToPx()
+    val spacing = gap.roundToPx()
+    val reserved = spacing + ForecastIconSize.roundToPx()
     val leading = measurables[0].measure(Constraints(maxWidth = (constraints.maxWidth - reserved).coerceAtLeast(0)))
-    val badge = measurables[1].measure(Constraints(maxWidth = (constraints.maxWidth - leading.width).coerceAtLeast(0)))
-    val width = constraints.constrainWidth(leading.width + badge.width)
+    val badge = measurables[1].measure(Constraints(maxWidth = (constraints.maxWidth - leading.width - spacing).coerceAtLeast(0)))
+    val width = constraints.constrainWidth(leading.width + spacing + badge.width)
     val height = constraints.constrainHeight(maxOf(leading.height, badge.height))
     layout(width, height) {
       leading.placeRelative(0, (height - leading.height) / 2)
-      badge.placeRelative(leading.width, (height - badge.height) / 2)
+      badge.placeRelative(leading.width + spacing, (height - badge.height) / 2)
     }
   }
 }
@@ -105,7 +107,7 @@ internal fun ForecastBadge(forecast: DailyForecast, modifier: Modifier = Modifie
 
 @Composable
 private fun ForecastContent(forecast: DailyForecast, withNumbers: Boolean) {
-  Row(modifier = Modifier.padding(start = PathlySpacing.sm), verticalAlignment = Alignment.CenterVertically) {
+  Row(verticalAlignment = Alignment.CenterVertically) {
     Icon(
       painterResource(iconOf(forecast.condition)),
       contentDescription = null,

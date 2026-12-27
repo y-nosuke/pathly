@@ -147,12 +147,12 @@ internal fun ColumnScope.PlanSheetContent(
   stopColorOf: (ActualStop) -> Color = { PathlyMapColors.PlanActualTrack },
   /** 保存済みの計画の状態（要約に添える。一度も保存していなければ null）。 */
   status: PlanStatus? = null,
-  /** 日ごとの天気予報（何日目 → 予報）。 */
-  forecasts: Map<Int, DailyForecast> = emptyMap(),
+  /** 天気を添える場所の行の予報（行の id → 予報）。 */
+  forecasts: Map<Uuid, DailyForecast> = emptyMap(),
 ) {
   val plan = detail.plan
   // 開始日を変えた直後は、前の日付の予報が残っていることがある。日付の合うものだけを出す。
-  val shownForecasts = forecasts.filter { (day, forecast) -> day <= plan.dayCount && plan.dateOf(day) == forecast.date }
+  val shownForecasts = forecasts.filter { (id, forecast) -> detail.items.any { it.id == id && plan.dateOf(it.dayIndex) == forecast.date } }
   val original = remember(detail) { slotsOf(detail) }
   val reorder = remember { PlanReorderState() }
   LaunchedEffect(original) { reorder.sync(original) }
@@ -203,8 +203,6 @@ internal fun ColumnScope.PlanSheetContent(
     item(key = "summary") {
       PlanSummaryHeader(
         summary = planSummaryText(plan, status),
-        // 日帰りは日の見出しが無いので、要約の行に添える。
-        forecast = shownForecasts[1].takeIf { plan.isDayTrip },
         showForecastCredit = shownForecasts.isNotEmpty(),
         visited = visitedSummary(detail, actuals),
         onSummaryClick = actions.onSummaryClick,
@@ -234,7 +232,6 @@ internal fun ColumnScope.PlanSheetContent(
               label = dayLabel(plan, entry.day),
               color = planDayColor(entry.day),
               selected = entry.day == selectedDay,
-              forecast = shownForecasts[entry.day],
               onClick = { actions.onDayClick(entry.day) },
               onRemove = { actions.onRemoveDay(entry.day) },
             )
@@ -278,6 +275,7 @@ internal fun ColumnScope.PlanSheetContent(
               number = numbers[item.id],
               visited = item.place?.placeId?.let { it in actuals.visitedPlaceIds } == true,
               visits = item.place?.placeId?.let { merged.visitsByPlace[it] }.orEmpty(),
+              forecast = shownForecasts[item.id],
               rowDay = day,
               sheetDayOf = sheetDayOf,
               stopColorOf = stopColorOf,
@@ -474,8 +472,6 @@ internal fun PlanSummaryHeader(
   /** 「実際も見る」が今オンか（結び付いた経路が無ければ null で出さない）。 */
   showActuals: Boolean? = null,
   onToggleActuals: () -> Unit = {},
-  /** 要約の行に添える天気（日帰りだけ）。 */
-  forecast: DailyForecast? = null,
   /** 天気をどこかに出しているか（出典を添える）。 */
   showForecastCredit: Boolean = false,
 ) {
@@ -491,14 +487,13 @@ internal fun PlanSummaryHeader(
     ) {
       Icon(painterResource(R.drawable.ic_event_note), contentDescription = null, modifier = Modifier.size(20.dp), tint = MaterialTheme.colorScheme.primary)
       Spacer(modifier = Modifier.width(PathlySpacing.sm))
-      val summaryText: @Composable (Modifier) -> Unit = { modifier ->
-        Text(text = summary, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = modifier)
-      }
-      if (forecast == null) {
-        summaryText(Modifier.weight(1f, fill = false))
-      } else {
-        WithForecast(forecast, modifier = Modifier.weight(1f, fill = false)) { summaryText(Modifier) }
-      }
+      Text(
+        text = summary,
+        style = MaterialTheme.typography.titleMedium,
+        maxLines = 1,
+        overflow = TextOverflow.Ellipsis,
+        modifier = Modifier.weight(1f, fill = false),
+      )
       visited?.let {
         Spacer(modifier = Modifier.width(PathlySpacing.md))
         VisitedCount(text = it)
@@ -600,14 +595,7 @@ private fun AddPlaceMenuItem(text: String, @DrawableRes icon: Int, tag: String, 
  * 右の × でその日を消す（行は前の日の末尾へ）。
  */
 @Composable
-internal fun DayHeader(
-  label: String,
-  color: Color,
-  selected: Boolean,
-  onClick: () -> Unit,
-  onRemove: (() -> Unit)?,
-  forecast: DailyForecast? = null,
-) {
+internal fun DayHeader(label: String, color: Color, selected: Boolean, onClick: () -> Unit, onRemove: (() -> Unit)?) {
   Row(
     modifier = Modifier
       .fillMaxWidth()
@@ -625,22 +613,15 @@ internal fun DayHeader(
         .background(color),
     )
     Spacer(modifier = Modifier.width(PathlySpacing.sm))
-    val dayText: @Composable (Modifier) -> Unit = { modifier ->
-      Text(
-        text = label,
-        style = MaterialTheme.typography.titleSmall,
-        fontWeight = FontWeight.Bold,
-        color = color,
-        maxLines = 1,
-        overflow = TextOverflow.Ellipsis,
-        modifier = modifier,
-      )
-    }
-    if (forecast == null) {
-      dayText(Modifier.weight(1f))
-    } else {
-      WithForecast(forecast, modifier = Modifier.weight(1f)) { dayText(Modifier) }
-    }
+    Text(
+      text = label,
+      style = MaterialTheme.typography.titleSmall,
+      fontWeight = FontWeight.Bold,
+      color = color,
+      maxLines = 1,
+      overflow = TextOverflow.Ellipsis,
+      modifier = Modifier.weight(1f),
+    )
     if (onRemove != null) {
       IconButton(onClick = onRemove, modifier = Modifier.testTag("planDayRemove")) {
         Icon(painterResource(R.drawable.ic_close), contentDescription = "${label}を消す", tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(20.dp))
@@ -676,6 +657,8 @@ private fun PlanItemRow(
   visited: Boolean,
   /** この場所への実際の立ち寄り（「実際も見る」の間だけ。着いた順）。 */
   visits: List<ActualStop>,
+  /** この行に添える天気（添えない行は null）。 */
+  forecast: DailyForecast?,
   /** 行が入っている日（別の日に行った立ち寄りに日付を添えるため）。 */
   rowDay: Int,
   sheetDayOf: (LocalDate?) -> Int?,
@@ -778,8 +761,15 @@ private fun PlanItemRow(
               )
             }
           }
-          itemTimeLine(item)?.let {
+          // 2 行目: 時刻と天気（どちらかだけのこともある）。
+          val time = itemTimeLine(item)
+          val timeText: @Composable (String) -> Unit = {
             Text(text = it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
+          }
+          when {
+            forecast == null -> time?.let { timeText(it) }
+            time == null -> ForecastBadge(forecast)
+            else -> WithForecast(forecast, gap = PathlySpacing.sm) { timeText(time) }
           }
           // 実際に立ち寄った時刻（地図と同じ番号）。別の日に行ったものは日付を添える。
           visits.take(MAX_VISIT_LINES).forEach { visit ->
