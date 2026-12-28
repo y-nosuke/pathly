@@ -1,6 +1,6 @@
 # 0085. 天気予報は Open-Meteo から、丸めた座標で取る
 
-- Status: Accepted
+- Status: Accepted（着く時刻のある行に天気を出す決まりは 0087 で置き換え）
 - Date: 2026-12-27
 - Tags: 計画, アーキテクチャ
 
