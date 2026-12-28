@@ -26,6 +26,8 @@ import kotlinx.coroutines.flow.shareIn
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withPermit
 import java.time.Instant
 import kotlin.uuid.Uuid
 
@@ -59,6 +61,9 @@ internal class TrackStopWeather(
   private val now: () -> Instant = Instant::now,
 ) {
   private val logger = Logger("TrackStopWeather")
+
+  // 立ち寄りの多い経路でも、問い合わせを一斉に送らない（天気サービスの回数の制限に当たらないように）。
+  private val requests = Semaphore(MAX_REQUESTS)
 
   // 取れた天気。画面を離れて戻っても取り直さず、下書きの立ち寄りを保存したときにはここから残す。
   private val fetched = MutableStateFlow<Map<WeatherSpot, HourlyWeather>>(emptyMap())
@@ -104,7 +109,7 @@ internal class TrackStopWeather(
   private suspend fun fetch(spot: WeatherSpot, failed: MutableStateFlow<Set<WeatherSpot>>) {
     for (wait in listOf(0L) + RETRY_DELAYS_MILLIS) {
       delay(wait)
-      val weather = history.at(spot.latitude, spot.longitude, spot.hour) ?: continue
+      val weather = requests.withPermit { history.at(spot.latitude, spot.longitude, spot.hour) } ?: continue
       fetched.update { it + (spot to weather) }
       return
     }
@@ -124,6 +129,7 @@ internal class TrackStopWeather(
 
   private companion object {
     const val STOP_TIMEOUT_MILLIS = 5_000L
+    const val MAX_REQUESTS = 4
     val RETRY_DELAYS_MILLIS = listOf(5_000L, 30_000L)
   }
 }
