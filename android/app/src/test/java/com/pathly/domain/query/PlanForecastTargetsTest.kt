@@ -12,7 +12,7 @@ class PlanForecastTargetsTest {
 
   private val today = LocalDate.of(2026, 12, 27)
 
-  private fun item(n: Long, day: Int, latitude: Double?) = PlanItemView(
+  private fun item(n: Long, day: Int, latitude: Double?, time: Int? = null) = PlanItemView(
     id = uuid(n),
     planId = uuid(1),
     dayIndex = day,
@@ -20,7 +20,7 @@ class PlanForecastTargetsTest {
     place = latitude?.let { PlanPlace(uuid(n + 100), "場所$n", it, 139.0) },
     title = "予定".takeIf { latitude == null },
     note = null,
-    plannedTime = null,
+    plannedTime = time,
     stayMinutes = null,
   )
 
@@ -42,6 +42,14 @@ class PlanForecastTargetsTest {
     val detail = detail(today, 1, item(1, 1, 35.0), item(2, 1, 35.4), item(3, 1, 35.5), item(4, 1, 35.2), item(5, 1, 43.0))
 
     assertEquals(listOf(uuid(1), uuid(3), uuid(5)), planForecastTargets(detail, today).map { it.itemId })
+  }
+
+  @Test
+  fun everyPlaceWithATime_getsTheForecast_howeverNear() {
+    // 3 つ目（時刻なし）は、直前に天気を添えた時刻ありの行に近いので添えない。予定の行は時刻があっても添えない。
+    val detail = detail(today, 1, item(1, 1, 35.0), item(2, 1, 35.0, time = 12 * 60), item(3, 1, 35.0), item(4, 1, null, time = 13 * 60), item(5, 1, 35.0, time = 23 * 60))
+
+    assertEquals(listOf(uuid(1), uuid(2), uuid(5)), planForecastTargets(detail, today).map { it.itemId })
   }
 
   @Test

@@ -775,8 +775,8 @@ private fun PlanItemRow(
           }
           when {
             forecast == null -> time?.let { timeText(it) }
-            time == null -> ForecastBadge(forecast)
-            else -> WithForecast(forecast, gap = PathlySpacing.sm) { timeText(time) }
+            time == null -> ForecastBadge(forecast, item.plannedTime)
+            else -> WithForecast(forecast, item.plannedTime, gap = PathlySpacing.sm) { timeText(time) }
           }
           // 実際に立ち寄った時刻（地図と同じ番号）。別の日に行ったものは日付を添える。
           visits.take(MAX_VISIT_LINES).forEach { visit ->

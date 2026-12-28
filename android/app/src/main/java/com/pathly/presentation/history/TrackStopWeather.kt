@@ -26,8 +26,9 @@ import kotlinx.coroutines.flow.shareIn
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withPermit
 import java.time.Instant
-import java.time.ZoneId
 import kotlin.uuid.Uuid
 
 /** 立ち寄りの行に添える天気。天気を添えない行には、そもそも無い。 */
@@ -58,9 +59,11 @@ internal class TrackStopWeather(
   private val store: StopWeatherStore,
   scope: CoroutineScope,
   private val now: () -> Instant = Instant::now,
-  private val zone: () -> ZoneId = ZoneId::systemDefault,
 ) {
   private val logger = Logger("TrackStopWeather")
+
+  // 立ち寄りの多い経路でも、問い合わせを一斉に送らない（天気サービスの回数の制限に当たらないように）。
+  private val requests = Semaphore(MAX_REQUESTS)
 
   // 取れた天気。画面を離れて戻っても取り直さず、下書きの立ち寄りを保存したときにはここから残す。
   private val fetched = MutableStateFlow<Map<WeatherSpot, HourlyWeather>>(emptyMap())
@@ -73,7 +76,7 @@ internal class TrackStopWeather(
 
   private fun load(trackId: Uuid): Flow<Map<Uuid, StopWeatherState>> = channelFlow {
     val stored = store.observeOfTrack(trackId).map { list -> list.associateBy { it.stopId } }.shareIn(this, SharingStarted.Eagerly, replay = 1)
-    val targets = shownStops.map { stopWeatherTargets(it, now(), zone()) }.distinctUntilChanged().shareIn(this, SharingStarted.Eagerly, replay = 1)
+    val targets = shownStops.map { stopWeatherTargets(it, now()) }.distinctUntilChanged().shareIn(this, SharingStarted.Eagerly, replay = 1)
     val failed = MutableStateFlow<Set<WeatherSpot>>(emptySet())
 
     launch {
@@ -86,7 +89,7 @@ internal class TrackStopWeather(
     }
     launch {
       combine(savedStops, stored, fetched) { saved, kept, got ->
-        stopWeatherTargets(saved, now(), zone()).mapNotNull { target ->
+        stopWeatherTargets(saved, now()).mapNotNull { target ->
           got[target.spot]?.takeIf { kept[target.stopId]?.spot != target.spot }?.let { StopWeather(target.stopId, target.spot, it) }
         }
       }.collect { list -> list.forEach { save(it) } }
@@ -106,7 +109,7 @@ internal class TrackStopWeather(
   private suspend fun fetch(spot: WeatherSpot, failed: MutableStateFlow<Set<WeatherSpot>>) {
     for (wait in listOf(0L) + RETRY_DELAYS_MILLIS) {
       delay(wait)
-      val weather = history.at(spot.latitude, spot.longitude, spot.hour) ?: continue
+      val weather = requests.withPermit { history.at(spot.latitude, spot.longitude, spot.hour) } ?: continue
       fetched.update { it + (spot to weather) }
       return
     }
@@ -126,6 +129,7 @@ internal class TrackStopWeather(
 
   private companion object {
     const val STOP_TIMEOUT_MILLIS = 5_000L
+    const val MAX_REQUESTS = 4
     val RETRY_DELAYS_MILLIS = listOf(5_000L, 30_000L)
   }
 }

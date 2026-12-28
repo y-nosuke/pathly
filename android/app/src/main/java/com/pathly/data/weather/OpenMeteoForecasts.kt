@@ -2,6 +2,7 @@ package com.pathly.data.weather
 
 import android.os.SystemClock
 import com.pathly.domain.gateway.DailyForecast
+import com.pathly.domain.gateway.HourForecast
 import com.pathly.domain.gateway.WeatherCondition
 import com.pathly.domain.gateway.WeatherForecasts
 import com.pathly.domain.query.FORECAST_DAYS
@@ -16,7 +17,9 @@ import kotlinx.coroutines.async
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.doubleOrNull
+import kotlinx.serialization.json.int
 import kotlinx.serialization.json.intOrNull
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
@@ -24,6 +27,9 @@ import kotlinx.serialization.json.jsonPrimitive
 import java.net.HttpURLConnection
 import java.net.URL
 import java.time.LocalDate
+import java.time.LocalDateTime
+import java.time.ZoneId
+import java.time.ZoneOffset
 import java.util.Locale
 import java.util.concurrent.ConcurrentHashMap
 import javax.inject.Inject
@@ -74,7 +80,9 @@ class OpenMeteoForecasts(
   }
 
   private fun parse(body: String): List<DailyForecast> {
-    val daily = Json.parseToJsonElement(body).jsonObject.getValue("daily").jsonObject
+    val root = Json.parseToJsonElement(body).jsonObject
+    val hours = parseHours(root)
+    val daily = root.getValue("daily").jsonObject
     fun column(name: String): JsonArray = daily.getValue(name).jsonArray
     val dates = column("time")
     val codes = column("weather_code")
@@ -83,20 +91,44 @@ class OpenMeteoForecasts(
     val precipitation = column("precipitation_probability_max")
     // 予報の端の日は値が欠ける（null）ことがある。区分と気温がそろう日だけを返す。
     return dates.indices.mapNotNull { i ->
+      val date = LocalDate.parse(dates[i].jsonPrimitive.content)
       DailyForecast(
-        date = LocalDate.parse(dates[i].jsonPrimitive.content),
+        date = date,
         condition = codes[i].jsonPrimitive.intOrNull?.let(::conditionOf) ?: return@mapNotNull null,
         maxCelsius = max[i].jsonPrimitive.doubleOrNull?.roundToInt() ?: return@mapNotNull null,
         minCelsius = min[i].jsonPrimitive.doubleOrNull?.roundToInt() ?: return@mapNotNull null,
         precipitationPercent = precipitation[i].jsonPrimitive.intOrNull,
+        hours = hours[date].orEmpty(),
       )
     }
+  }
+
+  private fun parseHours(root: JsonObject): Map<LocalDate, List<HourForecast>> {
+    val hourly = root.getValue("hourly").jsonObject
+    fun column(name: String): JsonArray = hourly.getValue(name).jsonArray
+    // 時刻は応答全体で 1 つの時差（取った時点のもの）で返る。夏時間の切り替えの先の日もずれないよう、現地の時刻に直す。
+    val offset = ZoneOffset.ofTotalSeconds(root.getValue("utc_offset_seconds").jsonPrimitive.int)
+    val zone = ZoneId.of(root.getValue("timezone").jsonPrimitive.content)
+    val times = column("time").map { LocalDateTime.parse(it.jsonPrimitive.content).toInstant(offset).atZone(zone).toLocalDateTime() }
+    val codes = column("weather_code")
+    val temperatures = column("temperature_2m")
+    val precipitation = column("precipitation_probability")
+    return times.indices.mapNotNull { i ->
+      times[i].toLocalDate() to HourForecast(
+        hour = times[i].hour,
+        condition = codes[i].jsonPrimitive.intOrNull?.let(::conditionOf) ?: return@mapNotNull null,
+        celsius = temperatures[i].jsonPrimitive.doubleOrNull?.roundToInt() ?: return@mapNotNull null,
+        // 降水確率は「その時刻までの 1 時間」の値なので、次の正時の行を読む。
+        precipitationPercent = precipitation.getOrNull(i + 1)?.jsonPrimitive?.intOrNull,
+      )
+    }.groupBy({ it.first }, { it.second })
   }
 
   private companion object {
     const val ENDPOINT = "https://api.open-meteo.com/v1/forecast"
     const val PARAMETERS =
-      "daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max&timezone=auto&forecast_days=$FORECAST_DAYS"
+      "daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max" +
+        "&hourly=weather_code,temperature_2m,precipitation_probability&timezone=auto&forecast_days=$FORECAST_DAYS"
     const val CACHE_MILLIS = 60 * 60 * 1000L
   }
 }

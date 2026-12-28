@@ -20,7 +20,6 @@ import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Test
 import java.time.Instant
-import java.time.ZoneOffset
 import java.util.Date
 import kotlin.uuid.Uuid
 
@@ -72,7 +71,6 @@ class TrackStopWeatherTest {
     store,
     backgroundScope,
     now = { Instant.parse("2026-12-31T00:00:00Z") },
-    zone = { ZoneOffset.UTC },
   ).also {
     it.byStop.launchIn(backgroundScope)
     runCurrent()
