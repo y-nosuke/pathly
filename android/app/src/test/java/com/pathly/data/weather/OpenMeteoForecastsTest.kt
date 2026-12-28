@@ -1,6 +1,7 @@
 package com.pathly.data.weather
 
 import com.pathly.domain.gateway.DailyForecast
+import com.pathly.domain.gateway.HourForecast
 import com.pathly.domain.gateway.WeatherCondition
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -34,11 +35,45 @@ class OpenMeteoForecastsTest {
   fun readsDays_andSkipsDaysWithMissingValues() = runTest {
     assertEquals(
       listOf(
-        DailyForecast(LocalDate.of(2026, 12, 27), WeatherCondition.CLEAR, 14, 6, 10),
-        DailyForecast(LocalDate.of(2026, 12, 28), WeatherCondition.RAIN, 11, -1, null),
+        DailyForecast(
+          LocalDate.of(2026, 12, 27),
+          WeatherCondition.CLEAR,
+          14,
+          6,
+          10,
+          // 降水確率は次の正時の行の値。値の欠ける時刻は落とす。
+          listOf(HourForecast(10, WeatherCondition.CLEAR, 10, 20), HourForecast(11, WeatherCondition.PARTLY_CLOUDY, 11, 30)),
+        ),
+        DailyForecast(LocalDate.of(2026, 12, 28), WeatherCondition.RAIN, 11, -1, null, listOf(HourForecast(0, WeatherCondition.RAIN, 3, null))),
       ),
       forecasts.daily(35.0, 139.0),
     )
+  }
+
+  @Test
+  fun theForecastOfATime_isTheHourThatContainsIt() = runTest {
+    val day = forecasts.daily(35.0, 139.0).first()
+
+    assertEquals(10, day.at(10 * 60 + 59)?.hour)
+    assertEquals(11, day.at(11 * 60)?.hour)
+    assertEquals(null, day.at(12 * 60))
+  }
+
+  @Test
+  fun hours_areTheLocalTime_evenAcrossTheEndOfSummerTime() = runTest {
+    // 冬時間に入った後（時差 0）に取ると、夏時間の 10/24 の 10:00 は「09:00」で返る。
+    response = {
+      """
+        {"utc_offset_seconds":0,"timezone":"Europe/London","daily":{
+          "time":["2026-10-24"],"weather_code":[0],"temperature_2m_max":[15],"temperature_2m_min":[8],
+          "precipitation_probability_max":[0]
+        },"hourly":{
+          "time":["2026-10-24T09:00"],"weather_code":[0],"temperature_2m":[12],"precipitation_probability":[0]
+        }}
+      """
+    }
+
+    assertEquals(listOf(10), forecasts.daily(51.5, -0.12).single().hours.map { it.hour })
   }
 
   @Test
@@ -109,12 +144,17 @@ class OpenMeteoForecastsTest {
 
   private companion object {
     const val BODY = """
-      {"daily":{
+      {"utc_offset_seconds":32400,"timezone":"Asia/Tokyo","daily":{
         "time":["2026-12-27","2026-12-28","2026-12-29"],
         "weather_code":[0,61,null],
         "temperature_2m_max":[14.4,10.6,null],
         "temperature_2m_min":[5.5,-1.2,null],
         "precipitation_probability_max":[10,null,null]
+      },"hourly":{
+        "time":["2026-12-27T10:00","2026-12-27T11:00","2026-12-27T12:00","2026-12-28T00:00"],
+        "weather_code":[0,2,null,61],
+        "temperature_2m":[9.6,11.2,12.0,3.4],
+        "precipitation_probability":[5,20,30,40]
       }}
     """
   }
