@@ -1,5 +1,6 @@
 package com.pathly.domain.usecase
 
+import com.pathly.domain.photo.FakePhotoStore
 import com.pathly.domain.place.FakePlaceRepository
 import com.pathly.domain.place.testFacilityResolver
 import com.pathly.domain.place.testPlaceAllocation
@@ -89,7 +90,7 @@ class TrackMaintenanceUseCaseTest {
     val maintenance = TrackMaintenanceUseCase(unitOfWork, tracks, trackQueries, points)
     val clock = Clock.fixed(T0, ZoneOffset.UTC)
     val places = FakePlaceRepository()
-    val trackEdit = TrackEditUseCase(unitOfWork, tracks, places, testPlaceAllocation(places, clock), TrackBackedPlaceStopsQueries(tracks), clock, testFacilityResolver(places))
+    val trackEdit = TrackEditUseCase(unitOfWork, tracks, places, testPlaceAllocation(places, clock), TrackBackedPlaceStopsQueries(tracks), clock, testFacilityResolver(places), FakePhotoStore())
     tracks.put(testTrack(id = uuid(1)))
     points.smoothedPoints[TrackId(uuid(1))] = straight(uuid(1), every10s(6)).toMutableList()
     coEvery { trackQueries.loadFinishedTrackIdsWithoutDistance() } returns listOf(uuid(1))

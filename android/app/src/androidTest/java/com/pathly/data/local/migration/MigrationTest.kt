@@ -1306,6 +1306,14 @@ class MigrationTest {
     helper.runMigrationsAndValidate(TEST_DB, 34, true, DatabaseMigrations.MIGRATION_33_34)
   }
 
+  @Test
+  fun migrate34To35_addsTrackPhotos() {
+    helper.createDatabase(TEST_DB, 34).close()
+
+    // 表・索引・外部キーの DDL が Room の生成物とずれていればここで失敗する。
+    helper.runMigrationsAndValidate(TEST_DB, 35, true, DatabaseMigrations.MIGRATION_34_35)
+  }
+
   companion object {
     private const val TEST_DB = "migration-test"
   }

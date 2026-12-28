@@ -5,4 +5,6 @@
 <full-backup-content>
     <!-- 異常終了の記録は、その端末・その版の診断情報なので持ち出さない（docs/specs/crash-reports.md）。 -->
     <exclude domain="file" path="crash_reports" />
+    <!-- 写真の画像は持ち出さない。大きく、上限を超えると記録まで上がらなくなる（docs/specs/photos.md）。 -->
+    <exclude domain="file" path="photos" />
 </full-backup-content>

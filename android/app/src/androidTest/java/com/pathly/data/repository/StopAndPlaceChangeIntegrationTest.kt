@@ -98,7 +98,7 @@ class StopAndPlaceChangeIntegrationTest {
     kit = PlaceAggregateTestKit(database)
     stopEdit = StopEditUseCase(kit.unitOfWork, kit.tracks, kit.places, kit.allocation, kit.clock, kit.facilities)
     addManualStop = AddManualStopUseCase(kit.placeQueries, kit.unitOfWork, kit.tracks, kit.places, kit.allocation, kit.clock, kit.facilities)
-    trackEdit = TrackEditUseCase(kit.unitOfWork, kit.tracks, kit.places, kit.allocation, kit.placeStops, kit.clock, kit.facilities)
+    trackEdit = TrackEditUseCase(kit.unitOfWork, kit.tracks, kit.places, kit.allocation, kit.placeStops, kit.clock, kit.facilities, kit.photos)
 
     trackId = GpsTrackEntity(
       startTime = Date(BASE),

@@ -370,6 +370,8 @@ private fun countLines(c: BackupCounts): String = buildList {
   ).joinToString("・")
   add("・場所 ${number(c.places)}件" + if (placeDetail.isNotEmpty()) "（$placeDetail）" else "")
   c.plans?.let { add("・計画 ${number(it)}件") }
+  // 画像は書き出しに入らないので、写真があるときはそのことを添える（→ docs/specs/photos.md）。
+  c.photos?.takeIf { it > 0 }?.let { add("・写真 ${number(it)}件（写真の画像は含まれません）") }
 }.joinToString("\n")
 
 private fun number(n: Int): String = "%,d".format(n)

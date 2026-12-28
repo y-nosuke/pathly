@@ -1,0 +1,64 @@
+package com.pathly.data.photos
+
+import android.content.Context
+import android.graphics.Bitmap
+import android.graphics.ImageDecoder
+import androidx.core.net.toUri
+import dagger.hilt.android.qualifiers.ApplicationContext
+import java.io.File
+import java.io.IOException
+import javax.inject.Inject
+import javax.inject.Singleton
+import kotlin.math.roundToInt
+import kotlin.uuid.Uuid
+
+/**
+ * 写真の縮小版のファイル（アプリの内部の `photos/<id>.jpg`）。端末の自動バックアップの除外（res/xml）と置き場所を揃える。
+ *
+ * 作り直すと Exif は引き継がれないので、位置情報は残らない。向きは読むときに画素へ反映される。
+ */
+@Singleton
+class PhotoFiles @Inject constructor(
+  @ApplicationContext private val context: Context,
+) {
+  private val dir get() = File(context.filesDir, DIRECTORY)
+
+  fun file(id: Uuid): File = File(dir, "$id.jpg")
+
+  /** [uri] の画像を長辺 [MAX_EDGE] 以下の JPEG にして置く。読めなければ例外。 */
+  fun write(id: Uuid, uri: String) {
+    val source = ImageDecoder.createSource(context.contentResolver, uri.toUri())
+    val bitmap = ImageDecoder.decodeBitmap(source) { decoder, info, _ ->
+      // ハードウェアの画素は圧縮できないので、ソフトウェアの画素で読む。
+      decoder.allocator = ImageDecoder.ALLOCATOR_SOFTWARE
+      val longEdge = maxOf(info.size.width, info.size.height)
+      if (longEdge > MAX_EDGE) {
+        val scale = MAX_EDGE.toDouble() / longEdge
+        decoder.setTargetSize(
+          (info.size.width * scale).roundToInt().coerceAtLeast(1),
+          (info.size.height * scale).roundToInt().coerceAtLeast(1),
+        )
+      }
+    }
+    dir.mkdirs()
+    // 書きかけのファイルを画像として読ませないよう、別の名前に書いてから入れ替える。
+    val staged = File(dir, "$id.tmp")
+    try {
+      staged.outputStream().use { if (!bitmap.compress(Bitmap.CompressFormat.JPEG, JPEG_QUALITY, it)) throw IOException("Cannot compress") }
+      if (!staged.renameTo(file(id))) throw IOException("Cannot rename")
+    } finally {
+      staged.delete()
+      bitmap.recycle()
+    }
+  }
+
+  fun delete(id: Uuid) {
+    file(id).delete()
+  }
+
+  companion object {
+    const val DIRECTORY = "photos"
+    const val MAX_EDGE = 2048
+    private const val JPEG_QUALITY = 85
+  }
+}

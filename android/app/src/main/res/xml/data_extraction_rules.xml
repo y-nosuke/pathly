@@ -6,6 +6,8 @@
     <!-- 異常終了の記録は、その端末・その版の診断情報なので持ち出さない（docs/specs/crash-reports.md）。 -->
     <cloud-backup>
         <exclude domain="file" path="crash_reports" />
+        <!-- 写真の画像は持ち出さない。大きく、上限を超えると記録まで上がらなくなる。機種変更の引き継ぎには入れる（docs/specs/photos.md）。 -->
+        <exclude domain="file" path="photos" />
     </cloud-backup>
     <device-transfer>
         <exclude domain="file" path="crash_reports" />
