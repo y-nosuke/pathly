@@ -27,7 +27,6 @@ import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import java.time.Instant
-import java.time.ZoneId
 import kotlin.uuid.Uuid
 
 /** 立ち寄りの行に添える天気。天気を添えない行には、そもそも無い。 */
@@ -58,7 +57,6 @@ internal class TrackStopWeather(
   private val store: StopWeatherStore,
   scope: CoroutineScope,
   private val now: () -> Instant = Instant::now,
-  private val zone: () -> ZoneId = ZoneId::systemDefault,
 ) {
   private val logger = Logger("TrackStopWeather")
 
@@ -73,7 +71,7 @@ internal class TrackStopWeather(
 
   private fun load(trackId: Uuid): Flow<Map<Uuid, StopWeatherState>> = channelFlow {
     val stored = store.observeOfTrack(trackId).map { list -> list.associateBy { it.stopId } }.shareIn(this, SharingStarted.Eagerly, replay = 1)
-    val targets = shownStops.map { stopWeatherTargets(it, now(), zone()) }.distinctUntilChanged().shareIn(this, SharingStarted.Eagerly, replay = 1)
+    val targets = shownStops.map { stopWeatherTargets(it, now()) }.distinctUntilChanged().shareIn(this, SharingStarted.Eagerly, replay = 1)
     val failed = MutableStateFlow<Set<WeatherSpot>>(emptySet())
 
     launch {
@@ -86,7 +84,7 @@ internal class TrackStopWeather(
     }
     launch {
       combine(savedStops, stored, fetched) { saved, kept, got ->
-        stopWeatherTargets(saved, now(), zone()).mapNotNull { target ->
+        stopWeatherTargets(saved, now()).mapNotNull { target ->
           got[target.spot]?.takeIf { kept[target.stopId]?.spot != target.spot }?.let { StopWeather(target.stopId, target.spot, it) }
         }
       }.collect { list -> list.forEach { save(it) } }

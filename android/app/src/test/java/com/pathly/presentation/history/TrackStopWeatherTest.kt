@@ -72,7 +72,6 @@ class TrackStopWeatherTest {
     store,
     backgroundScope,
     now = { Instant.parse("2026-12-31T00:00:00Z") },
-    zone = { ZoneOffset.UTC },
   ).also {
     it.byStop.launchIn(backgroundScope)
     runCurrent()

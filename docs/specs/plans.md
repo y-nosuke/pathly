@@ -308,7 +308,7 @@
 
 ## 天気予報
 
-開始日のある計画は、詳細の**場所の行に天気予報**を添える（行き先・持ち物・日をずらすかを決めるため → [ADR-0085](../adr/0085-weather-from-open-meteo.md)・[ADR-0087](../adr/0087-weather-on-every-timed-plan-row.md)）。
+開始日のある計画は、詳細の**場所の行に天気予報**を添える（行き先・持ち物・日をずらすかを決めるため → [ADR-0085](../adr/0085-weather-from-open-meteo.md)・[ADR-0087](../adr/0087-weather-on-every-timed-row.md)）。
 
 ```text
 │ 11/30(日)〜 2日間  行った 1/3          │
