@@ -1,5 +1,6 @@
 package com.pathly.domain.usecase
 
+import com.pathly.domain.photo.PhotoStore
 import com.pathly.domain.place.PlaceAllocation
 import com.pathly.domain.place.PlaceRepository
 import com.pathly.domain.query.PlaceStopsQueries
@@ -8,6 +9,8 @@ import com.pathly.domain.shared.UnitOfWork
 import com.pathly.domain.track.Track
 import com.pathly.domain.track.TrackRepository
 import com.pathly.util.Logger
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.withContext
 import java.time.Clock
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -26,6 +29,7 @@ class TrackEditUseCase @Inject constructor(
   private val placeStops: PlaceStopsQueries,
   private val clock: Clock,
   private val facilities: PickedFacilityResolver,
+  private val photos: PhotoStore,
 ) {
 
   private val logger = Logger("TrackEditUseCase")
@@ -68,13 +72,19 @@ class TrackEditUseCase @Inject constructor(
   /**
    * 経路を消す（立ち寄り・点も一緒に消える）。`TrackDeleted` を受けたポリシーが、同じトランザクションで、その経路の立ち寄りで終わった行きたいを戻し、
    * 結び付いていた計画から結び付きを外して状態を求め直す。
+   *
+   * 写真の情報は経路と一緒に消える。画像はファイルなので、消えた後に消す（途中で失敗したら画像が残るだけにする）。
    */
   suspend fun delete(trackId: Uuid) {
+    // 消した後は行が無いので、画像の id は同じトランザクションの中で控える。
+    var photoIds = emptyList<Uuid>()
     unitOfWork.run {
       val track = load(tracks, TrackId(trackId)) ?: return@run
+      photoIds = photos.idsOfTrack(trackId)
       track.delete()
       delete(tracks, track)
     }
+    withContext(NonCancellable) { photos.deleteImages(photoIds) }
     logger.i("Deleted track $trackId")
   }
 

@@ -1,5 +1,6 @@
 package com.pathly.presentation.history
 
+import com.pathly.domain.photo.FakePhotoStore
 import com.pathly.domain.place.FakePlaceRepository
 import com.pathly.domain.place.Place
 import com.pathly.domain.place.Priority
@@ -77,6 +78,7 @@ class TrackEditPreviewMatchesSaveTest {
     placeStops,
     clock,
     testFacilityResolver(places),
+    FakePhotoStore(),
   )
 
   /** 経路 1: カフェ（立ち寄り 1・2）→ 公園（立ち寄り 3）。八幡宮は登録済みで、立ち寄りは無い。 */

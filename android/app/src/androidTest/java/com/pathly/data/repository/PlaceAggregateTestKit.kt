@@ -1,9 +1,11 @@
 package com.pathly.data.repository
 
+import androidx.test.core.app.ApplicationProvider
 import com.pathly.data.local.PathlyDatabase
 import com.pathly.data.local.RoomTransactionRunner
 import com.pathly.data.outbox.OutboxProcessor
 import com.pathly.data.outbox.RoomOutbox
+import com.pathly.data.photos.PhotoFiles
 import com.pathly.domain.gateway.PlaceNameLookup
 import com.pathly.domain.gateway.PlaceRegionLookup
 import com.pathly.domain.gateway.PlaceSearch
@@ -15,6 +17,7 @@ import com.pathly.domain.policy.AddRecordedStopPolicy
 import com.pathly.domain.policy.AllocateStayPlacePolicy
 import com.pathly.domain.policy.CloseFinishedTrackPolicy
 import com.pathly.domain.policy.DiscardDeletedTrackRecordingPolicy
+import com.pathly.domain.policy.MovePhotosOfMergedStopsPolicy
 import com.pathly.domain.policy.PlanHistoryProjection
 import com.pathly.domain.policy.PlanItemsOfPlacePolicy
 import com.pathly.domain.policy.Policy
@@ -92,6 +95,8 @@ class PlaceAggregateTestKit(
   val planLinks = RoomPlanLinkQueries(database.planDao())
   val planHistory = PlanHistory(database.planDao())
 
+  val photos = RoomPhotoStore(database.trackPhotoDao(), PhotoFiles(ApplicationProvider.getApplicationContext()))
+
   val unitOfWork: UnitOfWork = UnitOfWork(
     session,
     RoomTransactionRunner(database),
@@ -111,6 +116,7 @@ class PlaceAggregateTestKit(
       DiscardDeletedTrackRecordingPolicy(recordings),
       RequestPlaceNamePolicy(places, placeStops),
       RequestPlaceRegionPolicy(),
+      MovePhotosOfMergedStopsPolicy(photos),
     ),
     outbox,
   )
@@ -123,7 +129,7 @@ class PlaceAggregateTestKit(
   val mergePlaces: MergePlacesUseCase = MergePlacesUseCase(unitOfWork, places, planLinks, clock)
   val deletePlace = DeletePlaceUseCase(unitOfWork, places, placeStops, this.recordingQueries)
   val recording = RecordingUseCase(unitOfWork, tracks, recordings, recordedPoints, planLinks, PlanCompletionUseCase(planQueries, planEdit), clock)
-  val trackEdit = TrackEditUseCase(unitOfWork, tracks, places, allocation, placeStops, clock, facilities)
+  val trackEdit = TrackEditUseCase(unitOfWork, tracks, places, allocation, placeStops, clock, facilities, photos)
 
   // 画面の読み出し（クエリ）と、起動時の作り直し。
   val trackQueries = RoomTrackQueries(database.gpsTrackDao(), database.gpsPointDao(), database.smoothedPointDao(), database.stopDao())

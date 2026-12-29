@@ -14,6 +14,7 @@ import com.pathly.data.local.entity.PlaceResolutionEntity
 import com.pathly.data.local.entity.PlanEntity
 import com.pathly.data.local.entity.PlanItemEntity
 import com.pathly.data.local.entity.StopEntity
+import com.pathly.data.local.entity.TrackPhotoEntity
 import com.pathly.data.local.entity.VisitedPlaceEntity
 import com.pathly.data.local.entity.WishlistEntity
 import com.pathly.data.local.entity.WishlistFulfillmentEntity
@@ -34,6 +35,7 @@ import com.pathly.domain.shared.StopId
 import com.pathly.domain.shared.UndoToken
 import com.pathly.domain.shared.UnitOfWork
 import com.pathly.domain.shared.VisitDate
+import com.pathly.domain.shared.newUuid
 import com.pathly.domain.usecase.AddManualStopUseCase
 import com.pathly.domain.usecase.DeletePlaceUseCase
 import com.pathly.domain.usecase.MergePlacesUseCase
@@ -98,7 +100,7 @@ class StopAndPlaceChangeIntegrationTest {
     kit = PlaceAggregateTestKit(database)
     stopEdit = StopEditUseCase(kit.unitOfWork, kit.tracks, kit.places, kit.allocation, kit.clock, kit.facilities)
     addManualStop = AddManualStopUseCase(kit.placeQueries, kit.unitOfWork, kit.tracks, kit.places, kit.allocation, kit.clock, kit.facilities)
-    trackEdit = TrackEditUseCase(kit.unitOfWork, kit.tracks, kit.places, kit.allocation, kit.placeStops, kit.clock, kit.facilities)
+    trackEdit = TrackEditUseCase(kit.unitOfWork, kit.tracks, kit.places, kit.allocation, kit.placeStops, kit.clock, kit.facilities, kit.photos)
 
     trackId = GpsTrackEntity(
       startTime = Date(BASE),
@@ -186,6 +188,20 @@ class StopAndPlaceChangeIntegrationTest {
 
     assertEquals("どちらの経路の立ち寄りも残る", listOf(a), database.stopDao().getByTrack(trackId).map { it.id })
     assertEquals(listOf(b), database.stopDao().getByTrack(otherTrackId).map { it.id })
+  }
+
+  @Test
+  fun mergeStops_movesPhotosToSurvivor_andUndoMovesThemBack() = runTest {
+    val placeId = insertPlace(PlaceSource.DETECTED)
+    val first = insertStop(placeId, arrival = BASE, departure = BASE + 10 * MINUTE)
+    val second = insertStop(placeId, arrival = BASE + 15 * MINUTE, departure = BASE + 30 * MINUTE)
+    database.trackPhotoDao().insertIgnoringDuplicate(TrackPhotoEntity(newUuid(), trackId, second, Date(BASE), "hash"))
+
+    mergeStops(listOf(first, second))
+    assertEquals(first, database.trackPhotoDao().find(trackId, "hash")?.stopId)
+
+    assertTrue(undoLastStopChange())
+    assertEquals(second, database.trackPhotoDao().find(trackId, "hash")?.stopId)
   }
 
   // ---- 滞在期間の編集 ----

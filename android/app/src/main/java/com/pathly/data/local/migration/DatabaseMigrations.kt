@@ -940,6 +940,22 @@ object DatabaseMigrations {
     )
   }
 
+  /** v34 → v35（→ adr/0088・#90）: 経路の写真の情報の表 `track_photos` を足す（画像は DB の外に持つ）。 */
+  val MIGRATION_34_35 = loggedMigration(34, 35) { db ->
+    db.execSQL(
+      "CREATE TABLE IF NOT EXISTS `track_photos` (" +
+        "`id` TEXT NOT NULL, " +
+        "`trackId` TEXT NOT NULL, " +
+        "`stopId` TEXT, " +
+        "`takenAt` INTEGER NOT NULL, " +
+        "`contentHash` TEXT NOT NULL, " +
+        "PRIMARY KEY(`id`), " +
+        "FOREIGN KEY(`trackId`) REFERENCES `gps_tracks`(`id`) ON UPDATE NO ACTION ON DELETE CASCADE )",
+    )
+    db.execSQL("CREATE UNIQUE INDEX IF NOT EXISTS `index_track_photos_trackId_contentHash` ON `track_photos` (`trackId`, `contentHash`)")
+    db.execSQL("CREATE INDEX IF NOT EXISTS `index_track_photos_stopId` ON `track_photos` (`stopId`)")
+  }
+
   val ALL_MIGRATIONS = arrayOf(
     MIGRATION_1_2,
     MIGRATION_2_3,
@@ -974,6 +990,7 @@ object DatabaseMigrations {
     MIGRATION_31_32,
     MIGRATION_32_33,
     MIGRATION_33_34,
+    MIGRATION_34_35,
     // 将来のマイグレーションをここに追加
   )
 }

@@ -22,6 +22,7 @@ import com.pathly.data.local.dao.SmoothedPointDao
 import com.pathly.data.local.dao.StopDao
 import com.pathly.data.local.dao.StopWeatherDao
 import com.pathly.data.local.dao.TrackAggregateDao
+import com.pathly.data.local.dao.TrackPhotoDao
 import com.pathly.data.local.dao.VisitedPlaceDao
 import com.pathly.data.local.dao.WishlistDao
 import com.pathly.data.local.dao.WishlistFulfillmentDao
@@ -43,6 +44,7 @@ import com.pathly.data.local.entity.RecordingEntity
 import com.pathly.data.local.entity.SmoothedPointEntity
 import com.pathly.data.local.entity.StopEntity
 import com.pathly.data.local.entity.StopWeatherEntity
+import com.pathly.data.local.entity.TrackPhotoEntity
 import com.pathly.data.local.entity.VisitedPlaceEntity
 import com.pathly.data.local.entity.WishlistEntity
 import com.pathly.data.local.entity.WishlistFulfillmentEntity
@@ -72,6 +74,7 @@ import com.pathly.util.Logger
     PlanStatusChangeEntity::class,
     RecordingEntity::class,
     OutboxEventEntity::class,
+    TrackPhotoEntity::class,
   ],
   version = PathlyDatabase.VERSION,
   exportSchema = true,
@@ -96,12 +99,13 @@ abstract class PathlyDatabase : RoomDatabase() {
   abstract fun planDao(): PlanDao
   abstract fun recordingDao(): RecordingDao
   abstract fun outboxDao(): OutboxDao
+  abstract fun trackPhotoDao(): TrackPhotoDao
 
   companion object {
     const val DATABASE_NAME = "pathly_database"
 
     /** スキーマのバージョン。上げるときは DatabaseMigrations にマイグレーションを足す。 */
-    const val VERSION = 34
+    const val VERSION = 35
     private val logger = Logger("PathlyDatabase")
 
     @Volatile

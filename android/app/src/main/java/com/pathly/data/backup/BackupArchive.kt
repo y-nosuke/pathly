@@ -131,6 +131,7 @@ object BackupArchive {
       visited = optional("visited_places"),
       fulfilledWishes = optional("wishlist_fulfillments"),
       plans = optional("plans"),
+      photos = optional("track_photos"),
     )
   }
 
@@ -256,6 +257,8 @@ data class BackupCounts(
   val fulfilledWishes: Int? = null,
   /** 計画（→ adr/0050）。 */
   val plans: Int? = null,
+  /** 写真の情報の件数。画像は書き出しに入らない（→ adr/0088）。 */
+  val photos: Int? = null,
 )
 
 /** 書き出し・読み込みの失敗。[reason] で利用者に見せる文言を分ける。 */

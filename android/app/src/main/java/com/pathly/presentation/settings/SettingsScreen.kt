@@ -360,7 +360,7 @@ private fun formatDateTime(millis: Long): String = Date(millis).let { "${DateFor
  * 書き出しファイルに入っている件数を、確認画面と書き出し完了で同じ形に並べる。
  * 古い版で書き出したファイルに無い表（null）は行ごと省く。
  */
-private fun countLines(c: BackupCounts): String = buildList {
+internal fun countLines(c: BackupCounts): String = buildList {
   add("・経路 ${number(c.tracks)}件" + (c.points?.let { "（位置 ${number(it)}点）" } ?: ""))
   c.stops?.let { add("・立ち寄り ${number(it)}件") }
   val placeDetail = listOfNotNull(
@@ -370,6 +370,8 @@ private fun countLines(c: BackupCounts): String = buildList {
   ).joinToString("・")
   add("・場所 ${number(c.places)}件" + if (placeDetail.isNotEmpty()) "（$placeDetail）" else "")
   c.plans?.let { add("・計画 ${number(it)}件") }
+  // 画像は書き出しに入らないので、写真があるときはそのことを添える（→ docs/specs/photos.md）。
+  c.photos?.takeIf { it > 0 }?.let { add("・写真 ${number(it)}件（写真の画像は含まれません）") }
 }.joinToString("\n")
 
 private fun number(n: Int): String = "%,d".format(n)

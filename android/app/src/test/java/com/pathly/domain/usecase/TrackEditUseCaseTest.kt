@@ -1,5 +1,7 @@
 package com.pathly.domain.usecase
 
+import com.pathly.domain.photo.FakePhotoStore
+import com.pathly.domain.photo.Photo
 import com.pathly.domain.place.FacilityLink
 import com.pathly.domain.place.FakePlaceRepository
 import com.pathly.domain.place.PickedFacility
@@ -72,7 +74,20 @@ class TrackEditUseCaseTest {
     PlanHistoryProjection(planHistory),
     recorded,
   )
-  private val useCase = TrackEditUseCase(unitOfWork, tracks, places, testPlaceAllocation(places, clock), TrackBackedPlaceStopsQueries(tracks), clock, testFacilityResolver(places))
+  private val photos = FakePhotoStore()
+  private val useCase = TrackEditUseCase(unitOfWork, tracks, places, testPlaceAllocation(places, clock), TrackBackedPlaceStopsQueries(tracks), clock, testFacilityResolver(places), photos)
+
+  @Test
+  fun delete_deletesImagesOfTheTrackOnly() = runTest {
+    val track = testTrack()
+    tracks.put(track)
+    val mine = Photo(uuid(501), track.id.value, null, at(10))
+    photos.put(mine, Photo(uuid(502), uuid(999), null, at(10)))
+
+    useCase.delete(track.id.value)
+
+    assertEquals(listOf(mine.id), photos.deletedImages)
+  }
 
   @Test
   fun rename_andFavorite_areSavedWithTrackEdited() = runTest {

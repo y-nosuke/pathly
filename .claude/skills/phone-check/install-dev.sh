@@ -4,7 +4,7 @@
 #   .claude/skills/phone-check/install-dev.sh <adb のシリアル> --uninstall   # アンインストールが要るとき、ユーザーの OK を取ってから
 #
 # installed-dev.sh の見分けに従う:
-#   0（祖先）・1（入っていない） → installDebug（データは残る）
+#   0（祖先で DB を読める）・1（入っていない） → installDebug（データは残る）
 #   3（祖先でないが DB が同じ）  → installDebug。versionCode が下がるなら assembleDebug → adb install -r -d（#254）
 #   2（DB が違う・見分けられない）→ アンインストールしてから installDebug。データが消えるので、スマホでは --uninstall が無ければ
 #                                   止まる（終了コード 5）。エミュレータ（emulator-*）のデータはテスト用なので聞かずに消す

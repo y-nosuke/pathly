@@ -5,6 +5,7 @@ import com.pathly.data.crash.ExitReasonSource
 import com.pathly.data.places.GeocoderPlaceRegionLookup
 import com.pathly.data.places.PlacesPlaceNameLookup
 import com.pathly.data.places.PlacesTextSearcher
+import com.pathly.data.repository.RoomPhotoStore
 import com.pathly.data.repository.RoomPlaceQueries
 import com.pathly.data.repository.RoomPlanLinkQueries
 import com.pathly.data.repository.RoomPlanQueries
@@ -19,6 +20,7 @@ import com.pathly.domain.gateway.PlaceRegionLookup
 import com.pathly.domain.gateway.PlaceSearch
 import com.pathly.domain.gateway.WeatherForecasts
 import com.pathly.domain.gateway.WeatherHistory
+import com.pathly.domain.photo.PhotoStore
 import com.pathly.domain.query.PlaceQueries
 import com.pathly.domain.query.PlanLinkQueries
 import com.pathly.domain.query.PlanQueries
@@ -87,6 +89,10 @@ abstract class DomainBindingsModule {
   @Binds
   @Singleton
   abstract fun bindStopWeatherStore(store: RoomStopWeatherStore): StopWeatherStore
+
+  @Binds
+  @Singleton
+  abstract fun bindPhotoStore(store: RoomPhotoStore): PhotoStore
 
   // ---- 設定・端末の情報 ----
 

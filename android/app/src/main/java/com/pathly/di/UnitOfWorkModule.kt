@@ -24,6 +24,7 @@ import com.pathly.domain.policy.AddRecordedStopPolicy
 import com.pathly.domain.policy.AllocateStayPlacePolicy
 import com.pathly.domain.policy.CloseFinishedTrackPolicy
 import com.pathly.domain.policy.DiscardDeletedTrackRecordingPolicy
+import com.pathly.domain.policy.MovePhotosOfMergedStopsPolicy
 import com.pathly.domain.policy.PlanHistoryProjection
 import com.pathly.domain.policy.PlanItemsOfPlacePolicy
 import com.pathly.domain.policy.Policy
@@ -168,6 +169,10 @@ abstract class UnitOfWorkModule {
   @Binds
   @IntoSet
   abstract fun bindDiscardDeletedTrackRecordingPolicy(policy: DiscardDeletedTrackRecordingPolicy): Policy
+
+  @Binds
+  @IntoSet
+  abstract fun bindMovePhotosOfMergedStopsPolicy(policy: MovePhotosOfMergedStopsPolicy): Policy
 
   @Binds
   @Singleton

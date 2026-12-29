@@ -81,7 +81,10 @@ class TrackTest {
     val survivor = track.stops.single()
     assertEquals(StayPeriod(at(0), at(50)), survivor.period)
     assertEquals("先\n後", survivor.note?.value)
-    assertEquals(listOf(StopsChanged(setOf(PlaceId(uuid(10))))), track.events())
+    assertEquals(
+      listOf(StopsChanged(setOf(PlaceId(uuid(10)))), StopsMerged(StopId(uuid(1)), setOf(StopId(uuid(2)), StopId(uuid(3))))),
+      track.events(),
+    )
   }
 
   @Test
