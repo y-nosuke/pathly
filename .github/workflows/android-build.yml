@@ -91,7 +91,6 @@ jobs:
 
       - id: diff
         run: |
-          exit 1
           app=true
           if [ "$GITHUB_EVENT_NAME" = pull_request ]; then
             rc=0
