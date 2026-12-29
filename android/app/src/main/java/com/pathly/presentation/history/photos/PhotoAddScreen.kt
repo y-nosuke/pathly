@@ -22,6 +22,7 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.selection.toggleable
@@ -62,10 +63,12 @@ import java.util.Date
 
 /**
  * 写真の追加の一覧（全画面）。候補はどれも選んでいない状態で並べる。候補に無い写真は「ほかの写真を選ぶ」
- * （Android の写真選択ツール。権限が要らない）から追加する。
+ * （Android の写真選択ツール。権限が要らない）で選ぶと、チェックが付いた状態で下に並ぶ。
  *
  * @param addedTimes 追加済みの写真の撮影日時（同じ日時の候補に「追加済み」の印を付ける）。
- * @param onAdd 選んだ候補と、写真選択ツールで選んだ写真の URI を渡して追加する。
+ * @param picked 写真選択ツールから並べた写真。
+ * @param onPick 写真選択ツールで選んだ写真の URI を渡す（[picked] に返る）。
+ * @param onAdd チェックした写真を追加する。
  * @param onPermissionChanged 権限を聞いた後に、候補を読み直す。
  */
 @Composable
@@ -74,7 +77,10 @@ internal fun PhotoAddScreen(
   addedTimes: Set<Instant>,
   // このお出掛けの時間（「12:14〜17:36」）。
   timeRange: String,
-  onAdd: (selected: List<GalleryPhoto>, pickedUris: List<String>) -> Unit,
+  picked: PickedPhotos,
+  onPick: (uris: List<String>) -> Unit,
+  onPickedChecked: () -> Unit,
+  onAdd: (selected: List<GalleryPhoto>) -> Unit,
   onPermissionChanged: () -> Unit,
   onClose: () -> Unit,
   modifier: Modifier = Modifier,
@@ -87,10 +93,16 @@ internal fun PhotoAddScreen(
   // 許可を聞いても OS が出さなくなった（2 回断った）ときは、端末の設定を開く案内にする。
   var blocked by rememberSaveable { mutableStateOf(false) }
   val context = LocalContext.current
-  val selected = candidates.photos.filter { it.uri in selectedUris }
+  val shown = candidates.photos + picked.photos
+  val selected = shown.filter { it.uri in selectedUris }
+  LaunchedEffect(picked.toCheck) {
+    if (picked.toCheck.isEmpty()) return@LaunchedEffect
+    selectedUris = (selectedUris + picked.toCheck).distinct()
+    onPickedChecked()
+  }
 
   val picker = rememberLauncherForActivityResult(ActivityResultContracts.PickMultipleVisualMedia()) { uris ->
-    if (uris.isNotEmpty()) onAdd(selected, uris.map { it.toString() })
+    if (uris.isNotEmpty()) onPick(uris.map { it.toString() })
   }
   val permissions = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { results ->
     val activity = context.findActivity()
@@ -107,9 +119,9 @@ internal fun PhotoAddScreen(
       Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(horizontal = PathlySpacing.xs)) {
         IconButton(onClick = onClose) { Icon(painterResource(R.drawable.ic_close), contentDescription = "閉じる") }
         Text("写真を追加", style = MaterialTheme.typography.titleLarge, modifier = Modifier.weight(1f))
-        if (candidates.photos.isNotEmpty()) {
-          val all = selected.size == candidates.photos.size
-          TextButton(onClick = { selectedUris = if (all) emptyList() else candidates.photos.map { it.uri } }) {
+        if (shown.isNotEmpty()) {
+          val all = selected.size == shown.size
+          TextButton(onClick = { selectedUris = if (all) emptyList() else shown.map { it.uri } }) {
             Text(if (all) "すべて外す" else "すべて選ぶ")
           }
         }
@@ -154,7 +166,7 @@ internal fun PhotoAddScreen(
         verticalArrangement = Arrangement.spacedBy(2.dp),
         modifier = Modifier.weight(1f).fillMaxWidth().padding(top = PathlySpacing.sm),
       ) {
-        items(candidates.photos, key = { it.uri }) { photo ->
+        val cell: @Composable (GalleryPhoto) -> Unit = { photo ->
           CandidateCell(
             photo = photo,
             selected = photo.uri in selectedUris,
@@ -162,6 +174,22 @@ internal fun PhotoAddScreen(
             onToggle = { selectedUris = if (photo.uri in selectedUris) selectedUris - photo.uri else selectedUris + photo.uri },
           )
         }
+        items(candidates.photos, key = { it.uri }) { cell(it) }
+        if (picked.photos.isNotEmpty()) {
+          item(span = { GridItemSpan(maxLineSpan) }) {
+            Text("ほかから選んだ写真", style = MaterialTheme.typography.titleSmall, modifier = Modifier.padding(horizontal = PathlySpacing.md, vertical = PathlySpacing.sm))
+          }
+          items(picked.photos, key = { it.uri }) { cell(it) }
+        }
+      }
+
+      if (picked.unknownTime > 0) {
+        Text(
+          "撮影日時の分からない写真 ${picked.unknownTime}件は追加できません",
+          style = MaterialTheme.typography.bodyMedium,
+          color = MaterialTheme.colorScheme.error,
+          modifier = Modifier.padding(horizontal = PathlySpacing.md),
+        )
       }
 
       Row(
@@ -172,7 +200,7 @@ internal fun PhotoAddScreen(
         TextButton(onClick = { picker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) }) {
           Text("ほかの写真を選ぶ")
         }
-        Button(onClick = { onAdd(selected, emptyList()) }, enabled = selected.isNotEmpty(), modifier = Modifier.testTag("photoAddButton")) {
+        Button(onClick = { onAdd(selected) }, enabled = selected.isNotEmpty(), modifier = Modifier.testTag("photoAddButton")) {
           Text("${selected.size}件を追加")
         }
       }

@@ -23,6 +23,9 @@ interface PhotoStore {
   /** [stage] した写真を足す（画像を本来の置き場へ写し、情報を書く）。経路が無い・同じ写真がある分は足さない。 */
   suspend fun insert(photos: List<Photo>)
 
+  /** [uri] の写真の中身のハッシュ（[Photo.contentHash] と同じ）。読めなければ null。 */
+  suspend fun contentHash(uri: String): String?
+
   /** 一時置き場の画像を消す（保存した・捨てた下書きの後始末）。 */
   fun discardDrafts(ids: Collection<Uuid>)
 

@@ -8,6 +8,7 @@ import com.pathly.domain.gateway.PhotoGallery
 import com.pathly.domain.photo.Photo
 import com.pathly.domain.usecase.AddPhotosResult
 import com.pathly.domain.usecase.AddPhotosUseCase
+import com.pathly.domain.usecase.PickPhotosUseCase
 import com.pathly.presentation.common.failureMessage
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.CancellationException
@@ -27,12 +28,16 @@ import kotlin.uuid.Uuid
 class TrackPhotosViewModel @Inject constructor(
   private val gallery: PhotoGallery,
   private val addPhotos: AddPhotosUseCase,
+  private val pickPhotos: PickPhotosUseCase,
 ) : ViewModel() {
 
   private val _candidates = MutableStateFlow(PhotoCandidates())
   val candidates: StateFlow<PhotoCandidates> = _candidates.asStateFlow()
 
-  /** 追加している間は true（次の追加を受け付けない）。 */
+  private val _picked = MutableStateFlow(PickedPhotos())
+  val picked: StateFlow<PickedPhotos> = _picked.asStateFlow()
+
+  /** 選んだ写真を読んでいる・追加している間は true（次の操作を受け付けない）。 */
   private val _adding = MutableStateFlow(false)
   val adding: StateFlow<Boolean> = _adding.asStateFlow()
 
@@ -46,23 +51,50 @@ class TrackPhotosViewModel @Inject constructor(
     }
   }
 
+  /** 写真選択ツールで選んだものを、追加の一覧に並べる。 */
+  fun pick(uris: List<String>) {
+    if (uris.isEmpty() || _adding.value) return
+    _adding.value = true
+    viewModelScope.launch {
+      try {
+        val result = pickPhotos(uris, _candidates.value.photos + _picked.value.photos)
+        _picked.update { PickedPhotos(it.photos + result.photos, result.checked, result.unknownTime) }
+      } catch (e: CancellationException) {
+        throw e
+      } catch (e: Exception) {
+        _message.value = failureMessage("写真を読み込めませんでした", e)
+      } finally {
+        _adding.value = false
+      }
+    }
+  }
+
+  /** [PickedPhotos.toCheck] のチェックを画面が付けた。 */
+  fun onPickedChecked() {
+    _picked.update { it.copy(toCheck = emptyList()) }
+  }
+
+  /** 追加の一覧を閉じた（選んだ写真は持ち越さない）。 */
+  fun clearPicked() {
+    _picked.value = PickedPhotos()
+  }
+
   /**
    * 選んだ写真の縮小版を作り、できたものを [onStaged] で下書きに渡す。[current] は下書きを当てた経路の写真。
    */
   fun add(
     trackId: Uuid,
     selected: List<GalleryPhoto>,
-    pickedUris: List<String>,
     stopId: Uuid?,
     current: List<Photo>,
     onStaged: (added: List<Photo>, movedIds: List<Uuid>, stopId: Uuid?) -> Unit,
   ) {
-    if (selected.isEmpty() && pickedUris.isEmpty()) return
+    if (selected.isEmpty()) return
     if (_adding.value) return
     _adding.value = true
     viewModelScope.launch {
       try {
-        val result = addPhotos(trackId, selected, pickedUris, stopId, current)
+        val result = addPhotos(trackId, selected, stopId, current)
         onStaged(result.added, result.alreadyAdded, stopId)
         _message.value = addedMessage(result, stopId)
       } catch (e: CancellationException) {
@@ -77,7 +109,6 @@ class TrackPhotosViewModel @Inject constructor(
 
   private fun addedMessage(result: AddPhotosResult, stopId: Uuid?): String? = listOfNotNull(
     if (result.failed > 0) "${result.failed}件は追加できませんでした（読み込めないか、空き容量がありません）" else null,
-    if (result.unknownTime > 0) "撮影日時の分からない写真 ${result.unknownTime}件は追加できませんでした" else null,
   ).joinToString("。").ifEmpty {
     // 足した写真は一覧に出るので、知らせない。立ち寄りの行から追加済みの写真を選んだときは、そこへ移る。
     if (result.added.isEmpty() && stopId == null) "追加済みの写真です" else null
@@ -92,4 +123,14 @@ class TrackPhotosViewModel @Inject constructor(
 data class PhotoCandidates(
   val access: PhotoAccess = PhotoAccess.NONE,
   val photos: List<GalleryPhoto> = emptyList(),
+)
+
+/**
+ * 追加の一覧に、写真選択ツールから足した写真。[toCheck] は画面がこれからチェックを付ける URI、[unknownTime] は撮影日時が分からず
+ * 並べなかった枚数（直前に選んだ分）。
+ */
+data class PickedPhotos(
+  val photos: List<GalleryPhoto> = emptyList(),
+  val toCheck: List<String> = emptyList(),
+  val unknownTime: Int = 0,
 )

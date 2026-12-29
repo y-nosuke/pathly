@@ -50,6 +50,7 @@ import com.pathly.domain.usecase.TrackEdit
 import com.pathly.presentation.common.MapRegisteredPlaces
 import com.pathly.presentation.history.photos.PhotoCandidates
 import com.pathly.presentation.history.photos.PhotoItem
+import com.pathly.presentation.history.photos.PickedPhotos
 import com.pathly.presentation.history.photos.TrackPhotosUi
 import com.pathly.presentation.places.PlaceEditUi
 import com.pathly.presentation.stops.ManualStopOrigin
@@ -1171,7 +1172,7 @@ class TrackDetailScreenTest {
   fun photos_bannerOpensAddScreen_withNothingSelected() {
     val candidates = listOf(GalleryPhoto("content://none/1", Instant.ofEpochMilli(1640995260000L)), GalleryPhoto("content://none/2", Instant.ofEpochMilli(1640995320000L)))
     var added: List<GalleryPhoto>? = null
-    setPhotoContent(TrackPhotosUi(candidates = PhotoCandidates(PhotoAccess.ALL, candidates), onAdd = { selected, _, _ -> added = selected }))
+    setPhotoContent(TrackPhotosUi(candidates = PhotoCandidates(PhotoAccess.ALL, candidates), onAdd = { selected, _ -> added = selected }))
 
     composeTestRule.onNodeWithText("写真の候補 2件").performClick()
     composeTestRule.onNodeWithText("0件を追加").assertIsNotEnabled()
@@ -1180,6 +1181,20 @@ class TrackDetailScreenTest {
 
     assertEquals(candidates, added)
     composeTestRule.onNodeWithTag("photoAddScreen").assertDoesNotExist()
+  }
+
+  @Test
+  fun photos_picked_areListedCheckedAndAdded() {
+    val picked = GalleryPhoto("content://none/9", Instant.ofEpochMilli(1640995260000L))
+    var added: List<GalleryPhoto>? = null
+    setPhotoContent(TrackPhotosUi(picked = PickedPhotos(listOf(picked), toCheck = listOf(picked.uri), unknownTime = 1), onAdd = { selected, _ -> added = selected }))
+
+    composeTestRule.onNodeWithText("このお出掛けの写真を追加").performClick()
+    composeTestRule.onNodeWithText("ほかから選んだ写真").assertIsDisplayed()
+    composeTestRule.onNodeWithText("撮影日時の分からない写真 1件は追加できません").assertIsDisplayed()
+    composeTestRule.onNodeWithText("1件を追加").performClick()
+
+    assertEquals(listOf(picked), added)
   }
 
   @Test
@@ -1231,7 +1246,7 @@ class TrackDetailScreenTest {
   fun photos_rowMenu_addsWithThatStop() {
     var stop: Uuid? = null
     val candidate = GalleryPhoto("content://none/1", Instant.ofEpochMilli(1640995260000L))
-    setPhotoContent(TrackPhotosUi(candidates = PhotoCandidates(PhotoAccess.ALL, listOf(candidate)), onAdd = { _, _, stopId -> stop = stopId }))
+    setPhotoContent(TrackPhotosUi(candidates = PhotoCandidates(PhotoAccess.ALL, listOf(candidate)), onAdd = { _, stopId -> stop = stopId }))
 
     composeTestRule.onNodeWithContentDescription("操作").performClick()
     composeTestRule.onNodeWithText("写真を追加").performClick()

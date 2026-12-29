@@ -422,6 +422,7 @@ private fun TrackDetailRoute(
 
   val photos by viewModel.photos.collectAsStateWithLifecycle()
   val photoCandidates by photosViewModel.candidates.collectAsStateWithLifecycle()
+  val pickedPhotos by photosViewModel.picked.collectAsStateWithLifecycle()
   val addingPhotos by photosViewModel.adding.collectAsStateWithLifecycle()
   val photoMessage by photosViewModel.message.collectAsStateWithLifecycle()
 
@@ -429,12 +430,16 @@ private fun TrackDetailRoute(
     photos = TrackPhotosUi(
       photos = photos,
       candidates = photoCandidates,
+      picked = pickedPhotos,
       adding = addingPhotos,
       message = photoMessage,
       onMessageShown = photosViewModel::clearMessage,
       onRefresh = { photosViewModel.refreshCandidates(track.startTime.toInstant(), (track.endTime ?: track.startTime).toInstant()) },
-      onAdd = { selected, pickedUris, stopId ->
-        photosViewModel.add(track.id, selected, pickedUris, stopId, viewModel.draftPhotos, viewModel::addPhotos)
+      onPick = photosViewModel::pick,
+      onPickedChecked = photosViewModel::onPickedChecked,
+      onAddClosed = photosViewModel::clearPicked,
+      onAdd = { selected, stopId ->
+        photosViewModel.add(track.id, selected, stopId, viewModel.draftPhotos, viewModel::addPhotos)
       },
       onSetStop = viewModel::setPhotoStop,
       onRemove = viewModel::removePhoto,

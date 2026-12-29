@@ -39,12 +39,19 @@ internal fun TrackDetailPhotoOverlays(
       candidates = photos.candidates,
       addedTimes = remember(photos.photos) { photos.photos.mapTo(HashSet()) { it.takenAt } },
       timeRange = "${DateFormatters.shortTime(track.startTime)}〜${DateFormatters.shortTime(track.endTime ?: track.startTime)}",
-      onAdd = { selected, picked ->
+      picked = photos.picked,
+      onPick = photos.onPick,
+      onPickedChecked = photos.onPickedChecked,
+      onAdd = { selected ->
         state.addingPhotos = null
-        photos.onAdd(selected, picked, request.stopId)
+        photos.onAdd(selected, request.stopId)
+        photos.onAddClosed()
       },
       onPermissionChanged = photos.onRefresh,
-      onClose = { state.addingPhotos = null },
+      onClose = {
+        state.addingPhotos = null
+        photos.onAddClosed()
+      },
     )
   }
 

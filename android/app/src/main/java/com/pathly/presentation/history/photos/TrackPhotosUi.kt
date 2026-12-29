@@ -7,11 +7,15 @@ import kotlin.uuid.Uuid
 data class TrackPhotosUi(
   val photos: List<PhotoItem> = emptyList(),
   val candidates: PhotoCandidates = PhotoCandidates(),
+  val picked: PickedPhotos = PickedPhotos(),
   val adding: Boolean = false,
   val message: String? = null,
   val onMessageShown: () -> Unit = {},
   val onRefresh: () -> Unit = {},
-  val onAdd: (selected: List<GalleryPhoto>, pickedUris: List<String>, stopId: Uuid?) -> Unit = { _, _, _ -> },
+  val onPick: (uris: List<String>) -> Unit = {},
+  val onPickedChecked: () -> Unit = {},
+  val onAddClosed: () -> Unit = {},
+  val onAdd: (selected: List<GalleryPhoto>, stopId: Uuid?) -> Unit = { _, _ -> },
   val onSetStop: (photoId: Uuid, stopId: Uuid?) -> Unit = { _, _ -> },
   val onRemove: (Uuid) -> Unit = {},
 )

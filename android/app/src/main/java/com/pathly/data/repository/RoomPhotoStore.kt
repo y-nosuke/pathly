@@ -79,6 +79,17 @@ class RoomPhotoStore @Inject constructor(
     }
   }
 
+  override suspend fun contentHash(uri: String): String? = withContext(Dispatchers.IO) {
+    try {
+      files.contentHash(uri)
+    } catch (e: CancellationException) {
+      throw e
+    } catch (e: Exception) {
+      logger.w("Failed to read a photo: ${e.javaClass.simpleName}")
+      null
+    }
+  }
+
   override fun discardDrafts(ids: Collection<Uuid>) {
     ids.forEach { files.deleteDraft(it) }
   }

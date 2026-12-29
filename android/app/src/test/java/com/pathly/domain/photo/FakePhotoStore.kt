@@ -29,6 +29,8 @@ class FakePhotoStore : PhotoStore {
 
   override suspend fun insert(photos: List<Photo>) = photos.forEach { put(it) }
 
+  override suspend fun contentHash(uri: String): String = uri.substringBefore('#')
+
   val discardedDrafts = mutableListOf<Uuid>()
 
   override fun discardDrafts(ids: Collection<Uuid>) {

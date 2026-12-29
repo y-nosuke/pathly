@@ -61,8 +61,10 @@ class MediaStorePhotoGallery @Inject constructor(
   }
 
   override suspend fun takenAt(uri: String): Instant? = withContext(Dispatchers.IO) {
-    // 写真選択ツールの URI も MediaStore と同じ列を持つ。持たなければ、ファイルの Exif を読む。
-    takenColumn(uri) ?: exifTakenAt(uri)
+    // 写真選択ツールの列は、撮影日時の無い写真にファイルの更新時刻を返すので、Exif に日時があるときだけ使う。
+    // 列の値を先に使うのは、時差の書かれていない写真を候補（MediaStore）と同じ時刻にするため。
+    val exif = exifTakenAt(uri) ?: return@withContext null
+    takenColumn(uri) ?: exif
   }
 
   private fun takenColumn(uri: String): Instant? = read(null) {
