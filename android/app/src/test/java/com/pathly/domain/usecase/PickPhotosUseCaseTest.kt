@@ -37,6 +37,13 @@ class PickPhotosUseCaseTest {
   }
 
   @Test
+  fun sameImageWithOffsetGap_isStillTheSame() = runTest {
+    val result = pickPhotos(listOf("a#picker"), listOf(GalleryPhoto("a", at.plusSeconds(9 * 3600))))
+
+    assertEquals(PickPhotosResult(checked = listOf("a")), result)
+  }
+
+  @Test
   fun sameImageAsShown_checksTheShownOne_insteadOfListingTwice() = runTest {
     val result = pickPhotos(listOf("a#picker"), listOf(GalleryPhoto("a", at)))
 
