@@ -76,9 +76,40 @@ jobs:
           path: android/app/build/reports/
           if-no-files-found: ignore
 
+  # instrumented test を流す必要があるかを調べる（#476）。流さないのは、PR がアプリ（android/）もこのワークフローも
+  # 変えていないときだけ。main への push では必ず流す（合わさった姿を見るのはここだけで、リリースの前提にもする）。
+  changes:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      app: ${{ steps.diff.outputs.app }}
+    steps:
+      # PR の checkout はマージコミット。1 つ目の親（base）との差が、この PR の変更になる
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 2
+
+      - id: diff
+        run: |
+          app=true
+          if [ "$GITHUB_EVENT_NAME" = pull_request ]; then
+            rc=0
+            git diff --quiet --no-renames HEAD^1 HEAD -- android .github/workflows/android-build.yml || rc=$?
+            case "$rc" in
+              0) app=false ;;
+              1) app=true ;;
+              *) exit "$rc" ;;
+            esac
+          fi
+          echo "app=$app" | tee -a "$GITHUB_OUTPUT"
+
   # 実機相当のテスト（instrumented test）をエミュレータで回す。build とは並行で走らせ、
   # DB のマイグレーション・書き出しと読み込みなど、JVM のユニットテストでは見られないものを PR ごとに確かめる。
   instrumented-test:
+    needs: changes
+    # 必須チェックは、飛ばしたジョブを通った扱いにする。調べる段が失敗したときに飛ばされないよう、
+    # !cancelled() で失敗の後も評価し、「アプリは変わっていない」と分かったときだけ飛ばす
+    if: ${{ !cancelled() && needs.changes.outputs.app != 'false' }}
     runs-on: ubuntu-latest
     timeout-minutes: 45
     steps:

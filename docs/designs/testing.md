@@ -113,7 +113,12 @@ debug APK（開発版 `com.pathly.debug`）と lint/test レポートをアー�
 > 重いのは lint（4 本）と R8 で、手元では CPU を取り合う。Gradle のヒープを上げても速くならない（測った結果は #280）。
 
 インストルメンテーションテストは、同じワークフローの別ジョブ（`instrumented-test`）が **CI のエミュレータ（API 36）で回す**。
-`build` と並行で走るので待ち時間は延びない。レポートはアーティファクト（`instrumented-test-reports`）に残る。
+`build` と並行で走る。レポートはアーティファクト（`instrumented-test-reports`）に残る。
+
+**アプリを変えていない PR では飛ばす**（#476。`build` より長く、待ち時間の分だけ延びるため）。`changes` ジョブが PR の差分を見て、
+`android/` と `.github/workflows/android-build.yml` のどちらも変わっていなければ `instrumented-test` を飛ばす（飛ばしたジョブは必須チェックを
+満たした扱い）。調べる段が失敗したときは流す。main への push では必ず流す。アプリのビルドが `android/` の外のファイルを読むようにしたら、
+`changes` の対象に足す。
 main の ruleset で **`build` と `instrumented-test` の両方が必須**（PR の形式の `conventions` も必須）（どちらかが落ちている・終わっていないとマージできない →
 [branch-and-pr.md](../development/branch-and-pr.md) の「main の守り」）。
 手元で回すときは、Wi-Fi でつないだスマホを巻き込まないよう `ANDROID_SERIAL=emulator-5554` を付けて
