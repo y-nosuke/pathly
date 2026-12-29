@@ -146,6 +146,8 @@ fun SettingsScreen(
 
     AppearanceSection(viewModel)
 
+    OriginalStorageSection()
+
     BackupSection(viewModel)
 
     AboutSection()

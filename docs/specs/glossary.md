@@ -34,6 +34,7 @@
 | 天気予報                     | daily forecast      | 計画の日ごと・着く時刻ごとの天気の見込み（[plans.md](plans.md)。保存しない）                                                                            | `DailyForecast`・`HourForecast` / -                                                          |
 | 立ち寄りの天気               | stop weather        | 立ち寄りに着いた時刻の天気（[tracks.md](tracks.md)。端末に残す）                                                                                        |
 | 写真                         | photo               | お出掛けの間に撮り、経路に足した写真（[photos.md](photos.md)）。端末のギャラリーの**原本**と、アプリが持つ**縮小版**を分けて呼ぶ                        | `Photo` / `track_photos`                                                                     |
+| 原本の保存先                 | original storage    | 写真の原本を置く本人の Cloudflare R2 のバケットと、その鍵（[photos.md](photos.md) の「保存先の設定」）                                                  | `OriginalStorageConfig` / `OriginalStorage`                                                  |
 | 変更の履歴                   | plan history        | 計画の版と状態の変化を合わせた呼び名                                                                                                                    | `PlanHistoryLog`                                                                             |
 | 立ち寄りの事実               | visit facts         | ある場所の立ち寄りの一覧。行きたいを「行った」にするか・戻すかを決める材料（[ADR-0068](../adr/0068-aggregates-place-track-plan-recording.md)）          | `VisitFacts`                                                                                 |
 
