@@ -7,14 +7,14 @@ import kotlin.uuid.Uuid
 data class Photo(
   val id: Uuid,
   val trackId: Uuid,
+  /** 本人が指定した立ち寄り。null か、経路に無い立ち寄りなら、撮影時刻で並べる。 */
+  val stopId: Uuid?,
   val takenAt: Instant,
-  /** 端末のギャラリーの原本のファイル名。撮影時刻と合わせて、原本を指す手掛かりにする。 */
-  val fileName: String,
 )
 
 /** 足す写真。[uri] は端末のギャラリーの原本を読むための URI。 */
 data class PhotoSource(
   val uri: String,
   val takenAt: Instant,
-  val fileName: String,
+  val stopId: Uuid? = null,
 )

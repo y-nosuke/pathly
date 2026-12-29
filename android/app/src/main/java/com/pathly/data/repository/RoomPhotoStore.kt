@@ -28,33 +28,38 @@ class RoomPhotoStore @Inject constructor(
 
   private val logger = Logger("RoomPhotoStore")
 
-  override fun observeOfTrack(trackId: Uuid): Flow<List<Photo>> = dao.observeByTrack(trackId).map { rows ->
-    rows.map { Photo(it.id, it.trackId, it.takenAt.toInstant(), it.fileName) }
-  }
+  override fun observeOfTrack(trackId: Uuid): Flow<List<Photo>> = dao.observeByTrack(trackId).map { rows -> rows.map { it.toPhoto() } }
+
+  override suspend fun ofStops(stopIds: Collection<Uuid>): List<Photo> = dao.ofStops(stopIds).map { it.toPhoto() }
+
+  override suspend fun setStop(ids: List<Uuid>, stopId: Uuid?) = dao.setStop(ids, stopId)
 
   override suspend fun add(trackId: Uuid, sources: List<PhotoSource>): Int = withContext(Dispatchers.IO) {
     sources.count { addOne(trackId, it) }
   }
 
   private suspend fun addOne(trackId: Uuid, source: PhotoSource): Boolean {
-    val takenAt = Date.from(source.takenAt)
-    val existing = dao.find(trackId, source.fileName, takenAt)
-    // 情報だけがあって画像が無い写真（書き出しを読み込んだ後など）は、同じ原本から画像を作り直す。
-    if (existing != null && files.file(existing.id).isFile) return false
-    val id = existing?.id ?: newUuid()
+    val id = newUuid()
     var kept = false
     try {
+      val hash = files.contentHash(source.uri)
+      val existing = dao.find(trackId, hash)
+      if (existing != null) {
+        // 追加済みの写真を立ち寄りの行から選んだときは、指定だけを付ける。
+        if (source.stopId != null) dao.setStop(listOf(existing.id), source.stopId)
+        return false
+      }
       // 画像を先に置く（行だけがあって画像の無い状態を作らない）。
       files.write(id, source.uri)
       // 行を入れた直後に取り消されて、画像だけを消さないようにする。
       withContext(NonCancellable) {
-        kept = existing != null || dao.insertIfTrackExists(TrackPhotoEntity(id, trackId, takenAt, source.fileName))
+        kept = dao.insertIfTrackExists(TrackPhotoEntity(id, trackId, source.stopId, Date.from(source.takenAt), hash))
       }
     } catch (e: CancellationException) {
       throw e
     } catch (e: Exception) {
-      // ファイル名は撮影の日時や場所を含みうるので、ログに出さない。
-      logger.w("Failed to add a photo to track $trackId", e)
+      // URI はファイル名を含みうる（撮影の日時や場所が分かる）ので、ログに出さない。
+      logger.w("Failed to add a photo to track $trackId: ${e.javaClass.simpleName}")
     } finally {
       if (!kept) files.delete(id)
     }
@@ -73,4 +78,6 @@ class RoomPhotoStore @Inject constructor(
   }
 
   override fun imagePath(id: Uuid): String? = files.file(id).takeIf { it.isFile }?.path
+
+  private fun TrackPhotoEntity.toPhoto() = Photo(id, trackId, stopId, takenAt.toInstant())
 }

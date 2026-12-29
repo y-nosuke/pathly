@@ -17,6 +17,9 @@ data class TrackResmoothed(val trackId: TrackId, val points: List<GpsPoint>) : D
 /** 記録を終えた（→ adr/0021）。受けるポリシーは無い。 */
 data class TrackFinalized(val trackId: TrackId) : DomainEvent
 
+/** 立ち寄りをまとめた。[absorbedIds] の立ち寄りは消え、[survivorId] に吸い込まれた。 */
+data class StopsMerged(val survivorId: StopId, val absorbedIds: Set<StopId>) : DomainEvent
+
 /**
  * 経路を消した（立ち寄りも一緒に消える）。行を消すのはポリシーを回し終えた後なので、ポリシーが読む DB にはまだ立ち寄りが残っている。
  * 受け手は [stopIds] を事実から外して判断する。

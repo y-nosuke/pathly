@@ -147,9 +147,11 @@ class Track(
     )
     stops = stops.map { if (it.id == survivor.id) merged else it } - absorbed.toSet()
     record(StopsChanged(setOf(survivor.placeId)))
+    val absorbedIds = absorbed.map { checkNotNull(it.id) }.toSet()
+    record(StopsMerged(checkNotNull(survivor.id), absorbedIds))
     return StopMerge(
       survivorId = checkNotNull(survivor.id),
-      absorbedIds = absorbed.map { checkNotNull(it.id) }.toSet(),
+      absorbedIds = absorbedIds,
       placeId = survivor.placeId,
     )
   }

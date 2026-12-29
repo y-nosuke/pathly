@@ -71,7 +71,7 @@ class RoomPhotoStoreTest {
     }
   }
 
-  private fun source(name: String = "IMG_1.jpg") = PhotoSource(Uri.fromFile(original).toString(), t0, name)
+  private fun source(stopId: Uuid? = null) = PhotoSource(Uri.fromFile(original).toString(), t0, stopId)
 
   private suspend fun photos() = store.observeOfTrack(trackId).first()
 
@@ -91,7 +91,7 @@ class RoomPhotoStoreTest {
     val path = requireNotNull(store.imagePath(photo.id))
     assertEquals(2048 to 1536, size(path))
     assertNull(ExifInterface(path).getAttribute(ExifInterface.TAG_GPS_LATITUDE))
-    assertEquals("IMG_1.jpg", photo.fileName)
+    assertEquals(t0, photo.takenAt)
   }
 
   @Test
@@ -106,24 +106,22 @@ class RoomPhotoStoreTest {
   @Test
   fun add_skipsSamePhotoUnreadablePhotoAndMissingTrack() = runBlocking {
     val before = imageCount()
-    val unreadable = PhotoSource(Uri.fromFile(File(context.cacheDir, "none.jpg")).toString(), t0, "none.jpg")
+    val unreadable = PhotoSource(Uri.fromFile(File(context.cacheDir, "none.jpg")).toString(), t0)
     assertEquals(1, store.add(trackId, listOf(source(), source(), unreadable)))
-    assertEquals(0, store.add(Uuid.random(), listOf(source("IMG_2.jpg"))))
+    assertEquals(0, store.add(Uuid.random(), listOf(source())))
 
     assertEquals(1, photos().size)
     assertEquals("画像が余分に残らない", before + 1, imageCount())
   }
 
   @Test
-  fun add_restoresMissingImageOfSamePhoto() = runBlocking {
+  fun add_assignsStopToAlreadyAddedPhoto() = runBlocking {
     store.add(trackId, listOf(source()))
-    val id = photos().single().id
-    store.deleteImages(listOf(id))
+    val stopId = Uuid.random()
 
-    assertEquals(1, store.add(trackId, listOf(source())))
+    assertEquals(0, store.add(trackId, listOf(source(stopId = stopId))))
 
-    assertEquals(id, photos().single().id)
-    assertNotNull(store.imagePath(id))
+    assertEquals(stopId, photos().single().stopId)
   }
 
   @Test

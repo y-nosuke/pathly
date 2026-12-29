@@ -2,7 +2,7 @@
   "formatVersion": 1,
   "database": {
     "version": 35,
-    "identityHash": "d5a29e334ee48b11dcd4787fe91f2db4",
+    "identityHash": "f0daf578dcb69e4e9a966e3e6ab091a5",
     "entities": [
       {
         "tableName": "gps_tracks",
@@ -1691,7 +1691,7 @@
       },
       {
         "tableName": "track_photos",
-        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`id` TEXT NOT NULL, `trackId` TEXT NOT NULL, `takenAt` INTEGER NOT NULL, `fileName` TEXT NOT NULL, PRIMARY KEY(`id`), FOREIGN KEY(`trackId`) REFERENCES `gps_tracks`(`id`) ON UPDATE NO ACTION ON DELETE CASCADE )",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`id` TEXT NOT NULL, `trackId` TEXT NOT NULL, `stopId` TEXT, `takenAt` INTEGER NOT NULL, `contentHash` TEXT NOT NULL, PRIMARY KEY(`id`), FOREIGN KEY(`trackId`) REFERENCES `gps_tracks`(`id`) ON UPDATE NO ACTION ON DELETE CASCADE )",
         "fields": [
           {
             "fieldPath": "id",
@@ -1706,14 +1706,19 @@
             "notNull": true
           },
           {
+            "fieldPath": "stopId",
+            "columnName": "stopId",
+            "affinity": "TEXT"
+          },
+          {
             "fieldPath": "takenAt",
             "columnName": "takenAt",
             "affinity": "INTEGER",
             "notNull": true
           },
           {
-            "fieldPath": "fileName",
-            "columnName": "fileName",
+            "fieldPath": "contentHash",
+            "columnName": "contentHash",
             "affinity": "TEXT",
             "notNull": true
           }
@@ -1726,15 +1731,23 @@
         },
         "indices": [
           {
-            "name": "index_track_photos_trackId_fileName_takenAt",
+            "name": "index_track_photos_trackId_contentHash",
             "unique": true,
             "columnNames": [
               "trackId",
-              "fileName",
-              "takenAt"
+              "contentHash"
             ],
             "orders": [],
-            "createSql": "CREATE UNIQUE INDEX IF NOT EXISTS `index_track_photos_trackId_fileName_takenAt` ON `${TABLE_NAME}` (`trackId`, `fileName`, `takenAt`)"
+            "createSql": "CREATE UNIQUE INDEX IF NOT EXISTS `index_track_photos_trackId_contentHash` ON `${TABLE_NAME}` (`trackId`, `contentHash`)"
+          },
+          {
+            "name": "index_track_photos_stopId",
+            "unique": false,
+            "columnNames": [
+              "stopId"
+            ],
+            "orders": [],
+            "createSql": "CREATE INDEX IF NOT EXISTS `index_track_photos_stopId` ON `${TABLE_NAME}` (`stopId`)"
           }
         ],
         "foreignKeys": [
@@ -1754,7 +1767,7 @@
     ],
     "setupQueries": [
       "CREATE TABLE IF NOT EXISTS room_master_table (id INTEGER PRIMARY KEY,identity_hash TEXT)",
-      "INSERT OR REPLACE INTO room_master_table (id,identity_hash) VALUES(42, 'd5a29e334ee48b11dcd4787fe91f2db4')"
+      "INSERT OR REPLACE INTO room_master_table (id,identity_hash) VALUES(42, 'f0daf578dcb69e4e9a966e3e6ab091a5')"
     ]
   }
 }

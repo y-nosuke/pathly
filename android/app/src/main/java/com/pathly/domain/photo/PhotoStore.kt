@@ -12,9 +12,15 @@ interface PhotoStore {
   fun observeOfTrack(trackId: Uuid): Flow<List<Photo>>
 
   /**
-   * [sources] の縮小版を作って経路に足し、足した枚数を返す。読めない写真・追加済みの写真は飛ばす。経路が無ければ何も足さない。
+   * [sources] の縮小版を作って経路に足し、足した枚数を返す。読めない写真・追加済みの写真は足さない（立ち寄りを指定して渡したら、指定だけを付ける）。経路が無ければ何も足さない。
    */
   suspend fun add(trackId: Uuid, sources: List<PhotoSource>): Int
+
+  /** [stopIds] の立ち寄りを指定してある写真。 */
+  suspend fun ofStops(stopIds: Collection<Uuid>): List<Photo>
+
+  /** 写真の立ち寄りの指定を変える（null で指定なし）。 */
+  suspend fun setStop(ids: List<Uuid>, stopId: Uuid?)
 
   /** 写真を外す（情報と画像を消す。端末のギャラリーの原本は触らない）。 */
   suspend fun remove(ids: List<Uuid>)

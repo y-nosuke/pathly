@@ -9,7 +9,9 @@ import kotlin.uuid.Uuid
 
 /**
  * 経路の写真の情報（→ adr/0088）。画像は DB の外のファイル（名前は [id]）。経路を消すと行は一緒に消える。
- * [fileName] と [takenAt] は端末のギャラリーの原本を指す手掛かりで、同じ写真を二度足さないために一意にする。
+ * [contentHash] は原本の中身のハッシュで、同じ写真を二度足さないために経路の中で一意にする。
+ * [stopId] は本人が指定した立ち寄り。外部キーは張らない（立ち寄りを消しても値を残し、取り消しで戻ったら指定も戻るように。
+ * 無い立ち寄りを指す間は、指定なしとして扱う）。
  */
 @Entity(
   tableName = "track_photos",
@@ -21,12 +23,13 @@ import kotlin.uuid.Uuid
       onDelete = ForeignKey.CASCADE,
     ),
   ],
-  indices = [Index(value = ["trackId", "fileName", "takenAt"], unique = true)],
+  indices = [Index(value = ["trackId", "contentHash"], unique = true), Index("stopId")],
 )
 data class TrackPhotoEntity(
   @PrimaryKey
   val id: Uuid,
   val trackId: Uuid,
+  val stopId: Uuid?,
   val takenAt: Date,
-  val fileName: String,
+  val contentHash: String,
 )

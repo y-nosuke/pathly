@@ -17,8 +17,14 @@ class FakePhotoStore : PhotoStore {
   override fun observeOfTrack(trackId: Uuid): Flow<List<Photo>> = photos.map { all -> all.filter { it.trackId == trackId }.sortedBy { it.takenAt } }
 
   override suspend fun add(trackId: Uuid, sources: List<PhotoSource>): Int {
-    sources.forEach { put(Photo(Uuid.random(), trackId, it.takenAt, it.fileName)) }
+    sources.forEach { put(Photo(Uuid.random(), trackId, it.stopId, it.takenAt)) }
     return sources.size
+  }
+
+  override suspend fun ofStops(stopIds: Collection<Uuid>): List<Photo> = photos.value.filter { it.stopId in stopIds }
+
+  override suspend fun setStop(ids: List<Uuid>, stopId: Uuid?) {
+    photos.value = photos.value.map { if (it.id in ids) it.copy(stopId = stopId) else it }
   }
 
   override suspend fun remove(ids: List<Uuid>) {

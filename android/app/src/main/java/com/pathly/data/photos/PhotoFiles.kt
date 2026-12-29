@@ -7,6 +7,7 @@ import androidx.core.net.toUri
 import dagger.hilt.android.qualifiers.ApplicationContext
 import java.io.File
 import java.io.IOException
+import java.security.MessageDigest
 import javax.inject.Inject
 import javax.inject.Singleton
 import kotlin.math.roundToInt
@@ -24,6 +25,21 @@ class PhotoFiles @Inject constructor(
   private val dir get() = File(context.filesDir, DIRECTORY)
 
   fun file(id: Uuid): File = File(dir, "$id.jpg")
+
+  /** [uri] の中身の SHA-256（16 進）。読めなければ例外。 */
+  fun contentHash(uri: String): String {
+    val digest = MessageDigest.getInstance("SHA-256")
+    val input = context.contentResolver.openInputStream(uri.toUri()) ?: throw IOException("Cannot open")
+    input.use { stream ->
+      val buffer = ByteArray(DEFAULT_BUFFER_SIZE)
+      while (true) {
+        val read = stream.read(buffer)
+        if (read < 0) break
+        digest.update(buffer, 0, read)
+      }
+    }
+    return digest.digest().toHexString()
+  }
 
   /** [uri] の画像を長辺 [MAX_EDGE] 以下の JPEG にして置く。読めなければ例外。 */
   fun write(id: Uuid, uri: String) {

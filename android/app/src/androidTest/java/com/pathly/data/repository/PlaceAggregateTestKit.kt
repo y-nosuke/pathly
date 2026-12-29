@@ -17,6 +17,7 @@ import com.pathly.domain.policy.AddRecordedStopPolicy
 import com.pathly.domain.policy.AllocateStayPlacePolicy
 import com.pathly.domain.policy.CloseFinishedTrackPolicy
 import com.pathly.domain.policy.DiscardDeletedTrackRecordingPolicy
+import com.pathly.domain.policy.MovePhotosOfMergedStopsPolicy
 import com.pathly.domain.policy.PlanHistoryProjection
 import com.pathly.domain.policy.PlanItemsOfPlacePolicy
 import com.pathly.domain.policy.Policy
@@ -94,6 +95,8 @@ class PlaceAggregateTestKit(
   val planLinks = RoomPlanLinkQueries(database.planDao())
   val planHistory = PlanHistory(database.planDao())
 
+  val photos = RoomPhotoStore(database.trackPhotoDao(), PhotoFiles(ApplicationProvider.getApplicationContext()))
+
   val unitOfWork: UnitOfWork = UnitOfWork(
     session,
     RoomTransactionRunner(database),
@@ -113,6 +116,7 @@ class PlaceAggregateTestKit(
       DiscardDeletedTrackRecordingPolicy(recordings),
       RequestPlaceNamePolicy(places, placeStops),
       RequestPlaceRegionPolicy(),
+      MovePhotosOfMergedStopsPolicy(photos),
     ),
     outbox,
   )
@@ -125,7 +129,6 @@ class PlaceAggregateTestKit(
   val mergePlaces: MergePlacesUseCase = MergePlacesUseCase(unitOfWork, places, planLinks, clock)
   val deletePlace = DeletePlaceUseCase(unitOfWork, places, placeStops, this.recordingQueries)
   val recording = RecordingUseCase(unitOfWork, tracks, recordings, recordedPoints, planLinks, PlanCompletionUseCase(planQueries, planEdit), clock)
-  val photos = RoomPhotoStore(database.trackPhotoDao(), PhotoFiles(ApplicationProvider.getApplicationContext()))
   val trackEdit = TrackEditUseCase(unitOfWork, tracks, places, allocation, placeStops, clock, facilities, photos)
 
   // 画面の読み出し（クエリ）と、起動時の作り直し。

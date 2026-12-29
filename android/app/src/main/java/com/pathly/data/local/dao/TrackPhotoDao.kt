@@ -7,17 +7,22 @@ import androidx.room.Query
 import androidx.room.Transaction
 import com.pathly.data.local.entity.TrackPhotoEntity
 import kotlinx.coroutines.flow.Flow
-import java.util.Date
 import kotlin.uuid.Uuid
 
 @Dao
 interface TrackPhotoDao {
 
-  @Query("SELECT * FROM track_photos WHERE trackId = :trackId ORDER BY takenAt, fileName")
+  @Query("SELECT * FROM track_photos WHERE trackId = :trackId ORDER BY takenAt, id")
   fun observeByTrack(trackId: Uuid): Flow<List<TrackPhotoEntity>>
 
-  @Query("SELECT * FROM track_photos WHERE trackId = :trackId AND fileName = :fileName AND takenAt = :takenAt")
-  suspend fun find(trackId: Uuid, fileName: String, takenAt: Date): TrackPhotoEntity?
+  @Query("SELECT * FROM track_photos WHERE trackId = :trackId AND contentHash = :contentHash")
+  suspend fun find(trackId: Uuid, contentHash: String): TrackPhotoEntity?
+
+  @Query("SELECT * FROM track_photos WHERE stopId IN (:stopIds)")
+  suspend fun ofStops(stopIds: Collection<Uuid>): List<TrackPhotoEntity>
+
+  @Query("UPDATE track_photos SET stopId = :stopId WHERE id IN (:ids)")
+  suspend fun setStop(ids: List<Uuid>, stopId: Uuid?)
 
   @Query("SELECT id FROM track_photos WHERE trackId = :trackId")
   suspend fun idsByTrack(trackId: Uuid): List<Uuid>

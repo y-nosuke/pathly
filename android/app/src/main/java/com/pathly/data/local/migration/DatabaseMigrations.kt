@@ -946,12 +946,14 @@ object DatabaseMigrations {
       "CREATE TABLE IF NOT EXISTS `track_photos` (" +
         "`id` TEXT NOT NULL, " +
         "`trackId` TEXT NOT NULL, " +
+        "`stopId` TEXT, " +
         "`takenAt` INTEGER NOT NULL, " +
-        "`fileName` TEXT NOT NULL, " +
+        "`contentHash` TEXT NOT NULL, " +
         "PRIMARY KEY(`id`), " +
         "FOREIGN KEY(`trackId`) REFERENCES `gps_tracks`(`id`) ON UPDATE NO ACTION ON DELETE CASCADE )",
     )
-    db.execSQL("CREATE UNIQUE INDEX IF NOT EXISTS `index_track_photos_trackId_fileName_takenAt` ON `track_photos` (`trackId`, `fileName`, `takenAt`)")
+    db.execSQL("CREATE UNIQUE INDEX IF NOT EXISTS `index_track_photos_trackId_contentHash` ON `track_photos` (`trackId`, `contentHash`)")
+    db.execSQL("CREATE INDEX IF NOT EXISTS `index_track_photos_stopId` ON `track_photos` (`stopId`)")
   }
 
   val ALL_MIGRATIONS = arrayOf(

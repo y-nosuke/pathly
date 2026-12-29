@@ -81,8 +81,8 @@ class TrackEditUseCaseTest {
   fun delete_deletesImagesOfTheTrackOnly() = runTest {
     val track = testTrack()
     tracks.put(track)
-    val mine = Photo(uuid(501), track.id.value, at(10), "a.jpg")
-    photos.put(mine, Photo(uuid(502), uuid(999), at(10), "b.jpg"))
+    val mine = Photo(uuid(501), track.id.value, null, at(10))
+    photos.put(mine, Photo(uuid(502), uuid(999), null, at(10)))
 
     useCase.delete(track.id.value)
 
