@@ -39,6 +39,11 @@ class PickPhotosUseCase @Inject constructor(
     return PickPhotosResult(added, checked.distinct(), unknownTime)
   }
 
+  /** [candidates] のうち、選んで一覧に並べた [picked] と同じ写真の URI（許可した後に、候補にも出てきたもの）。 */
+  suspend fun duplicates(candidates: List<GalleryPhoto>, picked: List<GalleryPhoto>): Set<String> = candidates
+    .filter { find(it.uri, it.takenAt, picked) != null }
+    .mapTo(HashSet()) { it.uri }
+
   /** 選択ツールの URI はギャラリーの URI と違うので、撮影日時が同じものは中身で比べる。 */
   private suspend fun find(uri: String, takenAt: Instant, photos: List<GalleryPhoto>): GalleryPhoto? {
     photos.firstOrNull { it.uri == uri }?.let { return it }

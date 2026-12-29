@@ -55,7 +55,7 @@ data class TrackEditDraft(
   val canRedo: Boolean get() = !isSaving && redo.isNotEmpty()
 
   /** 下書き（進める分を含む）で足した写真の id。一時置き場の画像の後始末に使う。 */
-  val stagedPhotoIds: List<Uuid> get() = (edits + redo).filterIsInstance<TrackEdit.AddPhotos>().flatMap { add -> add.photos.map { it.id } }
+  val stagedPhotoIds: List<Uuid> get() = (edits + redo).flatMap { it.stagedPhotoIds }
 
   /** 操作を 1 つ足す（保存中は受け付けない）。 */
   fun with(edit: TrackEdit): TrackEditDraft {
@@ -68,6 +68,9 @@ data class TrackEditDraft(
 
   fun redone(): TrackEditDraft = if (!canRedo) this else copy(edits = edits + redo.last(), redo = redo.dropLast(1))
 }
+
+/** この操作で足す写真の id（一時置き場に画像がある）。下書きに残らなければ消す。 */
+internal val TrackEdit.stagedPhotoIds: List<Uuid> get() = (this as? TrackEdit.AddPhotos)?.photos.orEmpty().map { it.id }
 
 /**
  * 下書きを当てた経路の姿（画面に見せるもの）。

@@ -30,6 +30,13 @@ class PickPhotosUseCaseTest {
   }
 
   @Test
+  fun candidateAppearingAfterPick_isReportedAsDuplicate() = runTest {
+    val candidates = listOf(GalleryPhoto("a", at), GalleryPhoto("b", at))
+
+    assertEquals(setOf("a"), pickPhotos.duplicates(candidates, listOf(GalleryPhoto("a#picker", at))))
+  }
+
+  @Test
   fun sameImageAsShown_checksTheShownOne_insteadOfListingTwice() = runTest {
     val result = pickPhotos(listOf("a#picker"), listOf(GalleryPhoto("a", at)))
 

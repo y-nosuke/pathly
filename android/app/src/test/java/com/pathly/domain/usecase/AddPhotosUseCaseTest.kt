@@ -29,6 +29,13 @@ class AddPhotosUseCaseTest {
   }
 
   @Test
+  fun applyingTheAddToPhotosAlreadySaved_doesNotDuplicate() {
+    val photo = Photo(uuid(9), uuid(1), null, Instant.ofEpochSecond(20), "known")
+
+    assertEquals(listOf(photo), listOf(photo).applyPhotoEdits(listOf(TrackEdit.AddPhotos(listOf(photo)))))
+  }
+
+  @Test
   fun alreadyAdded_fromStopRow_isReportedInsteadOfStagedAgain() = runTest {
     val current = Photo(uuid(9), uuid(1), null, Instant.ofEpochSecond(20), "known")
 

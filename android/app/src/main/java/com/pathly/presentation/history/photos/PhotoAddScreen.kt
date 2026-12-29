@@ -93,7 +93,8 @@ internal fun PhotoAddScreen(
   // 許可を聞いても OS が出さなくなった（2 回断った）ときは、端末の設定を開く案内にする。
   var blocked by rememberSaveable { mutableStateOf(false) }
   val context = LocalContext.current
-  val shown = candidates.photos + picked.photos
+  val listed = candidates.photos.filterNot { it.uri in picked.duplicates }
+  val shown = listed + picked.photos
   val selected = shown.filter { it.uri in selectedUris }
   LaunchedEffect(picked.toCheck) {
     if (picked.toCheck.isEmpty()) return@LaunchedEffect
@@ -174,7 +175,7 @@ internal fun PhotoAddScreen(
             onToggle = { selectedUris = if (photo.uri in selectedUris) selectedUris - photo.uri else selectedUris + photo.uri },
           )
         }
-        items(candidates.photos, key = { it.uri }) { cell(it) }
+        items(listed, key = { it.uri }) { cell(it) }
         if (picked.photos.isNotEmpty()) {
           item(span = { GridItemSpan(maxLineSpan) }) {
             Text("ほかから選んだ写真", style = MaterialTheme.typography.titleSmall, modifier = Modifier.padding(horizontal = PathlySpacing.md, vertical = PathlySpacing.sm))

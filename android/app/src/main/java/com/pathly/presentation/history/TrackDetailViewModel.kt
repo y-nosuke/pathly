@@ -342,7 +342,7 @@ class TrackDetailViewModel @Inject constructor(
     val track = _displayTrack.value ?: return
     viewModelScope.launch {
       val current = _draft.value
-      if (current.isSaving) return@launch
+      if (current.isSaving) return@launch photoStore.discardDrafts(edit.stagedPhotoIds)
       val next = current.with(edit)
       val places = registeredPlaces.value
       val before = previewTrackEdits(track, savedStops.value, current.edits, places, photoList.saved.value)
@@ -352,6 +352,7 @@ class TrackDetailViewModel @Inject constructor(
       } else if (_draft.value == current) {
         _draft.value = next
       }
+      photoStore.discardDrafts(current.stagedPhotoIds + edit.stagedPhotoIds - _draft.value.stagedPhotoIds.toSet())
     }
   }
 

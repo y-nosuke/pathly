@@ -11,6 +11,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flowOn
@@ -37,9 +38,10 @@ internal class TrackDetailPhotoList(
   val saved: StateFlow<List<Photo>> = _saved.asStateFlow()
 
   /** 画面に出す写真。 */
-  val items: StateFlow<List<PhotoItem>> = shown
+  val items: StateFlow<List<PhotoItem>> = combine(shown, _saved) { list, saved -> list to saved }
+    // 保存した直後は出す写真が同じでも、画像が一時置き場から移るので、保存済みが変わったらパスを引き直す。
     .distinctUntilChanged()
-    .map { list -> list.map { PhotoItem(it.id, it.stopId, it.takenAt, store.imagePath(it.id)) } }
+    .map { (list, _) -> list.map { PhotoItem(it.id, it.stopId, it.takenAt, store.imagePath(it.id)) } }
     .flowOn(dispatcher)
     .stateIn(scope, SharingStarted.WhileSubscribed(5_000), emptyList())
 

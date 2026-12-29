@@ -47,7 +47,10 @@ class TrackPhotosViewModel @Inject constructor(
   /** 権限と候補を読み直す（開いたとき・画面に戻ったとき・権限を聞いた後）。 */
   fun refreshCandidates(from: Instant, to: Instant) {
     viewModelScope.launch {
-      _candidates.value = PhotoCandidates(gallery.access(), gallery.takenBetween(from, to))
+      val found = gallery.takenBetween(from, to)
+      val duplicates = pickPhotos.duplicates(found, _picked.value.photos)
+      _picked.update { it.copy(duplicates = duplicates) }
+      _candidates.value = PhotoCandidates(gallery.access(), found)
     }
   }
 
@@ -58,7 +61,7 @@ class TrackPhotosViewModel @Inject constructor(
     viewModelScope.launch {
       try {
         val result = pickPhotos(uris, _candidates.value.photos + _picked.value.photos)
-        _picked.update { PickedPhotos(it.photos + result.photos, result.checked, result.unknownTime) }
+        _picked.update { it.copy(photos = it.photos + result.photos, toCheck = result.checked, unknownTime = result.unknownTime) }
       } catch (e: CancellationException) {
         throw e
       } catch (e: Exception) {
@@ -128,9 +131,11 @@ data class PhotoCandidates(
 /**
  * 追加の一覧に、写真選択ツールから足した写真。[toCheck] は画面がこれからチェックを付ける URI、[unknownTime] は撮影日時が分からず
  * 並べなかった枚数（直前に選んだ分）。
+ * [duplicates] は [photos] と同じ写真の候補の URI（候補の側は出さない）。
  */
 data class PickedPhotos(
   val photos: List<GalleryPhoto> = emptyList(),
   val toCheck: List<String> = emptyList(),
   val unknownTime: Int = 0,
+  val duplicates: Set<String> = emptySet(),
 )

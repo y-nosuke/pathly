@@ -88,9 +88,14 @@ sealed interface TrackEdit {
 /** 経路の写真に [edits] を順に当てる（撮影時刻の順）。写真の操作でないものは飛ばす。 */
 fun List<Photo>.applyPhotoEdits(edits: List<TrackEdit>): List<Photo> = edits.fold(this) { photos, edit ->
   when (edit) {
-    is TrackEdit.AddPhotos -> photos.map { if (it.id in edit.movedIds) it.copy(stopId = edit.stopId) else it } + edit.photos
+    // 保存した直後は、足した写真が相手にもう入っている（下書きを空にする前）ので、同じ id は足さない。
+    is TrackEdit.AddPhotos -> photos.map { if (it.id in edit.movedIds) it.copy(stopId = edit.stopId) else it } +
+      edit.photos.filterNot { added -> photos.any { it.id == added.id } }
+
     is TrackEdit.RemovePhoto -> photos.filterNot { it.id == edit.photoId }
+
     is TrackEdit.SetPhotoStop -> photos.map { if (it.id == edit.photoId) it.copy(stopId = edit.stopId) else it }
+
     else -> photos
   }
 }.sortedBy { it.takenAt }
