@@ -10,6 +10,7 @@ import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.pathly.data.local.PathlyDatabase
 import com.pathly.data.photos.PhotoFiles
+import com.pathly.domain.photo.PhotoAddCount
 import com.pathly.domain.photo.PhotoSource
 import com.pathly.domain.track.Track
 import kotlinx.coroutines.flow.first
@@ -85,7 +86,7 @@ class RoomPhotoStoreTest {
 
   @Test
   fun add_keepsShrunkCopyWithoutLocation() = runBlocking {
-    assertEquals(1, store.add(trackId, listOf(source())))
+    assertEquals(1, store.add(trackId, listOf(source())).added)
 
     val photo = photos().single()
     val path = requireNotNull(store.imagePath(photo.id))
@@ -107,8 +108,8 @@ class RoomPhotoStoreTest {
   fun add_skipsSamePhotoUnreadablePhotoAndMissingTrack() = runBlocking {
     val before = imageCount()
     val unreadable = PhotoSource(Uri.fromFile(File(context.cacheDir, "none.jpg")).toString(), t0)
-    assertEquals(1, store.add(trackId, listOf(source(), source(), unreadable)))
-    assertEquals(0, store.add(Uuid.random(), listOf(source())))
+    assertEquals(PhotoAddCount(added = 1, failed = 1), store.add(trackId, listOf(source(), source(), unreadable)))
+    assertEquals(0, store.add(Uuid.random(), listOf(source())).added)
 
     assertEquals(1, photos().size)
     assertEquals("画像が余分に残らない", before + 1, imageCount())
@@ -119,7 +120,7 @@ class RoomPhotoStoreTest {
     store.add(trackId, listOf(source()))
     val stopId = Uuid.random()
 
-    assertEquals(0, store.add(trackId, listOf(source(stopId = stopId))))
+    assertEquals(0, store.add(trackId, listOf(source(stopId = stopId))).added)
 
     assertEquals(stopId, photos().single().stopId)
   }

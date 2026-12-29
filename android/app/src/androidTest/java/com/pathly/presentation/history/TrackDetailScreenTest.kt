@@ -21,6 +21,7 @@ import androidx.compose.ui.test.longClick
 import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onLast
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
@@ -29,7 +30,9 @@ import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.test.performTouchInput
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import com.pathly.domain.gateway.GalleryPhoto
 import com.pathly.domain.gateway.HourlyWeather
+import com.pathly.domain.gateway.PhotoAccess
 import com.pathly.domain.gateway.PlacePrediction
 import com.pathly.domain.gateway.WeatherCondition
 import com.pathly.domain.place.PlaceSearchResult
@@ -45,6 +48,9 @@ import com.pathly.domain.shared.GpsPoint
 import com.pathly.domain.shared.StopId
 import com.pathly.domain.usecase.TrackEdit
 import com.pathly.presentation.common.MapRegisteredPlaces
+import com.pathly.presentation.history.photos.PhotoCandidates
+import com.pathly.presentation.history.photos.PhotoItem
+import com.pathly.presentation.history.photos.TrackPhotosUi
 import com.pathly.presentation.places.PlaceEditUi
 import com.pathly.presentation.stops.ManualStopOrigin
 import com.pathly.presentation.stops.ManualStopTarget
@@ -60,6 +66,7 @@ import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
+import java.time.Instant
 import java.util.Date
 import kotlin.uuid.Uuid
 
@@ -1146,6 +1153,92 @@ class TrackDetailScreenTest {
     // 出ているときだけの「やること」は、シートの先頭の帯で目立たせる。
     composeTestRule.onNodeWithText("同じ施設の確認待ち 1件").performClick()
     verify { onOpen() }
+  }
+
+  // ---- 写真（→ docs/specs/photos.md） ----
+
+  private fun setPhotoContent(photos: TrackPhotosUi, isActive: Boolean = false) {
+    composeTestRule.setContent {
+      PathlyAndroidTheme {
+        TrackDetailScreen(track = createSampleTrack(isActive = isActive), onBackClick = mockOnBackClick, stops = listOf(sampleStop(name = "カフェ")), photos = photos, mapContent = {})
+      }
+    }
+  }
+
+  private fun photoItem(n: Long, at: Long = 1640995200000L) = PhotoItem(uuid(n), null, Instant.ofEpochMilli(at), null)
+
+  @Test
+  fun photos_bannerOpensAddScreen_withNothingSelected() {
+    val candidates = listOf(GalleryPhoto("content://none/1", Instant.ofEpochMilli(1640995260000L)), GalleryPhoto("content://none/2", Instant.ofEpochMilli(1640995320000L)))
+    var added: List<GalleryPhoto>? = null
+    setPhotoContent(TrackPhotosUi(candidates = PhotoCandidates(PhotoAccess.ALL, candidates), onAdd = { selected, _, _ -> added = selected }))
+
+    composeTestRule.onNodeWithText("写真の候補 2件").performClick()
+    composeTestRule.onNodeWithText("0件を追加").assertIsNotEnabled()
+    composeTestRule.onNodeWithText("すべて選ぶ").performClick()
+    composeTestRule.onNodeWithText("2件を追加").performClick()
+
+    assertEquals(candidates, added)
+    composeTestRule.onNodeWithTag("photoAddScreen").assertDoesNotExist()
+  }
+
+  @Test
+  fun photos_withoutPermission_bannerStillOpensAddScreen() {
+    setPhotoContent(TrackPhotosUi())
+
+    composeTestRule.onNodeWithText("このお出掛けの写真を追加").performClick()
+
+    composeTestRule.onNodeWithText("候補を出すには写真の許可が必要").assertIsDisplayed()
+    composeTestRule.onNodeWithText("ほかの写真を選ぶ").assertIsDisplayed()
+  }
+
+  @Test
+  fun photos_recordingTrack_hasNoBannerAndNoRowMenuItem() {
+    setPhotoContent(TrackPhotosUi(), isActive = true)
+
+    composeTestRule.onNodeWithText("このお出掛けの写真を追加").assertDoesNotExist()
+    composeTestRule.onNodeWithContentDescription("操作").performClick()
+    composeTestRule.onNodeWithText("写真を追加").assertDoesNotExist()
+  }
+
+  @Test
+  fun photos_thumbnailsOverflowToMore_andBannerHidden() {
+    setPhotoContent(TrackPhotosUi(photos = (1L..6L).map { photoItem(it) }))
+
+    composeTestRule.onNodeWithText("このお出掛けの写真を追加").assertDoesNotExist()
+    composeTestRule.onAllNodesWithTag("photoThumbnail").assertCountEquals(3)
+    composeTestRule.onNodeWithText("+3").assertIsDisplayed()
+  }
+
+  @Test
+  fun photos_viewer_changesStopAndRemoves() {
+    var assigned: Pair<Uuid, Uuid?>? = null
+    var removed: Uuid? = null
+    setPhotoContent(TrackPhotosUi(photos = listOf(photoItem(7)), onSetStop = { id, stopId -> assigned = id to stopId }, onRemove = { removed = it }))
+
+    composeTestRule.onNodeWithTag("photoThumbnail").performClick()
+    composeTestRule.onNodeWithTag("photoViewer").assertIsDisplayed()
+    composeTestRule.onAllNodesWithText("画像がありません", useUnmergedTree = true).assertCountEquals(2)
+    composeTestRule.onNodeWithText("立ち寄りを変える").performClick()
+    composeTestRule.onNodeWithText("指定なし（撮った時刻で並べる）").assertIsDisplayed()
+    composeTestRule.onAllNodesWithText("カフェ").onLast().performClick()
+    assertEquals(uuid(7) to uuid(1), assigned)
+    composeTestRule.onNodeWithText("外す").performClick()
+    assertEquals(uuid(7), removed)
+  }
+
+  @Test
+  fun photos_rowMenu_addsWithThatStop() {
+    var stop: Uuid? = null
+    val candidate = GalleryPhoto("content://none/1", Instant.ofEpochMilli(1640995260000L))
+    setPhotoContent(TrackPhotosUi(candidates = PhotoCandidates(PhotoAccess.ALL, listOf(candidate)), onAdd = { _, _, stopId -> stop = stopId }))
+
+    composeTestRule.onNodeWithContentDescription("操作").performClick()
+    composeTestRule.onNodeWithText("写真を追加").performClick()
+    composeTestRule.onNodeWithTag("photoCandidate").performClick()
+    composeTestRule.onNodeWithText("1件を追加").performClick()
+
+    assertEquals(uuid(1), stop)
   }
 
   private fun sampleStop(

@@ -12,6 +12,12 @@ data class Photo(
   val takenAt: Instant,
 )
 
+/** 写真を足した結果の枚数。[failed] は読めない・縮小版を置けないで足せなかったもの（追加済みはどちらにも数えない）。 */
+data class PhotoAddCount(
+  val added: Int,
+  val failed: Int = 0,
+)
+
 /** 足す写真。[uri] は端末のギャラリーの原本を読むための URI。 */
 data class PhotoSource(
   val uri: String,

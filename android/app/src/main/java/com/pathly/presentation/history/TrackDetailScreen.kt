@@ -4,6 +4,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.SnackbarDuration
 import androidx.compose.runtime.Composable
@@ -27,6 +28,8 @@ import com.pathly.presentation.common.mapPaddingAboveFloatingToolbar
 import com.pathly.presentation.common.rememberLocationPermitted
 import com.pathly.presentation.common.rememberMapInfoWindowState
 import com.pathly.presentation.common.toGeoBounds
+import com.pathly.presentation.history.photos.PhotoAddRequest
+import com.pathly.presentation.history.photos.TrackPhotosUi
 import com.pathly.presentation.places.PlaceEditHost
 import com.pathly.presentation.places.PlaceEditUi
 import com.pathly.presentation.stops.AddStopToolbar
@@ -81,6 +84,7 @@ fun TrackDetailScreen(
   onOpenPlan: (planId: Uuid, draftId: Uuid?) -> Unit = { _, _ -> },
   mapContent: (@Composable () -> Unit)? = null,
   stopWeather: Map<Uuid, StopWeatherState> = emptyMap(),
+  photos: TrackPhotosUi = TrackPhotosUi(),
 ) {
   val state = rememberTrackDetailScreenState()
   val sheets = rememberTrackDetailSheets()
@@ -173,6 +177,7 @@ fun TrackDetailScreen(
       onDelete = onDeleteTrack,
       onReanalyze = reanalysis.onStart,
       onToggleTuning = { state.tuningMode = !state.tuningMode },
+      onAddPhoto = { state.addingPhotos = PhotoAddRequest(stopId = null) },
       onOpenDebugInfo = { state.debugInfoOpen = true },
       modifier = Modifier.align(Alignment.TopCenter),
     )
@@ -224,6 +229,7 @@ fun TrackDetailScreen(
         edit = edit,
         scope = scope,
         stopWeather = stopWeather,
+        photos = photos,
       )
     }
 
@@ -240,14 +246,6 @@ fun TrackDetailScreen(
       infoWindow = infoWindow,
       liveStop = currentStop,
       onSearchPickerArea = searchPickerArea,
-    )
-
-    // スナックバー（最前面）。シート/オーバーレイの上に出す。
-    SwipeDismissSnackbarHost(
-      hostState = state.snackbarHostState,
-      modifier = Modifier
-        .align(Alignment.BottomCenter)
-        .navigationBarsPadding(),
     )
 
     // 通常モードの地図タップで開く統一の「場所シート」。立ち寄り追加は手動追加モード（到着/出発の調整あり）に任せるため出さない。
@@ -268,6 +266,19 @@ fun TrackDetailScreen(
       mainPlaceId = null,
       registerOptions = null,
     )
+
+    // 写真の追加の一覧・拡大表示（全画面で重ねる）。
+    TrackDetailPhotoOverlays(track = track, stops = stops, state = state, photos = photos)
+
+    // スナックバー（最前面）。シート/オーバーレイの上に出す。
+    SwipeDismissSnackbarHost(
+      hostState = state.snackbarHostState,
+      modifier = Modifier
+        .align(Alignment.BottomCenter)
+        .navigationBarsPadding()
+        // 拡大表示では、下の「立ち寄りを変える」「外す」にかぶせない。
+        .padding(bottom = if (state.viewingPhotoId != null) 64.dp else 0.dp),
+    )
   }
 
   TrackDetailDialogs(
@@ -282,6 +293,8 @@ fun TrackDetailScreen(
   )
 
   TrackDetailLeaveDialog(edit, state, onBackClick)
+
+  TrackDetailPhotoEffects(track = track, state = state, photos = photos)
 
   // 「登録しました／登録済みです」などの一時メッセージは、削除の取り消しと同じ下部スナックバーで統一する。
   LaunchedEffect(message) {

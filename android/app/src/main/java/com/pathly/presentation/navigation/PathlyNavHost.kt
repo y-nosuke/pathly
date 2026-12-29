@@ -50,6 +50,8 @@ import com.pathly.presentation.history.TrackDetailScreen
 import com.pathly.presentation.history.TrackDetailViewModel
 import com.pathly.presentation.history.TrackEditUi
 import com.pathly.presentation.history.TrackStopActions
+import com.pathly.presentation.history.photos.TrackPhotosUi
+import com.pathly.presentation.history.photos.TrackPhotosViewModel
 import com.pathly.presentation.places.AddPlaceRoute
 import com.pathly.presentation.places.PlaceDetailRoute
 import com.pathly.presentation.places.PlacesListRoute
@@ -389,7 +391,11 @@ private fun TrackDetailRoute(
   onOpenPlan: (planId: Uuid, draftId: Uuid?) -> Unit = { _, _ -> },
 ) {
   val viewModel: TrackDetailViewModel = hiltViewModel()
-  LaunchedEffect(trackId) { viewModel.load(trackId) }
+  val photosViewModel: TrackPhotosViewModel = hiltViewModel()
+  LaunchedEffect(trackId) {
+    viewModel.load(trackId)
+    photosViewModel.load(trackId)
+  }
 
   val displayTrack by viewModel.displayTrack.collectAsStateWithLifecycle()
   val track = displayTrack
@@ -415,7 +421,27 @@ private fun TrackDetailRoute(
   val sameFacilityDialogOpen by viewModel.stopEdit.sameFacilityDialogOpen.collectAsStateWithLifecycle()
   val stopWeather by viewModel.stopWeather.byStop.collectAsStateWithLifecycle()
 
+  val photos by photosViewModel.photos.collectAsStateWithLifecycle()
+  val photoCandidates by photosViewModel.candidates.collectAsStateWithLifecycle()
+  val addingPhotos by photosViewModel.adding.collectAsStateWithLifecycle()
+  val pendingPhotoRemoval by photosViewModel.pendingRemoval.collectAsStateWithLifecycle()
+  val photoMessage by photosViewModel.message.collectAsStateWithLifecycle()
+
   TrackDetailScreen(
+    photos = TrackPhotosUi(
+      photos = photos,
+      candidates = photoCandidates,
+      adding = addingPhotos,
+      pendingRemoval = pendingPhotoRemoval,
+      message = photoMessage,
+      onMessageShown = photosViewModel::clearMessage,
+      onRefresh = { photosViewModel.refreshCandidates(track.startTime.toInstant(), (track.endTime ?: track.startTime).toInstant()) },
+      onAdd = photosViewModel::add,
+      onSetStop = photosViewModel::setStop,
+      onRemove = photosViewModel::remove,
+      onUndoRemove = photosViewModel::undoRemove,
+      onCommitRemove = photosViewModel::commitRemove,
+    ),
     track = preview?.applyTo(track) ?: track,
     onBackClick = onBack,
     stops = preview?.stops.orEmpty(),

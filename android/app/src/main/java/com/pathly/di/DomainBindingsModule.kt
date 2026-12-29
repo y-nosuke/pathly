@@ -2,6 +2,7 @@ package com.pathly.di
 
 import com.pathly.data.crash.AndroidExitReasonSource
 import com.pathly.data.crash.ExitReasonSource
+import com.pathly.data.photos.MediaStorePhotoGallery
 import com.pathly.data.places.GeocoderPlaceRegionLookup
 import com.pathly.data.places.PlacesPlaceNameLookup
 import com.pathly.data.places.PlacesTextSearcher
@@ -15,6 +16,7 @@ import com.pathly.data.repository.RoomTrackQueries
 import com.pathly.data.settings.PrefsAppSettings
 import com.pathly.data.weather.OpenMeteoForecasts
 import com.pathly.data.weather.OpenMeteoHistory
+import com.pathly.domain.gateway.PhotoGallery
 import com.pathly.domain.gateway.PlaceNameLookup
 import com.pathly.domain.gateway.PlaceRegionLookup
 import com.pathly.domain.gateway.PlaceSearch
@@ -41,6 +43,10 @@ import javax.inject.Singleton
 @Module
 @InstallIn(SingletonComponent::class)
 abstract class DomainBindingsModule {
+
+  @Binds
+  @Singleton
+  abstract fun bindPhotoGallery(gallery: MediaStorePhotoGallery): PhotoGallery
 
   // ---- クエリ ----
 

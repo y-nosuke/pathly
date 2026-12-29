@@ -9,6 +9,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -20,6 +21,7 @@ import com.pathly.presentation.common.FloatingSheetState
 import com.pathly.presentation.common.SheetDetent
 import com.pathly.presentation.common.heightOf
 import com.pathly.presentation.common.rememberFloatingSheetState
+import com.pathly.presentation.history.photos.PhotoAddRequest
 import com.pathly.presentation.places.PLACE_SHEET_PEEK_FRACTION
 import com.pathly.presentation.places.PlaceSheetTarget
 import com.pathly.presentation.places.rememberPlaceSheetTarget
@@ -34,7 +36,11 @@ import kotlin.uuid.Uuid
  * 地図・シート・ダイアログのそれぞれから読み書きするので、1 つにまとめて渡す。
  */
 @Stable
-internal class TrackDetailScreenState(placeSheetTargetState: MutableState<PlaceSheetTarget?> = mutableStateOf(null)) {
+internal class TrackDetailScreenState(
+  placeSheetTargetState: MutableState<PlaceSheetTarget?> = mutableStateOf(null),
+  addingPhotosState: MutableState<String?> = mutableStateOf(null),
+  viewingPhotoState: MutableState<String?> = mutableStateOf(null),
+) {
   /** 通常モードの地図タップで開く統一の「場所シート」（未登録の空き地点/POI＝登録、登録済み＝その場で編集）。 */
   var placeSheetTarget by placeSheetTargetState
 
@@ -50,6 +56,24 @@ internal class TrackDetailScreenState(placeSheetTargetState: MutableState<PlaceS
 
   /** メモ編集中の立ち寄り（stop 単位。名前編集 [editingStop] とは別ダイアログ）。 */
   var editingNoteStop by mutableStateOf<StopView?>(null)
+
+  // 写真選択ツールや権限の確認の間に画面が作り直されても、選んだ写真を受け取れるように、文字列で保存しておく。
+  private var addingPhotosKey by addingPhotosState
+  private var viewingPhotoKey by viewingPhotoState
+
+  /** 開いている写真の追加の一覧。 */
+  var addingPhotos: PhotoAddRequest?
+    get() = addingPhotosKey?.let { key -> PhotoAddRequest(key.takeIf { it.isNotEmpty() }?.let(Uuid::parse)) }
+    set(value) {
+      addingPhotosKey = value?.let { it.stopId?.toString().orEmpty() }
+    }
+
+  /** 拡大表示している写真。 */
+  var viewingPhotoId: Uuid?
+    get() = viewingPhotoKey?.let(Uuid::parse)
+    set(value) {
+      viewingPhotoKey = value?.toString()
+    }
 
   /** 経路の名前を編集中か（見出しタップ／チップから開く）。 */
   var renamingTrack by mutableStateOf(false)
@@ -273,5 +297,7 @@ internal fun TrackDetailScreenState.mapBottomPadding(candidateMode: Boolean, can
 @Composable
 internal fun rememberTrackDetailScreenState(): TrackDetailScreenState {
   val placeSheetTarget = rememberPlaceSheetTarget()
-  return remember { TrackDetailScreenState(placeSheetTarget) }
+  val addingPhotos = rememberSaveable { mutableStateOf<String?>(null) }
+  val viewingPhoto = rememberSaveable { mutableStateOf<String?>(null) }
+  return remember { TrackDetailScreenState(placeSheetTarget, addingPhotos, viewingPhoto) }
 }

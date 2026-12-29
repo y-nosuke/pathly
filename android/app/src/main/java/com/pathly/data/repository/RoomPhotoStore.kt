@@ -4,6 +4,7 @@ import com.pathly.data.local.dao.TrackPhotoDao
 import com.pathly.data.local.entity.TrackPhotoEntity
 import com.pathly.data.photos.PhotoFiles
 import com.pathly.domain.photo.Photo
+import com.pathly.domain.photo.PhotoAddCount
 import com.pathly.domain.photo.PhotoSource
 import com.pathly.domain.photo.PhotoStore
 import com.pathly.domain.shared.newUuid
@@ -34,11 +35,13 @@ class RoomPhotoStore @Inject constructor(
 
   override suspend fun setStop(ids: List<Uuid>, stopId: Uuid?) = dao.setStop(ids, stopId)
 
-  override suspend fun add(trackId: Uuid, sources: List<PhotoSource>): Int = withContext(Dispatchers.IO) {
-    sources.count { addOne(trackId, it) }
+  override suspend fun add(trackId: Uuid, sources: List<PhotoSource>): PhotoAddCount = withContext(Dispatchers.IO) {
+    val results = sources.map { addOne(trackId, it) }
+    PhotoAddCount(added = results.count { it == true }, failed = results.count { it == null })
   }
 
-  private suspend fun addOne(trackId: Uuid, source: PhotoSource): Boolean {
+  /** 足せたら true、足すものが無ければ（追加済み・経路が無い）false、失敗は null。 */
+  private suspend fun addOne(trackId: Uuid, source: PhotoSource): Boolean? {
     val id = newUuid()
     var kept = false
     try {
@@ -60,6 +63,7 @@ class RoomPhotoStore @Inject constructor(
     } catch (e: Exception) {
       // URI はファイル名を含みうる（撮影の日時や場所が分かる）ので、ログに出さない。
       logger.w("Failed to add a photo to track $trackId: ${e.javaClass.simpleName}")
+      return null
     } finally {
       if (!kept) files.delete(id)
     }

@@ -1,0 +1,197 @@
+package com.pathly.presentation.history.photos
+
+import android.Manifest
+import android.app.Activity
+import android.content.Context
+import android.content.ContextWrapper
+import android.content.Intent
+import android.net.Uri
+import android.provider.Settings
+import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.PickVisualMediaRequest
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.selection.toggleable
+import androidx.compose.material3.Button
+import androidx.compose.material3.Checkbox
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.dp
+import androidx.core.app.ActivityCompat
+import coil3.compose.AsyncImage
+import com.pathly.R
+import com.pathly.domain.gateway.GalleryPhoto
+import com.pathly.domain.gateway.PhotoAccess
+import com.pathly.ui.theme.PathlySpacing
+import com.pathly.util.DateFormatters
+import java.time.Instant
+import java.util.Date
+
+/**
+ * 写真の追加の一覧（全画面）。候補はどれも選んでいない状態で並べる。候補に無い写真は「ほかの写真を選ぶ」
+ * （Android の写真選択ツール。権限が要らない）から追加する。
+ *
+ * @param addedTimes 追加済みの写真の撮影日時（同じ日時の候補に「追加済み」の印を付ける）。
+ * @param onAdd 選んだ候補と、写真選択ツールで選んだ写真の URI を渡して追加する。
+ * @param onPermissionChanged 権限を聞いた後に、候補を読み直す。
+ */
+@Composable
+internal fun PhotoAddScreen(
+  candidates: PhotoCandidates,
+  addedTimes: Set<Instant>,
+  onAdd: (selected: List<GalleryPhoto>, pickedUris: List<String>) -> Unit,
+  onPermissionChanged: () -> Unit,
+  onClose: () -> Unit,
+  modifier: Modifier = Modifier,
+) {
+  // 画面に戻らないまま写真や許可が変わることもあるので、開いたときにも読み直す。
+  val refresh by rememberUpdatedState(onPermissionChanged)
+  LaunchedEffect(Unit) { refresh() }
+  BackHandler(onBack = onClose)
+  var selectedUris by rememberSaveable { mutableStateOf(emptyList<String>()) }
+  // 許可を聞いても OS が出さなくなった（2 回断った）ときは、端末の設定を開く案内にする。
+  var blocked by rememberSaveable { mutableStateOf(false) }
+  val context = LocalContext.current
+  val selected = candidates.photos.filter { it.uri in selectedUris }
+
+  val picker = rememberLauncherForActivityResult(ActivityResultContracts.PickMultipleVisualMedia()) { uris ->
+    if (uris.isNotEmpty()) onAdd(selected, uris.map { it.toString() })
+  }
+  val permissions = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { results ->
+    val activity = context.findActivity()
+    blocked = results.isNotEmpty() && results.values.none { it } && activity != null &&
+      !ActivityCompat.shouldShowRequestPermissionRationale(activity, Manifest.permission.READ_MEDIA_IMAGES)
+    onPermissionChanged()
+  }
+  val requestPermission = {
+    permissions.launch(arrayOf(Manifest.permission.READ_MEDIA_IMAGES, Manifest.permission.READ_MEDIA_VISUAL_USER_SELECTED))
+  }
+
+  Surface(modifier = modifier.fillMaxSize().testTag("photoAddScreen")) {
+    Column(modifier = Modifier.statusBarsPadding().navigationBarsPadding()) {
+      Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(horizontal = PathlySpacing.xs)) {
+        IconButton(onClick = onClose) { Icon(painterResource(R.drawable.ic_close), contentDescription = "閉じる") }
+        Text("写真を追加", style = MaterialTheme.typography.titleLarge, modifier = Modifier.weight(1f))
+        if (candidates.photos.isNotEmpty()) {
+          val all = selected.size == candidates.photos.size
+          TextButton(onClick = { selectedUris = if (all) emptyList() else candidates.photos.map { it.uri } }) {
+            Text(if (all) "すべて外す" else "すべて選ぶ")
+          }
+        }
+      }
+
+      Column(modifier = Modifier.padding(horizontal = PathlySpacing.md)) {
+        Text("このお出掛けの時間に撮った写真", style = MaterialTheme.typography.titleSmall)
+        when {
+          candidates.access == PhotoAccess.NONE -> {
+            TextButton(onClick = requestPermission) { Text("候補を出すには写真の許可が必要") }
+            // ダイアログを閉じただけでもここに来うるので、上の「もう一度聞く」は残す。
+            if (blocked) {
+              Text("確認が出ないときは、端末の設定の「権限」で許可してください。", style = MaterialTheme.typography.bodyMedium)
+              TextButton(onClick = { context.openAppSettings() }) { Text("端末の設定を開く") }
+            }
+          }
+
+          else -> {
+            if (candidates.access == PhotoAccess.SELECTED) TextButton(onClick = requestPermission) { Text("写真を追加で許可") }
+            if (candidates.photos.isEmpty()) {
+              Text("この時間に撮った写真は見つかりませんでした", style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(top = PathlySpacing.sm))
+            }
+          }
+        }
+      }
+
+      LazyVerticalGrid(
+        columns = GridCells.Adaptive(minSize = 88.dp),
+        horizontalArrangement = Arrangement.spacedBy(2.dp),
+        verticalArrangement = Arrangement.spacedBy(2.dp),
+        modifier = Modifier.weight(1f).fillMaxWidth().padding(top = PathlySpacing.sm),
+      ) {
+        items(candidates.photos, key = { it.uri }) { photo ->
+          CandidateCell(
+            photo = photo,
+            selected = photo.uri in selectedUris,
+            added = photo.takenAt in addedTimes,
+            onToggle = { selectedUris = if (photo.uri in selectedUris) selectedUris - photo.uri else selectedUris + photo.uri },
+          )
+        }
+      }
+
+      Row(
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.SpaceBetween,
+        modifier = Modifier.fillMaxWidth().padding(horizontal = PathlySpacing.md, vertical = PathlySpacing.sm),
+      ) {
+        TextButton(onClick = { picker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) }) {
+          Text("ほかの写真を選ぶ")
+        }
+        Button(onClick = { onAdd(selected, emptyList()) }, enabled = selected.isNotEmpty(), modifier = Modifier.testTag("photoAddButton")) {
+          Text("${selected.size}件を追加")
+        }
+      }
+    }
+  }
+}
+
+@Composable
+private fun CandidateCell(photo: GalleryPhoto, selected: Boolean, added: Boolean, onToggle: () -> Unit) {
+  val label = "${DateFormatters.shortTime(Date.from(photo.takenAt))} の写真" + if (added) "（追加済み）" else ""
+  Box(
+    modifier = Modifier
+      .aspectRatio(1f)
+      .toggleable(value = selected, role = Role.Checkbox, onValueChange = { onToggle() })
+      .testTag("photoCandidate")
+      .semantics { contentDescription = label },
+  ) {
+    AsyncImage(model = photo.uri, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
+    Checkbox(checked = selected, onCheckedChange = null, modifier = Modifier.align(Alignment.TopStart).padding(PathlySpacing.xs))
+    if (added) {
+      Surface(shape = MaterialTheme.shapes.small, modifier = Modifier.align(Alignment.BottomEnd).padding(PathlySpacing.xs)) {
+        Text("追加済み", style = MaterialTheme.typography.labelSmall, modifier = Modifier.padding(horizontal = PathlySpacing.xs))
+      }
+    }
+  }
+}
+
+private tailrec fun Context.findActivity(): Activity? = when (this) {
+  is Activity -> this
+  is ContextWrapper -> baseContext.findActivity()
+  else -> null
+}
+
+private fun Context.openAppSettings() {
+  startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", packageName, null)))
+}
