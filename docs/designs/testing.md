@@ -112,8 +112,15 @@ debug APK（開発版 `com.pathly.debug`）と lint/test レポートをアー�
 > （直して push し直す）。debug APK はスマホに入れる（`installDebug`）ときに組み立てる。
 > 重いのは lint（4 本）と R8 で、手元では CPU を取り合う。Gradle のヒープを上げても速くならない（測った結果は #280）。
 
-インストルメンテーションテストは、同じワークフローの別ジョブ（`instrumented-test`）が **CI のエミュレータ（API 36）で回す**。
-`build` と並行で走るので待ち時間は延びない。レポートはアーティファクト（`instrumented-test-reports`）に残る。
+インストルメンテーションテストは、同じワークフローの別ジョブ（`instrumented-test-shard`）が **CI のエミュレータ（API 36）で回す**。
+`build` と並行で走る。**2 台に分けて並列に流し**（`numShards` / `shardIndex`。#477）、結果を `instrumented-test` ジョブがまとめる。
+どれかの分割が失敗・中止なら `instrumented-test` が失敗する（必須チェックの名前を分ける前のまま保つため）。レポートはアーティファクト
+（`instrumented-test-reports-0`・`-1`）に残る。
+
+**アプリを変えていない PR では飛ばす**（#476。`build` より長く、待ち時間の分だけ延びるため）。`changes` ジョブが PR の差分を見て、
+`android/` と `.github/workflows/android-build.yml` のどちらも変わっていなければテストを飛ばす（`instrumented-test` は何も流さずに
+成功する）。調べる段が失敗したときは流す。main への push では必ず流す。アプリのビルドが `android/` の外のファイルを読むようにしたら、
+`changes` の対象に足す。
 main の ruleset で **`build` と `instrumented-test` の両方が必須**（PR の形式の `conventions` も必須）（どちらかが落ちている・終わっていないとマージできない →
 [branch-and-pr.md](../development/branch-and-pr.md) の「main の守り」）。
 手元で回すときは、Wi-Fi でつないだスマホを巻き込まないよう `ANDROID_SERIAL=emulator-5554` を付けて

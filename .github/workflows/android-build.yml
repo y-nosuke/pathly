@@ -76,11 +76,49 @@ jobs:
           path: android/app/build/reports/
           if-no-files-found: ignore
 
+  # instrumented test を流す必要があるかを調べる（#476）。流さないのは、PR がアプリ（android/）もこのワークフローも
+  # 変えていないときだけ。main への push では必ず流す（合わさった姿を見るのはここだけで、リリースの前提にもする）。
+  changes:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      app: ${{ steps.diff.outputs.app }}
+    steps:
+      # PR の checkout はマージコミット。1 つ目の親（base）との差が、この PR の変更になる
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 2
+
+      - id: diff
+        run: |
+          app=true
+          if [ "$GITHUB_EVENT_NAME" = pull_request ]; then
+            rc=0
+            git diff --quiet --no-renames HEAD^1 HEAD -- android .github/workflows/android-build.yml || rc=$?
+            case "$rc" in
+              0) app=false ;;
+              1) app=true ;;
+              *) exit "$rc" ;;
+            esac
+          fi
+          echo "app=$app" | tee -a "$GITHUB_OUTPUT"
+
   # 実機相当のテスト（instrumented test）をエミュレータで回す。build とは並行で走らせ、
   # DB のマイグレーション・書き出しと読み込みなど、JVM のユニットテストでは見られないものを PR ごとに確かめる。
-  instrumented-test:
+  # 時間を縮めるため 2 台に分けて並列に流す（#477）。分ける数を変えるときは、matrix の shard と numShards を合わせる
+  # （shard が足りないと、その分のテストが黙って流れない）。
+  instrumented-test-shard:
+    needs: changes
+    # 調べる段が失敗したときに飛ばされないよう、!cancelled() で失敗の後も評価し、
+    # 「アプリは変わっていない」と分かったときだけ飛ばす
+    if: ${{ !cancelled() && needs.changes.outputs.app != 'false' }}
     runs-on: ubuntu-latest
     timeout-minutes: 45
+    strategy:
+      # 片方が落ちても、もう片方は最後まで流して落ちたテストを一度に見る
+      fail-fast: false
+      matrix:
+        shard: [0, 1]
     steps:
       # versionCode（コミット数）と versionName（直近のタグ）を git から決めるため、全履歴とタグを取る
       - uses: actions/checkout@v7
@@ -134,12 +172,29 @@ jobs:
           disable-animations: true
           emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
           working-directory: android
-          script: ./gradlew connectedDebugAndroidTest
+          script: ./gradlew connectedDebugAndroidTest -Pandroid.testInstrumentationRunnerArguments.numShards=2 -Pandroid.testInstrumentationRunnerArguments.shardIndex=${{ matrix.shard }}
 
       - name: Upload instrumented test reports
         if: ${{ !cancelled() }}
         uses: actions/upload-artifact@v7
         with:
-          name: instrumented-test-reports
+          name: instrumented-test-reports-${{ matrix.shard }}
           path: android/app/build/reports/androidTests/
           if-no-files-found: ignore
+
+  # 分けたテストの結果をまとめる。ruleset の必須チェックはこのジョブの名前（matrix のチェックは名前が分割ごとに変わる）。
+  # 飛ばしたジョブは必須チェックを通った扱いになるので、失敗・中止の後も always() で必ず流して自分で落とす。
+  instrumented-test:
+    needs: [changes, instrumented-test-shard]
+    if: ${{ always() }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Check shard results
+        env:
+          APP: ${{ needs.changes.outputs.app }}
+          RESULT: ${{ needs.instrumented-test-shard.result }}
+        run: |
+          echo "app=$APP shards=$RESULT"
+          # 通すのは、全部の分割が成功したときと、「アプリは変わっていない」ので飛ばしたときだけ
+          [ "$RESULT" = success ] || { [ "$RESULT" = skipped ] && [ "$APP" = false ]; }
