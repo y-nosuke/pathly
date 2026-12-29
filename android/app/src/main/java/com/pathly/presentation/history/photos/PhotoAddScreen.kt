@@ -131,6 +131,8 @@ internal fun PhotoAddScreen(
             if (limited) {
               Text("いまは、許可した写真だけを表示しています。", style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(top = PathlySpacing.sm))
               TextButton(onClick = requestPermission) { Text("写真を追加で許可") }
+              // 一部だけ許可した後は、OS の確認が写真の選択になり、すべて許可は設定でしか選べない。
+              TextButton(onClick = { context.openAppSettings() }) { Text("すべての写真を許可するには端末の設定を開く") }
             }
             if (candidates.photos.isEmpty()) {
               Text(
