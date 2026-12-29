@@ -72,6 +72,8 @@ import java.util.Date
 internal fun PhotoAddScreen(
   candidates: PhotoCandidates,
   addedTimes: Set<Instant>,
+  // このお出掛けの時間（「12:14〜17:36」）。
+  timeRange: String,
   onAdd: (selected: List<GalleryPhoto>, pickedUris: List<String>) -> Unit,
   onPermissionChanged: () -> Unit,
   onClose: () -> Unit,
@@ -130,6 +132,7 @@ internal fun PhotoAddScreen(
             // 選んだ写真しか見えていないのに「撮っていない」と読めないように、先に理由を出す。
             if (limited) {
               Text("いまは、許可した写真だけを表示しています。", style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(top = PathlySpacing.sm))
+              Text("$timeRange に撮った写真を許可すると、候補に出ます。", style = MaterialTheme.typography.bodyMedium)
               TextButton(onClick = requestPermission) { Text("写真を追加で許可") }
               // 一部だけ許可した後は、OS の確認が写真の選択になり、すべて許可は設定でしか選べない。
               TextButton(onClick = { context.openAppSettings() }) { Text("すべての写真を許可するには端末の設定を開く") }

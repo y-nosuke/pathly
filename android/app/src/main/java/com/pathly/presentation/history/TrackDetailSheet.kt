@@ -34,7 +34,11 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.PathEffect
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -156,7 +160,12 @@ internal fun TrackDetailSheet(
       contentPadding = PaddingValues(top = 4.dp, bottom = 24.dp),
     ) {
       itemsIndexed(stops, key = { _, stop -> stop.id }) { index, stop ->
-        BetweenStopsPhotos(photoArrangement.between[index].orEmpty(), showLabel = true, onOpen = onOpenPhoto)
+        BetweenStopsPhotos(
+          photos = photoArrangement.between[index].orEmpty(),
+          from = stops.getOrNull(index - 1)?.departureTime ?: track.startTime,
+          to = stop.arrivalTime,
+          onOpen = onOpenPhoto,
+        )
         StopRow(
           stop = stop,
           number = index + 1,
@@ -181,7 +190,13 @@ internal fun TrackDetailSheet(
       }
       // 最後の立ち寄りの後の写真（立ち寄りが無い経路では、写真はすべてここ）。
       photoArrangement.between[stops.size]?.let {
-        item(key = "photosAfterStops") { BetweenStopsPhotos(it, showLabel = stops.isNotEmpty(), onOpen = onOpenPhoto) }
+        item(key = "photosAfterStops") {
+          if (stops.isEmpty()) {
+            PhotoStrip(it, onOpen = onOpenPhoto, modifier = Modifier.padding(horizontal = PathlySpacing.xs, vertical = PathlySpacing.xs))
+          } else {
+            BetweenStopsPhotos(it, from = stops.last().departureTime, to = track.endTime ?: stops.last().departureTime, onOpen = onOpenPhoto)
+          }
+        }
       }
       // 選んでまとめて消す間は、まだ保存していない立ち寄り中は出さない（選べないため）。
       if (liveStop != null && !selectionMode) {
@@ -203,23 +218,37 @@ internal fun TrackDetailSheet(
 /** 行の下の写真の字下げ（番号の丸の分だけ下げて、場所名の下にそろえる）。 */
 private val STOP_PHOTO_INDENT = 44.dp
 
-/** 立ち寄りの行の間の写真。立ち寄りがある経路では「移動中」と時刻を添える。 */
+/** 移動中の点線の位置（番号の丸の中心）。 */
+private val MOVING_LINE_X = 18.dp
+
+/**
+ * 立ち寄りの行の間の写真。番号の丸の下を通る点線で「移動中」を示し、区間の時刻を添える。区間の外の時刻の写真が混ざるときは、
+ * その写真まで区間を広げて出す。
+ */
 @Composable
-private fun BetweenStopsPhotos(photos: List<PhotoItem>, showLabel: Boolean, onOpen: (PhotoItem) -> Unit) {
+private fun BetweenStopsPhotos(photos: List<PhotoItem>, from: Date, to: Date, onOpen: (PhotoItem) -> Unit) {
   if (photos.isEmpty()) return
-  Row(
-    verticalAlignment = Alignment.CenterVertically,
-    horizontalArrangement = Arrangement.spacedBy(PathlySpacing.sm),
-    modifier = Modifier.padding(horizontal = PathlySpacing.xs, vertical = PathlySpacing.xs),
+  val start = minOf(from, Date.from(photos.first().takenAt))
+  val end = maxOf(to, Date.from(photos.last().takenAt))
+  val lineColor = MaterialTheme.colorScheme.outline
+  Column(
+    verticalArrangement = Arrangement.spacedBy(PathlySpacing.xs),
+    modifier = Modifier
+      .fillMaxWidth()
+      .drawBehind {
+        val x = MOVING_LINE_X.toPx()
+        val dash = PathEffect.dashPathEffect(floatArrayOf(4.dp.toPx(), 4.dp.toPx()))
+        drawLine(lineColor, Offset(x, 0f), Offset(x, size.height), strokeWidth = 2.dp.toPx(), pathEffect = dash)
+      }
+      .padding(start = STOP_PHOTO_INDENT, top = PathlySpacing.xs, bottom = PathlySpacing.xs)
+      .testTag("movingPhotos"),
   ) {
+    Text(
+      text = "移動中 ${DateFormatters.shortTime(start)}–${DateFormatters.shortTime(end)}",
+      style = MaterialTheme.typography.labelMedium,
+      color = MaterialTheme.colorScheme.onSurfaceVariant,
+    )
     PhotoStrip(photos, onOpen = onOpen)
-    if (showLabel) {
-      Text(
-        text = "移動中 ${DateFormatters.shortTime(Date.from(photos.first().takenAt))}",
-        style = MaterialTheme.typography.labelMedium,
-        color = MaterialTheme.colorScheme.onSurfaceVariant,
-      )
-    }
   }
 }
 

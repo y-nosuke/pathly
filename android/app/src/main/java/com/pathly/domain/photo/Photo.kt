@@ -10,11 +10,17 @@ data class Photo(
   /** 本人が指定した立ち寄り。null か、経路に無い立ち寄りなら、撮影時刻で並べる。 */
   val stopId: Uuid?,
   val takenAt: Instant,
+  /** 原本の中身の SHA-256。同じ写真を二重に足さないために使う。 */
+  val contentHash: String,
 )
 
-/** 写真を足した結果の枚数。[failed] は読めない・縮小版を置けないで足せなかったもの（追加済みはどちらにも数えない）。 */
-data class PhotoAddCount(
-  val added: Int,
+/**
+ * 足す写真の下書きを作った結果。[added] は縮小版を一時置き場に作ったもの、[alreadyAdded] は立ち寄りを指定して選んだ追加済みの写真、
+ * [failed] は読めない・縮小版を置けないで足せなかった枚数。
+ */
+data class StagedPhotos(
+  val added: List<Photo> = emptyList(),
+  val alreadyAdded: List<Uuid> = emptyList(),
   val failed: Int = 0,
 )
 

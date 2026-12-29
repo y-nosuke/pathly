@@ -24,7 +24,12 @@ class PhotoFiles @Inject constructor(
 ) {
   private val dir get() = File(context.filesDir, DIRECTORY)
 
+  // 保存するまでの置き場。[DIRECTORY] の下に置くので、端末の自動バックアップからは一緒に外れる。
+  private val draftDir get() = File(dir, "draft")
+
   fun file(id: Uuid): File = File(dir, "$id.jpg")
+
+  fun draftFile(id: Uuid): File = File(draftDir, "$id.jpg")
 
   /** [uri] の中身の SHA-256（16 進）。読めなければ例外。 */
   fun contentHash(uri: String): String {
@@ -41,8 +46,8 @@ class PhotoFiles @Inject constructor(
     return digest.digest().toHexString()
   }
 
-  /** [uri] の画像を長辺 [MAX_EDGE] 以下の JPEG にして置く。読めなければ例外。 */
-  fun write(id: Uuid, uri: String) {
+  /** [uri] の画像を長辺 [MAX_EDGE] 以下の JPEG にして一時置き場に置く。読めなければ例外。 */
+  fun writeDraft(id: Uuid, uri: String) {
     val source = ImageDecoder.createSource(context.contentResolver, uri.toUri())
     val bitmap = ImageDecoder.decodeBitmap(source) { decoder, info, _ ->
       // ハードウェアの画素は圧縮できないので、ソフトウェアの画素で読む。
@@ -56,20 +61,34 @@ class PhotoFiles @Inject constructor(
         )
       }
     }
-    dir.mkdirs()
+    draftDir.mkdirs()
     // 書きかけのファイルを画像として読ませないよう、別の名前に書いてから入れ替える。
-    val staged = File(dir, "$id.tmp")
+    val staged = File(draftDir, "$id.tmp")
     try {
       staged.outputStream().use { if (!bitmap.compress(Bitmap.CompressFormat.JPEG, JPEG_QUALITY, it)) throw IOException("Cannot compress") }
-      if (!staged.renameTo(file(id))) throw IOException("Cannot rename")
+      if (!staged.renameTo(draftFile(id))) throw IOException("Cannot rename")
     } finally {
       staged.delete()
       bitmap.recycle()
     }
   }
 
+  /** 一時置き場の画像を本来の置き場へ写す。保存が失敗してもやり直せるように、一時置き場のものは残す。 */
+  fun promote(id: Uuid) {
+    draftFile(id).copyTo(file(id), overwrite = true)
+  }
+
   fun delete(id: Uuid) {
     file(id).delete()
+  }
+
+  fun deleteDraft(id: Uuid) {
+    draftFile(id).delete()
+  }
+
+  /** 前の起動で残った下書きの画像を消す（下書きは画面の中だけにあるので、起動をまたがない）。 */
+  fun clearDrafts() {
+    draftDir.deleteRecursively()
   }
 
   companion object {

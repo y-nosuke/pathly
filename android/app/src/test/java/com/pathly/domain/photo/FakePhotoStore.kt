@@ -16,9 +16,23 @@ class FakePhotoStore : PhotoStore {
 
   override fun observeOfTrack(trackId: Uuid): Flow<List<Photo>> = photos.map { all -> all.filter { it.trackId == trackId }.sortedBy { it.takenAt } }
 
-  override suspend fun add(trackId: Uuid, sources: List<PhotoSource>): PhotoAddCount {
-    sources.forEach { put(Photo(Uuid.random(), trackId, it.stopId, it.takenAt)) }
-    return PhotoAddCount(sources.size)
+  override suspend fun ofTrack(trackId: Uuid): List<Photo> = photos.value.filter { it.trackId == trackId }.sortedBy { it.takenAt }
+
+  /** 中身の代わりに URI をハッシュにする。 */
+  override suspend fun stage(trackId: Uuid, sources: List<PhotoSource>, current: List<Photo>): StagedPhotos {
+    val known = current.associateBy { it.contentHash }
+    return StagedPhotos(
+      added = sources.filterNot { it.uri in known }.map { Photo(Uuid.random(), trackId, it.stopId, it.takenAt, it.uri) },
+      alreadyAdded = sources.filter { it.stopId != null }.mapNotNull { known[it.uri]?.id },
+    )
+  }
+
+  override suspend fun insert(photos: List<Photo>) = photos.forEach { put(it) }
+
+  val discardedDrafts = mutableListOf<Uuid>()
+
+  override fun discardDrafts(ids: Collection<Uuid>) {
+    discardedDrafts += ids
   }
 
   override suspend fun ofStops(stopIds: Collection<Uuid>): List<Photo> = photos.value.filter { it.stopId in stopIds }
@@ -27,9 +41,8 @@ class FakePhotoStore : PhotoStore {
     photos.value = photos.value.map { if (it.id in ids) it.copy(stopId = stopId) else it }
   }
 
-  override suspend fun remove(ids: List<Uuid>) {
+  override suspend fun delete(ids: List<Uuid>) {
     photos.value = photos.value.filterNot { it.id in ids }
-    deleteImages(ids)
   }
 
   override suspend fun idsOfTrack(trackId: Uuid): List<Uuid> = photos.value.filter { it.trackId == trackId }.map { it.id }

@@ -58,6 +58,7 @@ class TrackEditUseCase @Inject constructor(
   suspend fun saveEdits(trackId: Uuid, edits: List<TrackEdit>) {
     if (edits.isEmpty()) return
     val resolved = facilities.resolveFacilities(edits)
+    var removedPhotos = emptyList<Uuid>()
     unitOfWork.run {
       val track = checkNotNull(load(tracks, TrackId(trackId))) { "経路 $trackId が無い" }
       val now = clock.instant()
@@ -65,8 +66,28 @@ class TrackEditUseCase @Inject constructor(
       edits.forEach { it.applyTo(track, now, placeOf) }
       save(tracks, track)
       placeOf.finish(track, now, placeStops)
+      // まとめた立ち寄りの写真は、この後に走るポリシーが残る立ち寄りへ指し直す。
+      removedPhotos = savePhotos(trackId, edits)
     }
+    withContext(NonCancellable) { photos.deleteImages(removedPhotos) }
     logger.i("Saved ${edits.size} edits for track $trackId")
+  }
+
+  /** 写真の操作を今の写真に当て、違う分だけを書く。外した写真の id を返す（画像は書き込みが確定してから消す）。 */
+  private suspend fun savePhotos(trackId: Uuid, edits: List<TrackEdit>): List<Uuid> {
+    val saved = photos.ofTrack(trackId)
+    val after = saved.applyPhotoEdits(edits)
+    if (after == saved) return emptyList()
+    val afterById = after.associateBy { it.id }
+    val removed = saved.map { it.id }.filterNot { it in afterById }
+    // 外してから同じ写真を足し直せるように、先に消す。
+    photos.delete(removed)
+    val savedIds = saved.mapTo(HashSet()) { it.id }
+    photos.insert(after.filterNot { it.id in savedIds })
+    saved.mapNotNull { old -> afterById[old.id]?.takeIf { it.stopId != old.stopId } }
+      .groupBy { it.stopId }
+      .forEach { (stopId, moved) -> photos.setStop(moved.map { it.id }, stopId) }
+    return removed
   }
 
   /**

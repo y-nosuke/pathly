@@ -6,14 +6,11 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SnackbarDuration
-import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
@@ -24,6 +21,7 @@ import com.pathly.presentation.history.photos.PhotoAddScreen
 import com.pathly.presentation.history.photos.PhotoViewer
 import com.pathly.presentation.history.photos.TrackPhotosUi
 import com.pathly.presentation.history.photos.arrangePhotos
+import com.pathly.util.DateFormatters
 
 // 経路詳細の写真（→ docs/specs/photos.md）: 全画面の重ね物と、候補の読み直し・スナックバー。
 
@@ -40,6 +38,7 @@ internal fun TrackDetailPhotoOverlays(
     PhotoAddScreen(
       candidates = photos.candidates,
       addedTimes = remember(photos.photos) { photos.photos.mapTo(HashSet()) { it.takenAt } },
+      timeRange = "${DateFormatters.shortTime(track.startTime)}〜${DateFormatters.shortTime(track.endTime ?: track.startTime)}",
       onAdd = { selected, picked ->
         state.addingPhotos = null
         photos.onAdd(selected, picked, request.stopId)
@@ -74,25 +73,13 @@ internal fun TrackDetailPhotoOverlays(
   }
 }
 
-/** 画面に戻るたびに候補を読み直し、外した写真の「取り消す」と、追加の結果を出す。 */
+/** 画面に戻るたびに候補を読み直し、追加できなかった写真を知らせる。 */
 @Composable
 internal fun TrackDetailPhotoEffects(track: TrackView, state: TrackDetailScreenState, photos: TrackPhotosUi) {
   // 記録中の経路には写真を追加しない（停止すると出る）。
   LifecycleResumeEffect(track.id, track.endTime) {
     if (!track.isActive) photos.onRefresh()
     onPauseOrDispose {}
-  }
-
-  // 別の画面へ移ったら、取り消さなかったものとして外す。
-  val commitRemove by rememberUpdatedState(photos.onCommitRemove)
-  DisposableEffect(Unit) {
-    onDispose { commitRemove() }
-  }
-
-  LaunchedEffect(photos.pendingRemoval) {
-    if (photos.pendingRemoval == null) return@LaunchedEffect
-    val result = state.snackbarHostState.showSnackbar("写真を外しました", actionLabel = "取り消す", duration = SnackbarDuration.Short)
-    if (result == SnackbarResult.ActionPerformed) photos.onUndoRemove() else photos.onCommitRemove()
   }
 
   LaunchedEffect(photos.message) {

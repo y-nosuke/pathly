@@ -394,7 +394,6 @@ private fun TrackDetailRoute(
   val photosViewModel: TrackPhotosViewModel = hiltViewModel()
   LaunchedEffect(trackId) {
     viewModel.load(trackId)
-    photosViewModel.load(trackId)
   }
 
   val displayTrack by viewModel.displayTrack.collectAsStateWithLifecycle()
@@ -421,10 +420,9 @@ private fun TrackDetailRoute(
   val sameFacilityDialogOpen by viewModel.stopEdit.sameFacilityDialogOpen.collectAsStateWithLifecycle()
   val stopWeather by viewModel.stopWeather.byStop.collectAsStateWithLifecycle()
 
-  val photos by photosViewModel.photos.collectAsStateWithLifecycle()
+  val photos by viewModel.photos.collectAsStateWithLifecycle()
   val photoCandidates by photosViewModel.candidates.collectAsStateWithLifecycle()
   val addingPhotos by photosViewModel.adding.collectAsStateWithLifecycle()
-  val pendingPhotoRemoval by photosViewModel.pendingRemoval.collectAsStateWithLifecycle()
   val photoMessage by photosViewModel.message.collectAsStateWithLifecycle()
 
   TrackDetailScreen(
@@ -432,15 +430,14 @@ private fun TrackDetailRoute(
       photos = photos,
       candidates = photoCandidates,
       adding = addingPhotos,
-      pendingRemoval = pendingPhotoRemoval,
       message = photoMessage,
       onMessageShown = photosViewModel::clearMessage,
       onRefresh = { photosViewModel.refreshCandidates(track.startTime.toInstant(), (track.endTime ?: track.startTime).toInstant()) },
-      onAdd = photosViewModel::add,
-      onSetStop = photosViewModel::setStop,
-      onRemove = photosViewModel::remove,
-      onUndoRemove = photosViewModel::undoRemove,
-      onCommitRemove = photosViewModel::commitRemove,
+      onAdd = { selected, pickedUris, stopId ->
+        photosViewModel.add(track.id, selected, pickedUris, stopId, viewModel.draftPhotos, viewModel::addPhotos)
+      },
+      onSetStop = viewModel::setPhotoStop,
+      onRemove = viewModel::removePhoto,
     ),
     track = preview?.applyTo(track) ?: track,
     onBackClick = onBack,

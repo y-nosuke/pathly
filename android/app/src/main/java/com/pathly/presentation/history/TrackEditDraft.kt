@@ -1,6 +1,7 @@
 package com.pathly.presentation.history
 
 import androidx.compose.runtime.Immutable
+import com.pathly.domain.photo.Photo
 import com.pathly.domain.place.PickedFacility
 import com.pathly.domain.query.PlaceView
 import com.pathly.domain.query.RegisteredPlace
@@ -15,6 +16,7 @@ import com.pathly.domain.shared.StayPeriod
 import com.pathly.domain.shared.StopId
 import com.pathly.domain.shared.TrackId
 import com.pathly.domain.track.Stop
+import com.pathly.domain.track.StopMerge
 import com.pathly.domain.track.Track
 import com.pathly.domain.usecase.NewStop
 import com.pathly.domain.usecase.NewStopPlace
@@ -22,6 +24,7 @@ import com.pathly.domain.usecase.StopPlaceChoice
 import com.pathly.domain.usecase.StopPlaceTarget
 import com.pathly.domain.usecase.TrackEdit
 import com.pathly.domain.usecase.TrackEditPlaces
+import com.pathly.domain.usecase.applyPhotoEdits
 import com.pathly.domain.usecase.applyTo
 import java.time.Instant
 import java.util.Date
@@ -51,6 +54,9 @@ data class TrackEditDraft(
   val canUndo: Boolean get() = !isSaving && edits.size > undoFloor
   val canRedo: Boolean get() = !isSaving && redo.isNotEmpty()
 
+  /** 下書き（進める分を含む）で足した写真の id。一時置き場の画像の後始末に使う。 */
+  val stagedPhotoIds: List<Uuid> get() = (edits + redo).filterIsInstance<TrackEdit.AddPhotos>().flatMap { add -> add.photos.map { it.id } }
+
   /** 操作を 1 つ足す（保存中は受け付けない）。 */
   fun with(edit: TrackEdit): TrackEditDraft {
     if (isSaving) return this
@@ -79,6 +85,8 @@ data class TrackEditPreview(
   val pendingPlaceStopIds: Set<Uuid> = emptySet(),
   val wishlistFlags: Map<Uuid, WishlistFlag> = emptyMap(),
   val hasChanges: Boolean = false,
+  /** 下書きを当てた写真（撮影時刻の順）。 */
+  val photos: List<Photo> = emptyList(),
 ) {
   /** 見出し・上のバーに出す経路（下書きの名前・お気に入り）。 */
   fun applyTo(track: TrackView): TrackView = track.copy(name = name, isFavorite = favorite)
@@ -88,12 +96,18 @@ data class TrackEditPreview(
  * 保存済みの [track]・[stops] に [edits] を当てた姿を作る。登録済みの場所を選んだ・足したときは、その場所の表示を
  * [registeredPlaces] から引く（無ければ仮の場所）。
  */
-internal suspend fun previewTrackEdits(track: TrackView, stops: List<StopView>, edits: List<TrackEdit>, registeredPlaces: List<RegisteredPlace>): TrackEditPreview {
-  if (edits.isEmpty()) return TrackEditPreview(track.name, track.isFavorite, stops.sortedForSheet())
+internal suspend fun previewTrackEdits(
+  track: TrackView,
+  stops: List<StopView>,
+  edits: List<TrackEdit>,
+  registeredPlaces: List<RegisteredPlace>,
+  photos: List<Photo> = emptyList(),
+): TrackEditPreview {
+  if (edits.isEmpty()) return TrackEditPreview(track.name, track.isFavorite, stops.sortedForSheet(), photos = photos)
   val aggregate = track.toAggregate(stops)
   val places = PreviewPlaces(stops, registeredPlaces, aggregate)
   // 比べる相手（保存済みの姿）も集約を通して作る。メモの前後の空白など、集約が整える値で「変わった」と見ないため。
-  val saved = TrackEditPreview(aggregate.name, aggregate.favorite, aggregate.toStopViews(track.id, places))
+  val saved = TrackEditPreview(aggregate.name, aggregate.favorite, aggregate.toStopViews(track.id, places), photos = photos)
   // 時刻は見た目に出ないので、何でもよい（経路の更新時刻にしか使われない）。
   val now = Instant.EPOCH
   edits.forEach {
@@ -106,6 +120,8 @@ internal suspend fun previewTrackEdits(track: TrackView, stops: List<StopView>, 
     stops = aggregate.toStopViews(track.id, places),
     pendingPlaceStopIds = aggregate.stops.filter { places.isPending(it.placeId) }.mapTo(HashSet()) { it.id.value },
     wishlistFlags = places.changedWishlistFlags(),
+    // まとめた立ち寄りの写真は、残る立ち寄りへ移る（保存ではポリシーが指し直す）。
+    photos = photos.applyPhotoEdits(edits).map { photo -> places.survivorOf(photo.stopId)?.let { photo.copy(stopId = it) } ?: photo },
   )
   // 名前を直した場所の立ち寄りを消した・選び直したときも、場所の名前は入るので「変わった」と見る。
   return preview.copy(hasChanges = preview.copy(pendingPlaceStopIds = emptySet()) != saved || places.hasRenamedPlaces())
@@ -157,6 +173,19 @@ private class PreviewPlaces(stops: List<StopView>, private val registeredPlaces:
   private val savedPlaceIds = views.keys.toSet()
   private val pending = HashSet<PlaceId>()
   private val wishes = HashMap<PlaceId, Boolean>()
+
+  /** まとめて消えた立ち寄り → 残る立ち寄り。 */
+  private val merged = HashMap<Uuid, Uuid>()
+
+  override suspend fun onMerged(merge: StopMerge) {
+    merge.absorbedIds.forEach { merged[it.value] = merge.survivorId.value }
+  }
+
+  /** [stopId] がまとめて消えていれば、残った立ち寄り。そうでなければ null。 */
+  fun survivorOf(stopId: Uuid?): Uuid? {
+    var current = merged[stopId] ?: return null
+    while (true) current = merged[current] ?: return current
+  }
 
   /** 名前を直した登録済みの場所の、直す前の名前。 */
   private val namesBefore = HashMap<PlaceId, String?>()
