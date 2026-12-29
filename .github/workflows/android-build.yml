@@ -182,11 +182,6 @@ jobs:
           path: android/app/build/reports/androidTests/
           if-no-files-found: ignore
 
-      - name: Temporary count and failure (revert next)
-        run: |
-          grep -rhoE '<testsuite [^>]*>' android/app/build/outputs/androidTest-results/connected
-          [ "${{ matrix.shard }}" != 0 ]
-
   # 分けたテストの結果をまとめる。ruleset の必須チェックはこのジョブの名前（matrix のチェックは名前が分割ごとに変わる）。
   # 飛ばしたジョブは必須チェックを通った扱いになるので、失敗・中止の後も always() で必ず流して自分で落とす。
   instrumented-test:
