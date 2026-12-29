@@ -3,9 +3,12 @@ package com.pathly.presentation.history
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.pathly.data.tracking.TrackingController
+import com.pathly.di.ComputeDispatcher
 import com.pathly.domain.gateway.PlacePrediction
 import com.pathly.domain.gateway.PlaceSearch
 import com.pathly.domain.gateway.WeatherHistory
+import com.pathly.domain.photo.Photo
+import com.pathly.domain.photo.PhotoStore
 import com.pathly.domain.place.PlaceSearchResult
 import com.pathly.domain.place.Priority
 import com.pathly.domain.query.PlaceListItem
@@ -48,6 +51,7 @@ import com.pathly.domain.weather.StopWeatherStore
 import com.pathly.presentation.common.NearbyRegisterPrompt
 import com.pathly.presentation.common.NearbyStopPrompt
 import com.pathly.presentation.common.failureMessage
+import com.pathly.presentation.history.photos.PhotoItem
 import com.pathly.presentation.places.PlaceDeleteUndo
 import com.pathly.presentation.places.PlaceEditActions
 import com.pathly.presentation.stops.ManualStopActions
@@ -57,6 +61,7 @@ import com.pathly.presentation.stops.StopEditActions
 import com.pathly.presentation.stops.isLive
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableSharedFlow
@@ -66,8 +71,10 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.emitAll
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.merge
@@ -111,6 +118,8 @@ class TrackDetailViewModel @Inject constructor(
   private val trackingController: TrackingController,
   weatherHistory: WeatherHistory,
   stopWeatherStore: StopWeatherStore,
+  private val photoStore: PhotoStore,
+  @ComputeDispatcher photoDispatcher: CoroutineDispatcher,
 ) : ViewModel() {
 
   /** 保存済みの立ち寄り（画面に出すのは下書きを当てた [preview]）。 */
@@ -200,15 +209,35 @@ class TrackDetailViewModel @Inject constructor(
   /** 溜めている編集と、一つ戻す・進める・保存中の状態。 */
   val draft: StateFlow<TrackEditDraft> = _draft.asStateFlow()
 
+  private val photoList: TrackDetailPhotoList =
+    TrackDetailPhotoList(flow { emitAll(preview.map { it?.photos.orEmpty() }) }, photoStore, viewModelScope, photoDispatcher)
+
+  /** 画面に出す写真。 */
+  val photos: StateFlow<List<PhotoItem>> get() = photoList.items
+
   /** 保存済みの経路と立ち寄りに下書きを当てた姿（画面に出すもの）。経路を読み込むまでは null。 */
   val preview: StateFlow<TrackEditPreview?> = combine(
     _displayTrack,
     savedStops,
     _draft.map { it.edits }.distinctUntilChanged(),
     registeredPlaces,
-  ) { track, stops, edits, places ->
-    track?.let { previewTrackEdits(it, stops, edits, places) }
+    photoList.saved,
+  ) { track, stops, edits, places, photos ->
+    track?.let { previewTrackEdits(it, stops, edits, places, photos) }
   }.stateIn(viewModelScope, SharingStarted.Eagerly, null)
+
+  /** 下書きを当てた写真。写真を足すときに、追加済みかを見る。 */
+  val draftPhotos: List<Photo> get() = preview.value?.photos.orEmpty()
+
+  /** 一時置き場に作った写真を下書きに足す。[movedIds] は立ち寄りの行から選んだ追加済みの写真。 */
+  fun addPhotos(added: List<Photo>, movedIds: List<Uuid>, stopId: Uuid?) {
+    if (added.isEmpty() && movedIds.isEmpty()) return
+    edit(TrackEdit.AddPhotos(added, movedIds.toSet(), stopId))
+  }
+
+  fun removePhoto(photoId: Uuid) = edit(TrackEdit.RemovePhoto(photoId))
+
+  fun setPhotoStop(photoId: Uuid, stopId: Uuid?) = edit(TrackEdit.SetPhotoStop(photoId, stopId))
 
   /** 立ち寄りの行に添える天気（→ adr/0086）。 */
   internal val stopWeather = TrackStopWeather(loadedTrackId, preview.map { it?.stops.orEmpty() }, savedStops, weatherHistory, stopWeatherStore, viewModelScope)
@@ -277,6 +306,8 @@ class TrackDetailViewModel @Inject constructor(
       _displayTrack.value = trackQueries.loadTrack(trackId)
     }
 
+    photoList.observe(trackId)
+
     collectJob?.cancel()
     collectJob = viewModelScope.launch {
       stopQueries.observeStopsOfTrack(trackId).collect { savedStops.value = it }
@@ -311,16 +342,17 @@ class TrackDetailViewModel @Inject constructor(
     val track = _displayTrack.value ?: return
     viewModelScope.launch {
       val current = _draft.value
-      if (current.isSaving) return@launch
+      if (current.isSaving) return@launch photoStore.discardDrafts(edit.stagedPhotoIds)
       val next = current.with(edit)
       val places = registeredPlaces.value
-      val before = previewTrackEdits(track, savedStops.value, current.edits, places)
-      val after = previewTrackEdits(track, savedStops.value, next.edits, places)
+      val before = previewTrackEdits(track, savedStops.value, current.edits, places, photoList.saved.value)
+      val after = previewTrackEdits(track, savedStops.value, next.edits, places, photoList.saved.value)
       if (after.copy(hasChanges = false) == before.copy(hasChanges = false)) {
         onUnchanged()
       } else if (_draft.value == current) {
         _draft.value = next
       }
+      photoStore.discardDrafts(current.stagedPhotoIds + edit.stagedPhotoIds - _draft.value.stagedPhotoIds.toSet())
     }
   }
 
@@ -381,7 +413,17 @@ class TrackDetailViewModel @Inject constructor(
 
   /** 下書きを捨てる（戻るときに聞いて［捨てる］を選んだ）。 */
   fun discardEdits() {
-    if (!_draft.value.isSaving) _draft.value = TrackEditDraft()
+    if (!_draft.value.isSaving) clearDraft()
+  }
+
+  /** 下書きを空にして、一時置き場の画像を消す。 */
+  private fun clearDraft() {
+    photoStore.discardDrafts(_draft.value.stagedPhotoIds)
+    _draft.value = TrackEditDraft()
+  }
+
+  override fun onCleared() {
+    photoStore.discardDrafts(_draft.value.stagedPhotoIds)
   }
 
   /**
@@ -397,7 +439,7 @@ class TrackDetailViewModel @Inject constructor(
     val shown = preview.value
     if (draft.edits.isEmpty() || shown?.hasChanges != true) {
       // 変わっていない（戻して保存済みと同じになった）なら書かずに下書きを捨てる。
-      _draft.value = TrackEditDraft()
+      clearDraft()
       onDone(true)
       return
     }
@@ -407,8 +449,9 @@ class TrackDetailViewModel @Inject constructor(
         trackEditUseCase.saveEdits(trackId, draft.edits)
         reloadedPlaces.emit(placeQueries.observeRegisteredPlaces().first())
         savedStops.value = stopQueries.observeStopsOfTrack(trackId).first()
+        photoList.reload(trackId)
         _displayTrack.value = _displayTrack.value?.copy(name = shown.name, isFavorite = shown.favorite)
-        _draft.value = TrackEditDraft()
+        clearDraft()
         onDone(true)
       } catch (e: CancellationException) {
         throw e

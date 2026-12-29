@@ -198,10 +198,10 @@ class StopAndPlaceChangeIntegrationTest {
     database.trackPhotoDao().insertIgnoringDuplicate(TrackPhotoEntity(newUuid(), trackId, second, Date(BASE), "hash"))
 
     mergeStops(listOf(first, second))
-    assertEquals(first, database.trackPhotoDao().find(trackId, "hash")?.stopId)
+    assertEquals(first, database.trackPhotoDao().ofTrack(trackId).single().stopId)
 
     assertTrue(undoLastStopChange())
-    assertEquals(second, database.trackPhotoDao().find(trackId, "hash")?.stopId)
+    assertEquals(second, database.trackPhotoDao().ofTrack(trackId).single().stopId)
   }
 
   // ---- 滞在期間の編集 ----

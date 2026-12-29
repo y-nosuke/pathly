@@ -185,6 +185,8 @@ dependencies {
   implementation(libs.androidx.core.ktx)
   implementation(libs.androidx.lifecycle.runtime.ktx)
   implementation(libs.androidx.activity.compose)
+  // 写真のサムネイル・拡大表示（端末の中のファイルだけを読むので、通信の部品は足さない）
+  implementation(libs.coil.compose)
   implementation(platform(libs.androidx.compose.bom))
   implementation(libs.androidx.ui)
   implementation(libs.androidx.ui.graphics)

@@ -156,7 +156,7 @@ class BackupArchiveTest {
     assertTrue(candidate.renameTo(pending))
     assertTrue(BackupArchive.applyPending(context, pending, DB_NAME, PREFS))
 
-    assertEquals(photo, openDatabase().trackPhotoDao().find(track.id, "hash"))
+    assertEquals(photo, openDatabase().trackPhotoDao().ofTrack(track.id).single())
   }
 
   @Test

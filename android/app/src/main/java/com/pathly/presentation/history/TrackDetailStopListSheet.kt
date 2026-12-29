@@ -21,6 +21,9 @@ import com.pathly.domain.query.WishlistFlag
 import com.pathly.presentation.common.FloatingSheet
 import com.pathly.presentation.common.MapRegisteredPlaces
 import com.pathly.presentation.common.SheetActionsBar
+import com.pathly.presentation.history.photos.PhotoAddRequest
+import com.pathly.presentation.history.photos.TrackPhotosUi
+import com.pathly.presentation.history.photos.arrangePhotos
 import com.pathly.presentation.stops.LiveStopActions
 import com.pathly.presentation.stops.ManualStopOrigin
 import com.pathly.presentation.stops.ManualStopTarget
@@ -52,6 +55,7 @@ internal fun BoxScope.StopListSheet(
   edit: TrackEditUi,
   scope: CoroutineScope,
   stopWeather: Map<Uuid, StopWeatherState> = emptyMap(),
+  photos: TrackPhotosUi = TrackPhotosUi(),
 ) {
   val snackbarHostState = state.snackbarHostState
   // 保存しても画面に残り、書けたら「保存しました」を出す（計画・場所の詳細と同じ。書けなかったら失敗を知らせる）。
@@ -65,6 +69,14 @@ internal fun BoxScope.StopListSheet(
     mapPlaces.places.associate { it.placeId to WishlistFlag.of(it.isWishlisted, it.fulfilledWishCount) }
   }
 
+  val arrangement = remember(stops, photos.photos, track) { arrangePhotos(stops, photos.photos, track.startTime.toInstant(), track.endTime?.toInstant()) }
+  // 写真の帯は、記録が終わった経路に写真が 1 枚もないときだけ出す。
+  val photoBanner = when {
+    track.isActive || photos.photos.isNotEmpty() -> null
+    photos.candidates.photos.isNotEmpty() -> "写真の候補 ${photos.candidates.photos.size}件"
+    else -> "このお出掛けの写真を追加"
+  }
+
   FloatingSheet(
     state = sheets.list,
     modifier = Modifier.align(Alignment.BottomCenter),
@@ -74,6 +86,10 @@ internal fun BoxScope.StopListSheet(
       track = track,
       stops = stops,
       stopWeather = stopWeather,
+      photoArrangement = arrangement,
+      photoBanner = photoBanner,
+      onOpenPhotoAdd = { stop -> state.addingPhotos = PhotoAddRequest(stopId = stop?.id) },
+      onOpenPhoto = { state.viewingPhotoId = it.id },
       unresolvedCount = unresolvedCount,
       selectionMode = state.selectionMode,
       selectedStopIds = state.selectedStopIds,

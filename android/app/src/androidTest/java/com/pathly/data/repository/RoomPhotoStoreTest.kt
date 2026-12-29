@@ -11,6 +11,7 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.pathly.data.local.PathlyDatabase
 import com.pathly.data.photos.PhotoFiles
 import com.pathly.domain.photo.PhotoSource
+import com.pathly.domain.photo.StagedPhotos
 import com.pathly.domain.track.Track
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
@@ -75,7 +76,7 @@ class RoomPhotoStoreTest {
 
   private suspend fun photos() = store.observeOfTrack(trackId).first()
 
-  private fun imageCount() = File(context.filesDir, PhotoFiles.DIRECTORY).listFiles()?.size ?: 0
+  private fun imageCount() = File(context.filesDir, PhotoFiles.DIRECTORY).listFiles()?.count { it.isFile } ?: 0
 
   private fun size(path: String): Pair<Int, Int> {
     val options = BitmapFactory.Options().apply { inJustDecodeBounds = true }
@@ -83,9 +84,17 @@ class RoomPhotoStoreTest {
     return options.outWidth to options.outHeight
   }
 
+  /** 下書きを作って、そのまま保存する（経路詳細で足して［保存］を押した姿）。 */
+  private suspend fun add(vararg sources: PhotoSource, track: Uuid = trackId): StagedPhotos {
+    val staged = store.stage(track, sources.toList(), store.ofTrack(track))
+    store.insert(staged.added)
+    store.discardDrafts(staged.added.map { it.id })
+    return staged
+  }
+
   @Test
   fun add_keepsShrunkCopyWithoutLocation() = runBlocking {
-    assertEquals(1, store.add(trackId, listOf(source())))
+    assertEquals(1, add(source()).added.size)
 
     val photo = photos().single()
     val path = requireNotNull(store.imagePath(photo.id))
@@ -98,38 +107,53 @@ class RoomPhotoStoreTest {
   fun add_doesNotEnlargeSmallPhoto() = runBlocking {
     writeOriginal(800, 600)
 
-    store.add(trackId, listOf(source()))
+    add(source())
 
     assertEquals(800 to 600, size(requireNotNull(store.imagePath(photos().single().id))))
+  }
+
+  @Test
+  fun stage_keepsImageInDraftUntilSaved() = runBlocking {
+    val staged = store.stage(trackId, listOf(source()), emptyList()).added.single()
+
+    assertEquals("保存するまで経路には入らない", emptyList<Any>(), photos())
+    val draftPath = requireNotNull(store.imagePath(staged.id))
+    assertEquals("draft", File(draftPath).parentFile?.name)
+
+    store.discardDrafts(listOf(staged.id))
+
+    assertNull(store.imagePath(staged.id))
   }
 
   @Test
   fun add_skipsSamePhotoUnreadablePhotoAndMissingTrack() = runBlocking {
     val before = imageCount()
     val unreadable = PhotoSource(Uri.fromFile(File(context.cacheDir, "none.jpg")).toString(), t0)
-    assertEquals(1, store.add(trackId, listOf(source(), source(), unreadable)))
-    assertEquals(0, store.add(Uuid.random(), listOf(source())))
+    val staged = add(source(), source(), unreadable)
+    assertEquals(1 to 1, staged.added.size to staged.failed)
+    add(source(), track = Uuid.random())
 
     assertEquals(1, photos().size)
     assertEquals("画像が余分に残らない", before + 1, imageCount())
   }
 
   @Test
-  fun add_assignsStopToAlreadyAddedPhoto() = runBlocking {
-    store.add(trackId, listOf(source()))
-    val stopId = Uuid.random()
+  fun stage_reportsAlreadyAddedPhotoForTheStop() = runBlocking {
+    add(source())
 
-    assertEquals(0, store.add(trackId, listOf(source(stopId = stopId))))
+    val staged = add(source(stopId = Uuid.random()))
 
-    assertEquals(stopId, photos().single().stopId)
+    assertEquals(emptyList<Any>(), staged.added)
+    assertEquals(listOf(photos().single().id), staged.alreadyAdded)
   }
 
   @Test
-  fun remove_deletesRowAndImage() = runBlocking {
-    store.add(trackId, listOf(source()))
+  fun delete_deletesRow_andImageIsDeletedSeparately() = runBlocking {
+    add(source())
     val id = photos().single().id
 
-    store.remove(listOf(id))
+    store.delete(listOf(id))
+    store.deleteImages(listOf(id))
 
     assertEquals(emptyList<Any>(), photos())
     assertNull(store.imagePath(id))
@@ -138,7 +162,7 @@ class RoomPhotoStoreTest {
 
   @Test
   fun deletingTrack_deletesRowsAndImages() = runBlocking {
-    store.add(trackId, listOf(source()))
+    add(source())
     val id = photos().single().id
     assertNotNull(store.imagePath(id))
 

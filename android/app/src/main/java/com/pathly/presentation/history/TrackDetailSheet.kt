@@ -34,10 +34,15 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.PathEffect
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.pathly.R
 import com.pathly.domain.query.StopView
@@ -51,11 +56,15 @@ import com.pathly.presentation.common.WishlistFlagButton
 import com.pathly.presentation.common.formatDuration
 import com.pathly.presentation.common.formatKm
 import com.pathly.presentation.common.formatStay
+import com.pathly.presentation.history.photos.PhotoArrangement
+import com.pathly.presentation.history.photos.PhotoItem
+import com.pathly.presentation.history.photos.PhotoStrip
 import com.pathly.presentation.stops.CurrentStopListBadge
 import com.pathly.presentation.stops.LiveStopActions
 import com.pathly.presentation.stops.StopNumberBadge
 import com.pathly.ui.theme.PathlySpacing
 import com.pathly.util.DateFormatters
+import java.util.Date
 import kotlin.math.roundToInt
 import kotlin.uuid.Uuid
 
@@ -98,13 +107,23 @@ internal fun TrackDetailSheet(
   liveActions: LiveStopActions = LiveStopActions(),
   // 立ち寄り id ごとの天気（添える行だけ）。
   stopWeather: Map<Uuid, StopWeatherState> = emptyMap(),
+  // 立ち寄りの行の下と行の間に並べる写真。
+  photoArrangement: PhotoArrangement = PhotoArrangement(),
+  // 写真の帯の文言（出さないときは null）。
+  photoBanner: String? = null,
+  // 写真の追加の一覧を開く（立ち寄りの行からはその立ち寄り、帯からは null）。
+  onOpenPhotoAdd: (StopView?) -> Unit = {},
+  onOpenPhoto: (PhotoItem) -> Unit = {},
 ) {
   val listState = rememberLazyListState()
+  // 記録の時間の外の写真の左端。立ち寄りの無い経路では、時間内の写真の並びに揃える。
+  val outsideIndent = if (stops.isEmpty()) PathlySpacing.xs else STOP_PHOTO_INDENT
   // 地図のピン／行タップで選ばれた立ち寄りを、一覧の見える位置へ寄せる（地図↔一覧の連動）。
   LaunchedEffect(highlightedStopId, stops) {
     val id = highlightedStopId ?: return@LaunchedEffect
     val index = stops.indexOfFirst { it.id == id }
-    if (index >= 0) listState.animateScrollToItem(index)
+    // 「開始前」の写真があれば、一覧の先頭はその項目になる。
+    if (index >= 0) listState.animateScrollToItem(index + if (photoArrangement.beforeStart.isEmpty()) 0 else 1)
   }
 
   Column(modifier = modifier.fillMaxWidth()) {
@@ -131,6 +150,8 @@ internal fun TrackDetailSheet(
         sameFacilityPendingCount = sameFacilityPendingCount,
         onOpenSameFacility = onOpenSameFacility,
         showWeatherCredit = stops.any { stopWeather[it.id] is StopWeatherState.Available },
+        photoBanner = photoBanner,
+        onOpenPhotoBanner = { onOpenPhotoAdd(null) },
       )
     }
     // 立ち寄り一覧（ここだけスクロール）。シートの残り領域を埋め、独立してスクロールする。
@@ -142,7 +163,16 @@ internal fun TrackDetailSheet(
         .padding(horizontal = SheetContentHorizontalPadding),
       contentPadding = PaddingValues(top = 4.dp, bottom = 24.dp),
     ) {
+      if (photoArrangement.beforeStart.isNotEmpty()) {
+        item(key = "photosBeforeStart") { OutsideRecordPhotos("開始前", photoArrangement.beforeStart, recordedAt = track.startTime, indent = outsideIndent, onOpen = onOpenPhoto) }
+      }
       itemsIndexed(stops, key = { _, stop -> stop.id }) { index, stop ->
+        BetweenStopsPhotos(
+          photos = photoArrangement.between[index].orEmpty(),
+          from = stops.getOrNull(index - 1)?.departureTime ?: track.startTime,
+          to = stop.arrivalTime,
+          onOpen = onOpenPhoto,
+        )
         StopRow(
           stop = stop,
           number = index + 1,
@@ -161,7 +191,22 @@ internal fun TrackDetailSheet(
           wishlistFlag = wishlistFlags[stop.place.id] ?: WishlistFlag.NONE,
           onToggleWishlist = { onToggleWishlist(stop) },
           weather = stopWeather[stop.id],
+          onAddPhoto = if (track.isActive) null else ({ onOpenPhotoAdd(stop) }),
         )
+        photoArrangement.atStop[stop.id]?.let { PhotoStrip(it, onOpen = onOpenPhoto, modifier = Modifier.padding(start = STOP_PHOTO_INDENT, bottom = PathlySpacing.xs)) }
+      }
+      // 最後の立ち寄りの後の写真（立ち寄りが無い経路では、写真はすべてここ）。
+      photoArrangement.between[stops.size]?.let {
+        item(key = "photosAfterStops") {
+          if (stops.isEmpty()) {
+            PhotoStrip(it, onOpen = onOpenPhoto, modifier = Modifier.padding(horizontal = PathlySpacing.xs, vertical = PathlySpacing.xs))
+          } else {
+            BetweenStopsPhotos(it, from = stops.last().departureTime, to = track.endTime ?: stops.last().departureTime, onOpen = onOpenPhoto)
+          }
+        }
+      }
+      if (photoArrangement.afterEnd.isNotEmpty()) {
+        item(key = "photosAfterEnd") { OutsideRecordPhotos("終了後", photoArrangement.afterEnd, recordedAt = track.endTime ?: track.startTime, indent = outsideIndent, onOpen = onOpenPhoto) }
       }
       // 選んでまとめて消す間は、まだ保存していない立ち寄り中は出さない（選べないため）。
       if (liveStop != null && !selectionMode) {
@@ -177,6 +222,64 @@ internal fun TrackDetailSheet(
         }
       }
     }
+  }
+}
+
+/** 行の下の写真の字下げ（番号の丸の分だけ下げて、場所名の下にそろえる）。 */
+private val STOP_PHOTO_INDENT = 44.dp
+
+/** 移動中の点線の位置（番号の丸の中心）。 */
+private val MOVING_LINE_X = 18.dp
+
+/**
+ * 立ち寄りの行の間の写真。番号の丸の下を通る点線で「移動中」を示し、区間の時刻を添える。
+ */
+@Composable
+private fun BetweenStopsPhotos(photos: List<PhotoItem>, from: Date, to: Date, onOpen: (PhotoItem) -> Unit) {
+  if (photos.isEmpty()) return
+  val lineColor = MaterialTheme.colorScheme.outline
+  Column(
+    verticalArrangement = Arrangement.spacedBy(PathlySpacing.xs),
+    modifier = Modifier
+      .fillMaxWidth()
+      .drawBehind {
+        val x = MOVING_LINE_X.toPx()
+        val dash = PathEffect.dashPathEffect(floatArrayOf(4.dp.toPx(), 4.dp.toPx()))
+        drawLine(lineColor, Offset(x, 0f), Offset(x, size.height), strokeWidth = 2.dp.toPx(), pathEffect = dash)
+      }
+      .padding(start = STOP_PHOTO_INDENT, top = PathlySpacing.xs, bottom = PathlySpacing.xs)
+      .testTag("movingPhotos"),
+  ) {
+    Text(
+      text = "移動中 ${DateFormatters.shortTime(from)}–${DateFormatters.shortTime(to)}",
+      style = MaterialTheme.typography.labelMedium,
+      color = MaterialTheme.colorScheme.onSurfaceVariant,
+    )
+    PhotoStrip(photos, onOpen = onOpen)
+  }
+}
+
+/** 記録の時間の外の写真。撮った時刻を添え、[recordedAt]（記録の開始か終了）と別の日なら日付も出す。 */
+@Composable
+private fun OutsideRecordPhotos(label: String, photos: List<PhotoItem>, recordedAt: Date, indent: Dp, onOpen: (PhotoItem) -> Unit) {
+  fun takenAt(photo: PhotoItem): String {
+    val date = Date.from(photo.takenAt)
+    val day = DateFormatters.shortDate(date)
+    val time = DateFormatters.shortTime(date)
+    return if (day == DateFormatters.shortDate(recordedAt)) time else "$day $time"
+  }
+  val first = takenAt(photos.first())
+  val last = takenAt(photos.last())
+  Column(
+    verticalArrangement = Arrangement.spacedBy(PathlySpacing.xs),
+    modifier = Modifier.fillMaxWidth().padding(start = indent, top = PathlySpacing.xs, bottom = PathlySpacing.xs),
+  ) {
+    Text(
+      text = if (first == last) "$label $first" else "$label $first–$last",
+      style = MaterialTheme.typography.labelMedium,
+      color = MaterialTheme.colorScheme.onSurfaceVariant,
+    )
+    PhotoStrip(photos, onOpen = onOpen)
   }
 }
 
@@ -225,6 +328,8 @@ internal fun TrackSummaryHeader(
   sameFacilityPendingCount: Int = 0,
   onOpenSameFacility: () -> Unit = {},
   showWeatherCredit: Boolean = false,
+  photoBanner: String? = null,
+  onOpenPhotoBanner: () -> Unit = {},
 ) {
   Column(
     modifier = Modifier
@@ -282,6 +387,9 @@ internal fun TrackSummaryHeader(
     // 同じ施設の場所があって、まとめるか別のまま残すかを決めていない（→ adr/0037）。
     if (sameFacilityPendingCount > 0) {
       SheetTodoBanner(text = "同じ施設の確認待ち ${sameFacilityPendingCount}件", onClick = onOpenSameFacility, modifier = Modifier.padding(horizontal = SheetContentHorizontalPadding))
+    }
+    if (photoBanner != null) {
+      SheetTodoBanner(text = photoBanner, onClick = onOpenPhotoBanner, modifier = Modifier.padding(horizontal = SheetContentHorizontalPadding))
     }
   }
 }
@@ -354,6 +462,8 @@ internal fun StopRow(
   // （到着時刻を編集・立ち寄り中をやめる。[onEditDuration] が到着時刻の編集、[onDelete] がやめる）。
   live: Boolean = false,
   weather: StopWeatherState? = null,
+  // ⋮ の「写真を追加」（出さないときは null）。
+  onAddPhoto: (() -> Unit)? = null,
 ) {
   val title = stop.place.displayName
   val note = stop.note?.takeIf { it.isNotBlank() }
@@ -453,6 +563,15 @@ internal fun StopRow(
               onClick = {
                 menuOpen = false
                 onEditDuration()
+              },
+            )
+          }
+          if (onAddPhoto != null) {
+            DropdownMenuItem(
+              text = { Text("写真を追加") },
+              onClick = {
+                menuOpen = false
+                onAddPhoto()
               },
             )
           }

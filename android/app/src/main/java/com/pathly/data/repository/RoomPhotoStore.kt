@@ -6,11 +6,11 @@ import com.pathly.data.photos.PhotoFiles
 import com.pathly.domain.photo.Photo
 import com.pathly.domain.photo.PhotoSource
 import com.pathly.domain.photo.PhotoStore
+import com.pathly.domain.photo.StagedPhotos
 import com.pathly.domain.shared.newUuid
 import com.pathly.util.Logger
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.withContext
@@ -34,42 +34,67 @@ class RoomPhotoStore @Inject constructor(
 
   override suspend fun setStop(ids: List<Uuid>, stopId: Uuid?) = dao.setStop(ids, stopId)
 
-  override suspend fun add(trackId: Uuid, sources: List<PhotoSource>): Int = withContext(Dispatchers.IO) {
-    sources.count { addOne(trackId, it) }
+  override suspend fun ofTrack(trackId: Uuid): List<Photo> = dao.ofTrack(trackId).map { it.toPhoto() }
+
+  // この起動で最初に下書きを作る前に、前の起動の残りを消す。
+  private val staleDrafts by lazy { files.clearDrafts() }
+
+  override suspend fun stage(trackId: Uuid, sources: List<PhotoSource>, current: List<Photo>): StagedPhotos = withContext(Dispatchers.IO) {
+    staleDrafts
+    val known = current.associateByTo(HashMap()) { it.contentHash }
+    val currentIds = current.mapTo(HashSet()) { it.id }
+    val added = mutableListOf<Photo>()
+    val alreadyAdded = mutableListOf<Uuid>()
+    var failed = 0
+    for (source in sources) {
+      try {
+        val hash = files.contentHash(source.uri)
+        val existing = known[hash]
+        if (existing != null) {
+          // 追加済みの写真を立ち寄りの行から選んだときは、指定だけを付ける。
+          if (source.stopId != null && existing.id in currentIds) alreadyAdded += existing.id
+          continue
+        }
+        val photo = Photo(newUuid(), trackId, source.stopId, source.takenAt, hash)
+        files.writeDraft(photo.id, source.uri)
+        added += photo
+        known[hash] = photo
+      } catch (e: CancellationException) {
+        throw e
+      } catch (e: Exception) {
+        // URI はファイル名を含みうる（撮影の日時や場所が分かる）ので、ログに出さない。
+        logger.w("Failed to add a photo to track $trackId: ${e.javaClass.simpleName}")
+        failed++
+      }
+    }
+    StagedPhotos(added, alreadyAdded, failed)
   }
 
-  private suspend fun addOne(trackId: Uuid, source: PhotoSource): Boolean {
-    val id = newUuid()
-    var kept = false
-    try {
-      val hash = files.contentHash(source.uri)
-      val existing = dao.find(trackId, hash)
-      if (existing != null) {
-        // 追加済みの写真を立ち寄りの行から選んだときは、指定だけを付ける。
-        if (source.stopId != null) dao.setStop(listOf(existing.id), source.stopId)
-        return false
-      }
+  override suspend fun insert(photos: List<Photo>) {
+    for (photo in photos) {
       // 画像を先に置く（行だけがあって画像の無い状態を作らない）。
-      files.write(id, source.uri)
-      // 行を入れた直後に取り消されて、画像だけを消さないようにする。
-      withContext(NonCancellable) {
-        kept = dao.insertIfTrackExists(TrackPhotoEntity(id, trackId, source.stopId, Date.from(source.takenAt), hash))
-      }
+      files.promote(photo.id)
+      val row = TrackPhotoEntity(photo.id, photo.trackId, photo.stopId, Date.from(photo.takenAt), photo.contentHash)
+      if (!dao.insertIfTrackExists(row)) files.delete(photo.id)
+    }
+  }
+
+  override suspend fun contentHash(uri: String): String? = withContext(Dispatchers.IO) {
+    try {
+      files.contentHash(uri)
     } catch (e: CancellationException) {
       throw e
     } catch (e: Exception) {
-      // URI はファイル名を含みうる（撮影の日時や場所が分かる）ので、ログに出さない。
-      logger.w("Failed to add a photo to track $trackId: ${e.javaClass.simpleName}")
-    } finally {
-      if (!kept) files.delete(id)
+      logger.w("Failed to read a photo: ${e.javaClass.simpleName}")
+      null
     }
-    return kept
   }
 
-  override suspend fun remove(ids: List<Uuid>) = withContext(NonCancellable) {
-    dao.delete(ids)
-    deleteImages(ids)
+  override fun discardDrafts(ids: Collection<Uuid>) {
+    ids.forEach { files.deleteDraft(it) }
   }
+
+  override suspend fun delete(ids: List<Uuid>) = dao.delete(ids)
 
   override suspend fun idsOfTrack(trackId: Uuid): List<Uuid> = dao.idsByTrack(trackId)
 
@@ -77,7 +102,7 @@ class RoomPhotoStore @Inject constructor(
     ids.forEach { files.delete(it) }
   }
 
-  override fun imagePath(id: Uuid): String? = files.file(id).takeIf { it.isFile }?.path
+  override fun imagePath(id: Uuid): String? = listOf(files.file(id), files.draftFile(id)).firstOrNull { it.isFile }?.path
 
-  private fun TrackPhotoEntity.toPhoto() = Photo(id, trackId, stopId, takenAt.toInstant())
+  private fun TrackPhotoEntity.toPhoto() = Photo(id, trackId, stopId, takenAt.toInstant(), contentHash)
 }

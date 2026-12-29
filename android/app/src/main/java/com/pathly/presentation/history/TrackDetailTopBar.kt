@@ -45,6 +45,7 @@ internal fun TrackDetailTopBar(
   onToggleTuning: () -> Unit,
   onOpenDebugInfo: () -> Unit,
   modifier: Modifier = Modifier,
+  onAddPhoto: () -> Unit = {},
 ) {
   MapTopBar(
     modifier = modifier,
@@ -78,6 +79,7 @@ internal fun TrackDetailTopBar(
             tuningMode = tuningMode,
             canReanalyze = canReanalyze,
             canTune = canTune,
+            onAddPhoto = onAddPhoto,
             onDelete = onDelete,
             onReanalyze = onReanalyze,
             onToggleTuning = onToggleTuning,
@@ -105,6 +107,7 @@ private fun ColumnScope.TrackDetailMenuItems(
   tuningMode: Boolean,
   canReanalyze: Boolean,
   canTune: Boolean,
+  onAddPhoto: () -> Unit,
   onDelete: () -> Unit,
   onReanalyze: () -> Unit,
   onToggleTuning: () -> Unit,
@@ -114,6 +117,16 @@ private fun ColumnScope.TrackDetailMenuItems(
   val showReanalyze = track.showsReanalyze()
   val showDelete = track.showsDelete()
   val showDebug = track.showsDebug()
+  // 写真の追加。記録中の経路には出さない（停止すると出る）。
+  if (!track.isActive) {
+    DropdownMenuItem(
+      text = { Text("写真を追加") },
+      onClick = {
+        close()
+        onAddPhoto()
+      },
+    )
+  }
   // 再解析: 一覧に無い立ち寄りを検出して、選択式で追加する（非破壊）。記録中も出す（誤って消した立ち寄りの復旧用）。
   // 候補は境界以前＝「確定済みの過去」だけに絞られ、滞在中・末尾はライブ検出に任せる。
   if (showReanalyze) {
@@ -167,4 +180,4 @@ private fun TrackView.showsDelete(): Boolean = !isActive
 private fun TrackView.showsDebug(): Boolean = BuildConfig.DEBUG && points.isNotEmpty()
 
 /** ⋮ に出す項目が 1 つでもあるか。 */
-private fun TrackView.hasMenuItems(): Boolean = showsReanalyze() || showsDelete() || showsDebug()
+private fun TrackView.hasMenuItems(): Boolean = !isActive || showsReanalyze() || showsDelete() || showsDebug()

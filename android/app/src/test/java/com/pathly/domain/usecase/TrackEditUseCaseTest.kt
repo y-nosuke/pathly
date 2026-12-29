@@ -81,12 +81,30 @@ class TrackEditUseCaseTest {
   fun delete_deletesImagesOfTheTrackOnly() = runTest {
     val track = testTrack()
     tracks.put(track)
-    val mine = Photo(uuid(501), track.id.value, null, at(10))
-    photos.put(mine, Photo(uuid(502), uuid(999), null, at(10)))
+    val mine = Photo(uuid(501), track.id.value, null, at(10), "a")
+    photos.put(mine, Photo(uuid(502), uuid(999), null, at(10), "b"))
 
     useCase.delete(track.id.value)
 
     assertEquals(listOf(mine.id), photos.deletedImages)
+  }
+
+  @Test
+  fun saveEdits_writesPhotoChanges_andDeletesRemovedImages() = runTest {
+    val track = testTrack()
+    tracks.put(track)
+    val kept = Photo(uuid(501), track.id.value, null, at(10), "kept")
+    val removed = Photo(uuid(502), track.id.value, null, at(20), "removed")
+    photos.put(kept, removed)
+    val added = Photo(uuid(503), track.id.value, null, at(30), "added")
+
+    useCase.saveEdits(
+      track.id.value,
+      listOf(TrackEdit.AddPhotos(listOf(added)), TrackEdit.RemovePhoto(removed.id), TrackEdit.SetPhotoStop(kept.id, uuid(7))),
+    )
+
+    assertEquals(listOf(kept.copy(stopId = uuid(7)), added), photos.ofTrack(track.id.value))
+    assertEquals(listOf(removed.id), photos.deletedImages)
   }
 
   @Test

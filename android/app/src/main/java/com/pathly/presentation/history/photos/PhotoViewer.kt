@@ -1,0 +1,134 @@
+package com.pathly.presentation.history.photos
+
+import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.rememberPagerState
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.ListItem
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.RadioButton
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.painterResource
+import com.pathly.R
+import com.pathly.domain.query.StopView
+import com.pathly.presentation.common.LIST_SEPARATOR
+import com.pathly.ui.theme.PathlySpacing
+import com.pathly.util.DateFormatters
+import java.util.Date
+import kotlin.uuid.Uuid
+
+/**
+ * 写真の拡大表示（全画面・黒地）。左右に送ると、一覧の並び順で前後の写真を出す。
+ *
+ * @param photos 並び順の写真。[currentId] がこの中に無くなった（外した）ら、隣の写真を出す。1 枚も無ければ閉じる。
+ * @param stopIdOf いま並んでいる立ち寄り（行の間なら null）。
+ */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+internal fun PhotoViewer(
+  photos: List<PhotoItem>,
+  currentId: Uuid,
+  stops: List<StopView>,
+  stopIdOf: (PhotoItem) -> Uuid?,
+  onCurrentChange: (Uuid) -> Unit,
+  onSetStop: (photoId: Uuid, stopId: Uuid?) -> Unit,
+  onRemove: (Uuid) -> Unit,
+  onClose: () -> Unit,
+  modifier: Modifier = Modifier,
+) {
+  BackHandler(onBack = onClose)
+  if (photos.isEmpty()) {
+    LaunchedEffect(Unit) { onClose() }
+    return
+  }
+  val index = photos.indexOfFirst { it.id == currentId }
+  val pager = rememberPagerState(initialPage = index.coerceAtLeast(0)) { photos.size }
+  // 立ち寄りを変えると並びが変わるので、同じ写真を追いかける。
+  LaunchedEffect(index) {
+    if (index >= 0 && index != pager.currentPage) pager.scrollToPage(index)
+  }
+  LaunchedEffect(pager.settledPage, photos) {
+    val shown = photos.getOrNull(pager.settledPage) ?: return@LaunchedEffect
+    // 追いかける前のページを、今の写真として書き戻さない（外した写真のときだけ、隣に移す）。
+    if (index < 0 || index == pager.settledPage) onCurrentChange(shown.id)
+  }
+  val current = photos[pager.currentPage.coerceIn(photos.indices)]
+  val stopName = stops.firstOrNull { it.id == stopIdOf(current) }?.place?.displayName
+  var choosingStop by remember { mutableStateOf(false) }
+
+  Surface(color = Color.Black, contentColor = Color.White, modifier = modifier.fillMaxSize().testTag("photoViewer")) {
+    Column(modifier = Modifier.statusBarsPadding().navigationBarsPadding()) {
+      Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(horizontal = PathlySpacing.xs)) {
+        IconButton(onClick = onClose) { Icon(painterResource(R.drawable.ic_close), contentDescription = "閉じる") }
+        Text(
+          text = listOfNotNull(DateFormatters.shortTime(Date.from(current.takenAt)), stopName).joinToString(LIST_SEPARATOR),
+          style = MaterialTheme.typography.titleMedium,
+          modifier = Modifier.weight(1f),
+        )
+      }
+      HorizontalPager(state = pager, key = { photos.getOrNull(it)?.id?.toString() ?: it }, modifier = Modifier.weight(1f).fillMaxWidth()) { page ->
+        PhotoImage(path = photos.getOrNull(page)?.path, contentScale = ContentScale.Fit, textColor = Color.White, modifier = Modifier.fillMaxSize())
+      }
+      Row(horizontalArrangement = Arrangement.SpaceBetween, modifier = Modifier.fillMaxWidth().padding(horizontal = PathlySpacing.md)) {
+        // 黒地なので、テーマの色ではなく白で描く（押せないときは薄く）。
+        val colors = ButtonDefaults.textButtonColors(contentColor = Color.White, disabledContentColor = Color.White.copy(alpha = 0.38f))
+        TextButton(onClick = { choosingStop = true }, enabled = stops.isNotEmpty(), colors = colors) { Text("立ち寄りを変える") }
+        TextButton(onClick = { onRemove(current.id) }, colors = colors) { Text("外す") }
+      }
+    }
+  }
+
+  if (choosingStop) {
+    val choose: (Uuid?) -> Unit = { stopId ->
+      choosingStop = false
+      onSetStop(current.id, stopId)
+    }
+    // 指定している立ち寄りが一覧に無ければ、指定なしとして扱う。
+    val assigned = current.stopId?.takeIf { id -> stops.any { it.id == id } }
+    ModalBottomSheet(onDismissRequest = { choosingStop = false }) {
+      Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
+        StopChoice(label = "指定なし（撮った時刻で並べる）", selected = assigned == null, onClick = { choose(null) })
+        stops.forEach { stop ->
+          StopChoice(label = stop.place.displayName, selected = assigned == stop.id, onClick = { choose(stop.id) })
+        }
+      }
+    }
+  }
+}
+
+@Composable
+private fun StopChoice(label: String, selected: Boolean, onClick: () -> Unit) {
+  ListItem(
+    headlineContent = { Text(label) },
+    leadingContent = { RadioButton(selected = selected, onClick = null) },
+    modifier = Modifier.clickable(onClick = onClick),
+  )
+}

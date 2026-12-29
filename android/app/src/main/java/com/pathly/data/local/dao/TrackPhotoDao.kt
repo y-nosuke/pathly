@@ -15,8 +15,8 @@ interface TrackPhotoDao {
   @Query("SELECT * FROM track_photos WHERE trackId = :trackId ORDER BY takenAt, id")
   fun observeByTrack(trackId: Uuid): Flow<List<TrackPhotoEntity>>
 
-  @Query("SELECT * FROM track_photos WHERE trackId = :trackId AND contentHash = :contentHash")
-  suspend fun find(trackId: Uuid, contentHash: String): TrackPhotoEntity?
+  @Query("SELECT * FROM track_photos WHERE trackId = :trackId ORDER BY takenAt, id")
+  suspend fun ofTrack(trackId: Uuid): List<TrackPhotoEntity>
 
   @Query("SELECT * FROM track_photos WHERE stopId IN (:stopIds)")
   suspend fun ofStops(stopIds: Collection<Uuid>): List<TrackPhotoEntity>

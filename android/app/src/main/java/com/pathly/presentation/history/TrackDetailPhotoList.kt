@@ -1,0 +1,59 @@
+package com.pathly.presentation.history
+
+import com.pathly.domain.photo.Photo
+import com.pathly.domain.photo.PhotoStore
+import com.pathly.presentation.history.photos.PhotoItem
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flowOn
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.launch
+import kotlin.uuid.Uuid
+
+/**
+ * 経路詳細の写真: 保存済みの写真と、画面に出す形（→ docs/specs/photos.md）。足す・外す・指定は経路の下書きに溜める。
+ *
+ * @param shown 下書きを当てた写真。
+ * @param dispatcher 画像のパスを引くスレッド（メインの外）。
+ */
+internal class TrackDetailPhotoList(
+  shown: Flow<List<Photo>>,
+  private val store: PhotoStore,
+  private val scope: CoroutineScope,
+  dispatcher: CoroutineDispatcher,
+) {
+  private val _saved = MutableStateFlow<List<Photo>>(emptyList())
+
+  /** 保存済みの写真（下書きを当てる相手）。 */
+  val saved: StateFlow<List<Photo>> = _saved.asStateFlow()
+
+  /** 画面に出す写真。 */
+  val items: StateFlow<List<PhotoItem>> = combine(shown, _saved) { list, saved -> list to saved }
+    // 保存した直後は出す写真が同じでも、画像が一時置き場から移るので、保存済みが変わったらパスを引き直す。
+    .distinctUntilChanged()
+    .map { (list, _) -> list.map { PhotoItem(it.id, it.stopId, it.takenAt, store.imagePath(it.id)) } }
+    .flowOn(dispatcher)
+    .stateIn(scope, SharingStarted.WhileSubscribed(5_000), emptyList())
+
+  private var job: Job? = null
+
+  fun observe(trackId: Uuid) {
+    job?.cancel()
+    job = scope.launch { store.observeOfTrack(trackId).collect { _saved.value = it } }
+  }
+
+  /** 保存した直後の姿を読み直す（DB の変化が流れてくるのを待たない）。 */
+  suspend fun reload(trackId: Uuid) {
+    _saved.value = store.observeOfTrack(trackId).first()
+  }
+}
