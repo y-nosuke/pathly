@@ -126,9 +126,18 @@ internal fun PhotoAddScreen(
           }
 
           else -> {
-            if (candidates.access == PhotoAccess.SELECTED) TextButton(onClick = requestPermission) { Text("写真を追加で許可") }
+            val limited = candidates.access == PhotoAccess.SELECTED
+            // 選んだ写真しか見えていないのに「撮っていない」と読めないように、先に理由を出す。
+            if (limited) {
+              Text("いまは、許可した写真だけを表示しています。", style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(top = PathlySpacing.sm))
+              TextButton(onClick = requestPermission) { Text("写真を追加で許可") }
+            }
             if (candidates.photos.isEmpty()) {
-              Text("この時間に撮った写真は見つかりませんでした", style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(top = PathlySpacing.sm))
+              Text(
+                text = if (limited) "許可した写真の中に、この時間に撮ったものはありません" else "この時間に撮った写真は見つかりませんでした",
+                style = MaterialTheme.typography.bodyMedium,
+                modifier = Modifier.padding(top = PathlySpacing.sm),
+              )
             }
           }
         }
