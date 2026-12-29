@@ -42,6 +42,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.pathly.R
 import com.pathly.domain.query.StopView
@@ -115,11 +116,14 @@ internal fun TrackDetailSheet(
   onOpenPhoto: (PhotoItem) -> Unit = {},
 ) {
   val listState = rememberLazyListState()
+  // 記録の時間の外の写真の左端。立ち寄りの無い経路では、時間内の写真の並びに揃える。
+  val outsideIndent = if (stops.isEmpty()) PathlySpacing.xs else STOP_PHOTO_INDENT
   // 地図のピン／行タップで選ばれた立ち寄りを、一覧の見える位置へ寄せる（地図↔一覧の連動）。
   LaunchedEffect(highlightedStopId, stops) {
     val id = highlightedStopId ?: return@LaunchedEffect
     val index = stops.indexOfFirst { it.id == id }
-    if (index >= 0) listState.animateScrollToItem(index)
+    // 「開始前」の写真があれば、一覧の先頭はその項目になる。
+    if (index >= 0) listState.animateScrollToItem(index + if (photoArrangement.beforeStart.isEmpty()) 0 else 1)
   }
 
   Column(modifier = modifier.fillMaxWidth()) {
@@ -159,6 +163,9 @@ internal fun TrackDetailSheet(
         .padding(horizontal = SheetContentHorizontalPadding),
       contentPadding = PaddingValues(top = 4.dp, bottom = 24.dp),
     ) {
+      if (photoArrangement.beforeStart.isNotEmpty()) {
+        item(key = "photosBeforeStart") { OutsideRecordPhotos("開始前", photoArrangement.beforeStart, recordedAt = track.startTime, indent = outsideIndent, onOpen = onOpenPhoto) }
+      }
       itemsIndexed(stops, key = { _, stop -> stop.id }) { index, stop ->
         BetweenStopsPhotos(
           photos = photoArrangement.between[index].orEmpty(),
@@ -198,6 +205,9 @@ internal fun TrackDetailSheet(
           }
         }
       }
+      if (photoArrangement.afterEnd.isNotEmpty()) {
+        item(key = "photosAfterEnd") { OutsideRecordPhotos("終了後", photoArrangement.afterEnd, recordedAt = track.endTime ?: track.startTime, indent = outsideIndent, onOpen = onOpenPhoto) }
+      }
       // 選んでまとめて消す間は、まだ保存していない立ち寄り中は出さない（選べないため）。
       if (liveStop != null && !selectionMode) {
         item(key = "live") {
@@ -222,14 +232,11 @@ private val STOP_PHOTO_INDENT = 44.dp
 private val MOVING_LINE_X = 18.dp
 
 /**
- * 立ち寄りの行の間の写真。番号の丸の下を通る点線で「移動中」を示し、区間の時刻を添える。区間の外の時刻の写真が混ざるときは、
- * その写真まで区間を広げて出す。
+ * 立ち寄りの行の間の写真。番号の丸の下を通る点線で「移動中」を示し、区間の時刻を添える。
  */
 @Composable
 private fun BetweenStopsPhotos(photos: List<PhotoItem>, from: Date, to: Date, onOpen: (PhotoItem) -> Unit) {
   if (photos.isEmpty()) return
-  val start = minOf(from, Date.from(photos.first().takenAt))
-  val end = maxOf(to, Date.from(photos.last().takenAt))
   val lineColor = MaterialTheme.colorScheme.outline
   Column(
     verticalArrangement = Arrangement.spacedBy(PathlySpacing.xs),
@@ -244,7 +251,31 @@ private fun BetweenStopsPhotos(photos: List<PhotoItem>, from: Date, to: Date, on
       .testTag("movingPhotos"),
   ) {
     Text(
-      text = "移動中 ${DateFormatters.shortTime(start)}–${DateFormatters.shortTime(end)}",
+      text = "移動中 ${DateFormatters.shortTime(from)}–${DateFormatters.shortTime(to)}",
+      style = MaterialTheme.typography.labelMedium,
+      color = MaterialTheme.colorScheme.onSurfaceVariant,
+    )
+    PhotoStrip(photos, onOpen = onOpen)
+  }
+}
+
+/** 記録の時間の外の写真。撮った時刻を添え、[recordedAt]（記録の開始か終了）と別の日なら日付も出す。 */
+@Composable
+private fun OutsideRecordPhotos(label: String, photos: List<PhotoItem>, recordedAt: Date, indent: Dp, onOpen: (PhotoItem) -> Unit) {
+  fun takenAt(photo: PhotoItem): String {
+    val date = Date.from(photo.takenAt)
+    val day = DateFormatters.shortDate(date)
+    val time = DateFormatters.shortTime(date)
+    return if (day == DateFormatters.shortDate(recordedAt)) time else "$day $time"
+  }
+  val first = takenAt(photos.first())
+  val last = takenAt(photos.last())
+  Column(
+    verticalArrangement = Arrangement.spacedBy(PathlySpacing.xs),
+    modifier = Modifier.fillMaxWidth().padding(start = indent, top = PathlySpacing.xs, bottom = PathlySpacing.xs),
+  ) {
+    Text(
+      text = if (first == last) "$label $first" else "$label $first–$last",
       style = MaterialTheme.typography.labelMedium,
       color = MaterialTheme.colorScheme.onSurfaceVariant,
     )

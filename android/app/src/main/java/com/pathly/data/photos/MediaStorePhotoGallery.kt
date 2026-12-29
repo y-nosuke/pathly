@@ -21,10 +21,11 @@ import java.time.LocalDateTime
 import java.time.ZoneId
 import java.time.ZoneOffset
 import java.time.format.DateTimeFormatter
+import java.time.temporal.ChronoUnit
 import javax.inject.Inject
 import javax.inject.Singleton
 
-/** [PhotoGallery] の実装（候補は MediaStore、撮影日時は MediaStore と Exif から）。 */
+/** [PhotoGallery] の実装（候補は MediaStore、撮影日時は、候補は MediaStore、選んだ写真は Exif から）。 */
 @Singleton
 class MediaStorePhotoGallery @Inject constructor(
   @ApplicationContext private val context: Context,
@@ -60,24 +61,16 @@ class MediaStorePhotoGallery @Inject constructor(
     }
   }
 
-  override suspend fun takenAt(uri: String): Instant? = withContext(Dispatchers.IO) {
-    // 写真選択ツールの列は、撮影日時の無い写真にファイルの更新時刻を返すので、Exif に日時があるときだけ使う。
-    // 列の値を先に使うのは、時差の書かれていない写真を候補（MediaStore）と同じ時刻にするため。
-    val exif = exifTakenAt(uri) ?: return@withContext null
-    takenColumn(uri) ?: exif
-  }
-
-  private fun takenColumn(uri: String): Instant? = read(null) {
-    context.contentResolver.query(uri.toUri(), arrayOf(MediaStore.Images.Media.DATE_TAKEN), null, null, null)?.use { cursor ->
-      if (cursor.moveToFirst() && !cursor.isNull(0)) cursor.getLong(0).takeIf { it > 0 }?.let(Instant::ofEpochMilli) else null
-    }
-  }
+  // 写真選択ツールの日時の列は、撮影日時の分からない写真にファイルの更新時刻を返すので使わず、Exif から読む。
+  override suspend fun takenAt(uri: String): Instant? = withContext(Dispatchers.IO) { exifTakenAt(uri) }
 
   private fun exifTakenAt(uri: String): Instant? = read(null) {
     context.contentResolver.openInputStream(uri.toUri())?.use { stream ->
       val exif = ExifInterface(stream)
       val text = exif.getAttribute(ExifInterface.TAG_DATETIME_ORIGINAL) ?: return@use null
-      val local = LocalDateTime.parse(text, EXIF_DATE_TIME)
+      // 秒より細かい部分も読む（候補の MediaStore の値と揃えて、同じ写真と分かるように）。
+      val millis = exif.getAttribute(ExifInterface.TAG_SUBSEC_TIME_ORIGINAL)?.trim()?.take(3)?.padEnd(3, '0')?.toLongOrNull() ?: 0L
+      val local = LocalDateTime.parse(text, EXIF_DATE_TIME).plus(millis, ChronoUnit.MILLIS)
       // 時差が書かれていなければ、端末の時間帯で撮ったものとみなす。
       val offset = exif.getAttribute(ExifInterface.TAG_OFFSET_TIME_ORIGINAL)
       if (offset != null) local.toInstant(ZoneOffset.of(offset)) else local.atZone(ZoneId.systemDefault()).toInstant()

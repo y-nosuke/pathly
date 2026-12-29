@@ -32,7 +32,7 @@ class TrackPhotoArrangementTest {
     val between = photo(3, 300)
     val after = photo(4, 600)
 
-    val result = arrangePhotos(stops, listOf(after, between, during, before))
+    val result = arrange(stops, listOf(after, between, during, before))
 
     assertEquals(mapOf(uuid(1) to listOf(during)), result.atStop)
     assertEquals(mapOf(0 to listOf(before), 1 to listOf(between), 2 to listOf(after)), result.between)
@@ -44,7 +44,7 @@ class TrackPhotoArrangementTest {
     val assigned = photo(1, 50, stopId = uuid(2))
     val during = photo(2, 450)
 
-    val result = arrangePhotos(stops, listOf(during, assigned))
+    val result = arrange(stops, listOf(during, assigned))
 
     assertEquals(mapOf(uuid(2) to listOf(assigned, during)), result.atStop)
     assertEquals(emptyMap<Int, List<PhotoItem>>(), result.between)
@@ -54,16 +54,33 @@ class TrackPhotoArrangementTest {
   fun assignedStopNotInList_fallsBackToTakenTime() {
     val orphan = photo(1, 150, stopId = uuid(9))
 
-    assertEquals(mapOf(uuid(1) to listOf(orphan)), arrangePhotos(stops, listOf(orphan)).atStop)
+    assertEquals(mapOf(uuid(1) to listOf(orphan)), arrange(stops, listOf(orphan)).atStop)
   }
 
   @Test
   fun noStops_allPhotosAreAfterTheLastRow() {
     val one = photo(1, 10)
 
-    val result = arrangePhotos(emptyList(), listOf(one))
+    val result = arrange(emptyList(), listOf(one))
 
     assertEquals(mapOf(0 to listOf(one)), result.between)
     assertEquals(listOf(one), result.inDisplayOrder(emptyList()))
   }
+
+  @Test
+  fun outsideRecordTime_goesBeforeStartOrAfterEnd_unlessAssigned() {
+    val early = PhotoItem(uuid(21), null, Instant.EPOCH.minusSeconds(100_000), null)
+    val late = PhotoItem(uuid(22), null, Instant.EPOCH.plusSeconds(100_000), null)
+    val assigned = PhotoItem(uuid(23), uuid(1), Instant.EPOCH.plusSeconds(200_000), null)
+
+    val result = arrange(stops, listOf(late, assigned, early))
+
+    assertEquals(listOf(early), result.beforeStart)
+    assertEquals(listOf(late), result.afterEnd)
+    assertEquals(listOf(assigned), result.atStop[uuid(1)])
+    assertEquals(listOf(early, assigned, late), result.inDisplayOrder(stops))
+  }
+
+  /** 記録の時間は、写真の並びの確認に使う時刻をすべて含むようにする。 */
+  private fun arrange(stops: List<StopView>, photos: List<PhotoItem>) = arrangePhotos(stops, photos, Instant.EPOCH.minusSeconds(50_000), Instant.EPOCH.plusSeconds(50_000))
 }

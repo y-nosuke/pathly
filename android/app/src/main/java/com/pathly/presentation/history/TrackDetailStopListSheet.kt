@@ -69,7 +69,7 @@ internal fun BoxScope.StopListSheet(
     mapPlaces.places.associate { it.placeId to WishlistFlag.of(it.isWishlisted, it.fulfilledWishCount) }
   }
 
-  val arrangement = remember(stops, photos.photos) { arrangePhotos(stops, photos.photos) }
+  val arrangement = remember(stops, photos.photos, track) { arrangePhotos(stops, photos.photos, track.startTime.toInstant(), track.endTime?.toInstant()) }
   // 写真の帯は、記録が終わった経路に写真が 1 枚もないときだけ出す。
   val photoBanner = when {
     track.isActive || photos.photos.isNotEmpty() -> null
