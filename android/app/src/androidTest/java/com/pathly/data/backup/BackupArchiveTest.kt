@@ -15,6 +15,7 @@ import com.pathly.data.local.entity.PlanItemEntity
 import com.pathly.data.local.entity.PlanStatusChangeEntity
 import com.pathly.data.local.entity.PlanTrackEntity
 import com.pathly.data.local.entity.PlanVersionEntity
+import com.pathly.data.local.entity.TrackPhotoEntity
 import com.pathly.data.local.migration.DatabaseMigrations
 import com.pathly.testing.uuid
 import kotlinx.coroutines.flow.first
@@ -134,6 +135,28 @@ class BackupArchiveTest {
     assertEquals(0.5f, settings.getFloat("ratio", 0f))
     assertFalse("書き出しに無いキーは消える", settings.contains("added_later"))
     assertEquals(2, context.getSharedPreferences(PREFS[1], Context.MODE_PRIVATE).getInt("generation", 0))
+  }
+
+  @Test
+  fun exportThenApplyRestoresPhotoRecords() = runBlocking {
+    val db = openDatabase()
+    val track = GpsTrackEntity(startTime = Date(), isActive = false)
+    db.gpsTrackDao().insertTrack(track)
+    val photo = TrackPhotoEntity(id = uuid(2), trackId = track.id, stopId = uuid(1), takenAt = Date(1_700_000_000_000), contentHash = "hash")
+    db.trackPhotoDao().insertIgnoringDuplicate(photo)
+
+    val bytes = exportBytes(db)
+    db.trackPhotoDao().delete(listOf(photo.id))
+
+    val candidate = extract(bytes, "candidate")
+    assertEquals(1, BackupArchive.inspect(candidate, PathlyDatabase.VERSION).counts.photos)
+    db.close()
+    database = null
+    val pending = File(workDir, "pending")
+    assertTrue(candidate.renameTo(pending))
+    assertTrue(BackupArchive.applyPending(context, pending, DB_NAME, PREFS))
+
+    assertEquals(photo, openDatabase().trackPhotoDao().find(track.id, "hash"))
   }
 
   @Test
