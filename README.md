@@ -119,7 +119,8 @@ pathly/
 
 ## 🔗 関連サービス
 
-- **Google Cloud**（プロジェクト `pathly-470012`）: [コンソール](https://console.cloud.google.com/welcome?project=pathly-470012) — Google Maps / Places の API キーと制限を管理（運用は [docs/designs/security.md](docs/designs/security.md)）
+- **Google Cloud**: [コンソール](https://console.cloud.google.com/welcome) — Google Maps / Places の API キーと制限を管理（運用は [docs/designs/security.md](docs/designs/security.md)）
+- **Cloudflare**: [R2 の管理画面](https://dash.cloudflare.com/?to=/:account/r2) — 写真の原本の保存先（バケット・鍵・ごみ箱の自動削除の設定。準備は [docs/development/r2-setup.md](docs/development/r2-setup.md)）
 
 ## 📖 ドキュメント
 

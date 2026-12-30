@@ -61,6 +61,7 @@
 | [development/branch-and-pr.md](development/branch-and-pr.md)   | ブランチ名・コミットメッセージ・PR・マージ        |
 | [development/issues-and-adr.md](development/issues-and-adr.md) | Issue・ADR・ドキュメントの住み分け                |
 | [development/parallel.md](development/parallel.md)             | Issue を並行して進めるときの決まり                |
+| [development/r2-setup.md](development/r2-setup.md)             | 写真の原本の保存先（Cloudflare R2）の準備         |
 | [development/ai-practice.md](development/ai-practice.md)       | pathly での AI 駆動開発の今の姿と学び（話題ごと） |
 
 ### 決定（Why this way）

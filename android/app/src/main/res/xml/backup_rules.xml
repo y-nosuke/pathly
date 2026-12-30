@@ -7,4 +7,6 @@
     <exclude domain="file" path="crash_reports" />
     <!-- 写真の画像は持ち出さない。大きく、上限を超えると記録まで上がらなくなる（docs/specs/photos.md）。 -->
     <exclude domain="file" path="photos" />
+    <!-- 写真の原本の保存先の鍵は持ち出さない（docs/specs/photos.md）。 -->
+    <exclude domain="sharedpref" path="pathly_original_storage.xml" />
 </full-backup-content>

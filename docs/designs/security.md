@@ -45,8 +45,8 @@ Google Maps / Places の API キーは `local.properties` の `GOOGLE_MAPS_API_K
 APK に埋まる以上キー自体は秘匿できない。守りは **Cloud Console 側のアプリ制限**
 （パッケージ名＋署名証明書のフィンガープリント）と API 制限（Maps SDK for Android・Places API (New) だけ）で行う。
 
-キーと制限は Google Cloud のプロジェクト `pathly-470012`（コンソールへのリンクはルートの README）の
-[認証情報](https://console.cloud.google.com/apis/credentials?project=pathly-470012) で管理している。
+キーと制限は Google Cloud の Pathly 用のプロジェクト（コンソールへのリンクはルートの README）の
+[認証情報](https://console.cloud.google.com/apis/credentials) で管理している。
 
 **キーは 1 つだけ使う。** 手元の `local.properties` と CI の Secret `GOOGLE_MAPS_API_KEY` に同じ値を入れる。
 どこでビルドしても開発版・リリース版の両方にキーが入りうるので、キーを分けても制限は同じになり、
@@ -62,6 +62,13 @@ CI とローカルで署名を揃えないと更新インストールできな�
 （Gradle プロパティ／CI の Secrets で渡す。[release.md](release.md)）。
 デバッグ鍵で署名するのは開発版（`com.pathly.debug`）だけで、普段使いのリリース版はリリース鍵で署名する。
 API キーのアプリ制限には両方（パッケージ名＋SHA-1）を登録する。
+
+## 原本の保存先の鍵
+
+シークレットは Android Keystore の AES-GCM の鍵で暗号化し、ほかの項目と一緒に専用の SharedPreferences（`pathly_original_storage`）に持つ。
+専用のファイルにするのは、データの書き出しの対象（名前を挙げたファイルだけ）と端末のバックアップ（res/xml の除外）から丸ごと外すため。
+ファイル名を変えるときは、res/xml の除外も揃える。復号できないときは未設定として扱う。
+エンドポイントは `https` だけを受け付け、鍵やシークレットはログに出さない（署名の理由は [ADR-0089](../adr/0089-originals-to-own-r2-with-signing-written-here.md)）。
 
 ## 座標をログに出さない
 
