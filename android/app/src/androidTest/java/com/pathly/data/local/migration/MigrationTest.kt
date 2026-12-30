@@ -1324,10 +1324,11 @@ class MigrationTest {
     }
 
     helper.runMigrationsAndValidate(TEST_DB, 36, true, DatabaseMigrations.MIGRATION_35_36).use { db ->
-      db.query("SELECT contentHash, originalState FROM track_photos").use { cursor ->
+      db.query("SELECT contentHash, originalState, originalKey FROM track_photos").use { cursor ->
         assertTrue(cursor.moveToFirst())
         assertEquals("h", cursor.getString(0))
         assertEquals("NONE", cursor.getString(1))
+        assertTrue(cursor.isNull(2))
       }
     }
   }

@@ -959,6 +959,7 @@ object DatabaseMigrations {
   /** 写真の原本を R2 に送ったか（→ docs/specs/photos.md の「送る」）。前の版で足した写真は、原本の写しを持たない。 */
   val MIGRATION_35_36 = loggedMigration(35, 36) { db ->
     db.execSQL("ALTER TABLE `track_photos` ADD COLUMN `originalState` TEXT NOT NULL DEFAULT 'NONE'")
+    db.execSQL("ALTER TABLE `track_photos` ADD COLUMN `originalKey` TEXT")
   }
 
   val ALL_MIGRATIONS = arrayOf(

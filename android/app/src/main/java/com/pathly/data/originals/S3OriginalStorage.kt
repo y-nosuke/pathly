@@ -46,9 +46,9 @@ class S3OriginalStorage internal constructor(
     }
   }
 
-  override suspend fun upload(config: OriginalStorageConfig, contentHash: String, bytes: ByteArray): StorageCheckResult = withContext(Dispatchers.IO) {
+  override suspend fun upload(config: OriginalStorageConfig, key: String, bytes: ByteArray): StorageCheckResult = withContext(Dispatchers.IO) {
     // 置き場所は版ごとに分ける（→ docs/adr/0089）。
-    guarded { resultOf(request(config, "PUT", "originals/${BuildConfig.APPLICATION_ID}/$contentHash", bytes)) }
+    guarded { resultOf(request(config, "PUT", "originals/${BuildConfig.APPLICATION_ID}/$key", bytes)) }
   }
 
   private inline fun guarded(block: () -> StorageCheckResult): StorageCheckResult = try {

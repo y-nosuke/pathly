@@ -14,6 +14,7 @@ import kotlin.uuid.Uuid
  * [stopId] は本人が指定した立ち寄り。外部キーは張らない（立ち寄りを消しても値を残し、取り消しで戻ったら指定も戻るように。
  * 無い立ち寄りを指す間は、指定なしとして扱う）。
  * [originalState] は原本を R2 に送ったか（domain の OriginalState の名前）。
+ * [originalKey] は送った先の名前（版ごとの接頭辞より後ろ）。送るまでは null。後で取る・移すときに、計算し直さず使う。
  */
 @Entity(
   tableName = "track_photos",
@@ -36,4 +37,5 @@ data class TrackPhotoEntity(
   val contentHash: String,
   @ColumnInfo(defaultValue = "NONE")
   val originalState: String = "NONE",
+  val originalKey: String? = null,
 )

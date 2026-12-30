@@ -30,7 +30,7 @@ class OriginalUploaderTest {
 
   private val config = MutableStateFlow<OriginalStorageConfig?>(OriginalStorageConfig("https://a.example.com", "photos", "id", "secret"))
   private val settings = mockk<OriginalStorageSettings>().also { every { it.config } returns config }
-  private val dao = mockk<TrackPhotoDao>(relaxed = true)
+  private val dao = mockk<TrackPhotoDao>(relaxed = true).also { coEvery { it.originalKeyOf(any()) } returns null }
   private val files = mockk<PhotoFiles>()
   private val storage = mockk<OriginalStorage>()
   private val uploader = OriginalUploader(dao, files, settings, storage)
@@ -47,12 +47,25 @@ class OriginalUploaderTest {
     val photo = pending("a")
     val copy = copyOf(photo)
     coEvery { dao.pendingOriginals() } returns listOf(photo)
-    coEvery { storage.upload(any(), "a", any()) } returns StorageCheckResult.OK
+    coEvery { storage.upload(any(), any(), any()) } returns StorageCheckResult.OK
 
     assertTrue(uploader.uploadPending())
 
-    coVerify { dao.setOriginalState(photo.id, "SENT") }
+    coVerify { dao.setOriginalSent(photo.id, match { it.endsWith("_a.bin") }) }
     assertFalse(copy.exists())
+  }
+
+  @Test
+  fun `同じ原本を送り済みなら、同じ名前で送る`() = runTest {
+    val photo = pending("a")
+    copyOf(photo)
+    coEvery { dao.originalKeyOf("a") } returns "2026/12/sent.jpg"
+    coEvery { dao.pendingOriginals() } returns listOf(photo)
+    coEvery { storage.upload(any(), "2026/12/sent.jpg", any()) } returns StorageCheckResult.OK
+
+    assertTrue(uploader.uploadPending())
+
+    coVerify { dao.setOriginalSent(photo.id, "2026/12/sent.jpg") }
   }
 
   @Test

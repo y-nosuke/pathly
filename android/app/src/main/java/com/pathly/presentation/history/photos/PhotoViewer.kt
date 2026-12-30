@@ -94,12 +94,13 @@ internal fun PhotoViewer(
           style = MaterialTheme.typography.titleMedium,
           modifier = Modifier.weight(1f),
         )
+        // ふつうは送り済みなので、送れていないときだけ知らせる。
+        if (current.original == OriginalState.PENDING) {
+          Icon(painterResource(R.drawable.ic_cloud_upload), contentDescription = "原本は送信待ち", modifier = Modifier.padding(end = PathlySpacing.sm))
+        }
       }
       HorizontalPager(state = pager, key = { photos.getOrNull(it)?.id?.toString() ?: it }, modifier = Modifier.weight(1f).fillMaxWidth()) { page ->
         PhotoImage(path = photos.getOrNull(page)?.path, contentScale = ContentScale.Fit, textColor = Color.White, modifier = Modifier.fillMaxSize())
-      }
-      originalLabel(current.original)?.let {
-        Text(it, style = MaterialTheme.typography.bodySmall, modifier = Modifier.align(Alignment.CenterHorizontally))
       }
       Row(horizontalArrangement = Arrangement.SpaceBetween, modifier = Modifier.fillMaxWidth().padding(horizontal = PathlySpacing.md)) {
         // 黒地なので、テーマの色ではなく白で描く（押せないときは薄く）。
@@ -126,13 +127,6 @@ internal fun PhotoViewer(
       }
     }
   }
-}
-
-/** 原本を送ったかの 1 行。原本の写しを持たない写真には出さない。 */
-private fun originalLabel(state: OriginalState): String? = when (state) {
-  OriginalState.NONE -> null
-  OriginalState.PENDING -> "原本: 送信待ち"
-  OriginalState.SENT -> "原本: 送信済み"
 }
 
 @Composable

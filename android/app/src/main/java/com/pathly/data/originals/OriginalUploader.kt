@@ -7,6 +7,7 @@ import com.pathly.domain.gateway.StorageCheckResult
 import com.pathly.domain.photo.OriginalState
 import com.pathly.domain.settings.OriginalStorageSettings
 import com.pathly.util.Logger
+import java.time.ZoneId
 import javax.inject.Inject
 
 /** 送るのを待っている原本を R2 に送り、送れたら端末の写しを消す（→ docs/specs/photos.md の「送る」）。 */
@@ -29,9 +30,13 @@ class OriginalUploader @Inject constructor(
         dao.setOriginalState(photo.id, OriginalState.NONE.name)
         continue
       }
-      val result = storage.upload(config, photo.contentHash, file.readBytes())
+      val bytes = file.readBytes()
+      // 同じ原本を二度置かないように、送り済みならその名前を使う。
+      val key = dao.originalKeyOf(photo.contentHash)
+        ?: originalKey(photo.takenAt.toInstant(), ZoneId.systemDefault(), photo.contentHash, bytes)
+      val result = storage.upload(config, key, bytes)
       if (result == StorageCheckResult.OK) {
-        dao.setOriginalState(photo.id, OriginalState.SENT.name)
+        dao.setOriginalSent(photo.id, key)
         file.delete()
       } else {
         logger.w("Failed to upload an original: $result")

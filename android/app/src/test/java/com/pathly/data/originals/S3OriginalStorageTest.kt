@@ -67,11 +67,11 @@ class S3OriginalStorageTest {
   }
 
   @Test
-  fun `原本は、版ごとの場所にハッシュの名前で置く`() = runTest {
-    val result = storage(S3Response(200, "")).upload(config, "abc123", byteArrayOf(1, 2, 3))
+  fun `原本は、版ごとの場所に置く`() = runTest {
+    val result = storage(S3Response(200, "")).upload(config, "2026/12/a.jpg", byteArrayOf(1, 2, 3))
 
     assertEquals(StorageCheckResult.OK, result)
     assertEquals("PUT", requests.single().method)
-    assertTrue(requests.single().url.endsWith("/photos/originals/${BuildConfig.APPLICATION_ID}/abc123"))
+    assertTrue(requests.single().url.endsWith("/photos/originals/${BuildConfig.APPLICATION_ID}/2026/12/a.jpg"))
   }
 }
