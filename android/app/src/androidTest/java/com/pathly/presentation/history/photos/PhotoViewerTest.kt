@@ -4,6 +4,9 @@ import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
@@ -102,5 +105,39 @@ class PhotoViewerTest {
     compose.waitForIdle()
 
     assertEquals("b" to false, requests.last())
+  }
+
+  @Test
+  fun swipe_movesCurrentPhoto_andStaysOnItWhenOrderChanges() {
+    var shown by mutableStateOf(photos)
+    var currentId by mutableStateOf(photos.first().id)
+    compose.setContent {
+      PathlyAndroidTheme {
+        PhotoViewer(
+          photos = shown,
+          currentId = currentId,
+          stops = emptyList(),
+          stopIdOf = { null },
+          onCurrentChange = { currentId = it },
+          onSetStop = { _, _ -> },
+          onRemove = {},
+          onClose = {},
+        )
+      }
+    }
+
+    compose.onNodeWithTag("photoViewer").performTouchInput { swipeLeft() }
+    compose.waitForIdle()
+    assertEquals(photos.last().id, currentId)
+
+    // 立ち寄りを変えて並びが入れ替わっても、見ている写真のまま。
+    shown = photos.reversed()
+    compose.waitForIdle()
+    assertEquals(photos.last().id, currentId)
+
+    // 外すと、隣の写真に移る。
+    shown = listOf(photos.first())
+    compose.waitForIdle()
+    assertEquals(photos.first().id, currentId)
   }
 }

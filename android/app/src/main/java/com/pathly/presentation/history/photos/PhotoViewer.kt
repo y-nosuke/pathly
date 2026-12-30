@@ -80,10 +80,13 @@ internal fun PhotoViewer(
   LaunchedEffect(index) {
     if (index >= 0 && index != pager.currentPage) pager.scrollToPage(index)
   }
-  LaunchedEffect(pager.settledPage, photos) {
-    val shown = photos.getOrNull(pager.settledPage) ?: return@LaunchedEffect
-    // 追いかける前のページを、今の写真として書き戻さない（外した写真のときだけ、隣に移す）。
-    if (index < 0 || index == pager.settledPage) onCurrentChange(shown.id)
+  // 送った先を今の写真にする。並びが変わったときは書き戻さない（上で同じ写真を追いかける）。
+  LaunchedEffect(pager.settledPage) {
+    photos.getOrNull(pager.settledPage)?.let { onCurrentChange(it.id) }
+  }
+  // 今の写真を外したら、同じ位置に来た隣の写真に移す。
+  LaunchedEffect(photos) {
+    if (index < 0) photos.getOrNull(pager.currentPage.coerceIn(photos.indices))?.let { onCurrentChange(it.id) }
   }
   val current = photos[pager.currentPage.coerceIn(photos.indices)]
   val stopName = stops.firstOrNull { it.id == stopIdOf(current) }?.place?.displayName
