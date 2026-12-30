@@ -29,17 +29,11 @@ class FakePhotoStore : PhotoStore {
 
   override suspend fun contentHash(uri: String): String = uri.substringBefore('#')
 
-  override suspend fun promote(id: Uuid): Boolean = false
+  override suspend fun promote(photo: Photo) = Unit
 
   val discardedDrafts = mutableListOf<Uuid>()
 
-  var uploadRequests = 0
-
   override fun observePendingOriginalCount(): Flow<Int> = photos.map { all -> all.count { it.original == OriginalState.PENDING } }
-
-  override fun requestUpload() {
-    uploadRequests++
-  }
 
   override fun discardDrafts(ids: Collection<Uuid>) {
     discardedDrafts += ids

@@ -12,6 +12,7 @@ data class PhotoItem(
   val takenAt: Instant,
   val path: String?,
   val original: OriginalState = OriginalState.NONE,
+  val contentHash: String = "",
 )
 
 /**

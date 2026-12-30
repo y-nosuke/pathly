@@ -23,32 +23,33 @@ import kotlin.uuid.Uuid
 /**
  * 経路詳細の写真: 保存済みの写真と、画面に出す形（→ docs/specs/photos.md）。足す・外す・指定は経路の下書きに溜める。
  *
- * @param shown 下書きを当てた写真。
+ * @param shown 下書きを当てた写真。保存済みの写真を読むまでは null。
  * @param dispatcher 画像のパスを引くスレッド（メインの外）。
  */
 internal class TrackDetailPhotoList(
-  shown: Flow<List<Photo>>,
+  shown: Flow<List<Photo>?>,
   private val store: PhotoStore,
   private val scope: CoroutineScope,
   dispatcher: CoroutineDispatcher,
 ) {
-  private val _saved = MutableStateFlow<List<Photo>>(emptyList())
+  private val _saved = MutableStateFlow<List<Photo>?>(null)
 
-  /** 保存済みの写真（下書きを当てる相手）。 */
-  val saved: StateFlow<List<Photo>> = _saved.asStateFlow()
+  /** 保存済みの写真（下書きを当てる相手）。読むまでは null。 */
+  val saved: StateFlow<List<Photo>?> = _saved.asStateFlow()
 
-  /** 画面に出す写真。 */
-  val items: StateFlow<List<PhotoItem>> = combine(shown, _saved) { list, saved -> list to saved }
+  /** 画面に出す写真。読むまでは null（「写真が 1 枚もない」と区別する）。 */
+  val items: StateFlow<List<PhotoItem>?> = combine(shown, _saved) { list, saved -> list to saved }
     // 保存した直後は出す写真が同じでも、画像が一時置き場から移るので、保存済みが変わったらパスを引き直す。
     .distinctUntilChanged()
-    .map { (list, _) -> list.map { PhotoItem(it.id, it.stopId, it.takenAt, store.imagePath(it.id), it.original) } }
+    .map { (list, _) -> list?.map { PhotoItem(it.id, it.stopId, it.takenAt, store.imagePath(it.id), it.original, it.contentHash) } }
     .flowOn(dispatcher)
-    .stateIn(scope, SharingStarted.WhileSubscribed(5_000), emptyList())
+    .stateIn(scope, SharingStarted.WhileSubscribed(5_000), null)
 
   private var job: Job? = null
 
   fun observe(trackId: Uuid) {
     job?.cancel()
+    _saved.value = null
     job = scope.launch { store.observeOfTrack(trackId).collect { _saved.value = it } }
   }
 

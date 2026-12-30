@@ -35,7 +35,8 @@ class PhotoFiles @Inject constructor(
 
   fun file(id: Uuid): File = File(dir, "$id.jpg")
 
-  fun originalFile(id: Uuid): File = File(originalDir, id.toString())
+  /** 送るのを待つ原本の写し。同じ原本は 1 つなので、名前は中身のハッシュ。 */
+  fun originalFile(contentHash: String): File = File(originalDir, contentHash)
 
   private fun draftOriginalFile(id: Uuid): File = File(draftDir, "$id.original")
 
@@ -110,24 +111,27 @@ class PhotoFiles @Inject constructor(
 
   /**
    * 一時置き場の画像を本来の置き場へ写す。保存が失敗してもやり直せるように、一時置き場のものは残す。
-   * 原本の写しもあれば写し、写せたら true（写せなくても写真の保存は止めない）。
+   * 原本の写しもあれば写す（写せなくても写真の保存は止めない）。
    */
-  fun promote(id: Uuid): Boolean {
+  fun promote(id: Uuid, contentHash: String) {
     draftFile(id).copyTo(file(id), overwrite = true)
     val original = draftOriginalFile(id)
-    if (!original.isFile) return false
-    return try {
-      original.copyTo(originalFile(id), overwrite = true)
-      true
+    if (!original.isFile) return
+    try {
+      original.copyTo(originalFile(contentHash), overwrite = true)
     } catch (e: IOException) {
-      originalFile(id).delete()
-      false
+      originalFile(contentHash).delete()
     }
   }
 
+  /** 控え（`originals`）に無い原本の写しを消す（保存に失敗したときに残ったもの）。 */
+  fun deleteOriginalsExcept(contentHashes: Set<String>) {
+    originalDir.listFiles()?.filterNot { it.name in contentHashes }?.forEach { it.delete() }
+  }
+
+  /** 縮小版を消す。原本の写しは、原本の同期が扱う。 */
   fun delete(id: Uuid) {
     file(id).delete()
-    originalFile(id).delete()
   }
 
   fun deleteDraft(id: Uuid) {

@@ -104,7 +104,7 @@ class UnitOfWorkRoomTest {
     SessionWriteLock(),
     RoomTransactionRunner(database),
     linkedSetOf(*policies),
-    RoomOutbox(database.outboxDao(), Clock.systemUTC()) { scheduled++ },
+    RoomOutbox(database.outboxDao(), Clock.systemUTC(), { scheduled++ }, NoOriginalUploads),
   )
 
   private suspend fun outboxRows() = database.outboxDao().oldest(afterId = 0, limit = 100).map { it.type to it.placeId }

@@ -19,17 +19,14 @@ interface PhotoStore {
    */
   suspend fun stage(trackId: Uuid, sources: List<PhotoSource>, current: List<Photo>): StagedPhotos
 
-  /** [stage] した写真の画像を本来の置き場へ写す。原本の写しも置けたら true。 */
-  suspend fun promote(id: Uuid): Boolean
+  /** [stage] した [photo] の画像と原本の写しを、本来の置き場へ写す。 */
+  suspend fun promote(photo: Photo)
 
   /** [uri] の写真の中身のハッシュ（[Photo.contentHash] と同じ）。読めなければ null。 */
   suspend fun contentHash(uri: String): String?
 
   /** 送るのを待っている原本の枚数。 */
   fun observePendingOriginalCount(): Flow<Int>
-
-  /** 待っている原本の送信を予約する。写真を足す書き込みが確定してから呼ぶ。 */
-  fun requestUpload()
 
   /** 一時置き場の画像を消す（保存した・捨てた下書きの後始末）。 */
   fun discardDrafts(ids: Collection<Uuid>)

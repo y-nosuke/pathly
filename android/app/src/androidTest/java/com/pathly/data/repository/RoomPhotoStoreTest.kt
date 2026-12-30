@@ -58,6 +58,7 @@ class RoomPhotoStoreTest {
   @After
   fun tearDown() = runBlocking {
     store.deleteImages(photos().map { it.id })
+    PhotoFiles(context).deleteOriginalsExcept(emptySet())
     database.close()
     original.delete()
     Unit
@@ -114,12 +115,50 @@ class RoomPhotoStoreTest {
 
     val photo = photos().single()
     assertEquals(OriginalState.PENDING, photo.original)
-    val copy = PhotoFiles(context).originalFile(photo.id)
+    val copy = PhotoFiles(context).originalFile(photo.contentHash)
     assertArrayEquals(original.readBytes(), copy.readBytes())
+    assertEquals(listOf(photo.contentHash), database.outboxDao().originalEvents().map { it.contentHash })
+  }
 
-    store.deleteImages(listOf(photo.id))
+  @Test
+  fun removingPhoto_leavesOriginalForSync() = runBlocking {
+    add(source())
+    val photo = photos().single()
+    database.outboxDao().removeOriginal(photo.contentHash)
 
-    assertFalse(copy.exists())
+    kit.trackEdit.saveEdits(trackId, listOf(TrackEdit.RemovePhoto(photo.id)))
+
+    assertEquals(false, database.originalDao().isUsed(photo.contentHash))
+    assertNotNull("控えは、ごみ箱に移すまで残る", database.originalDao().find(photo.contentHash))
+    assertEquals(listOf(photo.contentHash), database.outboxDao().originalEvents().map { it.contentHash })
+  }
+
+  @Test
+  fun deletingTrack_queuesOriginalForSync() = runBlocking {
+    add(source())
+    val hash = photos().single().contentHash
+    database.outboxDao().removeOriginal(hash)
+
+    kit.trackEdit.delete(trackId)
+
+    assertEquals(listOf(hash), database.outboxDao().originalEvents().map { it.contentHash })
+  }
+
+  @Test
+  fun startup_queuesUnsentAndUnusedOriginals() = runBlocking {
+    add(source())
+    val hash = photos().single().contentHash
+    database.outboxDao().removeOriginal(hash)
+    database.originalDao().setSent(hash, "k.jpg")
+
+    kit.outbox.reconcile()
+    assertEquals("送り済みで使っているものは積まない", 0, database.outboxDao().originalEvents().size)
+
+    kit.trackEdit.saveEdits(trackId, listOf(TrackEdit.RemovePhoto(photos().single().id)))
+    database.outboxDao().removeOriginal(hash)
+    kit.outbox.reconcile()
+
+    assertEquals(listOf(hash), database.outboxDao().originalEvents().map { it.contentHash })
   }
 
   @Test

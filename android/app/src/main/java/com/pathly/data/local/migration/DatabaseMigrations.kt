@@ -962,6 +962,37 @@ object DatabaseMigrations {
     db.execSQL("ALTER TABLE `track_photos` ADD COLUMN `originalKey` TEXT")
   }
 
+  /**
+   * 原本の名前と状態を `originals` の表に移し、アウトボックスに原本の仕事を積めるようにする（→ docs/adr/0091）。
+   * 原本の仕事は積まない（起動時の突き合わせが積む）。
+   */
+  val MIGRATION_36_37 = loggedMigration(36, 37) { db ->
+    db.execSQL(
+      "CREATE TABLE IF NOT EXISTS `originals` (`contentHash` TEXT NOT NULL, `takenAt` INTEGER NOT NULL, `key` TEXT, " +
+        "`state` TEXT NOT NULL, PRIMARY KEY(`contentHash`))",
+    )
+    db.execSQL(
+      "INSERT INTO originals (contentHash, takenAt, `key`, state) " +
+        "SELECT contentHash, MIN(takenAt), MAX(originalKey), CASE WHEN MAX(originalState = 'SENT') = 1 THEN 'SENT' ELSE 'PENDING' END " +
+        "FROM track_photos WHERE originalState != 'NONE' GROUP BY contentHash",
+    )
+    db.execSQL("ALTER TABLE `track_photos` DROP COLUMN `originalState`")
+    db.execSQL("ALTER TABLE `track_photos` DROP COLUMN `originalKey`")
+
+    // NOT NULL を外すには、表を作り直す。
+    db.execSQL(
+      "CREATE TABLE `outbox_events_new` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `type` TEXT NOT NULL, `placeId` TEXT, " +
+        "`createdAt` INTEGER NOT NULL, `contentHash` TEXT, " +
+        "FOREIGN KEY(`placeId`) REFERENCES `places`(`id`) ON UPDATE NO ACTION ON DELETE CASCADE )",
+    )
+    db.execSQL("INSERT INTO outbox_events_new (id, type, placeId, createdAt) SELECT id, type, placeId, createdAt FROM outbox_events")
+    db.execSQL("DROP TABLE `outbox_events`")
+    db.execSQL("ALTER TABLE `outbox_events_new` RENAME TO `outbox_events`")
+    db.execSQL("CREATE UNIQUE INDEX IF NOT EXISTS `index_outbox_events_type_placeId` ON `outbox_events` (`type`, `placeId`)")
+    db.execSQL("CREATE UNIQUE INDEX IF NOT EXISTS `index_outbox_events_type_contentHash` ON `outbox_events` (`type`, `contentHash`)")
+    db.execSQL("CREATE INDEX IF NOT EXISTS `index_outbox_events_placeId` ON `outbox_events` (`placeId`)")
+  }
+
   val ALL_MIGRATIONS = arrayOf(
     MIGRATION_1_2,
     MIGRATION_2_3,
@@ -998,6 +1029,7 @@ object DatabaseMigrations {
     MIGRATION_33_34,
     MIGRATION_34_35,
     MIGRATION_35_36,
+    MIGRATION_36_37,
     // 将来のマイグレーションをここに追加
   )
 }

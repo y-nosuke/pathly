@@ -20,10 +20,10 @@ data class TrackFinalized(val trackId: TrackId) : DomainEvent
 /** 立ち寄りをまとめた。[absorbedIds] の立ち寄りは消え、[survivorId] に吸い込まれた。 */
 data class StopsMerged(val survivorId: StopId, val absorbedIds: Set<StopId>) : DomainEvent
 
-/** 経路に写真を足した。受けるポリシーはまだ無い。 */
-data class PhotosAdded(val trackId: TrackId, val contentHashes: Set<String>) : DomainEvent
+/** 経路に写真を足した。受けるのは原本の同期を積むポリシー。 */
+data class PhotosAdded(val trackId: TrackId, val photos: List<Photo>) : DomainEvent
 
-/** 経路から写真を外した（経路を消して一緒に消える写真を含む）。受けるポリシーはまだ無い。 */
+/** 経路から写真を外した（経路を消して一緒に消える写真を含む）。受けるのは原本の同期を積むポリシー。 */
 data class PhotosRemoved(val trackId: TrackId, val contentHashes: Set<String>) : DomainEvent
 
 /**

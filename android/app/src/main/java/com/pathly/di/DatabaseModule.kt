@@ -6,6 +6,7 @@ import com.pathly.data.local.dao.GooglePlaceCategoryDao
 import com.pathly.data.local.dao.GooglePlaceDao
 import com.pathly.data.local.dao.GpsPointDao
 import com.pathly.data.local.dao.GpsTrackDao
+import com.pathly.data.local.dao.OriginalDao
 import com.pathly.data.local.dao.OutboxDao
 import com.pathly.data.local.dao.PlaceAggregateDao
 import com.pathly.data.local.dao.PlaceDao
@@ -85,6 +86,9 @@ object DatabaseModule {
 
   @Provides
   fun provideTrackPhotoDao(database: PathlyDatabase): TrackPhotoDao = database.trackPhotoDao()
+
+  @Provides
+  fun provideOriginalDao(database: PathlyDatabase): OriginalDao = database.originalDao()
 
   @Provides
   fun provideRecordingDao(database: PathlyDatabase): RecordingDao = database.recordingDao()

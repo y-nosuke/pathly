@@ -3,6 +3,7 @@ package com.pathly.presentation.history.photos
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
@@ -15,6 +16,7 @@ import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -64,6 +66,8 @@ internal fun PhotoViewer(
   onRemove: (Uuid) -> Unit,
   onClose: () -> Unit,
   modifier: Modifier = Modifier,
+  originals: Map<String, OriginalImage> = emptyMap(),
+  onShowOriginal: (contentHash: String, requested: Boolean) -> Unit = { _, _ -> },
 ) {
   BackHandler(onBack = onClose)
   if (photos.isEmpty()) {
@@ -76,14 +80,21 @@ internal fun PhotoViewer(
   LaunchedEffect(index) {
     if (index >= 0 && index != pager.currentPage) pager.scrollToPage(index)
   }
-  LaunchedEffect(pager.settledPage, photos) {
-    val shown = photos.getOrNull(pager.settledPage) ?: return@LaunchedEffect
-    // 追いかける前のページを、今の写真として書き戻さない（外した写真のときだけ、隣に移す）。
-    if (index < 0 || index == pager.settledPage) onCurrentChange(shown.id)
+  // 送った先を今の写真にする。並びが変わったときは書き戻さない（上で同じ写真を追いかける）。
+  LaunchedEffect(pager.settledPage) {
+    photos.getOrNull(pager.settledPage)?.let { onCurrentChange(it.id) }
+  }
+  // 今の写真を外したら、同じ位置に来た隣の写真に移す。
+  LaunchedEffect(photos) {
+    if (index < 0) photos.getOrNull(pager.currentPage.coerceIn(photos.indices))?.let { onCurrentChange(it.id) }
   }
   val current = photos[pager.currentPage.coerceIn(photos.indices)]
   val stopName = stops.firstOrNull { it.id == stopIdOf(current) }?.place?.displayName
   var choosingStop by remember { mutableStateOf(false) }
+  // 送り終わって写しがキャッシュに移っても出せるように、状態が変わったら用意し直す。
+  LaunchedEffect(current.contentHash, current.original) {
+    if (current.original != OriginalState.NONE) onShowOriginal(current.contentHash, false)
+  }
 
   Surface(color = Color.Black, contentColor = Color.White, modifier = modifier.fillMaxSize().testTag("photoViewer")) {
     Column(modifier = Modifier.statusBarsPadding().navigationBarsPadding()) {
@@ -100,7 +111,23 @@ internal fun PhotoViewer(
         }
       }
       HorizontalPager(state = pager, key = { photos.getOrNull(it)?.id?.toString() ?: it }, modifier = Modifier.weight(1f).fillMaxWidth()) { page ->
-        PhotoImage(path = photos.getOrNull(page)?.path, contentScale = ContentScale.Fit, textColor = Color.White, modifier = Modifier.fillMaxSize())
+        val photo = photos.getOrNull(page)
+        val original = photo?.takeIf { it.original != OriginalState.NONE }?.let { originals[it.contentHash] }
+        Box(modifier = Modifier.fillMaxSize()) {
+          ZoomablePhoto(
+            path = photo?.path,
+            originalPath = (original as? OriginalImage.Ready)?.path,
+            shown = page == pager.currentPage,
+            modifier = Modifier.fillMaxSize(),
+          )
+          if (photo != null && original != null) {
+            OriginalStatus(
+              original = original,
+              onRequest = { onShowOriginal(photo.contentHash, true) },
+              modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = PathlySpacing.sm),
+            )
+          }
+        }
       }
       Row(horizontalArrangement = Arrangement.SpaceBetween, modifier = Modifier.fillMaxWidth().padding(horizontal = PathlySpacing.md)) {
         // 黒地なので、テーマの色ではなく白で描く（押せないときは薄く）。
@@ -126,6 +153,18 @@ internal fun PhotoViewer(
         }
       }
     }
+  }
+}
+
+/** 原本をまだ出していないときの、写真の下の知らせと操作。 */
+@Composable
+private fun OriginalStatus(original: OriginalImage, onRequest: () -> Unit, modifier: Modifier = Modifier) {
+  val colors = ButtonDefaults.textButtonColors(containerColor = Color.Black.copy(alpha = 0.6f), contentColor = Color.White)
+  when (original) {
+    is OriginalImage.Ready -> Unit
+    OriginalImage.Loading -> CircularProgressIndicator(color = Color.White, modifier = modifier.testTag("originalLoading"))
+    OriginalImage.NotFetched -> TextButton(onClick = onRequest, colors = colors, modifier = modifier) { Text("原寸を表示") }
+    OriginalImage.Failed -> TextButton(onClick = onRequest, colors = colors, modifier = modifier) { Text("原寸を取れませんでした（もう一度）") }
   }
 }
 

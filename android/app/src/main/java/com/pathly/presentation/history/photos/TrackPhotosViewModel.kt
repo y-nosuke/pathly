@@ -3,6 +3,7 @@ package com.pathly.presentation.history.photos
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.pathly.domain.gateway.GalleryPhoto
+import com.pathly.domain.gateway.OriginalImages
 import com.pathly.domain.gateway.PhotoAccess
 import com.pathly.domain.gateway.PhotoGallery
 import com.pathly.domain.track.Photo
@@ -29,9 +30,34 @@ class TrackPhotosViewModel @Inject constructor(
   private val gallery: PhotoGallery,
   private val addPhotos: AddPhotosUseCase,
   private val pickPhotos: PickPhotosUseCase,
+  private val originalImages: OriginalImages,
 ) : ViewModel() {
 
-  private val _candidates = MutableStateFlow(PhotoCandidates())
+  /** 拡大表示の原本の状態（中身のハッシュごと）。 */
+  private val _originals = MutableStateFlow<Map<String, OriginalImage>>(emptyMap())
+  val originals: StateFlow<Map<String, OriginalImage>> = _originals.asStateFlow()
+
+  /**
+   * 拡大表示に出した写真の原本を用意する。端末に無ければ、Wi-Fi のときか本人が押した（[requested]）ときに取ってくる。
+   */
+  fun showOriginal(contentHash: String, requested: Boolean) {
+    if (_originals.value[contentHash] == OriginalImage.Loading) return
+    viewModelScope.launch {
+      val local = originalImages.localPath(contentHash)
+      if (local != null) return@launch setOriginal(contentHash, OriginalImage.Ready(local))
+      if (!requested && !originalImages.isUnmetered()) return@launch setOriginal(contentHash, OriginalImage.NotFetched)
+      if (_originals.value[contentHash] == OriginalImage.Loading) return@launch
+      setOriginal(contentHash, OriginalImage.Loading)
+      val fetched = originalImages.fetch(contentHash)
+      setOriginal(contentHash, fetched?.let(OriginalImage::Ready) ?: OriginalImage.Failed)
+    }
+  }
+
+  private fun setOriginal(contentHash: String, image: OriginalImage) {
+    _originals.update { it + (contentHash to image) }
+  }
+
+  private val _candidates = MutableStateFlow(PhotoCandidates(loaded = false))
   val candidates: StateFlow<PhotoCandidates> = _candidates.asStateFlow()
 
   private val _picked = MutableStateFlow(PickedPhotos())
@@ -44,8 +70,15 @@ class TrackPhotosViewModel @Inject constructor(
   private val _message = MutableStateFlow<String?>(null)
   val message: StateFlow<String?> = _message.asStateFlow()
 
+  private var candidatesRange: Pair<Instant, Instant>? = null
+
   /** 権限と候補を読み直す（開いたとき・画面に戻ったとき・権限を聞いた後）。 */
   fun refreshCandidates(from: Instant, to: Instant) {
+    // 別の経路の候補は出さない。
+    if (from to to != candidatesRange) {
+      candidatesRange = from to to
+      _candidates.value = PhotoCandidates(loaded = false)
+    }
     viewModelScope.launch {
       val found = gallery.takenBetween(from, to)
       val duplicates = pickPhotos.duplicates(found, _picked.value.photos)
@@ -122,10 +155,23 @@ class TrackPhotosViewModel @Inject constructor(
   }
 }
 
+/** 拡大表示の原本 1 枚の状態。 */
+sealed interface OriginalImage {
+  /** 端末に無く、まだ取っていない（Wi-Fi でないので、押すまで待つ）。 */
+  data object NotFetched : OriginalImage
+
+  data object Loading : OriginalImage
+
+  data object Failed : OriginalImage
+
+  data class Ready(val path: String) : OriginalImage
+}
+
 /** 追加の一覧に出す候補と、写真を読める範囲。 */
 data class PhotoCandidates(
   val access: PhotoAccess = PhotoAccess.NONE,
   val photos: List<GalleryPhoto> = emptyList(),
+  val loaded: Boolean = true,
 )
 
 /**

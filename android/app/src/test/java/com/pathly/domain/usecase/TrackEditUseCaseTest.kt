@@ -105,7 +105,7 @@ class TrackEditUseCaseTest {
     assertEquals(listOf(kept.copy(stopId = uuid(7)), added), tracks[uuid(1)]?.photos)
     assertEquals(listOf(removed.id), photos.deletedImages)
     assertEquals(
-      listOf(PhotosAdded(TrackId(uuid(1)), setOf("added")), PhotosRemoved(TrackId(uuid(1)), setOf("removed"))),
+      listOf(PhotosAdded(TrackId(uuid(1)), listOf(added)), PhotosRemoved(TrackId(uuid(1)), setOf("removed"))),
       recorded.events,
     )
   }

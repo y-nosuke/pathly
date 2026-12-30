@@ -1217,6 +1217,13 @@ class TrackDetailScreenTest {
   }
 
   @Test
+  fun photoBanner_isHiddenUntilPhotosAndCandidatesAreLoaded() {
+    setPhotoContent(TrackPhotosUi(loaded = false))
+
+    composeTestRule.onNodeWithText("このお出掛けの写真を追加").assertDoesNotExist()
+  }
+
+  @Test
   fun photos_thumbnailsOverflowToMore_andBannerHidden() {
     setPhotoContent(TrackPhotosUi(photos = (1L..6L).map { photoItem(it) }))
 

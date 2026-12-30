@@ -1,9 +1,11 @@
 package com.pathly.data.repository
 
+import com.pathly.data.local.dao.OriginalDao
 import com.pathly.data.local.dao.TrackPhotoDao
+import com.pathly.data.local.entity.OriginalEntity
 import com.pathly.data.local.entity.TrackPhotoEntity
 import com.pathly.data.photos.PhotoFiles
-import com.pathly.domain.gateway.OriginalUploads
+import com.pathly.domain.photo.OriginalLedger
 import com.pathly.domain.photo.PhotoSource
 import com.pathly.domain.photo.PhotoStore
 import com.pathly.domain.photo.StagedPhotos
@@ -26,12 +28,15 @@ import kotlin.uuid.Uuid
 class RoomPhotoStore @Inject constructor(
   private val dao: TrackPhotoDao,
   private val files: PhotoFiles,
-  private val uploads: OriginalUploads,
-) : PhotoStore {
+  private val originals: OriginalDao,
+) : PhotoStore,
+  OriginalLedger {
 
   private val logger = Logger("RoomPhotoStore")
 
-  override fun observeOfTrack(trackId: Uuid): Flow<List<Photo>> = dao.observeByTrack(trackId).map { rows -> rows.map { it.toPhoto() } }
+  override fun observeOfTrack(trackId: Uuid): Flow<List<Photo>> = dao.observeByTrack(trackId).map { rows ->
+    rows.map { row -> row.photo.toPhoto().copy(original = row.originalState?.let(OriginalState::valueOf) ?: OriginalState.NONE) }
+  }
 
   // この起動で最初に下書きを作る前に、前の起動の残りを消す。
   private val staleDrafts by lazy { files.clearDrafts() }
@@ -79,11 +84,16 @@ class RoomPhotoStore @Inject constructor(
     }
   }
 
-  override fun observePendingOriginalCount(): Flow<Int> = dao.observePendingOriginalCount()
+  override fun observePendingOriginalCount(): Flow<Int> = originals.observePendingCount()
 
-  override fun requestUpload() = uploads.schedule()
+  override suspend fun promote(photo: Photo) = withContext(Dispatchers.IO) { files.promote(photo.id, photo.contentHash) }
 
-  override suspend fun promote(id: Uuid): Boolean = withContext(Dispatchers.IO) { files.promote(id) }
+  override suspend fun register(photos: List<Photo>) {
+    for (photo in photos) {
+      if (!files.originalFile(photo.contentHash).isFile) continue
+      originals.insert(OriginalEntity(photo.contentHash, Date.from(photo.takenAt), key = null, state = OriginalEntity.STATE_PENDING))
+    }
+  }
 
   override suspend fun contentHash(uri: String): String? = withContext(Dispatchers.IO) {
     try {
@@ -107,6 +117,6 @@ class RoomPhotoStore @Inject constructor(
   override fun imagePath(id: Uuid): String? = listOf(files.file(id), files.draftFile(id)).firstOrNull { it.isFile }?.path
 }
 
-internal fun TrackPhotoEntity.toPhoto() = Photo(id, trackId, stopId, takenAt.toInstant(), contentHash, OriginalState.valueOf(originalState))
+internal fun TrackPhotoEntity.toPhoto() = Photo(id, trackId, stopId, takenAt.toInstant(), contentHash)
 
-internal fun Photo.toEntity() = TrackPhotoEntity(id, trackId, stopId, Date.from(takenAt), contentHash, original.name)
+internal fun Photo.toEntity() = TrackPhotoEntity(id, trackId, stopId, Date.from(takenAt), contentHash)

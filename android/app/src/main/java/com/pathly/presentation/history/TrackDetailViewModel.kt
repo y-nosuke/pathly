@@ -210,12 +210,12 @@ class TrackDetailViewModel @Inject constructor(
   val draft: StateFlow<TrackEditDraft> = _draft.asStateFlow()
 
   private val photoList: TrackDetailPhotoList =
-    TrackDetailPhotoList(flow { emitAll(preview.map { it?.photos.orEmpty() }) }, photoStore, viewModelScope, photoDispatcher)
+    TrackDetailPhotoList(flow { emitAll(preview.map { it?.photos }) }, photoStore, viewModelScope, photoDispatcher)
 
-  /** 画面に出す写真。 */
-  val photos: StateFlow<List<PhotoItem>> get() = photoList.items
+  /** 画面に出す写真。読むまでは null。 */
+  val photos: StateFlow<List<PhotoItem>?> get() = photoList.items
 
-  /** 保存済みの経路と立ち寄りに下書きを当てた姿（画面に出すもの）。経路を読み込むまでは null。 */
+  /** 保存済みの経路と立ち寄りに下書きを当てた姿（画面に出すもの）。経路と写真を読み込むまでは null。 */
   val preview: StateFlow<TrackEditPreview?> = combine(
     _displayTrack,
     savedStops,
@@ -223,7 +223,7 @@ class TrackDetailViewModel @Inject constructor(
     registeredPlaces,
     photoList.saved,
   ) { track, stops, edits, places, photos ->
-    track?.let { previewTrackEdits(it, stops, edits, places, photos) }
+    if (track == null || photos == null) null else previewTrackEdits(track, stops, edits, places, photos)
   }.stateIn(viewModelScope, SharingStarted.Eagerly, null)
 
   /** 下書きを当てた写真。写真を足すときに、追加済みかを見る。 */
@@ -345,8 +345,8 @@ class TrackDetailViewModel @Inject constructor(
       if (current.isSaving) return@launch photoStore.discardDrafts(edit.stagedPhotoIds)
       val next = current.with(edit)
       val places = registeredPlaces.value
-      val before = previewTrackEdits(track, savedStops.value, current.edits, places, photoList.saved.value)
-      val after = previewTrackEdits(track, savedStops.value, next.edits, places, photoList.saved.value)
+      val before = previewTrackEdits(track, savedStops.value, current.edits, places, photoList.saved.value.orEmpty())
+      val after = previewTrackEdits(track, savedStops.value, next.edits, places, photoList.saved.value.orEmpty())
       if (after.copy(hasChanges = false) == before.copy(hasChanges = false)) {
         onUnchanged()
       } else if (_draft.value == current) {

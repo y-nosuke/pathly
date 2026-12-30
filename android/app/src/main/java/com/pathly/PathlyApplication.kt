@@ -10,6 +10,7 @@ import com.google.android.libraries.places.api.Places
 import com.pathly.data.backup.DataBackupManager
 import com.pathly.data.crash.CrashHandler
 import com.pathly.data.crash.CrashReportStore
+import com.pathly.data.originals.OriginalCleanup
 import com.pathly.data.outbox.RoomOutbox
 import com.pathly.data.settings.MaintenanceStore
 import com.pathly.data.work.OutboxWorker
@@ -53,6 +54,9 @@ class PathlyApplication :
   @Inject
   lateinit var originalUploads: OriginalUploads
 
+  @Inject
+  lateinit var originalCleanup: OriginalCleanup
+
   /** WorkManager から Hilt でワーカーを組み立てるための設定。 */
   override val workManagerConfiguration: Configuration
     get() = Configuration.Builder()
@@ -85,7 +89,10 @@ class PathlyApplication :
     // 取り消しで戻した場所・読み込んだファイルの場所のように、イベントを通らずに残ったものを拾う。
     // ネットワーク接続を制約にしているので、いま繋がっていなくても復帰した時点で走る。
     OutboxWorker.cancelLegacyWork(this)
-    appScope.launch { outbox.reconcile() }
+    appScope.launch {
+      originalCleanup.deleteOrphanCopies()
+      outbox.reconcile()
+    }
 
     // 送り残した写真の原本があれば、送られるようにする（読み込んだファイルの写真など）。
     originalUploads.ensureScheduled()

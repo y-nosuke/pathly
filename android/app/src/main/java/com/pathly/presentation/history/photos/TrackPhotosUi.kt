@@ -6,6 +6,8 @@ import kotlin.uuid.Uuid
 /** 経路詳細の画面に渡す、写真の表示と操作（→ docs/specs/photos.md）。 */
 data class TrackPhotosUi(
   val photos: List<PhotoItem> = emptyList(),
+  /** [photos] と [candidates] を読み終えたか。読むまでは、帯を出さない。 */
+  val loaded: Boolean = true,
   val candidates: PhotoCandidates = PhotoCandidates(),
   val picked: PickedPhotos = PickedPhotos(),
   val adding: Boolean = false,
@@ -18,6 +20,8 @@ data class TrackPhotosUi(
   val onAdd: (selected: List<GalleryPhoto>, stopId: Uuid?) -> Unit = { _, _ -> },
   val onSetStop: (photoId: Uuid, stopId: Uuid?) -> Unit = { _, _ -> },
   val onRemove: (Uuid) -> Unit = {},
+  val originals: Map<String, OriginalImage> = emptyMap(),
+  val onShowOriginal: (contentHash: String, requested: Boolean) -> Unit = { _, _ -> },
 )
 
 /** 追加の一覧を開いている状態。[stopId] は立ち寄りの行から開いたときの指定。 */
