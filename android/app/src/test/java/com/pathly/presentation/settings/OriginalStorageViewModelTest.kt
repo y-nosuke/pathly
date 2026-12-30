@@ -1,10 +1,16 @@
 package com.pathly.presentation.settings
 
 import com.pathly.domain.gateway.OriginalStorage
+import com.pathly.domain.gateway.OriginalUploads
 import com.pathly.domain.gateway.StorageCheckResult
+import com.pathly.domain.photo.FakePhotoStore
+import com.pathly.domain.settings.AppSettings
 import com.pathly.domain.settings.OriginalStorageConfig
 import com.pathly.domain.settings.OriginalStorageSettings
 import com.pathly.domain.usecase.SaveOriginalStorageUseCase
+import io.mockk.every
+import io.mockk.mockk
+import io.mockk.verify
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -46,10 +52,16 @@ class OriginalStorageViewModelTest {
       pending?.let { withContext(NonCancellable) { it.await() } }
       return result
     }
+
+    override suspend fun upload(config: OriginalStorageConfig, contentHash: String, bytes: ByteArray) = result
   }
+  private val appSettings = mockk<AppSettings>(relaxed = true).also {
+    every { it.sendOriginalsOnMobile } returns MutableStateFlow(false)
+  }
+  private val uploads = mockk<OriginalUploads>(relaxed = true)
   private val saved = OriginalStorageConfig("https://a.example.com", "photos", "key-id", "secret")
 
-  private fun viewModel(settings: OriginalStorageSettings) = OriginalStorageViewModel(settings, storage, SaveOriginalStorageUseCase(storage, settings))
+  private fun viewModel(settings: OriginalStorageSettings) = OriginalStorageViewModel(settings, storage, SaveOriginalStorageUseCase(storage, settings, uploads), appSettings, FakePhotoStore(), uploads)
 
   @Before
   fun setUp() = Dispatchers.setMain(UnconfinedTestDispatcher())
@@ -126,6 +138,27 @@ class OriginalStorageViewModelTest {
     first.complete(Unit)
 
     assertTrue(viewModel.state.value.busy)
+  }
+
+  @Test
+  fun `保存できたら、待っている原本の送信を予約し直す`() {
+    val viewModel = viewModel(FakeSettings())
+
+    viewModel.fill()
+    viewModel.save()
+
+    verify { uploads.reschedule() }
+  }
+
+  @Test
+  fun `モバイル通信でも送るを切り替えたら、予約し直す`() {
+    val viewModel = viewModel(FakeSettings(saved))
+
+    viewModel.setSendOnMobile(true)
+
+    assertTrue(viewModel.state.value.sendOnMobile)
+    verify { appSettings.setSendOriginalsOnMobile(true) }
+    verify { uploads.reschedule() }
   }
 
   @Test

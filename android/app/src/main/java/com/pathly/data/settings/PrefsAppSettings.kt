@@ -70,6 +70,15 @@ class PrefsAppSettings @Inject constructor(
     _useDynamicColor.value = use
   }
 
+  private val _sendOriginalsOnMobile = MutableStateFlow(prefs.getBoolean(KEY_SEND_ORIGINALS_ON_MOBILE, false))
+
+  override val sendOriginalsOnMobile: StateFlow<Boolean> = _sendOriginalsOnMobile.asStateFlow()
+
+  override fun setSendOriginalsOnMobile(send: Boolean) {
+    prefs.edit { putBoolean(KEY_SEND_ORIGINALS_ON_MOBILE, send) }
+    _sendOriginalsOnMobile.value = send
+  }
+
   // 「登録済みの場所」を地図に出すトグル。画面（記録／履歴詳細／場所詳細／地図で選ぶ／履歴の地図）ごとに独立して保持する。
   private val showRegisteredPlacesFlows: Map<MapSurface, MutableStateFlow<Boolean>> =
     MapSurface.entries.associateWith { surface ->
@@ -180,6 +189,7 @@ class PrefsAppSettings @Inject constructor(
   companion object {
     /** 書き出し（data/backup）にも含めるため公開する。 */
     const val PREFS_NAME = "pathly_settings"
+    private const val KEY_SEND_ORIGINALS_ON_MOBILE = "send_originals_on_mobile"
     private const val KEY_GPS_INTERVAL = "gps_interval_seconds"
     private const val KEY_LOCATION_ACCURACY = "location_accuracy"
     private const val KEY_PLACE_GROUPING = "places_list_grouping"

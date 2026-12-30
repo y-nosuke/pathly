@@ -3,7 +3,10 @@ package com.pathly.presentation.settings
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.pathly.domain.gateway.OriginalStorage
+import com.pathly.domain.gateway.OriginalUploads
 import com.pathly.domain.gateway.StorageCheckResult
+import com.pathly.domain.photo.PhotoStore
+import com.pathly.domain.settings.AppSettings
 import com.pathly.domain.settings.OriginalStorageConfig
 import com.pathly.domain.settings.OriginalStorageSettings
 import com.pathly.domain.usecase.SaveOriginalStorageUseCase
@@ -23,12 +26,30 @@ class OriginalStorageViewModel @Inject constructor(
   private val settings: OriginalStorageSettings,
   private val storage: OriginalStorage,
   private val saveStorage: SaveOriginalStorageUseCase,
+  private val appSettings: AppSettings,
+  private val photos: PhotoStore,
+  private val uploads: OriginalUploads,
 ) : ViewModel() {
 
-  private val _state = MutableStateFlow(OriginalStorageUiState(savedBucket = settings.config.value?.bucket))
+  private val _state = MutableStateFlow(
+    OriginalStorageUiState(savedBucket = settings.config.value?.bucket, sendOnMobile = appSettings.sendOriginalsOnMobile.value),
+  )
   val state: StateFlow<OriginalStorageUiState> = _state.asStateFlow()
 
   private var job: Job? = null
+
+  init {
+    viewModelScope.launch {
+      photos.observePendingOriginalCount().collect { count -> _state.update { it.copy(pendingCount = count) } }
+    }
+  }
+
+  fun setSendOnMobile(send: Boolean) {
+    appSettings.setSendOriginalsOnMobile(send)
+    _state.update { it.copy(sendOnMobile = send) }
+    // 予約の通信の条件を入れ替える。
+    uploads.reschedule()
+  }
 
   /** 入力の画面を開く。保存済みのシークレットは出さない。 */
   fun edit() {
@@ -129,6 +150,9 @@ data class OriginalStorageUiState(
   val busy: Boolean = false,
   val message: StorageMessage? = null,
   val confirmingDelete: Boolean = false,
+  /** 原本の送信を待っている写真の枚数。 */
+  val pendingCount: Int = 0,
+  val sendOnMobile: Boolean = false,
 )
 
 data class StorageForm(

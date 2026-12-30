@@ -1,15 +1,17 @@
 package com.pathly.presentation.history.photos
 
+import com.pathly.domain.photo.OriginalState
 import com.pathly.domain.query.StopView
 import java.time.Instant
 import kotlin.uuid.Uuid
 
-/** 画面に出す写真 1 枚。[path] は縮小版のファイル（画像が無ければ null）。 */
+/** 画面に出す写真 1 枚。[path] は縮小版のファイル（画像が無ければ null）。[original] は原本を送ったか。 */
 data class PhotoItem(
   val id: Uuid,
   val stopId: Uuid?,
   val takenAt: Instant,
   val path: String?,
+  val original: OriginalState = OriginalState.NONE,
 )
 
 /**

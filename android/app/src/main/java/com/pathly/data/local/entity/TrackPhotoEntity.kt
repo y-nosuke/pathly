@@ -1,5 +1,6 @@
 package com.pathly.data.local.entity
 
+import androidx.room.ColumnInfo
 import androidx.room.Entity
 import androidx.room.ForeignKey
 import androidx.room.Index
@@ -12,6 +13,7 @@ import kotlin.uuid.Uuid
  * [contentHash] は原本の中身のハッシュで、同じ写真を二度足さないために経路の中で一意にする。
  * [stopId] は本人が指定した立ち寄り。外部キーは張らない（立ち寄りを消しても値を残し、取り消しで戻ったら指定も戻るように。
  * 無い立ち寄りを指す間は、指定なしとして扱う）。
+ * [originalState] は原本を R2 に送ったか（domain の OriginalState の名前）。
  */
 @Entity(
   tableName = "track_photos",
@@ -32,4 +34,6 @@ data class TrackPhotoEntity(
   val stopId: Uuid?,
   val takenAt: Date,
   val contentHash: String,
+  @ColumnInfo(defaultValue = "NONE")
+  val originalState: String = "NONE",
 )

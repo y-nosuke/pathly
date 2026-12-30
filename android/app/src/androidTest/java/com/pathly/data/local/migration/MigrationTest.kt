@@ -1314,6 +1314,24 @@ class MigrationTest {
     helper.runMigrationsAndValidate(TEST_DB, 35, true, DatabaseMigrations.MIGRATION_34_35)
   }
 
+  @Test
+  fun migrate35To36_keepsPhotosWithoutOriginal() {
+    helper.createDatabase(TEST_DB, 35).use { db ->
+      db.execSQL(
+        "INSERT INTO gps_tracks (id, startTime, isActive, isFavorite, createdAt, updatedAt) VALUES ('t', 0, 0, 0, 0, 0)",
+      )
+      db.execSQL("INSERT INTO track_photos (id, trackId, stopId, takenAt, contentHash) VALUES ('p', 't', NULL, 1, 'h')")
+    }
+
+    helper.runMigrationsAndValidate(TEST_DB, 36, true, DatabaseMigrations.MIGRATION_35_36).use { db ->
+      db.query("SELECT contentHash, originalState FROM track_photos").use { cursor ->
+        assertTrue(cursor.moveToFirst())
+        assertEquals("h", cursor.getString(0))
+        assertEquals("NONE", cursor.getString(1))
+      }
+    }
+  }
+
   companion object {
     private const val TEST_DB = "migration-test"
   }

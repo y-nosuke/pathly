@@ -3,6 +3,8 @@ package com.pathly.data.repository
 import com.pathly.data.local.dao.TrackPhotoDao
 import com.pathly.data.local.entity.TrackPhotoEntity
 import com.pathly.data.photos.PhotoFiles
+import com.pathly.domain.gateway.OriginalUploads
+import com.pathly.domain.photo.OriginalState
 import com.pathly.domain.photo.Photo
 import com.pathly.domain.photo.PhotoSource
 import com.pathly.domain.photo.PhotoStore
@@ -24,6 +26,7 @@ import kotlin.uuid.Uuid
 class RoomPhotoStore @Inject constructor(
   private val dao: TrackPhotoDao,
   private val files: PhotoFiles,
+  private val uploads: OriginalUploads,
 ) : PhotoStore {
 
   private val logger = Logger("RoomPhotoStore")
@@ -57,6 +60,7 @@ class RoomPhotoStore @Inject constructor(
         }
         val photo = Photo(newUuid(), trackId, source.stopId, source.takenAt, hash)
         files.writeDraft(photo.id, source.uri)
+        copyOriginal(photo.id, source.uri)
         added += photo
         known[hash] = photo
       } catch (e: CancellationException) {
@@ -70,11 +74,26 @@ class RoomPhotoStore @Inject constructor(
     StagedPhotos(added, alreadyAdded, failed)
   }
 
+  /** 原本を写せなくても（空き容量など）、写真は足す。その写真の原本は送られない。 */
+  private fun copyOriginal(id: Uuid, uri: String) {
+    try {
+      files.writeDraftOriginal(id, uri)
+    } catch (e: CancellationException) {
+      throw e
+    } catch (e: Exception) {
+      logger.w("Failed to copy an original: ${e.javaClass.simpleName}")
+    }
+  }
+
+  override fun observePendingOriginalCount(): Flow<Int> = dao.observePendingOriginalCount()
+
+  override fun requestUpload() = uploads.schedule()
+
   override suspend fun insert(photos: List<Photo>) {
     for (photo in photos) {
       // 画像を先に置く（行だけがあって画像の無い状態を作らない）。
-      files.promote(photo.id)
-      val row = TrackPhotoEntity(photo.id, photo.trackId, photo.stopId, Date.from(photo.takenAt), photo.contentHash)
+      val state = if (files.promote(photo.id)) OriginalState.PENDING else OriginalState.NONE
+      val row = TrackPhotoEntity(photo.id, photo.trackId, photo.stopId, Date.from(photo.takenAt), photo.contentHash, state.name)
       if (!dao.insertIfTrackExists(row)) files.delete(photo.id)
     }
   }
@@ -104,5 +123,5 @@ class RoomPhotoStore @Inject constructor(
 
   override fun imagePath(id: Uuid): String? = listOf(files.file(id), files.draftFile(id)).firstOrNull { it.isFile }?.path
 
-  private fun TrackPhotoEntity.toPhoto() = Photo(id, trackId, stopId, takenAt.toInstant(), contentHash)
+  private fun TrackPhotoEntity.toPhoto() = Photo(id, trackId, stopId, takenAt.toInstant(), contentHash, OriginalState.valueOf(originalState))
 }

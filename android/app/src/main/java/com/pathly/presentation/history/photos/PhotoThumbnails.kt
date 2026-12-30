@@ -6,7 +6,10 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -16,11 +19,14 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import coil3.compose.AsyncImage
+import com.pathly.R
+import com.pathly.domain.photo.OriginalState
 import com.pathly.ui.theme.PathlySpacing
 import com.pathly.util.DateFormatters
 import java.io.File
@@ -45,6 +51,19 @@ internal fun PhotoStrip(photos: List<PhotoItem>, onOpen: (PhotoItem) -> Unit, mo
           .semantics { contentDescription = "${DateFormatters.shortTime(Date.from(photo.takenAt))} の写真" },
       ) {
         PhotoImage(path = photo.path, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
+        if (photo.original == OriginalState.PENDING) {
+          Icon(
+            painterResource(R.drawable.ic_cloud_upload),
+            contentDescription = "原本は送信待ち",
+            tint = Color.White,
+            modifier = Modifier
+              .align(Alignment.BottomEnd)
+              .padding(PathlySpacing.xs)
+              .background(Color.Black.copy(alpha = 0.6f), CircleShape)
+              .padding(2.dp)
+              .size(14.dp),
+          )
+        }
       }
     }
     if (overflowing) {

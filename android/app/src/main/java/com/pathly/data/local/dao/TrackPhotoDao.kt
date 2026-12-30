@@ -37,6 +37,15 @@ interface TrackPhotoDao {
   @Transaction
   suspend fun insertIfTrackExists(photo: TrackPhotoEntity): Boolean = trackExists(photo.trackId) && insertIgnoringDuplicate(photo) != -1L
 
+  @Query("SELECT * FROM track_photos WHERE originalState = 'PENDING' ORDER BY takenAt, id")
+  suspend fun pendingOriginals(): List<TrackPhotoEntity>
+
+  @Query("SELECT COUNT(*) FROM track_photos WHERE originalState = 'PENDING'")
+  fun observePendingOriginalCount(): Flow<Int>
+
+  @Query("UPDATE track_photos SET originalState = :state WHERE id = :id")
+  suspend fun setOriginalState(id: Uuid, state: String)
+
   @Query("DELETE FROM track_photos WHERE id IN (:ids)")
   suspend fun delete(ids: List<Uuid>)
 }

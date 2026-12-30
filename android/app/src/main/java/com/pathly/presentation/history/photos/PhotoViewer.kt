@@ -38,6 +38,7 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import com.pathly.R
+import com.pathly.domain.photo.OriginalState
 import com.pathly.domain.query.StopView
 import com.pathly.presentation.common.LIST_SEPARATOR
 import com.pathly.ui.theme.PathlySpacing
@@ -97,6 +98,9 @@ internal fun PhotoViewer(
       HorizontalPager(state = pager, key = { photos.getOrNull(it)?.id?.toString() ?: it }, modifier = Modifier.weight(1f).fillMaxWidth()) { page ->
         PhotoImage(path = photos.getOrNull(page)?.path, contentScale = ContentScale.Fit, textColor = Color.White, modifier = Modifier.fillMaxSize())
       }
+      originalLabel(current.original)?.let {
+        Text(it, style = MaterialTheme.typography.bodySmall, modifier = Modifier.align(Alignment.CenterHorizontally))
+      }
       Row(horizontalArrangement = Arrangement.SpaceBetween, modifier = Modifier.fillMaxWidth().padding(horizontal = PathlySpacing.md)) {
         // 黒地なので、テーマの色ではなく白で描く（押せないときは薄く）。
         val colors = ButtonDefaults.textButtonColors(contentColor = Color.White, disabledContentColor = Color.White.copy(alpha = 0.38f))
@@ -122,6 +126,13 @@ internal fun PhotoViewer(
       }
     }
   }
+}
+
+/** 原本を送ったかの 1 行。原本の写しを持たない写真には出さない。 */
+private fun originalLabel(state: OriginalState): String? = when (state) {
+  OriginalState.NONE -> null
+  OriginalState.PENDING -> "原本: 送信待ち"
+  OriginalState.SENT -> "原本: 送信済み"
 }
 
 @Composable

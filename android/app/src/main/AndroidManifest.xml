@@ -20,6 +20,8 @@
     <!-- 経路に追加する写真の候補を出す（無くても、写真選択ツールからは追加できる → docs/specs/photos.md） -->
     <uses-permission android:name="android.permission.READ_MEDIA_IMAGES" />
     <uses-permission android:name="android.permission.READ_MEDIA_VISUAL_USER_SELECTED" />
+    <!-- 写真の原本を、位置情報を含めたまま R2 に送る。 -->
+    <uses-permission android:name="android.permission.ACCESS_MEDIA_LOCATION" />
 
     <!-- 電池の最適化の無効化をアプリから要求するため -->
     <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS" />

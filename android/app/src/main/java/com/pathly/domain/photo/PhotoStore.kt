@@ -26,6 +26,12 @@ interface PhotoStore {
   /** [uri] の写真の中身のハッシュ（[Photo.contentHash] と同じ）。読めなければ null。 */
   suspend fun contentHash(uri: String): String?
 
+  /** 送るのを待っている原本の枚数。 */
+  fun observePendingOriginalCount(): Flow<Int>
+
+  /** 待っている原本の送信を予約する。写真を足す書き込みが確定してから呼ぶ。 */
+  fun requestUpload()
+
   /** 一時置き場の画像を消す（保存した・捨てた下書きの後始末）。 */
   fun discardDrafts(ids: Collection<Uuid>)
 

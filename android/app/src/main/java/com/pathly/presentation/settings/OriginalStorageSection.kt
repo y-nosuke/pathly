@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
@@ -18,6 +19,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -26,6 +28,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
@@ -41,7 +44,13 @@ import com.pathly.ui.theme.PathlySpacing
 @Composable
 internal fun OriginalStorageSection(viewModel: OriginalStorageViewModel = hiltViewModel()) {
   val state by viewModel.state.collectAsStateWithLifecycle()
-  OriginalStorageSummary(state = state, onEdit = viewModel::edit, onCheck = viewModel::check, onDelete = viewModel::askDelete)
+  OriginalStorageSummary(
+    state = state,
+    onEdit = viewModel::edit,
+    onCheck = viewModel::check,
+    onDelete = viewModel::askDelete,
+    onSendOnMobileChange = viewModel::setSendOnMobile,
+  )
 
   state.form?.let { form ->
     Dialog(onDismissRequest = viewModel::closeForm, properties = DialogProperties(usePlatformDefaultWidth = false)) {
@@ -75,6 +84,7 @@ internal fun OriginalStorageSummary(
   onEdit: () -> Unit,
   onCheck: () -> Unit,
   onDelete: () -> Unit,
+  onSendOnMobileChange: (Boolean) -> Unit,
 ) {
   Text(
     text = "写真の原本の保存先",
@@ -89,6 +99,7 @@ internal fun OriginalStorageSummary(
       color = MaterialTheme.colorScheme.onSurfaceVariant,
     )
     OutlinedButton(onClick = onEdit) { Text("設定する") }
+    PendingCountText(state.pendingCount)
   } else {
     Text(text = "バケット: $bucket", style = MaterialTheme.typography.bodyLarge)
     Row(horizontalArrangement = Arrangement.spacedBy(PathlySpacing.sm)) {
@@ -101,6 +112,29 @@ internal fun OriginalStorageSummary(
       if (state.busy) LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
       state.message?.let { StorageMessageText(it) }
     }
+    PendingCountText(state.pendingCount)
+    // 行全体で切り替えるので、スイッチ自体は押せなくする。
+    Row(
+      verticalAlignment = Alignment.CenterVertically,
+      modifier = Modifier.fillMaxWidth().toggleable(value = state.sendOnMobile, role = Role.Switch, onValueChange = onSendOnMobileChange),
+    ) {
+      Column(modifier = Modifier.weight(1f)) {
+        Text("モバイル通信でも送る", style = MaterialTheme.typography.bodyLarge)
+        Text(
+          "切っていると、原本は Wi-Fi のときに送ります。",
+          style = MaterialTheme.typography.bodySmall,
+          color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+      }
+      Switch(checked = state.sendOnMobile, onCheckedChange = null)
+    }
+  }
+}
+
+@Composable
+private fun PendingCountText(count: Int) {
+  if (count > 0) {
+    Text(text = "原本の送信待ち: $count 枚", style = MaterialTheme.typography.bodyMedium)
   }
 }
 

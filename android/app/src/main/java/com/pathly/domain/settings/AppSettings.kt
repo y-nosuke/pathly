@@ -35,6 +35,11 @@ interface AppSettings {
 
   fun setUseDynamicColor(use: Boolean)
 
+  /** 写真の原本をモバイル通信でも送るか（既定は Wi-Fi などの定額の通信だけ）。 */
+  val sendOriginalsOnMobile: StateFlow<Boolean>
+
+  fun setSendOriginalsOnMobile(send: Boolean)
+
   /** その画面で「登録済みの場所」を表示するか。画面ごとに独立して覚える。UI が購読する。既定は OFF。 */
   fun showRegisteredPlaces(surface: MapSurface): StateFlow<Boolean>
 

@@ -40,20 +40,28 @@ class S3OriginalStorage internal constructor(
   override suspend fun check(config: OriginalStorageConfig): StorageCheckResult = withContext(Dispatchers.IO) {
     // 開発版とリリース版が同じバケットを使っても、互いのファイルに触らない（→ docs/adr/0089）。
     val key = "check/${BuildConfig.APPLICATION_ID}"
-    try {
+    guarded {
       val put = request(config, "PUT", key, "pathly".toByteArray())
-      val last = if (put.status in SUCCESS) request(config, "DELETE", key, null) else put
-      resultOf(last)
-    } catch (e: CancellationException) {
-      throw e
-    } catch (e: IOException) {
-      logger.w("Failed to reach the storage: ${e.javaClass.simpleName}")
-      StorageCheckResult.UNREACHABLE
-    } catch (e: Exception) {
-      // 例外の文には鍵や URL が混ざりうるので、種類だけを残す。
-      logger.w("Failed to check the storage: ${e.javaClass.simpleName}")
-      StorageCheckResult.FAILED
+      resultOf(if (put.status in SUCCESS) request(config, "DELETE", key, null) else put)
     }
+  }
+
+  override suspend fun upload(config: OriginalStorageConfig, contentHash: String, bytes: ByteArray): StorageCheckResult = withContext(Dispatchers.IO) {
+    // 置き場所は版ごとに分ける（→ docs/adr/0089）。
+    guarded { resultOf(request(config, "PUT", "originals/${BuildConfig.APPLICATION_ID}/$contentHash", bytes)) }
+  }
+
+  private inline fun guarded(block: () -> StorageCheckResult): StorageCheckResult = try {
+    block()
+  } catch (e: CancellationException) {
+    throw e
+  } catch (e: IOException) {
+    logger.w("Failed to reach the storage: ${e.javaClass.simpleName}")
+    StorageCheckResult.UNREACHABLE
+  } catch (e: Exception) {
+    // 例外の文には鍵や URL が混ざりうるので、種類だけを残す。
+    logger.w("Failed to call the storage: ${e.javaClass.simpleName}")
+    StorageCheckResult.FAILED
   }
 
   private fun request(config: OriginalStorageConfig, method: String, key: String, body: ByteArray?): S3Response {

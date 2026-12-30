@@ -18,7 +18,9 @@ import com.pathly.data.settings.PrefsAppSettings
 import com.pathly.data.settings.PrefsOriginalStorageSettings
 import com.pathly.data.weather.OpenMeteoForecasts
 import com.pathly.data.weather.OpenMeteoHistory
+import com.pathly.data.work.WorkManagerOriginalUploads
 import com.pathly.domain.gateway.OriginalStorage
+import com.pathly.domain.gateway.OriginalUploads
 import com.pathly.domain.gateway.PhotoGallery
 import com.pathly.domain.gateway.PlaceNameLookup
 import com.pathly.domain.gateway.PlaceRegionLookup
@@ -107,6 +109,10 @@ abstract class DomainBindingsModule {
   @Binds
   @Singleton
   abstract fun bindOriginalStorage(storage: S3OriginalStorage): OriginalStorage
+
+  @Binds
+  @Singleton
+  abstract fun bindOriginalUploads(uploads: WorkManagerOriginalUploads): OriginalUploads
 
   // ---- 設定・端末の情報 ----
 

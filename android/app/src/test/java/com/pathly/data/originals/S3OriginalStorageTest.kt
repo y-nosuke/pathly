@@ -1,5 +1,6 @@
 package com.pathly.data.originals
 
+import com.pathly.BuildConfig
 import com.pathly.domain.gateway.StorageCheckResult
 import com.pathly.domain.settings.OriginalStorageConfig
 import kotlinx.coroutines.test.runTest
@@ -63,5 +64,14 @@ class S3OriginalStorageTest {
     val storage = S3OriginalStorage(send = { throw IOException("offline") }, now = Instant::now)
 
     assertEquals(StorageCheckResult.UNREACHABLE, storage.check(config))
+  }
+
+  @Test
+  fun `原本は、版ごとの場所にハッシュの名前で置く`() = runTest {
+    val result = storage(S3Response(200, "")).upload(config, "abc123", byteArrayOf(1, 2, 3))
+
+    assertEquals(StorageCheckResult.OK, result)
+    assertEquals("PUT", requests.single().method)
+    assertTrue(requests.single().url.endsWith("/photos/originals/${BuildConfig.APPLICATION_ID}/abc123"))
   }
 }
