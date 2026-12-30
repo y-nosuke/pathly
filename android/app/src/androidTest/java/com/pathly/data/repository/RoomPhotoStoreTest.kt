@@ -10,13 +10,16 @@ import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.pathly.data.local.PathlyDatabase
 import com.pathly.data.photos.PhotoFiles
+import com.pathly.domain.photo.OriginalState
 import com.pathly.domain.photo.PhotoSource
 import com.pathly.domain.photo.StagedPhotos
 import com.pathly.domain.track.Track
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import org.junit.After
+import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Before
@@ -101,6 +104,20 @@ class RoomPhotoStoreTest {
     assertEquals(2048 to 1536, size(path))
     assertNull(ExifInterface(path).getAttribute(ExifInterface.TAG_GPS_LATITUDE))
     assertEquals(t0, photo.takenAt)
+  }
+
+  @Test
+  fun add_keepsOriginalWithLocationUntilSent() = runBlocking {
+    add(source())
+
+    val photo = photos().single()
+    assertEquals(OriginalState.PENDING, photo.original)
+    val copy = PhotoFiles(context).originalFile(photo.id)
+    assertArrayEquals(original.readBytes(), copy.readBytes())
+
+    store.deleteImages(listOf(photo.id))
+
+    assertFalse(copy.exists())
   }
 
   @Test

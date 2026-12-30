@@ -95,7 +95,7 @@ class PlaceAggregateTestKit(
   val planLinks = RoomPlanLinkQueries(database.planDao())
   val planHistory = PlanHistory(database.planDao())
 
-  val photos = RoomPhotoStore(database.trackPhotoDao(), PhotoFiles(ApplicationProvider.getApplicationContext()))
+  val photos = RoomPhotoStore(database.trackPhotoDao(), PhotoFiles(ApplicationProvider.getApplicationContext()), NoOriginalUploads)
 
   val unitOfWork: UnitOfWork = UnitOfWork(
     session,

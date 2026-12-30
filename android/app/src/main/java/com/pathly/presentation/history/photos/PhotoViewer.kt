@@ -38,6 +38,7 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import com.pathly.R
+import com.pathly.domain.photo.OriginalState
 import com.pathly.domain.query.StopView
 import com.pathly.presentation.common.LIST_SEPARATOR
 import com.pathly.ui.theme.PathlySpacing
@@ -93,6 +94,10 @@ internal fun PhotoViewer(
           style = MaterialTheme.typography.titleMedium,
           modifier = Modifier.weight(1f),
         )
+        // ふつうは送り済みなので、送れていないときだけ知らせる。
+        if (current.original == OriginalState.PENDING) {
+          Icon(painterResource(R.drawable.ic_cloud_upload), contentDescription = "原本は送信待ち", modifier = Modifier.padding(end = PathlySpacing.sm))
+        }
       }
       HorizontalPager(state = pager, key = { photos.getOrNull(it)?.id?.toString() ?: it }, modifier = Modifier.weight(1f).fillMaxWidth()) { page ->
         PhotoImage(path = photos.getOrNull(page)?.path, contentScale = ContentScale.Fit, textColor = Color.White, modifier = Modifier.fillMaxSize())

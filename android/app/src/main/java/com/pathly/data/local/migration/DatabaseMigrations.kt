@@ -956,6 +956,12 @@ object DatabaseMigrations {
     db.execSQL("CREATE INDEX IF NOT EXISTS `index_track_photos_stopId` ON `track_photos` (`stopId`)")
   }
 
+  /** 写真の原本を R2 に送ったか（→ docs/specs/photos.md の「送る」）。前の版で足した写真は、原本の写しを持たない。 */
+  val MIGRATION_35_36 = loggedMigration(35, 36) { db ->
+    db.execSQL("ALTER TABLE `track_photos` ADD COLUMN `originalState` TEXT NOT NULL DEFAULT 'NONE'")
+    db.execSQL("ALTER TABLE `track_photos` ADD COLUMN `originalKey` TEXT")
+  }
+
   val ALL_MIGRATIONS = arrayOf(
     MIGRATION_1_2,
     MIGRATION_2_3,
@@ -991,6 +997,7 @@ object DatabaseMigrations {
     MIGRATION_32_33,
     MIGRATION_33_34,
     MIGRATION_34_35,
+    MIGRATION_35_36,
     // 将来のマイグレーションをここに追加
   )
 }

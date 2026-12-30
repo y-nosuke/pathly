@@ -20,4 +20,7 @@ enum class StorageCheckResult {
 interface OriginalStorage {
   /** [config] の保存先に小さなファイルを置いて消し、読み書きできるかを確かめる。 */
   suspend fun check(config: OriginalStorageConfig): StorageCheckResult
+
+  /** 原本を [key] の名前で送る。版ごとの接頭辞は実装が付ける。 */
+  suspend fun upload(config: OriginalStorageConfig, key: String, bytes: ByteArray): StorageCheckResult
 }

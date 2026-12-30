@@ -5,6 +5,7 @@ import android.app.Activity
 import android.content.Context
 import android.content.ContextWrapper
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.net.Uri
 import android.provider.Settings
 import androidx.activity.compose.BackHandler
@@ -112,7 +113,22 @@ internal fun PhotoAddScreen(
     onPermissionChanged()
   }
   val requestPermission = {
-    permissions.launch(arrayOf(Manifest.permission.READ_MEDIA_IMAGES, Manifest.permission.READ_MEDIA_VISUAL_USER_SELECTED))
+    permissions.launch(
+      arrayOf(
+        Manifest.permission.READ_MEDIA_IMAGES,
+        Manifest.permission.READ_MEDIA_VISUAL_USER_SELECTED,
+        Manifest.permission.ACCESS_MEDIA_LOCATION,
+      ),
+    )
+  }
+  // 写真を読む許可だけがある端末には、原本の位置情報を読む許可を足して聞く（断っても写真は足せる）。
+  val locationPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {}
+  LaunchedEffect(candidates.access) {
+    fun granted(permission: String) = context.checkSelfPermission(permission) == PackageManager.PERMISSION_GRANTED
+    val canRead = granted(Manifest.permission.READ_MEDIA_IMAGES) || granted(Manifest.permission.READ_MEDIA_VISUAL_USER_SELECTED)
+    if (canRead && !granted(Manifest.permission.ACCESS_MEDIA_LOCATION)) {
+      locationPermission.launch(Manifest.permission.ACCESS_MEDIA_LOCATION)
+    }
   }
 
   Surface(modifier = modifier.fillMaxSize().testTag("photoAddScreen")) {

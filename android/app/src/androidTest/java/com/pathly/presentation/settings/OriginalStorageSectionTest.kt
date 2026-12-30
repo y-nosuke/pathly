@@ -21,7 +21,7 @@ class OriginalStorageSectionTest {
   private fun setSummary(state: OriginalStorageUiState) {
     composeTestRule.setContent {
       PathlyAndroidTheme {
-        Column { OriginalStorageSummary(state = state, onEdit = {}, onCheck = {}, onDelete = {}) }
+        Column { OriginalStorageSummary(state = state, onEdit = {}, onCheck = {}, onDelete = {}, onSendOnMobileChange = {}) }
       }
     }
   }
@@ -50,6 +50,14 @@ class OriginalStorageSectionTest {
     composeTestRule.onNodeWithText("接続を確かめる").assertIsDisplayed()
     composeTestRule.onNodeWithText("変更").assertIsDisplayed()
     composeTestRule.onNodeWithText("削除").assertIsDisplayed()
+  }
+
+  @Test
+  fun `送信待ちがあれば枚数を出す`() {
+    setSummary(OriginalStorageUiState(savedBucket = "pathly-photos", pendingCount = 3))
+
+    composeTestRule.onNodeWithText("原本の送信待ち: 3 枚").assertIsDisplayed()
+    composeTestRule.onNodeWithText("モバイル通信でも送る").assertIsDisplayed()
   }
 
   @Test

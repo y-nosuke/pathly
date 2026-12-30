@@ -12,7 +12,19 @@ data class Photo(
   val takenAt: Instant,
   /** 原本の中身の SHA-256。同じ写真を二重に足さないために使う。 */
   val contentHash: String,
+  /** 原本を R2 に送ったか。下書き（保存前）の写真は [OriginalState.NONE]。 */
+  val original: OriginalState = OriginalState.NONE,
 )
+
+/** 写真の原本の行き先（→ docs/specs/photos.md の「送る」）。 */
+enum class OriginalState {
+  /** 原本の写しを持っていない（原本を送る前の版で足した・写せなかった）。 */
+  NONE,
+
+  /** 原本の写しをアプリの中に置いて、送るのを待っている。 */
+  PENDING,
+  SENT,
+}
 
 /**
  * 足す写真の下書きを作った結果。[added] は縮小版を一時置き場に作ったもの、[alreadyAdded] は立ち寄りを指定して選んだ追加済みの写真、

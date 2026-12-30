@@ -78,6 +78,7 @@ class TrackEditUseCase @Inject constructor(
       if (!committed) withContext(NonCancellable) { photos.deleteImages(inserted) }
     }
     withContext(NonCancellable) { photos.deleteImages(removedPhotos) }
+    if (inserted.isNotEmpty()) photos.requestUpload()
     logger.i("Saved ${edits.size} edits for track $trackId")
   }
 

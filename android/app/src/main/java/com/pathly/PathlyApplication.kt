@@ -13,6 +13,7 @@ import com.pathly.data.crash.CrashReportStore
 import com.pathly.data.outbox.RoomOutbox
 import com.pathly.data.settings.MaintenanceStore
 import com.pathly.data.work.OutboxWorker
+import com.pathly.domain.gateway.OriginalUploads
 import com.pathly.domain.shared.TrackSmoother
 import com.pathly.domain.usecase.TrackMaintenanceUseCase
 import com.pathly.util.Logger
@@ -49,6 +50,9 @@ class PathlyApplication :
   @Inject
   lateinit var crashReportStore: CrashReportStore
 
+  @Inject
+  lateinit var originalUploads: OriginalUploads
+
   /** WorkManager から Hilt でワーカーを組み立てるための設定。 */
   override val workManagerConfiguration: Configuration
     get() = Configuration.Builder()
@@ -82,6 +86,9 @@ class PathlyApplication :
     // ネットワーク接続を制約にしているので、いま繋がっていなくても復帰した時点で走る。
     OutboxWorker.cancelLegacyWork(this)
     appScope.launch { outbox.reconcile() }
+
+    // 送り残した写真の原本があれば、送られるようにする（読み込んだファイルの写真など）。
+    originalUploads.ensureScheduled()
 
     // 保存済みのデータに対する一度きりの修復。距離を埋めてから補正点を作り直す順にする
     // （作り直しは距離も焼き直すので、逆だと二度手間になる）。

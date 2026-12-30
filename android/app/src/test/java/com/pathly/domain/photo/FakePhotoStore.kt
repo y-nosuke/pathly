@@ -33,6 +33,14 @@ class FakePhotoStore : PhotoStore {
 
   val discardedDrafts = mutableListOf<Uuid>()
 
+  var uploadRequests = 0
+
+  override fun observePendingOriginalCount(): Flow<Int> = photos.map { all -> all.count { it.original == OriginalState.PENDING } }
+
+  override fun requestUpload() {
+    uploadRequests++
+  }
+
   override fun discardDrafts(ids: Collection<Uuid>) {
     discardedDrafts += ids
   }

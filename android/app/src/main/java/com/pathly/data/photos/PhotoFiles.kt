@@ -3,10 +3,13 @@ package com.pathly.data.photos
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.ImageDecoder
+import android.net.Uri
+import android.provider.MediaStore
 import androidx.core.net.toUri
 import dagger.hilt.android.qualifiers.ApplicationContext
 import java.io.File
 import java.io.IOException
+import java.io.InputStream
 import java.security.MessageDigest
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -27,7 +30,14 @@ class PhotoFiles @Inject constructor(
   // 保存するまでの置き場。[DIRECTORY] の下に置くので、端末の自動バックアップからは一緒に外れる。
   private val draftDir get() = File(dir, "draft")
 
+  // R2 に送るまでの原本の写し。[DIRECTORY] の下なので、端末の自動バックアップからは外れ、機種変更の引き継ぎには入る。
+  private val originalDir get() = File(dir, "original")
+
   fun file(id: Uuid): File = File(dir, "$id.jpg")
+
+  fun originalFile(id: Uuid): File = File(originalDir, id.toString())
+
+  private fun draftOriginalFile(id: Uuid): File = File(draftDir, "$id.original")
 
   fun draftFile(id: Uuid): File = File(draftDir, "$id.jpg")
 
@@ -73,17 +83,56 @@ class PhotoFiles @Inject constructor(
     }
   }
 
-  /** 一時置き場の画像を本来の置き場へ写す。保存が失敗してもやり直せるように、一時置き場のものは残す。 */
-  fun promote(id: Uuid) {
+  /**
+   * [uri] の原本（位置情報を含めたまま）を一時置き場に写す。位置情報つきで読めないとき（許可が無い・写真選択ツール）は、
+   * 読める中身を写す。読めなければ例外。
+   */
+  fun writeDraftOriginal(id: Uuid, uri: String) {
+    draftDir.mkdirs()
+    val staged = File(draftDir, "$id.original.tmp")
+    try {
+      openOriginal(uri.toUri()).use { input -> staged.outputStream().use { input.copyTo(it) } }
+      if (!staged.renameTo(draftOriginalFile(id))) throw IOException("Cannot rename")
+    } finally {
+      staged.delete()
+    }
+  }
+
+  private fun openOriginal(uri: Uri): InputStream {
+    val resolver = context.contentResolver
+    val original = try {
+      resolver.openInputStream(MediaStore.setRequireOriginal(uri))
+    } catch (e: Exception) {
+      null
+    }
+    return original ?: resolver.openInputStream(uri) ?: throw IOException("Cannot open")
+  }
+
+  /**
+   * 一時置き場の画像を本来の置き場へ写す。保存が失敗してもやり直せるように、一時置き場のものは残す。
+   * 原本の写しもあれば写し、写せたら true（写せなくても写真の保存は止めない）。
+   */
+  fun promote(id: Uuid): Boolean {
     draftFile(id).copyTo(file(id), overwrite = true)
+    val original = draftOriginalFile(id)
+    if (!original.isFile) return false
+    return try {
+      original.copyTo(originalFile(id), overwrite = true)
+      true
+    } catch (e: IOException) {
+      originalFile(id).delete()
+      false
+    }
   }
 
   fun delete(id: Uuid) {
     file(id).delete()
+    originalFile(id).delete()
   }
 
   fun deleteDraft(id: Uuid) {
     draftFile(id).delete()
+    draftOriginalFile(id).delete()
   }
 
   /** 前の起動で残った下書きの画像を消す（下書きは画面の中だけにあるので、起動をまたがない）。 */
