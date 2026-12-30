@@ -3,6 +3,7 @@ package com.pathly.di
 import com.pathly.data.crash.AndroidExitReasonSource
 import com.pathly.data.crash.ExitReasonSource
 import com.pathly.data.originals.S3OriginalStorage
+import com.pathly.data.originals.StoredOriginalImages
 import com.pathly.data.photos.MediaStorePhotoGallery
 import com.pathly.data.places.GeocoderPlaceRegionLookup
 import com.pathly.data.places.PlacesPlaceNameLookup
@@ -19,6 +20,7 @@ import com.pathly.data.settings.PrefsOriginalStorageSettings
 import com.pathly.data.weather.OpenMeteoForecasts
 import com.pathly.data.weather.OpenMeteoHistory
 import com.pathly.data.work.WorkManagerOriginalUploads
+import com.pathly.domain.gateway.OriginalImages
 import com.pathly.domain.gateway.OriginalStorage
 import com.pathly.domain.gateway.OriginalUploads
 import com.pathly.domain.gateway.PhotoGallery
@@ -27,6 +29,7 @@ import com.pathly.domain.gateway.PlaceRegionLookup
 import com.pathly.domain.gateway.PlaceSearch
 import com.pathly.domain.gateway.WeatherForecasts
 import com.pathly.domain.gateway.WeatherHistory
+import com.pathly.domain.photo.OriginalLedger
 import com.pathly.domain.photo.PhotoStore
 import com.pathly.domain.query.PlaceQueries
 import com.pathly.domain.query.PlanLinkQueries
@@ -107,12 +110,18 @@ abstract class DomainBindingsModule {
   abstract fun bindPhotoStore(store: RoomPhotoStore): PhotoStore
 
   @Binds
+  abstract fun bindOriginalLedger(store: RoomPhotoStore): OriginalLedger
+
+  @Binds
   @Singleton
   abstract fun bindOriginalStorage(storage: S3OriginalStorage): OriginalStorage
 
   @Binds
   @Singleton
   abstract fun bindOriginalUploads(uploads: WorkManagerOriginalUploads): OriginalUploads
+
+  @Binds
+  abstract fun bindOriginalImages(images: StoredOriginalImages): OriginalImages
 
   // ---- 設定・端末の情報 ----
 

@@ -23,8 +23,27 @@ interface OutboxDao {
   @Query("DELETE FROM outbox_events WHERE type = :type AND placeId = :placeId")
   suspend fun remove(type: String, placeId: Uuid)
 
-  /** 古い順に [limit] 件。[afterId] より後のものだけ（同じ回で、残した仕事を読み直さないため）。 */
-  @Query("SELECT * FROM outbox_events WHERE id > :afterId ORDER BY id LIMIT :limit")
+  /** 原本 [contentHash] の仕事を積む。もうあれば何もしない。 */
+  @Query("INSERT OR IGNORE INTO outbox_events (type, contentHash, createdAt) VALUES ('${OutboxEventEntity.TYPE_SYNC_ORIGINAL}', :contentHash, :createdAt)")
+  suspend fun addOriginal(contentHash: String, createdAt: Date)
+
+  @Query("DELETE FROM outbox_events WHERE type = '${OutboxEventEntity.TYPE_SYNC_ORIGINAL}' AND contentHash = :contentHash")
+  suspend fun removeOriginal(contentHash: String)
+
+  /** 原本の仕事を古い順に。 */
+  @Query("SELECT * FROM outbox_events WHERE contentHash IS NOT NULL ORDER BY id")
+  suspend fun originalEvents(): List<OutboxEventEntity>
+
+  /** 送っていない原本・使う写真の無い原本の仕事を積む（起動時の突き合わせ）。 */
+  @Query(
+    "INSERT OR IGNORE INTO outbox_events (type, contentHash, createdAt) " +
+      "SELECT '${OutboxEventEntity.TYPE_SYNC_ORIGINAL}', contentHash, :createdAt FROM originals o " +
+      "WHERE o.state = 'PENDING' OR NOT EXISTS (SELECT 1 FROM track_photos p WHERE p.contentHash = o.contentHash)",
+  )
+  suspend fun seedOriginals(createdAt: Date)
+
+  /** 場所の仕事を、古い順に [limit] 件。[afterId] より後のものだけ（同じ回で、残した仕事を読み直さないため）。 */
+  @Query("SELECT * FROM outbox_events WHERE id > :afterId AND placeId IS NOT NULL ORDER BY id LIMIT :limit")
   suspend fun oldest(afterId: Long, limit: Int): List<OutboxEventEntity>
 
   @Query("SELECT COUNT(*) FROM outbox_events")

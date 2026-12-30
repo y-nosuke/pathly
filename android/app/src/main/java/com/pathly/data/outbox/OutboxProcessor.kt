@@ -41,7 +41,7 @@ class OutboxProcessor @Inject constructor(
       if (batch.isEmpty()) break
       for (event in batch) {
         afterId = event.id
-        val placeId = PlaceId(event.placeId)
+        val placeId = PlaceId(checkNotNull(event.placeId))
         // 1 件が落ちても残りは続ける（落ちた仕事は残り、次の回に引き直す。毎回落ちる 1 件が後ろを止めないように）。
         try {
           when (event.type) {

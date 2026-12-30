@@ -9,7 +9,7 @@ import androidx.work.NetworkType
 import androidx.work.OneTimeWorkRequestBuilder
 import androidx.work.WorkManager
 import androidx.work.WorkerParameters
-import com.pathly.data.originals.OriginalUploader
+import com.pathly.data.originals.OriginalSync
 import com.pathly.domain.gateway.OriginalUploads
 import com.pathly.domain.settings.AppSettings
 import com.pathly.util.Logger
@@ -20,18 +20,18 @@ import javax.inject.Inject
 import javax.inject.Singleton
 import kotlin.coroutines.cancellation.CancellationException
 
-/** 写真の原本を送るワーカー。中身は [OriginalUploader]。送り残しがあれば、間隔を空けて再試行する。 */
+/** 写真の原本を送る・ごみ箱に移すワーカー。中身は [OriginalSync]。送り残しがあれば、間隔を空けて再試行する。 */
 @HiltWorker
 class OriginalUploadWorker @AssistedInject constructor(
   @Assisted appContext: Context,
   @Assisted params: WorkerParameters,
-  private val uploader: OriginalUploader,
+  private val sync: OriginalSync,
 ) : CoroutineWorker(appContext, params) {
 
   private val logger = Logger("OriginalUploadWorker")
 
   override suspend fun doWork(): Result = try {
-    if (uploader.uploadPending()) Result.success() else Result.retry()
+    if (sync.processAll()) Result.success() else Result.retry()
   } catch (e: CancellationException) {
     throw e
   } catch (e: Exception) {

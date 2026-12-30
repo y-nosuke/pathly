@@ -221,7 +221,7 @@ class Track(
     val new = added.filter { ids.add(it.id) && hashes.add(it.contentHash) }
     if (new.isEmpty()) return
     photos = (photos + new).sortedForTrack()
-    record(PhotosAdded(id, new.map { it.contentHash }.toSet()))
+    record(PhotosAdded(id, new))
   }
 
   /** 写真を外す。無ければ何もしない。 */
@@ -234,11 +234,6 @@ class Track(
   /** 写真の立ち寄りの指定を変える（null で指定なし）。 */
   fun setPhotoStop(photoId: Uuid, stopId: Uuid?) {
     photos = photos.map { if (it.id == photoId) it.copy(stopId = stopId) else it }
-  }
-
-  /** 原本の写しを置けた写真を、送信待ちにする。 */
-  fun awaitOriginalUpload(photoId: Uuid) {
-    photos = photos.map { if (it.id == photoId) it.copy(original = OriginalState.PENDING) else it }
   }
 
   // ---- 消す ----

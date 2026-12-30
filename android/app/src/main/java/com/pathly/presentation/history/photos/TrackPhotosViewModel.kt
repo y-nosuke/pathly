@@ -3,6 +3,7 @@ package com.pathly.presentation.history.photos
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.pathly.domain.gateway.GalleryPhoto
+import com.pathly.domain.gateway.OriginalImages
 import com.pathly.domain.gateway.PhotoAccess
 import com.pathly.domain.gateway.PhotoGallery
 import com.pathly.domain.track.Photo
@@ -29,7 +30,32 @@ class TrackPhotosViewModel @Inject constructor(
   private val gallery: PhotoGallery,
   private val addPhotos: AddPhotosUseCase,
   private val pickPhotos: PickPhotosUseCase,
+  private val originalImages: OriginalImages,
 ) : ViewModel() {
+
+  /** 拡大表示の原本の状態（中身のハッシュごと）。 */
+  private val _originals = MutableStateFlow<Map<String, OriginalImage>>(emptyMap())
+  val originals: StateFlow<Map<String, OriginalImage>> = _originals.asStateFlow()
+
+  /**
+   * 拡大表示に出した写真の原本を用意する。端末に無ければ、Wi-Fi のときか本人が押した（[requested]）ときに取ってくる。
+   */
+  fun showOriginal(contentHash: String, requested: Boolean) {
+    if (_originals.value[contentHash] == OriginalImage.Loading) return
+    viewModelScope.launch {
+      val local = originalImages.localPath(contentHash)
+      if (local != null) return@launch setOriginal(contentHash, OriginalImage.Ready(local))
+      if (!requested && !originalImages.isUnmetered()) return@launch setOriginal(contentHash, OriginalImage.NotFetched)
+      if (_originals.value[contentHash] == OriginalImage.Loading) return@launch
+      setOriginal(contentHash, OriginalImage.Loading)
+      val fetched = originalImages.fetch(contentHash)
+      setOriginal(contentHash, fetched?.let(OriginalImage::Ready) ?: OriginalImage.Failed)
+    }
+  }
+
+  private fun setOriginal(contentHash: String, image: OriginalImage) {
+    _originals.update { it + (contentHash to image) }
+  }
 
   private val _candidates = MutableStateFlow(PhotoCandidates())
   val candidates: StateFlow<PhotoCandidates> = _candidates.asStateFlow()
@@ -120,6 +146,18 @@ class TrackPhotosViewModel @Inject constructor(
   fun clearMessage() {
     _message.update { null }
   }
+}
+
+/** 拡大表示の原本 1 枚の状態。 */
+sealed interface OriginalImage {
+  /** 端末に無く、まだ取っていない（Wi-Fi でないので、押すまで待つ）。 */
+  data object NotFetched : OriginalImage
+
+  data object Loading : OriginalImage
+
+  data object Failed : OriginalImage
+
+  data class Ready(val path: String) : OriginalImage
 }
 
 /** 追加の一覧に出す候補と、写真を読める範囲。 */

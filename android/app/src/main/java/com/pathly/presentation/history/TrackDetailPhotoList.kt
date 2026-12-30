@@ -41,7 +41,7 @@ internal class TrackDetailPhotoList(
   val items: StateFlow<List<PhotoItem>> = combine(shown, _saved) { list, saved -> list to saved }
     // 保存した直後は出す写真が同じでも、画像が一時置き場から移るので、保存済みが変わったらパスを引き直す。
     .distinctUntilChanged()
-    .map { (list, _) -> list.map { PhotoItem(it.id, it.stopId, it.takenAt, store.imagePath(it.id), it.original) } }
+    .map { (list, _) -> list.map { PhotoItem(it.id, it.stopId, it.takenAt, store.imagePath(it.id), it.original, it.contentHash) } }
     .flowOn(dispatcher)
     .stateIn(scope, SharingStarted.WhileSubscribed(5_000), emptyList())
 

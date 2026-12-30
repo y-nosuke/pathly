@@ -67,6 +67,8 @@ internal fun TrackDetailPhotoOverlays(
       onCurrentChange = { state.viewingPhotoId = it },
       onSetStop = photos.onSetStop,
       onRemove = photos.onRemove,
+      originals = photos.originals,
+      onShowOriginal = photos.onShowOriginal,
       onClose = { state.viewingPhotoId = null },
     )
   }

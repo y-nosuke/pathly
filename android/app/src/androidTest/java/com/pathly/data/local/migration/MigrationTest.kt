@@ -1333,6 +1333,36 @@ class MigrationTest {
     }
   }
 
+  @Test
+  fun migrate36To37_movesOriginalsAndKeepsOutbox() {
+    helper.createDatabase(TEST_DB, 36).use { db ->
+      db.execSQL(
+        "INSERT INTO gps_tracks (id, startTime, isActive, isFavorite, createdAt, updatedAt) VALUES ('t', 0, 0, 0, 0, 0)",
+      )
+      db.execSQL(
+        "INSERT INTO gps_tracks (id, startTime, isActive, isFavorite, createdAt, updatedAt) VALUES ('u', 0, 0, 0, 0, 0)",
+      )
+      val photo = "INSERT INTO track_photos (id, trackId, takenAt, contentHash, originalState, originalKey) VALUES "
+      db.execSQL("$photo ('a', 't', 1, 'sent', 'SENT', 'k.jpg')")
+      db.execSQL("$photo ('b', 'u', 2, 'sent', 'PENDING', NULL)")
+      db.execSQL("$photo ('c', 't', 3, 'pending', 'PENDING', NULL)")
+      db.execSQL("$photo ('d', 't', 4, 'none', 'NONE', NULL)")
+    }
+
+    helper.runMigrationsAndValidate(TEST_DB, 37, true, DatabaseMigrations.MIGRATION_36_37).use { db ->
+      db.query("SELECT contentHash, takenAt, `key`, state FROM originals ORDER BY contentHash").use { cursor ->
+        val rows = buildList {
+          while (cursor.moveToNext()) add(listOf(cursor.getString(0), cursor.getString(1), cursor.getString(2), cursor.getString(3)))
+        }
+        assertEquals(listOf(listOf("pending", "3", null, "PENDING"), listOf("sent", "1", "k.jpg", "SENT")), rows)
+      }
+      db.query("SELECT COUNT(*) FROM track_photos").use { cursor ->
+        assertTrue(cursor.moveToFirst())
+        assertEquals(4, cursor.getInt(0))
+      }
+    }
+  }
+
   companion object {
     private const val TEST_DB = "migration-test"
   }

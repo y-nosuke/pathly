@@ -35,6 +35,7 @@ import com.pathly.domain.policy.RepointMergedPlaceStopsPolicy
 import com.pathly.domain.policy.RequestPlaceNamePolicy
 import com.pathly.domain.policy.RequestPlaceRegionPolicy
 import com.pathly.domain.policy.SmoothedPointsProjection
+import com.pathly.domain.policy.SyncOriginalsPolicy
 import com.pathly.domain.policy.UnlinkDeletedTrackPolicy
 import com.pathly.domain.query.PlaceAllocationQueries
 import com.pathly.domain.query.PlaceNameQueries
@@ -168,6 +169,10 @@ abstract class UnitOfWorkModule {
   @Binds
   @IntoSet
   abstract fun bindDiscardDeletedTrackRecordingPolicy(policy: DiscardDeletedTrackRecordingPolicy): Policy
+
+  @Binds
+  @IntoSet
+  abstract fun bindSyncOriginalsPolicy(policy: SyncOriginalsPolicy): Policy
 
   @Binds
   @Singleton

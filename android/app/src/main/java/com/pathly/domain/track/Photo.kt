@@ -13,7 +13,7 @@ data class Photo(
   val takenAt: Instant,
   /** 原本の中身の SHA-256。同じ写真を経路に二重に足さないために使う。 */
   val contentHash: String,
-  /** 原本を R2 に送ったか。下書き（保存前）の写真は [OriginalState.NONE]。 */
+  /** 原本を R2 に送ったか。画面の読み出しだけが埋める（集約は読みも書きもしない）。下書きの写真は [OriginalState.NONE]。 */
   val original: OriginalState = OriginalState.NONE,
 )
 

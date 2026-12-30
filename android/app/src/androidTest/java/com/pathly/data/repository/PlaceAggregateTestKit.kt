@@ -28,6 +28,7 @@ import com.pathly.domain.policy.RepointMergedPlaceStopsPolicy
 import com.pathly.domain.policy.RequestPlaceNamePolicy
 import com.pathly.domain.policy.RequestPlaceRegionPolicy
 import com.pathly.domain.policy.SmoothedPointsProjection
+import com.pathly.domain.policy.SyncOriginalsPolicy
 import com.pathly.domain.policy.UnlinkDeletedTrackPolicy
 import com.pathly.domain.query.PlanDetail
 import com.pathly.domain.query.PlanQueries
@@ -80,7 +81,7 @@ class PlaceAggregateTestKit(
   /** アウトボックス（本物の表）。処理の予約は数えるだけ（WorkManager を動かさない）。 */
   var outboxScheduled = 0
     private set
-  val outbox = RoomOutbox(database.outboxDao(), clock) { outboxScheduled++ }
+  val outbox = RoomOutbox(database.outboxDao(), clock, { outboxScheduled++ }, NoOriginalUploads)
 
   /** Places・Geocoder の偽物（通信しない。テストが答えを決める）。 */
   val nameLookup = FakePlaceNameLookup()
@@ -94,7 +95,7 @@ class PlaceAggregateTestKit(
   val planLinks = RoomPlanLinkQueries(database.planDao())
   val planHistory = PlanHistory(database.planDao())
 
-  val photos = RoomPhotoStore(database.trackPhotoDao(), PhotoFiles(ApplicationProvider.getApplicationContext()), NoOriginalUploads)
+  val photos = RoomPhotoStore(database.trackPhotoDao(), PhotoFiles(ApplicationProvider.getApplicationContext()), database.originalDao())
 
   val unitOfWork: UnitOfWork = UnitOfWork(
     session,
@@ -107,6 +108,7 @@ class PlaceAggregateTestKit(
       RecycleUnusedPlacesPolicy(places, placeStops, planLinks, this.recordingQueries),
       PlanHistoryProjection(planHistory),
       SmoothedPointsProjection(recordedPoints),
+      SyncOriginalsPolicy(photos),
       AllocateStayPlacePolicy(recordings, allocation),
       AddRecordedStopPolicy(tracks, allocation, clock),
       CloseFinishedTrackPolicy(tracks, clock),

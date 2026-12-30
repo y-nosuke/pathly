@@ -26,6 +26,7 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
+import java.io.File
 
 /** → docs/specs/photos.md の「保存先の設定」 */
 @OptIn(ExperimentalCoroutinesApi::class)
@@ -53,7 +54,11 @@ class OriginalStorageViewModelTest {
       return result
     }
 
-    override suspend fun upload(config: OriginalStorageConfig, contentHash: String, bytes: ByteArray) = result
+    override suspend fun upload(config: OriginalStorageConfig, key: String, bytes: ByteArray, trash: Boolean) = result
+
+    override suspend fun moveToTrash(config: OriginalStorageConfig, key: String) = result
+
+    override suspend fun download(config: OriginalStorageConfig, key: String, destination: File) = result
   }
   private val appSettings = mockk<AppSettings>(relaxed = true).also {
     every { it.sendOriginalsOnMobile } returns MutableStateFlow(false)

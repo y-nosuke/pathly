@@ -72,7 +72,7 @@ class TrackEditUseCase @Inject constructor(
         // 画像を先に置く（行だけがあって画像の無い状態を作らない）。
         for (photo in track.photos.filterNot { it.id in saved }) {
           inserted += photo.id
-          if (photos.promote(photo.id)) track.awaitOriginalUpload(photo.id)
+          photos.promote(photo)
         }
         removedPhotos = saved.filter { id -> track.photos.none { it.id == id } }
         save(tracks, track)
@@ -83,7 +83,6 @@ class TrackEditUseCase @Inject constructor(
       if (!committed) withContext(NonCancellable) { photos.deleteImages(inserted) }
     }
     withContext(NonCancellable) { photos.deleteImages(removedPhotos) }
-    if (inserted.isNotEmpty()) photos.requestUpload()
     logger.i("Saved ${edits.size} edits for track $trackId")
   }
 

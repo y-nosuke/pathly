@@ -18,6 +18,8 @@ data class TrackPhotosUi(
   val onAdd: (selected: List<GalleryPhoto>, stopId: Uuid?) -> Unit = { _, _ -> },
   val onSetStop: (photoId: Uuid, stopId: Uuid?) -> Unit = { _, _ -> },
   val onRemove: (Uuid) -> Unit = {},
+  val originals: Map<String, OriginalImage> = emptyMap(),
+  val onShowOriginal: (contentHash: String, requested: Boolean) -> Unit = { _, _ -> },
 )
 
 /** 追加の一覧を開いている状態。[stopId] は立ち寄りの行から開いたときの指定。 */

@@ -8,6 +8,7 @@ import com.pathly.util.Logger
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import java.io.File
 import java.io.IOException
 import java.net.HttpURLConnection
 import java.net.URL
@@ -23,7 +24,12 @@ internal class S3Request(
   val body: ByteArray?,
 )
 
-internal class S3Response(val status: Int, val body: String)
+internal class S3Response(val status: Int, val bytes: ByteArray) {
+  constructor(status: Int, body: String) : this(status, body.toByteArray())
+
+  /** 失敗の中身（XML）を読むとき。 */
+  val body: String get() = bytes.decodeToString()
+}
 
 /** [OriginalStorage] の実装（S3 互換の API。Cloudflare R2）。 */
 @Singleton
@@ -46,9 +52,49 @@ class S3OriginalStorage internal constructor(
     }
   }
 
-  override suspend fun upload(config: OriginalStorageConfig, key: String, bytes: ByteArray): StorageCheckResult = withContext(Dispatchers.IO) {
-    // 置き場所は版ごとに分ける（→ docs/adr/0089）。
-    guarded { resultOf(request(config, "PUT", "originals/${BuildConfig.APPLICATION_ID}/$key", bytes)) }
+  // 置き場所は版ごとに分ける（→ docs/adr/0089）。
+  private fun originalPath(key: String) = "originals/${BuildConfig.APPLICATION_ID}/$key"
+
+  // ごみ箱は R2 のライフサイクルの設定で 30 日後に消える（→ docs/development/r2-setup.md）。
+  private fun trashPath(key: String) = "trash/${BuildConfig.APPLICATION_ID}/$key"
+
+  override suspend fun upload(config: OriginalStorageConfig, key: String, bytes: ByteArray, trash: Boolean): StorageCheckResult = withContext(Dispatchers.IO) {
+    guarded { resultOf(request(config, "PUT", if (trash) trashPath(key) else originalPath(key), bytes)) }
+  }
+
+  override suspend fun moveToTrash(config: OriginalStorageConfig, key: String): StorageCheckResult = withContext(Dispatchers.IO) {
+    guarded {
+      val source = S3Signer.encodePath("/${config.bucket}/${originalPath(key)}")
+      val copied = request(config, "PUT", trashPath(key), ByteArray(0), mapOf("x-amz-copy-source" to source))
+      when {
+        // もう無い（前の回で移して、消した後に止まった・手で消した）。
+        ERROR_CODE.find(copied.body)?.groupValues?.get(1) == "NoSuchKey" -> StorageCheckResult.OK
+
+        // 写しは、成功の番号でも中身が失敗のことがある。
+        copied.status !in SUCCESS || "<Error>" in copied.body -> resultOf(copied).takeIf { it != StorageCheckResult.OK } ?: StorageCheckResult.FAILED
+
+        else -> resultOf(request(config, "DELETE", originalPath(key), null))
+      }
+    }
+  }
+
+  override suspend fun download(config: OriginalStorageConfig, key: String, destination: File): StorageCheckResult = withContext(Dispatchers.IO) {
+    guarded {
+      val response = request(config, "GET", originalPath(key), null)
+      val result = resultOf(response)
+      if (result == StorageCheckResult.OK) {
+        // 書きかけを原本として読ませないよう、別の名前に書いてから入れ替える。
+        destination.parentFile?.mkdirs()
+        val staged = File(destination.parentFile, "${destination.name}.tmp")
+        try {
+          staged.writeBytes(response.bytes)
+          if (!staged.renameTo(destination)) throw IOException("Cannot rename")
+        } finally {
+          staged.delete()
+        }
+      }
+      result
+    }
   }
 
   private inline fun guarded(block: () -> StorageCheckResult): StorageCheckResult = try {
@@ -64,7 +110,13 @@ class S3OriginalStorage internal constructor(
     StorageCheckResult.FAILED
   }
 
-  private fun request(config: OriginalStorageConfig, method: String, key: String, body: ByteArray?): S3Response {
+  private fun request(
+    config: OriginalStorageConfig,
+    method: String,
+    key: String,
+    body: ByteArray?,
+    extraHeaders: Map<String, String> = emptyMap(),
+  ): S3Response {
     val path = "/${config.bucket}/$key"
     val time = now()
     val payloadHash = S3Signer.sha256(body ?: ByteArray(0))
@@ -72,7 +124,7 @@ class S3OriginalStorage internal constructor(
       "host" to URL(config.endpoint).authority,
       "x-amz-content-sha256" to payloadHash,
       "x-amz-date" to S3Signer.amzDate(time),
-    )
+    ) + extraHeaders
     val authorization = S3Signer(config.accessKeyId, config.secretAccessKey)
       .authorization(method, path, emptyList(), headers, payloadHash, time)
     // Host は通信の側が URL から付ける。
@@ -116,7 +168,7 @@ private fun sendOverHttp(request: S3Request): S3Response {
     }
     val status = connection.responseCode
     val stream = if (status < HttpURLConnection.HTTP_BAD_REQUEST) connection.inputStream else connection.errorStream
-    return S3Response(status, stream?.bufferedReader()?.use { it.readText() }.orEmpty())
+    return S3Response(status, stream?.use { it.readBytes() } ?: ByteArray(0))
   } finally {
     connection.disconnect()
   }
