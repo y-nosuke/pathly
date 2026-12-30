@@ -38,8 +38,8 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import com.pathly.R
-import com.pathly.domain.photo.OriginalState
 import com.pathly.domain.query.StopView
+import com.pathly.domain.track.OriginalState
 import com.pathly.presentation.common.LIST_SEPARATOR
 import com.pathly.ui.theme.PathlySpacing
 import com.pathly.util.DateFormatters

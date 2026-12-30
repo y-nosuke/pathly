@@ -5,7 +5,7 @@ import androidx.lifecycle.viewModelScope
 import com.pathly.domain.gateway.GalleryPhoto
 import com.pathly.domain.gateway.PhotoAccess
 import com.pathly.domain.gateway.PhotoGallery
-import com.pathly.domain.photo.Photo
+import com.pathly.domain.track.Photo
 import com.pathly.domain.usecase.AddPhotosResult
 import com.pathly.domain.usecase.AddPhotosUseCase
 import com.pathly.domain.usecase.PickPhotosUseCase

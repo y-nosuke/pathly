@@ -1,10 +1,10 @@
 package com.pathly.domain.usecase
 
 import com.pathly.domain.gateway.GalleryPhoto
-import com.pathly.domain.photo.Photo
 import com.pathly.domain.photo.PhotoSource
 import com.pathly.domain.photo.PhotoStore
 import com.pathly.domain.photo.StagedPhotos
+import com.pathly.domain.track.Photo
 import javax.inject.Inject
 import kotlin.uuid.Uuid
 

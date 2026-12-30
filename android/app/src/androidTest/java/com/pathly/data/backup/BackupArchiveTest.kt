@@ -143,7 +143,7 @@ class BackupArchiveTest {
     val track = GpsTrackEntity(startTime = Date(), isActive = false)
     db.gpsTrackDao().insertTrack(track)
     val photo = TrackPhotoEntity(id = uuid(2), trackId = track.id, stopId = uuid(1), takenAt = Date(1_700_000_000_000), contentHash = "hash")
-    db.trackPhotoDao().insertIgnoringDuplicate(photo)
+    db.trackPhotoDao().insert(listOf(photo))
 
     val bytes = exportBytes(db)
     db.trackPhotoDao().delete(listOf(photo.id))
@@ -156,7 +156,7 @@ class BackupArchiveTest {
     assertTrue(candidate.renameTo(pending))
     assertTrue(BackupArchive.applyPending(context, pending, DB_NAME, PREFS))
 
-    assertEquals(photo, openDatabase().trackPhotoDao().ofTrack(track.id).single())
+    assertEquals(photo, openDatabase().trackPhotoDao().ofTracks(listOf(track.id)).single())
   }
 
   @Test

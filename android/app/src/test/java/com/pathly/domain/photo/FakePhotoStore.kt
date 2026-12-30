@@ -1,5 +1,7 @@
 package com.pathly.domain.photo
 
+import com.pathly.domain.track.OriginalState
+import com.pathly.domain.track.Photo
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.map
@@ -16,8 +18,6 @@ class FakePhotoStore : PhotoStore {
 
   override fun observeOfTrack(trackId: Uuid): Flow<List<Photo>> = photos.map { all -> all.filter { it.trackId == trackId }.sortedBy { it.takenAt } }
 
-  override suspend fun ofTrack(trackId: Uuid): List<Photo> = photos.value.filter { it.trackId == trackId }.sortedBy { it.takenAt }
-
   /** 中身の代わりに URI をハッシュにする。 */
   override suspend fun stage(trackId: Uuid, sources: List<PhotoSource>, current: List<Photo>): StagedPhotos {
     val known = current.associateBy { it.contentHash }
@@ -27,9 +27,9 @@ class FakePhotoStore : PhotoStore {
     )
   }
 
-  override suspend fun insert(photos: List<Photo>) = photos.forEach { put(it) }
-
   override suspend fun contentHash(uri: String): String = uri.substringBefore('#')
+
+  override suspend fun promote(id: Uuid): Boolean = false
 
   val discardedDrafts = mutableListOf<Uuid>()
 
@@ -44,18 +44,6 @@ class FakePhotoStore : PhotoStore {
   override fun discardDrafts(ids: Collection<Uuid>) {
     discardedDrafts += ids
   }
-
-  override suspend fun ofStops(stopIds: Collection<Uuid>): List<Photo> = photos.value.filter { it.stopId in stopIds }
-
-  override suspend fun setStop(ids: List<Uuid>, stopId: Uuid?) {
-    photos.value = photos.value.map { if (it.id in ids) it.copy(stopId = stopId) else it }
-  }
-
-  override suspend fun delete(ids: List<Uuid>) {
-    photos.value = photos.value.filterNot { it.id in ids }
-  }
-
-  override suspend fun idsOfTrack(trackId: Uuid): List<Uuid> = photos.value.filter { it.trackId == trackId }.map { it.id }
 
   override suspend fun deleteImages(ids: List<Uuid>) {
     deletedImages += ids

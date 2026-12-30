@@ -17,7 +17,6 @@ import com.pathly.domain.policy.AddRecordedStopPolicy
 import com.pathly.domain.policy.AllocateStayPlacePolicy
 import com.pathly.domain.policy.CloseFinishedTrackPolicy
 import com.pathly.domain.policy.DiscardDeletedTrackRecordingPolicy
-import com.pathly.domain.policy.MovePhotosOfMergedStopsPolicy
 import com.pathly.domain.policy.PlanHistoryProjection
 import com.pathly.domain.policy.PlanItemsOfPlacePolicy
 import com.pathly.domain.policy.Policy
@@ -68,7 +67,7 @@ class PlaceAggregateTestKit(
   recordingQueries: RecordingQueries? = null,
 ) {
   val places = RoomPlaceRepository(database.placeAggregateDao(), database.googlePlaceCategoryDao())
-  val tracks = RoomTrackRepository(database.trackAggregateDao())
+  val tracks = RoomTrackRepository(database.trackAggregateDao(), database.trackPhotoDao())
   val placeStops = RoomPlaceStopsQueries(database.placeAggregateDao())
   val reconcileWishesPolicy = ReconcileWishesPolicy(places, placeStops, clock)
 
@@ -116,7 +115,6 @@ class PlaceAggregateTestKit(
       DiscardDeletedTrackRecordingPolicy(recordings),
       RequestPlaceNamePolicy(places, placeStops),
       RequestPlaceRegionPolicy(),
-      MovePhotosOfMergedStopsPolicy(photos),
     ),
     outbox,
   )

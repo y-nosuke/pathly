@@ -1,7 +1,6 @@
 package com.pathly.domain.usecase
 
 import com.pathly.domain.photo.FakePhotoStore
-import com.pathly.domain.photo.Photo
 import com.pathly.domain.place.FacilityLink
 import com.pathly.domain.place.FakePlaceRepository
 import com.pathly.domain.place.PickedFacility
@@ -39,6 +38,9 @@ import com.pathly.domain.shared.StopId
 import com.pathly.domain.shared.TrackId
 import com.pathly.domain.shared.testUnitOfWork
 import com.pathly.domain.track.FakeTrackRepository
+import com.pathly.domain.track.Photo
+import com.pathly.domain.track.PhotosAdded
+import com.pathly.domain.track.PhotosRemoved
 import com.pathly.domain.track.RecordingPolicy
 import com.pathly.domain.track.TrackBackedPlaceStopsQueries
 import com.pathly.domain.track.TrackDeleted
@@ -78,33 +80,34 @@ class TrackEditUseCaseTest {
   private val useCase = TrackEditUseCase(unitOfWork, tracks, places, testPlaceAllocation(places, clock), TrackBackedPlaceStopsQueries(tracks), clock, testFacilityResolver(places), photos)
 
   @Test
-  fun delete_deletesImagesOfTheTrackOnly() = runTest {
-    val track = testTrack()
-    tracks.put(track)
-    val mine = Photo(uuid(501), track.id.value, null, at(10), "a")
-    photos.put(mine, Photo(uuid(502), uuid(999), null, at(10), "b"))
+  fun delete_deletesImagesOfTheTrack_andPublishesPhotosRemoved() = runTest {
+    val mine = Photo(uuid(501), uuid(1), null, at(10), "a")
+    tracks.put(testTrack(photos = listOf(mine)))
 
-    useCase.delete(track.id.value)
+    useCase.delete(uuid(1))
 
     assertEquals(listOf(mine.id), photos.deletedImages)
+    assertTrue(PhotosRemoved(TrackId(uuid(1)), setOf("a")) in recorded.events)
   }
 
   @Test
-  fun saveEdits_writesPhotoChanges_andDeletesRemovedImages() = runTest {
-    val track = testTrack()
-    tracks.put(track)
-    val kept = Photo(uuid(501), track.id.value, null, at(10), "kept")
-    val removed = Photo(uuid(502), track.id.value, null, at(20), "removed")
-    photos.put(kept, removed)
-    val added = Photo(uuid(503), track.id.value, null, at(30), "added")
+  fun saveEdits_writesPhotoChanges_publishesEvents_andDeletesRemovedImages() = runTest {
+    val kept = Photo(uuid(501), uuid(1), null, at(10), "kept")
+    val removed = Photo(uuid(502), uuid(1), null, at(20), "removed")
+    tracks.put(testTrack(photos = listOf(kept, removed)))
+    val added = Photo(uuid(503), uuid(1), null, at(30), "added")
 
     useCase.saveEdits(
-      track.id.value,
+      uuid(1),
       listOf(TrackEdit.AddPhotos(listOf(added)), TrackEdit.RemovePhoto(removed.id), TrackEdit.SetPhotoStop(kept.id, uuid(7))),
     )
 
-    assertEquals(listOf(kept.copy(stopId = uuid(7)), added), photos.ofTrack(track.id.value))
+    assertEquals(listOf(kept.copy(stopId = uuid(7)), added), tracks[uuid(1)]?.photos)
     assertEquals(listOf(removed.id), photos.deletedImages)
+    assertEquals(
+      listOf(PhotosAdded(TrackId(uuid(1)), setOf("added")), PhotosRemoved(TrackId(uuid(1)), setOf("removed"))),
+      recorded.events,
+    )
   }
 
   @Test

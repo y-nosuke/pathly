@@ -1,6 +1,5 @@
 package com.pathly.domain.usecase
 
-import com.pathly.domain.photo.Photo
 import com.pathly.domain.place.AllocatedPlace
 import com.pathly.domain.place.FacilityLink
 import com.pathly.domain.place.FacilityToLink
@@ -19,6 +18,7 @@ import com.pathly.domain.shared.PlaceName
 import com.pathly.domain.shared.StayPeriod
 import com.pathly.domain.shared.StopId
 import com.pathly.domain.shared.UnitOfWorkScope
+import com.pathly.domain.track.Photo
 import com.pathly.domain.track.Stop
 import com.pathly.domain.track.StopMerge
 import com.pathly.domain.track.Track
@@ -74,7 +74,7 @@ sealed interface TrackEdit {
 
   /**
    * 写真を足す（画像は一時置き場にある → PhotoStore.stage）。立ち寄りの行から追加済みの写真も選んだときは、[movedIds] の指定を
-   * [stopId] にする。写真は経路の集約ではないので [applyTo] は何もせず、[applyPhotoEdits] で当てる。
+   * [stopId] にする。
    */
   data class AddPhotos(val photos: List<Photo>, val movedIds: Set<Uuid> = emptySet(), val stopId: Uuid? = null) : TrackEdit
 
@@ -84,21 +84,6 @@ sealed interface TrackEdit {
   /** 写真の立ち寄りの指定を変える（null で指定なし）。 */
   data class SetPhotoStop(val photoId: Uuid, val stopId: Uuid?) : TrackEdit
 }
-
-/** 経路の写真に [edits] を順に当てる（撮影時刻の順）。写真の操作でないものは飛ばす。 */
-fun List<Photo>.applyPhotoEdits(edits: List<TrackEdit>): List<Photo> = edits.fold(this) { photos, edit ->
-  when (edit) {
-    // 保存した直後は、足した写真が相手にもう入っている（下書きを空にする前）ので、同じ id は足さない。
-    is TrackEdit.AddPhotos -> photos.map { if (it.id in edit.movedIds) it.copy(stopId = edit.stopId) else it } +
-      edit.photos.filterNot { added -> photos.any { it.id == added.id } }
-
-    is TrackEdit.RemovePhoto -> photos.filterNot { it.id == edit.photoId }
-
-    is TrackEdit.SetPhotoStop -> photos.map { if (it.id == edit.photoId) it.copy(stopId = edit.stopId) else it }
-
-    else -> photos
-  }
-}.sortedBy { it.takenAt }
 
 /** 立ち寄りの行から場所を直すときの、場所の指し方。 */
 sealed interface StopPlaceTarget {
@@ -204,7 +189,11 @@ suspend fun TrackEdit.applyTo(track: Track, now: Instant, places: TrackEditPlace
 
     is TrackEdit.ChangeWish -> track.placeOf(target)?.let { places.changeWish(target, it, wishlisted) }
 
-    is TrackEdit.AddPhotos, is TrackEdit.RemovePhoto, is TrackEdit.SetPhotoStop -> Unit
+    is TrackEdit.AddPhotos -> track.addPhotos(photos, movedIds, stopId)
+
+    is TrackEdit.RemovePhoto -> track.removePhoto(photoId)
+
+    is TrackEdit.SetPhotoStop -> track.setPhotoStop(photoId, stopId)
   }
 }
 

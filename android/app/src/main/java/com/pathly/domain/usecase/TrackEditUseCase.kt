@@ -67,11 +67,16 @@ class TrackEditUseCase @Inject constructor(
         val track = checkNotNull(load(tracks, TrackId(trackId))) { "経路 $trackId が無い" }
         val now = clock.instant()
         val placeOf = AllocatingTrackEditPlaces(this, allocation, places, resolved)
+        val saved = track.photos.mapTo(HashSet()) { it.id }
         edits.forEach { it.applyTo(track, now, placeOf) }
+        // 画像を先に置く（行だけがあって画像の無い状態を作らない）。
+        for (photo in track.photos.filterNot { it.id in saved }) {
+          inserted += photo.id
+          if (photos.promote(photo.id)) track.awaitOriginalUpload(photo.id)
+        }
+        removedPhotos = saved.filter { id -> track.photos.none { it.id == id } }
         save(tracks, track)
         placeOf.finish(track, now, placeStops)
-        // まとめた立ち寄りの写真は、この後に走るポリシーが残る立ち寄りへ指し直す。
-        removedPhotos = savePhotos(trackId, edits, inserted)
       }
       committed = true
     } finally {
@@ -82,37 +87,17 @@ class TrackEditUseCase @Inject constructor(
     logger.i("Saved ${edits.size} edits for track $trackId")
   }
 
-  /** 写真の操作を今の写真に当て、違う分だけを書く。足す写真は [inserted] に控え、外した写真の id を返す（画像は書き込みが確定してから消す）。 */
-  private suspend fun savePhotos(trackId: Uuid, edits: List<TrackEdit>, inserted: MutableList<Uuid>): List<Uuid> {
-    val saved = photos.ofTrack(trackId)
-    val after = saved.applyPhotoEdits(edits)
-    if (after == saved) return emptyList()
-    val afterById = after.associateBy { it.id }
-    val removed = saved.map { it.id }.filterNot { it in afterById }
-    // 外してから同じ写真を足し直せるように、先に消す。
-    photos.delete(removed)
-    val savedIds = saved.mapTo(HashSet()) { it.id }
-    val added = after.filterNot { it.id in savedIds }
-    inserted += added.map { it.id }
-    photos.insert(added)
-    saved.mapNotNull { old -> afterById[old.id]?.takeIf { it.stopId != old.stopId } }
-      .groupBy { it.stopId }
-      .forEach { (stopId, moved) -> photos.setStop(moved.map { it.id }, stopId) }
-    return removed
-  }
-
   /**
-   * 経路を消す（立ち寄り・点も一緒に消える）。`TrackDeleted` を受けたポリシーが、同じトランザクションで、その経路の立ち寄りで終わった行きたいを戻し、
+   * 経路を消す（立ち寄り・写真・点も一緒に消える）。`TrackDeleted` を受けたポリシーが、同じトランザクションで、その経路の立ち寄りで終わった行きたいを戻し、
    * 結び付いていた計画から結び付きを外して状態を求め直す。
    *
-   * 写真の情報は経路と一緒に消える。画像はファイルなので、消えた後に消す（途中で失敗したら画像が残るだけにする）。
+   * 画像はファイルなので、行が消えた後に消す（途中で失敗したら画像が残るだけにする）。
    */
   suspend fun delete(trackId: Uuid) {
-    // 消した後は行が無いので、画像の id は同じトランザクションの中で控える。
     var photoIds = emptyList<Uuid>()
     unitOfWork.run {
       val track = load(tracks, TrackId(trackId)) ?: return@run
-      photoIds = photos.idsOfTrack(trackId)
+      photoIds = track.photos.map { it.id }
       track.delete()
       delete(tracks, track)
     }

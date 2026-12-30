@@ -36,7 +36,7 @@ com/pathly/domain/
 ├── plan/
 ├── recording/
 ├── weather/      立ち寄りの天気と、その置き場の interface（集約ではない）
-├── photo/        経路の写真と、その置き場の interface（集約ではない）
+├── photo/        経路の写真の画像の置き場の interface（写真の情報は経路の集約が持つ）
 ├── policy/       ポリシー（イベントを受けて別の集約を直す）・投影
 ├── query/        読み出しの interface（`〜Queries`。画面と、アプリケーションサービス・ポリシーの判断の材料）・読み出しの形・その上の計算
 ├── gateway/      外への通信の interface（Places・Geocoder・天気予報。集約とポリシーは使わない）とその戻り値
@@ -210,6 +210,7 @@ classDiagram
   namespace 経路の集約 {
     class Track
     class Stop
+    class Photo
   }
   namespace 計画の集約 {
     class Plan
@@ -228,6 +229,7 @@ classDiagram
   <<AggregateRoot>> Recording
   Place *-- WishFulfillment
   Track *-- Stop
+  Track *-- Photo
   Plan *-- PlanItem
   Stop ..> Place : placeId
   PlanItem ..> Place : placeId
@@ -285,26 +287,30 @@ classDiagram
 
 ### 経路（`Track`）
 
-| 持つもの                                     | テーブル     |
-| -------------------------------------------- | ------------ |
-| 名前・お気に入り・期間・総移動距離・記録中か | `gps_tracks` |
-| 立ち寄り（場所は id で指す・期間・メモ）     | `stops`      |
+| 持つもの                                     | テーブル       |
+| -------------------------------------------- | -------------- |
+| 名前・お気に入り・期間・総移動距離・記録中か | `gps_tracks`   |
+| 立ち寄り（場所は id で指す・期間・メモ）     | `stops`        |
+| 写真の情報（指定した立ち寄り・撮影日時など） | `track_photos` |
 
-| コマンド（例）                                           | 出すイベント                              |
-| -------------------------------------------------------- | ----------------------------------------- |
-| 立ち寄りを足す・消す・まとめる・付け替える・期間を変える | `StopsChanged`（変わった場所の id）       |
-| 立ち寄りをまとめる（上に加えて）                         | `StopsMerged`（残る id・吸い込まれた id） |
-| 名前を変える・お気に入り                                 | `TrackEdited`                             |
-| 確定する（記録の終わり）                                 | `TrackFinalized`                          |
-| 補正の点を作り直す（起動時。終えた経路だけ）             | `TrackResmoothed`（作り直した点）         |
-| 経路を消す                                               | `TrackDeleted`                            |
+| コマンド（例）                                           | 出すイベント                                     |
+| -------------------------------------------------------- | ------------------------------------------------ |
+| 立ち寄りを足す・消す・まとめる・付け替える・期間を変える | `StopsChanged`（変わった場所の id）              |
+| 立ち寄りをまとめる（上に加えて）                         | `StopsMerged`（残る id・吸い込まれた id）        |
+| 名前を変える・お気に入り                                 | `TrackEdited`                                    |
+| 確定する（記録の終わり）                                 | `TrackFinalized`                                 |
+| 補正の点を作り直す（起動時。終えた経路だけ）             | `TrackResmoothed`（作り直した点）                |
+| 写真を足す・外す                                         | `PhotosAdded`・`PhotosRemoved`                   |
+| 経路を消す                                               | （写真があれば `PhotosRemoved`・）`TrackDeleted` |
 
 - `StopsChanged` には、前に指していた場所と今指す場所の両方を入れる（付け替えで、前の場所の行きたいも戻りうる → ADR-0065）。
   メモを直すのは立ち寄りの事実（どこにいつ着いたか）を変えないので、イベントを出さない。
 - `TrackDeleted` には、立ち寄りが指していた場所と、消える立ち寄りの id を入れる。行が消えるのはポリシーの後なので、
   行きたいの見直しは消える立ち寄りを外して判断する。
 - 立ち寄りの期間は `StayPeriod`（出発は到着より前にならない。同じ時刻はある）。決まりはそこだけに置く。
-- `gps_tracks`・`stops` を書くのは `TrackRepository.save` だけ（列ごとの書き込みは無い。名前の変更と総移動距離の焼き込みが重なっても、
+- 写真の画像のファイルは集約の外（`PhotoStore`）。アプリケーションサービスが、行を書く前に置き、行を消した後に消す（→ [ADR-0090](../adr/0090-photos-belong-to-track-aggregate.md)）。
+  立ち寄りをまとめると、消える立ち寄りを指定した写真は残る立ち寄りへ移る。`PhotosAdded`・`PhotosRemoved` を受けるポリシーはまだ無い。
+- `gps_tracks`・`stops`・`track_photos` を書くのは `TrackRepository.save` だけ（原本の送信の状態の列は別）（列ごとの書き込みは無い。名前の変更と総移動距離の焼き込みが重なっても、
   どちらも集約を丸ごと読み書きするので Unit of Work のロックで順に行われる）。
 - まとめるとき、吸い込まれる立ち寄りで終わった行きたいの履歴は、アプリケーションサービスが場所の集約（`Place.repointFulfillments`）で
   残る立ち寄りへ指し直してから保存する（見直しに任せると、後の回がある履歴が消える → ADR-0065）。
@@ -386,7 +392,6 @@ classDiagram
 | 経路     | `TrackResmoothed`                | 補正の点を差し替える（投影）                     | 補正後の点             |
 | 記録     | `StayPlaceReleased`              | 手放した場所がどこからも使われなければ片付ける   | 場所                   |
 | 経路     | `TrackDeleted`                   | 記録中の集約を消す                               | 記録                   |
-| 経路     | `StopsMerged`                    | 写真の立ち寄りの指定を残る方へ移す               | 写真（集約ではない）   |
 | 場所     | `PlaceMerged`                    | 記録中の滞在の場所を残る場所へ差し替える         | 記録                   |
 | 経路     | `StopsChanged`・`TrackDeleted`   | 変わった場所の行きたいを立ち寄りの事実に合わせる | 場所                   |
 | 経路     | `StopsChanged`・`TrackDeleted`   | どこからも使われない自動の場所を回収する         | 場所                   |

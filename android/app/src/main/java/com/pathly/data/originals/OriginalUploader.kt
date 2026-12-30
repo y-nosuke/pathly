@@ -4,8 +4,8 @@ import com.pathly.data.local.dao.TrackPhotoDao
 import com.pathly.data.photos.PhotoFiles
 import com.pathly.domain.gateway.OriginalStorage
 import com.pathly.domain.gateway.StorageCheckResult
-import com.pathly.domain.photo.OriginalState
 import com.pathly.domain.settings.OriginalStorageSettings
+import com.pathly.domain.track.OriginalState
 import com.pathly.util.Logger
 import java.time.ZoneId
 import javax.inject.Inject

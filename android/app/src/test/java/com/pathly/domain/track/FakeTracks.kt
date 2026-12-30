@@ -74,6 +74,7 @@ class FakeTrackRepository : TrackRepository {
     favorite = favorite,
     totalDistanceMeters = totalDistanceMeters,
     stops = stops,
+    photos = photos,
     createdAt = createdAt,
     updatedAt = updatedAt,
   )
@@ -130,6 +131,7 @@ fun testTrack(
   name: String? = null,
   recording: Boolean = false,
   totalDistanceMeters: Double? = null,
+  photos: List<Photo> = emptyList(),
 ): Track = Track(
   id = TrackId(id),
   startTime = T0,
@@ -139,6 +141,7 @@ fun testTrack(
   favorite = false,
   totalDistanceMeters = totalDistanceMeters,
   stops = stops,
+  photos = photos,
   createdAt = T0,
   updatedAt = T0,
 )

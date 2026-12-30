@@ -195,13 +195,13 @@ class StopAndPlaceChangeIntegrationTest {
     val placeId = insertPlace(PlaceSource.DETECTED)
     val first = insertStop(placeId, arrival = BASE, departure = BASE + 10 * MINUTE)
     val second = insertStop(placeId, arrival = BASE + 15 * MINUTE, departure = BASE + 30 * MINUTE)
-    database.trackPhotoDao().insertIgnoringDuplicate(TrackPhotoEntity(newUuid(), trackId, second, Date(BASE), "hash"))
+    database.trackPhotoDao().insert(listOf(TrackPhotoEntity(newUuid(), trackId, second, Date(BASE), "hash")))
 
     mergeStops(listOf(first, second))
-    assertEquals(first, database.trackPhotoDao().ofTrack(trackId).single().stopId)
+    assertEquals(first, database.trackPhotoDao().ofTracks(listOf(trackId)).single().stopId)
 
     assertTrue(undoLastStopChange())
-    assertEquals(second, database.trackPhotoDao().ofTrack(trackId).single().stopId)
+    assertEquals(second, database.trackPhotoDao().ofTracks(listOf(trackId)).single().stopId)
   }
 
   // ---- 滞在期間の編集 ----

@@ -7,7 +7,6 @@ import com.pathly.di.ComputeDispatcher
 import com.pathly.domain.gateway.PlacePrediction
 import com.pathly.domain.gateway.PlaceSearch
 import com.pathly.domain.gateway.WeatherHistory
-import com.pathly.domain.photo.Photo
 import com.pathly.domain.photo.PhotoStore
 import com.pathly.domain.place.PlaceSearchResult
 import com.pathly.domain.place.Priority
@@ -33,6 +32,7 @@ import com.pathly.domain.shared.PlaceId
 import com.pathly.domain.shared.PlaceName
 import com.pathly.domain.shared.StayPeriod
 import com.pathly.domain.shared.StopId
+import com.pathly.domain.track.Photo
 import com.pathly.domain.usecase.AddManualStopUseCase
 import com.pathly.domain.usecase.DetectMissingStopsUseCase
 import com.pathly.domain.usecase.LiveStopUseCase

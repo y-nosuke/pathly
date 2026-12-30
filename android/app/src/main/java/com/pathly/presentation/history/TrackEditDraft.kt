@@ -1,7 +1,6 @@
 package com.pathly.presentation.history
 
 import androidx.compose.runtime.Immutable
-import com.pathly.domain.photo.Photo
 import com.pathly.domain.place.PickedFacility
 import com.pathly.domain.query.PlaceView
 import com.pathly.domain.query.RegisteredPlace
@@ -15,6 +14,7 @@ import com.pathly.domain.shared.PlaceName
 import com.pathly.domain.shared.StayPeriod
 import com.pathly.domain.shared.StopId
 import com.pathly.domain.shared.TrackId
+import com.pathly.domain.track.Photo
 import com.pathly.domain.track.Stop
 import com.pathly.domain.track.StopMerge
 import com.pathly.domain.track.Track
@@ -24,7 +24,6 @@ import com.pathly.domain.usecase.StopPlaceChoice
 import com.pathly.domain.usecase.StopPlaceTarget
 import com.pathly.domain.usecase.TrackEdit
 import com.pathly.domain.usecase.TrackEditPlaces
-import com.pathly.domain.usecase.applyPhotoEdits
 import com.pathly.domain.usecase.applyTo
 import java.time.Instant
 import java.util.Date
@@ -107,10 +106,10 @@ internal suspend fun previewTrackEdits(
   photos: List<Photo> = emptyList(),
 ): TrackEditPreview {
   if (edits.isEmpty()) return TrackEditPreview(track.name, track.isFavorite, stops.sortedForSheet(), photos = photos)
-  val aggregate = track.toAggregate(stops)
+  val aggregate = track.toAggregate(stops, photos)
   val places = PreviewPlaces(stops, registeredPlaces, aggregate)
   // 比べる相手（保存済みの姿）も集約を通して作る。メモの前後の空白など、集約が整える値で「変わった」と見ないため。
-  val saved = TrackEditPreview(aggregate.name, aggregate.favorite, aggregate.toStopViews(track.id, places), photos = photos)
+  val saved = TrackEditPreview(aggregate.name, aggregate.favorite, aggregate.toStopViews(track.id, places), photos = aggregate.photos)
   // 時刻は見た目に出ないので、何でもよい（経路の更新時刻にしか使われない）。
   val now = Instant.EPOCH
   edits.forEach {
@@ -123,8 +122,7 @@ internal suspend fun previewTrackEdits(
     stops = aggregate.toStopViews(track.id, places),
     pendingPlaceStopIds = aggregate.stops.filter { places.isPending(it.placeId) }.mapTo(HashSet()) { it.id.value },
     wishlistFlags = places.changedWishlistFlags(),
-    // まとめた立ち寄りの写真は、残る立ち寄りへ移る（保存ではポリシーが指し直す）。
-    photos = photos.applyPhotoEdits(edits).map { photo -> places.survivorOf(photo.stopId)?.let { photo.copy(stopId = it) } ?: photo },
+    photos = aggregate.photos,
   )
   // 名前を直した場所の立ち寄りを消した・選び直したときも、場所の名前は入るので「変わった」と見る。
   return preview.copy(hasChanges = preview.copy(pendingPlaceStopIds = emptySet()) != saved || places.hasRenamedPlaces())
@@ -145,7 +143,7 @@ private fun Track.toStopViews(trackId: Uuid, places: PreviewPlaces): List<StopVi
 private fun List<StopView>.sortedForSheet(): List<StopView> = sortedWith(compareBy<StopView> { it.arrivalTime }.thenBy { it.id })
 
 /** 読み出しから、下書きを当てるための集約を組む（画面の中だけで使い、保存はしない）。 */
-private fun TrackView.toAggregate(stops: List<StopView>): Track = Track(
+private fun TrackView.toAggregate(stops: List<StopView>, photos: List<Photo>): Track = Track(
   id = TrackId(id),
   startTime = startTime.toInstant(),
   endTime = endTime?.toInstant(),
@@ -163,6 +161,7 @@ private fun TrackView.toAggregate(stops: List<StopView>): Track = Track(
       createdAt = view.arrivalTime.toInstant(),
     )
   },
+  photos = photos,
   createdAt = createdAt.toInstant(),
   updatedAt = updatedAt.toInstant(),
 )
@@ -176,19 +175,6 @@ private class PreviewPlaces(stops: List<StopView>, private val registeredPlaces:
   private val savedPlaceIds = views.keys.toSet()
   private val pending = HashSet<PlaceId>()
   private val wishes = HashMap<PlaceId, Boolean>()
-
-  /** まとめて消えた立ち寄り → 残る立ち寄り。 */
-  private val merged = HashMap<Uuid, Uuid>()
-
-  override suspend fun onMerged(merge: StopMerge) {
-    merge.absorbedIds.forEach { merged[it.value] = merge.survivorId.value }
-  }
-
-  /** [stopId] がまとめて消えていれば、残った立ち寄り。そうでなければ null。 */
-  fun survivorOf(stopId: Uuid?): Uuid? {
-    var current = merged[stopId] ?: return null
-    while (true) current = merged[current] ?: return current
-  }
 
   /** 名前を直した登録済みの場所の、直す前の名前。 */
   private val namesBefore = HashMap<PlaceId, String?>()

@@ -10,10 +10,11 @@ import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.pathly.data.local.PathlyDatabase
 import com.pathly.data.photos.PhotoFiles
-import com.pathly.domain.photo.OriginalState
 import com.pathly.domain.photo.PhotoSource
 import com.pathly.domain.photo.StagedPhotos
+import com.pathly.domain.track.OriginalState
 import com.pathly.domain.track.Track
+import com.pathly.domain.usecase.TrackEdit
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import org.junit.After
@@ -29,7 +30,7 @@ import java.io.File
 import java.time.Instant
 import kotlin.uuid.Uuid
 
-/** 写真の置き場（[RoomPhotoStore]）を本物の Room とファイルで通す。→ docs/specs/photos.md の「持ち方」 */
+/** 写真の画像の置き場（[RoomPhotoStore]）と、経路の集約の写真の保存を、本物の Room とファイルで通す。→ docs/specs/photos.md の「持ち方」 */
 @RunWith(AndroidJUnit4::class)
 class RoomPhotoStoreTest {
 
@@ -56,7 +57,7 @@ class RoomPhotoStoreTest {
 
   @After
   fun tearDown() = runBlocking {
-    store.deleteImages(store.idsOfTrack(trackId))
+    store.deleteImages(photos().map { it.id })
     database.close()
     original.delete()
     Unit
@@ -89,8 +90,9 @@ class RoomPhotoStoreTest {
 
   /** 下書きを作って、そのまま保存する（経路詳細で足して［保存］を押した姿）。 */
   private suspend fun add(vararg sources: PhotoSource, track: Uuid = trackId): StagedPhotos {
-    val staged = store.stage(track, sources.toList(), store.ofTrack(track))
-    store.insert(staged.added)
+    val current = store.observeOfTrack(track).first()
+    val staged = store.stage(track, sources.toList(), current)
+    if (staged.added.isNotEmpty()) kit.trackEdit.saveEdits(track, listOf(TrackEdit.AddPhotos(staged.added)))
     store.discardDrafts(staged.added.map { it.id })
     return staged
   }
@@ -143,12 +145,11 @@ class RoomPhotoStoreTest {
   }
 
   @Test
-  fun add_skipsSamePhotoUnreadablePhotoAndMissingTrack() = runBlocking {
+  fun add_skipsSamePhotoAndUnreadablePhoto() = runBlocking {
     val before = imageCount()
     val unreadable = PhotoSource(Uri.fromFile(File(context.cacheDir, "none.jpg")).toString(), t0)
     val staged = add(source(), source(), unreadable)
     assertEquals(1 to 1, staged.added.size to staged.failed)
-    add(source(), track = Uuid.random())
 
     assertEquals(1, photos().size)
     assertEquals("画像が余分に残らない", before + 1, imageCount())
@@ -165,12 +166,11 @@ class RoomPhotoStoreTest {
   }
 
   @Test
-  fun delete_deletesRow_andImageIsDeletedSeparately() = runBlocking {
+  fun removingPhoto_deletesRowAndImage() = runBlocking {
     add(source())
     val id = photos().single().id
 
-    store.delete(listOf(id))
-    store.deleteImages(listOf(id))
+    kit.trackEdit.saveEdits(trackId, listOf(TrackEdit.RemovePhoto(id)))
 
     assertEquals(emptyList<Any>(), photos())
     assertNull(store.imagePath(id))
