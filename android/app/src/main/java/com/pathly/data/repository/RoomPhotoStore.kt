@@ -4,12 +4,12 @@ import com.pathly.data.local.dao.TrackPhotoDao
 import com.pathly.data.local.entity.TrackPhotoEntity
 import com.pathly.data.photos.PhotoFiles
 import com.pathly.domain.gateway.OriginalUploads
-import com.pathly.domain.photo.OriginalState
-import com.pathly.domain.photo.Photo
 import com.pathly.domain.photo.PhotoSource
 import com.pathly.domain.photo.PhotoStore
 import com.pathly.domain.photo.StagedPhotos
 import com.pathly.domain.shared.newUuid
+import com.pathly.domain.track.OriginalState
+import com.pathly.domain.track.Photo
 import com.pathly.util.Logger
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -32,12 +32,6 @@ class RoomPhotoStore @Inject constructor(
   private val logger = Logger("RoomPhotoStore")
 
   override fun observeOfTrack(trackId: Uuid): Flow<List<Photo>> = dao.observeByTrack(trackId).map { rows -> rows.map { it.toPhoto() } }
-
-  override suspend fun ofStops(stopIds: Collection<Uuid>): List<Photo> = dao.ofStops(stopIds).map { it.toPhoto() }
-
-  override suspend fun setStop(ids: List<Uuid>, stopId: Uuid?) = dao.setStop(ids, stopId)
-
-  override suspend fun ofTrack(trackId: Uuid): List<Photo> = dao.ofTrack(trackId).map { it.toPhoto() }
 
   // この起動で最初に下書きを作る前に、前の起動の残りを消す。
   private val staleDrafts by lazy { files.clearDrafts() }
@@ -89,14 +83,7 @@ class RoomPhotoStore @Inject constructor(
 
   override fun requestUpload() = uploads.schedule()
 
-  override suspend fun insert(photos: List<Photo>) {
-    for (photo in photos) {
-      // 画像を先に置く（行だけがあって画像の無い状態を作らない）。
-      val state = if (files.promote(photo.id)) OriginalState.PENDING else OriginalState.NONE
-      val row = TrackPhotoEntity(photo.id, photo.trackId, photo.stopId, Date.from(photo.takenAt), photo.contentHash, state.name)
-      if (!dao.insertIfTrackExists(row)) files.delete(photo.id)
-    }
-  }
+  override suspend fun promote(id: Uuid): Boolean = withContext(Dispatchers.IO) { files.promote(id) }
 
   override suspend fun contentHash(uri: String): String? = withContext(Dispatchers.IO) {
     try {
@@ -113,15 +100,13 @@ class RoomPhotoStore @Inject constructor(
     ids.forEach { files.deleteDraft(it) }
   }
 
-  override suspend fun delete(ids: List<Uuid>) = dao.delete(ids)
-
-  override suspend fun idsOfTrack(trackId: Uuid): List<Uuid> = dao.idsByTrack(trackId)
-
   override suspend fun deleteImages(ids: List<Uuid>) = withContext(Dispatchers.IO) {
     ids.forEach { files.delete(it) }
   }
 
   override fun imagePath(id: Uuid): String? = listOf(files.file(id), files.draftFile(id)).firstOrNull { it.isFile }?.path
-
-  private fun TrackPhotoEntity.toPhoto() = Photo(id, trackId, stopId, takenAt.toInstant(), contentHash, OriginalState.valueOf(originalState))
 }
+
+internal fun TrackPhotoEntity.toPhoto() = Photo(id, trackId, stopId, takenAt.toInstant(), contentHash, OriginalState.valueOf(originalState))
+
+internal fun Photo.toEntity() = TrackPhotoEntity(id, trackId, stopId, Date.from(takenAt), contentHash, original.name)

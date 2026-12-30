@@ -9,10 +9,11 @@ import com.pathly.domain.shared.StopId
 import com.pathly.domain.shared.TrackId
 import com.pathly.domain.shared.TrackSmoother
 import java.time.Instant
+import kotlin.uuid.Uuid
 
 /**
  * 経路の集約（→ adr/0068・docs/designs/domain-model.md の「経路」）。開始・終了・記録中か・名前・お気に入り・総移動距離と、
- * 立ち寄り（[Stop]）を持ち、立ち寄りの決まり（→ docs/specs/stops.md の「直す」「消す」）を守る。
+ * 立ち寄り（[Stop]）と写真（[Photo]）を持ち、立ち寄りの決まり（→ docs/specs/stops.md の「直す」「消す」）と写真の決まり（→ docs/specs/photos.md）を守る。
  *
  * 画面の読み出しの `com.pathly.domain.query.TrackView`・`com.pathly.domain.query.StopView` とは別物。GPS の点・補正の点は持たない（→ adr/0069）。
  *
@@ -32,6 +33,7 @@ class Track(
   favorite: Boolean,
   totalDistanceMeters: Double?,
   stops: List<Stop>,
+  photos: List<Photo>,
   val createdAt: Instant,
   updatedAt: Instant,
 ) : AggregateRoot<TrackId>() {
@@ -56,6 +58,10 @@ class Track(
 
   /** 立ち寄り（順は問わない。画面は到着順に並べ替えて読む）。 */
   var stops: List<Stop> = stops.toList()
+    private set
+
+  /** 写真（撮影時刻の順）。 */
+  var photos: List<Photo> = photos.sortedForTrack()
     private set
   var updatedAt: Instant = updatedAt
     private set
@@ -149,6 +155,8 @@ class Track(
     record(StopsChanged(setOf(survivor.placeId)))
     val absorbedIds = absorbed.map { checkNotNull(it.id) }.toSet()
     record(StopsMerged(checkNotNull(survivor.id), absorbedIds))
+    // 消える立ち寄りを指定していた写真は、残る立ち寄りへ移す。
+    photos = photos.map { if (it.stopId?.let(::StopId) in absorbedIds) it.copy(stopId = survivor.id.value) else it }
     return StopMerge(
       survivorId = checkNotNull(survivor.id),
       absorbedIds = absorbedIds,
@@ -200,10 +208,44 @@ class Track(
     replace(stop.copy(note = note))
   }
 
+  // ---- 写真 ----
+
+  /**
+   * 写真を足す。同じ id の写真（保存した直後の下書き）と、同じ中身の写真は足さない。[stopId] を渡すと、[movedIds] の写真
+   * （立ち寄りの行から選んだ追加済みのもの）の指定をその立ち寄りにする。
+   */
+  fun addPhotos(added: List<Photo>, movedIds: Set<Uuid> = emptySet(), stopId: Uuid? = null) {
+    movedIds.forEach { setPhotoStop(it, stopId) }
+    val ids = photos.mapTo(HashSet()) { it.id }
+    val hashes = photos.mapTo(HashSet()) { it.contentHash }
+    val new = added.filter { ids.add(it.id) && hashes.add(it.contentHash) }
+    if (new.isEmpty()) return
+    photos = (photos + new).sortedForTrack()
+    record(PhotosAdded(id, new.map { it.contentHash }.toSet()))
+  }
+
+  /** 写真を外す。無ければ何もしない。 */
+  fun removePhoto(photoId: Uuid) {
+    val photo = photos.firstOrNull { it.id == photoId } ?: return
+    photos = photos - photo
+    record(PhotosRemoved(id, setOf(photo.contentHash)))
+  }
+
+  /** 写真の立ち寄りの指定を変える（null で指定なし）。 */
+  fun setPhotoStop(photoId: Uuid, stopId: Uuid?) {
+    photos = photos.map { if (it.id == photoId) it.copy(stopId = stopId) else it }
+  }
+
+  /** 原本の写しを置けた写真を、送信待ちにする。 */
+  fun awaitOriginalUpload(photoId: Uuid) {
+    photos = photos.map { if (it.id == photoId) it.copy(original = OriginalState.PENDING) else it }
+  }
+
   // ---- 消す ----
 
-  /** 経路を消す（立ち寄りも一緒に消える）。行を消すのは Unit of Work（[com.pathly.domain.shared.UnitOfWorkScope.delete]）。 */
+  /** 経路を消す（立ち寄り・写真も一緒に消える）。行を消すのは Unit of Work（[com.pathly.domain.shared.UnitOfWorkScope.delete]）。 */
   fun delete() {
+    if (photos.isNotEmpty()) record(PhotosRemoved(id, photos.map { it.contentHash }.toSet()))
     record(TrackDeleted(id, stops.map { it.placeId }.toSet(), stops.map { it.id }.toSet()))
   }
 
@@ -224,11 +266,14 @@ class Track(
       favorite = false,
       totalDistanceMeters = null,
       stops = emptyList(),
+      photos = emptyList(),
       createdAt = now,
       updatedAt = now,
     )
   }
 }
+
+private fun List<Photo>.sortedForTrack(): List<Photo> = sortedWith(compareBy<Photo> { it.takenAt }.thenBy { it.id })
 
 /**
  * 経路の 1 回の立ち寄り（`stops` の 1 行）。経路の集約の中のエンティティ。

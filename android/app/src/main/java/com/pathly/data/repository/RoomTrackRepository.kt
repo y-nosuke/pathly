@@ -1,6 +1,7 @@
 package com.pathly.data.repository
 
 import com.pathly.data.local.dao.TrackAggregateDao
+import com.pathly.data.local.dao.TrackPhotoDao
 import com.pathly.data.local.entity.GpsTrackEntity
 import com.pathly.data.local.entity.StopEntity
 import com.pathly.domain.shared.Note
@@ -9,6 +10,7 @@ import com.pathly.domain.shared.StayPeriod
 import com.pathly.domain.shared.StopId
 import com.pathly.domain.shared.TrackId
 import com.pathly.domain.shared.UnitOfWork
+import com.pathly.domain.track.Photo
 import com.pathly.domain.track.Stop
 import com.pathly.domain.track.Track
 import com.pathly.domain.track.TrackRepository
@@ -18,7 +20,7 @@ import javax.inject.Singleton
 import kotlin.uuid.Uuid
 
 /**
- * 経路の集約の Repository の実装（Room の `gps_tracks`・`stops` → docs/designs/domain-model.md の「経路」）。
+ * 経路の集約の Repository の実装（Room の `gps_tracks`・`stops`・`track_photos` → docs/designs/domain-model.md の「経路」）。
  *
  * - 保存は丸ごとの姿を書くが、**Unit of Work が渡す DB の今の姿と比べて、変わった行だけ書く**（DB を読み直さない）。
  *   立ち寄りは id で突き合わせ、行の id を変えない（行きたいの履歴が立ち寄りの id で指すため）。
@@ -27,6 +29,7 @@ import kotlin.uuid.Uuid
 @Singleton
 class RoomTrackRepository @Inject constructor(
   private val dao: TrackAggregateDao,
+  private val photoDao: TrackPhotoDao,
 ) : TrackRepository {
 
   override suspend fun load(id: TrackId, access: UnitOfWork.Access): Track? = loadAll(listOf(id), access).firstOrNull()
@@ -37,7 +40,8 @@ class RoomTrackRepository @Inject constructor(
     val tracks = dao.tracks(trackIds)
     if (tracks.isEmpty()) return emptyList()
     val stops = dao.stops(tracks.map { it.id }).groupBy { it.trackId }
-    return tracks.map { it.toTrack(stops[it.id].orEmpty().sortedBy { s -> s.id }) }
+    val photos = photoDao.ofTracks(tracks.map { it.id }).groupBy { it.trackId }
+    return tracks.map { it.toTrack(stops[it.id].orEmpty().sortedBy { s -> s.id }, photos[it.id].orEmpty().map { p -> p.toPhoto() }) }
   }
 
   override fun copyOf(aggregate: Track): Track = with(aggregate) {
@@ -50,6 +54,7 @@ class RoomTrackRepository @Inject constructor(
       favorite = favorite,
       totalDistanceMeters = totalDistanceMeters,
       stops = stops,
+      photos = photos,
       createdAt = createdAt,
       updatedAt = updatedAt,
     )
@@ -65,6 +70,7 @@ class RoomTrackRepository @Inject constructor(
       stored.toEntity(trackId) != entity -> dao.updateTrack(entity)
     }
     saveStops(trackId, aggregate.stops, stored?.stops.orEmpty())
+    savePhotos(aggregate.photos, stored?.photos.orEmpty())
   }
 
   override suspend fun delete(id: TrackId, access: UnitOfWork.Access) {
@@ -83,7 +89,18 @@ class RoomTrackRepository @Inject constructor(
     if (added.isNotEmpty()) dao.insertStops(added.map { it.toEntity(trackId) })
   }
 
-  private fun GpsTrackEntity.toTrack(stops: List<StopEntity>): Track = Track(
+  private suspend fun savePhotos(now: List<Photo>, stored: List<Photo>) {
+    val storedById = stored.associateBy { it.id }
+    val kept = now.mapTo(HashSet()) { it.id }
+    val removed = storedById.keys.filter { it !in kept }
+    // 外してから同じ写真を足し直せるように、先に消す。
+    if (removed.isNotEmpty()) photoDao.delete(removed)
+    now.forEach { photo -> storedById[photo.id]?.let { if (it.stopId != photo.stopId) photoDao.setStop(photo.id, photo.stopId) } }
+    val added = now.filter { it.id !in storedById }
+    if (added.isNotEmpty()) photoDao.insert(added.map { it.toEntity() })
+  }
+
+  private fun GpsTrackEntity.toTrack(stops: List<StopEntity>, photos: List<Photo>): Track = Track(
     id = TrackId(id),
     startTime = startTime.toInstant(),
     endTime = endTime?.toInstant(),
@@ -92,6 +109,7 @@ class RoomTrackRepository @Inject constructor(
     favorite = isFavorite,
     totalDistanceMeters = totalDistanceMeters,
     stops = stops.map { it.toStop() },
+    photos = photos,
     createdAt = createdAt.toInstant(),
     updatedAt = updatedAt.toInstant(),
   )

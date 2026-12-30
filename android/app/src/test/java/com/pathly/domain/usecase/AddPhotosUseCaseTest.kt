@@ -2,7 +2,8 @@ package com.pathly.domain.usecase
 
 import com.pathly.domain.gateway.GalleryPhoto
 import com.pathly.domain.photo.FakePhotoStore
-import com.pathly.domain.photo.Photo
+import com.pathly.domain.track.Photo
+import com.pathly.domain.track.testTrack
 import com.pathly.testing.uuid
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.runTest
@@ -32,7 +33,11 @@ class AddPhotosUseCaseTest {
   fun applyingTheAddToPhotosAlreadySaved_doesNotDuplicate() {
     val photo = Photo(uuid(9), uuid(1), null, Instant.ofEpochSecond(20), "known")
 
-    assertEquals(listOf(photo), listOf(photo).applyPhotoEdits(listOf(TrackEdit.AddPhotos(listOf(photo)))))
+    val track = testTrack(photos = listOf(photo))
+
+    track.addPhotos(listOf(photo))
+
+    assertEquals(listOf(photo), track.photos)
   }
 
   @Test

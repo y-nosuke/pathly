@@ -230,4 +230,16 @@ class TrackTest {
     assertTrue(track.repointPlace(PlaceId(uuid(20)), PlaceId(uuid(20))).isEmpty())
     assertTrue(track.events().isEmpty())
   }
+
+  // 写真（→ docs/specs/photos.md の「経路詳細での見え方」）
+
+  @Test
+  fun mergeStops_movesPhotosOfAbsorbedStopsToSurvivor() {
+    val photo = Photo(uuid(501), uuid(1), uuid(12), at(30), "a")
+    val track = testTrack(stops = listOf(testStop(uuid(11), uuid(100), 0), testStop(uuid(12), uuid(100), 30)), photos = listOf(photo))
+
+    track.mergeStops(listOf(StopId(uuid(11)), StopId(uuid(12))))
+
+    assertEquals(listOf(uuid(11)), track.photos.map { it.stopId })
+  }
 }

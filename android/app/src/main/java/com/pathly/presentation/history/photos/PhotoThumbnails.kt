@@ -26,7 +26,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import coil3.compose.AsyncImage
 import com.pathly.R
-import com.pathly.domain.photo.OriginalState
+import com.pathly.domain.track.OriginalState
 import com.pathly.ui.theme.PathlySpacing
 import com.pathly.util.DateFormatters
 import java.io.File

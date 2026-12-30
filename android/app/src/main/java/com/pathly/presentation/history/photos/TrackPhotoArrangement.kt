@@ -1,7 +1,7 @@
 package com.pathly.presentation.history.photos
 
-import com.pathly.domain.photo.OriginalState
 import com.pathly.domain.query.StopView
+import com.pathly.domain.track.OriginalState
 import java.time.Instant
 import kotlin.uuid.Uuid
 

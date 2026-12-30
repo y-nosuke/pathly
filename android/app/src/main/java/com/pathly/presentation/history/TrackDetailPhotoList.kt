@@ -1,7 +1,7 @@
 package com.pathly.presentation.history
 
-import com.pathly.domain.photo.Photo
 import com.pathly.domain.photo.PhotoStore
+import com.pathly.domain.track.Photo
 import com.pathly.presentation.history.photos.PhotoItem
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
