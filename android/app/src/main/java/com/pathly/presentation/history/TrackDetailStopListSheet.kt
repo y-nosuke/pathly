@@ -70,9 +70,9 @@ internal fun BoxScope.StopListSheet(
   }
 
   val arrangement = remember(stops, photos.photos, track) { arrangePhotos(stops, photos.photos, track.startTime.toInstant(), track.endTime?.toInstant()) }
-  // 写真の帯は、記録が終わった経路に写真が 1 枚もないときだけ出す。
+  // 写真の帯は、記録が終わった経路に写真が 1 枚もないときだけ出す。読み終える前に出すと、ちらつく。
   val photoBanner = when {
-    track.isActive || photos.photos.isNotEmpty() -> null
+    !photos.loaded || track.isActive || photos.photos.isNotEmpty() -> null
     photos.candidates.photos.isNotEmpty() -> "写真の候補 ${photos.candidates.photos.size}件"
     else -> "このお出掛けの写真を追加"
   }

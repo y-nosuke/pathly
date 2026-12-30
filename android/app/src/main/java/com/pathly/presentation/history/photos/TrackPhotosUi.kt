@@ -6,6 +6,8 @@ import kotlin.uuid.Uuid
 /** 経路詳細の画面に渡す、写真の表示と操作（→ docs/specs/photos.md）。 */
 data class TrackPhotosUi(
   val photos: List<PhotoItem> = emptyList(),
+  /** [photos] と [candidates] を読み終えたか。読むまでは、帯を出さない。 */
+  val loaded: Boolean = true,
   val candidates: PhotoCandidates = PhotoCandidates(),
   val picked: PickedPhotos = PickedPhotos(),
   val adding: Boolean = false,

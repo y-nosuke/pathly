@@ -429,7 +429,8 @@ private fun TrackDetailRoute(
 
   TrackDetailScreen(
     photos = TrackPhotosUi(
-      photos = photos,
+      photos = photos.orEmpty(),
+      loaded = photos != null && photoCandidates.loaded,
       candidates = photoCandidates,
       picked = pickedPhotos,
       adding = addingPhotos,

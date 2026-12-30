@@ -57,7 +57,7 @@ class TrackPhotosViewModel @Inject constructor(
     _originals.update { it + (contentHash to image) }
   }
 
-  private val _candidates = MutableStateFlow(PhotoCandidates())
+  private val _candidates = MutableStateFlow(PhotoCandidates(loaded = false))
   val candidates: StateFlow<PhotoCandidates> = _candidates.asStateFlow()
 
   private val _picked = MutableStateFlow(PickedPhotos())
@@ -70,8 +70,15 @@ class TrackPhotosViewModel @Inject constructor(
   private val _message = MutableStateFlow<String?>(null)
   val message: StateFlow<String?> = _message.asStateFlow()
 
+  private var candidatesRange: Pair<Instant, Instant>? = null
+
   /** 権限と候補を読み直す（開いたとき・画面に戻ったとき・権限を聞いた後）。 */
   fun refreshCandidates(from: Instant, to: Instant) {
+    // 別の経路の候補は出さない。
+    if (from to to != candidatesRange) {
+      candidatesRange = from to to
+      _candidates.value = PhotoCandidates(loaded = false)
+    }
     viewModelScope.launch {
       val found = gallery.takenBetween(from, to)
       val duplicates = pickPhotos.duplicates(found, _picked.value.photos)
@@ -164,6 +171,7 @@ sealed interface OriginalImage {
 data class PhotoCandidates(
   val access: PhotoAccess = PhotoAccess.NONE,
   val photos: List<GalleryPhoto> = emptyList(),
+  val loaded: Boolean = true,
 )
 
 /**
