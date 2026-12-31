@@ -1378,6 +1378,14 @@ class TrackDetailScreenTest {
   }
 
   @Test
+  fun photos_onlyUnknownTime_haveTheMovableMark() {
+    // 開始前の 3 枚のうち、1 枚目だけ撮影日時がある。
+    setPhotoContent(TrackPhotosUi(photos = beforeStartPhotos()))
+
+    composeTestRule.onAllNodesWithTag("photoMovable", useUnmergedTree = true).assertCountEquals(2)
+  }
+
+  @Test
   fun photos_drag_insertsBeforeDatedPhoto() {
     var inserted: Triple<List<Uuid>, PhotoPlace?, PhotoInsertion>? = null
     setPhotoContent(TrackPhotosUi(photos = beforeStartPhotos(), onInsert = { ids, place, insertion -> inserted = Triple(ids, place, insertion) }))

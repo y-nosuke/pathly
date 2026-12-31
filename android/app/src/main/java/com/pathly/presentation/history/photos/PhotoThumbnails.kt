@@ -114,13 +114,16 @@ private fun Thumbnail(photo: PhotoItem, onOpen: (PhotoItem) -> Unit, selection: 
   val selectable = selection != null && photo.takenAt == null
   val selected = selecting && photo.id in selection.selectedIds
   val description = photoDescription(photo.takenAt)
+  val drag = selection?.drag
+  // 浮かせた・置き先を選んでいる写真と、動かせない写真（選んでいる間・掴んでいる間・置き先を選ぶ間）は薄くする。
+  val dimmed = (!selectable && (selecting || drag?.open == true)) || (drag != null && (photo.id in drag.liftedIds || photo.id in drag.placingIds))
   Box(
     modifier = Modifier
       // 線は写真の外のすき間に引くので、切り抜きの前に置く。
       .photoInsertionMark(selection?.drag, photo.id)
       .size(THUMBNAIL_SIZE)
       .clip(MaterialTheme.shapes.small)
-      .alpha(if ((selecting && !selectable) || selection?.drag?.let { photo.id in it.liftedIds || photo.id in it.placingIds } == true) 0.4f else 1f)
+      .alpha(if (dimmed) 0.4f else 1f)
       .photoDragItem(selection?.drag, photo.id, draggable = selectable)
       .combinedClickable(
         enabled = !selecting || selectable,
@@ -143,6 +146,21 @@ private fun Thumbnail(photo: PhotoItem, onOpen: (PhotoItem) -> Unit, selection: 
     PhotoImage(path = photo.path, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
     if (selecting && selectable) {
       Checkbox(checked = selected, onCheckedChange = null, modifier = Modifier.align(Alignment.TopStart).padding(PathlySpacing.xxs))
+    }
+    // 動かせる写真の印（計画の並べ替えのつまみと同じ）。
+    if (selectable) {
+      Icon(
+        painterResource(R.drawable.ic_drag_indicator),
+        contentDescription = null,
+        tint = Color.White,
+        modifier = Modifier
+          .align(Alignment.TopEnd)
+          .padding(PathlySpacing.xxs)
+          .background(Color.Black.copy(alpha = 0.6f), CircleShape)
+          .padding(2.dp)
+          .size(14.dp)
+          .testTag("photoMovable"),
+      )
     }
     if (photo.original == OriginalState.PENDING) {
       Icon(
