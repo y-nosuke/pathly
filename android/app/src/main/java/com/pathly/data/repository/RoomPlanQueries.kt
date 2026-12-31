@@ -26,7 +26,7 @@ import com.pathly.domain.query.RecordingQueries
 import com.pathly.domain.query.StoredPlanDraft
 import com.pathly.domain.query.TrackStart
 import com.pathly.domain.query.TrackVisit
-import com.pathly.domain.query.normalized
+import com.pathly.domain.query.arranged
 import com.pathly.domain.shared.PlanDraftId
 import com.pathly.domain.shared.PlanId
 import com.pathly.domain.shared.TrackId
@@ -193,7 +193,7 @@ class RoomPlanQueries @Inject constructor(
     }
     return StoredPlanDraft(
       draft.id,
-      PlanDetail(content.toPlan(ownerId, createdAt, draft.updatedAt), items).normalized(),
+      PlanDetail(content.toPlan(ownerId, createdAt, draft.updatedAt), items).arranged(),
       draft.updatedAt,
       content.unlinkTrackIds.toSet(),
       content.linkTrackIds.toSet(),

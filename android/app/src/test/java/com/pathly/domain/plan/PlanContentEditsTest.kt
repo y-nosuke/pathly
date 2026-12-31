@@ -1,5 +1,6 @@
-package com.pathly.domain.query
+package com.pathly.domain.plan
 
+import com.pathly.domain.shared.PlaceId
 import com.pathly.testing.n
 import com.pathly.testing.uuid
 import org.junit.Assert.assertEquals
@@ -8,28 +9,25 @@ import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.time.LocalDate
-import java.util.Date
 import kotlin.uuid.Uuid
 
-class PlanEditsTest {
+/** 計画の中身の編集（→ docs/specs/plans.md の「保存と下書き」「計画で使っている場所」）。 */
+class PlanContentEditsTest {
 
-  private fun place(id: Uuid) = PlanPlace(id, "場所${id.n}", 35.0, 135.0)
-
-  private fun item(id: Uuid, day: Int, position: Int, placeId: Uuid? = id) = PlanItemView(
+  private fun item(id: Uuid, day: Int, position: Int, placeId: Uuid? = id) = PlanItem(
     id = id,
-    planId = uuid(1),
     dayIndex = day,
     position = position,
-    place = placeId?.let { place(it) },
+    placeId = placeId?.let(::PlaceId),
     title = if (placeId == null) "メモ${id.n}" else null,
     note = null,
     plannedTime = null,
     stayMinutes = null,
   )
 
-  private fun plan(days: Int, vararg items: PlanItemView) = PlanDetail(PlanView(uuid(1), "計画", null, null, days, Date(0), Date(0)), items.toList())
+  private fun plan(days: Int, vararg items: PlanItem) = PlanContent("計画", null, null, days, items.toList())
 
-  private fun PlanDetail.layout(): List<Pair<Long, Int>> = items.map { it.id.n to it.dayIndex }
+  private fun PlanContent.layout(): List<Pair<Long, Int>> = items.map { it.id.n to it.dayIndex }
 
   @Test
   fun withDates_shrinkingMovesRowsOfRemovedDaysToTheEndOfTheLastDay() {
@@ -37,8 +35,8 @@ class PlanEditsTest {
 
     val shrunk = detail.withDates(LocalDate.of(2026, 11, 30), 2)
 
-    assertEquals(2, shrunk.plan.dayCount)
-    assertEquals(LocalDate.of(2026, 11, 30), shrunk.plan.startDate)
+    assertEquals(2, shrunk.dayCount)
+    assertEquals(LocalDate.of(2026, 11, 30), shrunk.startDate)
     assertEquals(listOf(1L to 1, 2L to 2, 3L to 2, 4L to 2), shrunk.layout())
     assertEquals(listOf(0, 0, 1, 2), shrunk.items.map { it.position })
   }
@@ -49,7 +47,7 @@ class PlanEditsTest {
 
     val removed = detail.withDayRemoved(2)
 
-    assertEquals(2, removed.plan.dayCount)
+    assertEquals(2, removed.dayCount)
     assertEquals(listOf(1L to 1, 2L to 1, 3L to 1, 4L to 2), removed.layout())
   }
 
@@ -59,7 +57,7 @@ class PlanEditsTest {
 
     val removed = detail.withDayRemoved(1)
 
-    assertEquals(2, removed.plan.dayCount)
+    assertEquals(2, removed.dayCount)
     assertEquals(listOf(1L to 1, 2L to 1, 3L to 2), removed.layout())
   }
 
@@ -74,7 +72,7 @@ class PlanEditsTest {
   fun withPlacesAdded_andMemo_goToTheEndOfTheDay() {
     var next = -1L
     val detail = plan(2, item(uuid(1), 1, 0), item(uuid(2), 2, 0))
-      .withPlacesAdded(1, listOf(place(uuid(10)), place(uuid(11)))) { uuid(next--) }
+      .withPlacesAdded(1, listOf(PlaceId(uuid(10)), PlaceId(uuid(11)))) { uuid(next--) }
       .withMemoAdded(1, "昼食", 720, " ", id = uuid(-9))
 
     assertEquals(listOf(1L to 1, -1L to 1, -2L to 1, -9L to 1, 2L to 2), detail.layout())
@@ -104,27 +102,27 @@ class PlanEditsTest {
   }
 
   @Test
-  fun withItemUpdated_keepsPlaceRowsNamedByThePlace_andDepartureIsArrivalPlusStay() {
+  fun withItemUpdated_keepsPlaceRowsNamedByThePlace_andStayOnlyOnPlaceRows() {
     val detail = plan(1, item(uuid(1), 1, 0), item(uuid(2), 1, 1, placeId = null))
       .withItemUpdated(uuid(1), title = "無視される", plannedTime = 600, stayMinutes = 90, note = null)
       .withItemUpdated(uuid(2), title = "夕食", plannedTime = 1080, stayMinutes = 30, note = "予約")
 
     val (placeRow, memoRow) = detail.items
-    assertEquals("場所1", placeRow.label)
-    assertEquals(690, placeRow.plannedDeparture)
-    assertEquals("夕食", memoRow.label)
+    assertEquals("場所の行の名前は場所のもの", null, placeRow.title)
+    assertEquals(90, placeRow.stayMinutes)
+    assertEquals("夕食", memoRow.title)
     assertEquals("予定の行は滞在の目安を持たない", null, memoRow.stayMinutes)
   }
 
   @Test
-  fun sameContentAs_ignoresIdsButNotOrder() {
+  fun sameAs_ignoresIdsButNotOrder() {
     val a = plan(1, item(uuid(1), 1, 0), item(uuid(2), 1, 1))
     val sameButOtherIds = plan(1, item(uuid(1), 1, 0).copy(id = uuid(-5)), item(uuid(2), 1, 1).copy(id = uuid(-6)))
     val reordered = a.withOrder(listOf(uuid(2) to 1, uuid(1) to 1))
 
-    assertTrue(a.sameContentAs(sameButOtherIds))
-    assertFalse(a.sameContentAs(reordered))
-    assertFalse(a.sameContentAs(a.withTitle("別の名前")))
+    assertTrue(a.sameAs(sameButOtherIds))
+    assertFalse(a.sameAs(reordered))
+    assertFalse(a.sameAs(a.withTitle("別の名前")))
   }
 
   // ---- ほかの画面での変化を当てる（→ docs/specs/plans.md の「計画で使っている場所」） ----
@@ -139,7 +137,7 @@ class PlanEditsTest {
 
     val rebased = editing.withSavedChanges(before, after)
 
-    assertEquals("直した名前", rebased.plan.title)
+    assertEquals("直した名前", rebased.title)
     assertEquals(listOf(1L to 1, 50L to 2), rebased.layout())
   }
 
@@ -147,13 +145,13 @@ class PlanEditsTest {
   fun withSavedChanges_repointsMergedRows_includingUnsavedRowsOfThatPlace() {
     val before = plan(1, item(uuid(1), 1, 0))
     // 編集中に同じ場所 1 をもう 1 行足した（保存していない）。
-    val editing = before.withPlacesAdded(1, listOf(place(uuid(1)))) { uuid(60) }
+    val editing = before.withPlacesAdded(1, listOf(PlaceId(uuid(1)))) { uuid(60) }
     // ほかの画面で場所 1 を場所 9 にまとめた。
     val after = plan(1, item(uuid(1), 1, 0, placeId = uuid(9)))
 
     val rebased = editing.withSavedChanges(before, after)
 
-    assertEquals(listOf(uuid(9), uuid(9)), rebased.items.map { it.place?.placeId })
+    assertEquals(listOf(uuid(9), uuid(9)), rebased.items.map { it.placeId?.value })
   }
 
   @Test
@@ -180,7 +178,7 @@ class PlanEditsTest {
   fun withSavedChanges_removesUnsavedRowsOfADeletedPlace() {
     val before = plan(1, item(uuid(1), 1, 0))
     // 編集中（または下書き）に同じ場所 1 をもう 1 行足した。下書きの行は id が保存済みと合わない。
-    val editing = before.withPlacesAdded(1, listOf(place(uuid(1)))) { uuid(60) }
+    val editing = before.withPlacesAdded(1, listOf(PlaceId(uuid(1)))) { uuid(60) }
     // ほかの画面で場所 1 を消した。
     val after = plan(1)
 
@@ -193,7 +191,7 @@ class PlanEditsTest {
     // 場所 1（保存済みにある）と場所 3（足したばかり）を指す行。
     val detail = plan(1, item(uuid(1), 1, 0), item(uuid(2), 1, 1, placeId = uuid(1)), item(uuid(3), 1, 2))
 
-    val cleaned = detail.withItemsOfPlacesRemoved(setOf(uuid(1), uuid(3)), saved)
+    val cleaned = detail.withItemsOfPlacesRemoved(setOf(PlaceId(uuid(1)), PlaceId(uuid(3))), saved)
 
     // 場所 1 はまとめた先へ付け替わるかもしれないので、保存済みの中身の変化を待つ。
     assertEquals(listOf(1L, 2L), cleaned.items.map { it.id.n })

@@ -1,6 +1,11 @@
 package com.pathly.domain.query
 
+import com.pathly.domain.plan.PlanArrangement
+import com.pathly.domain.plan.PlanContent
+import com.pathly.domain.plan.PlanItem
+import com.pathly.domain.plan.PlanSlot
 import com.pathly.domain.plan.PlanStatus
+import com.pathly.domain.shared.PlaceId
 import java.time.LocalDate
 import java.util.Date
 import kotlin.uuid.Uuid
@@ -170,3 +175,34 @@ data class PlanDetail(
     }
   }
 }
+
+/** 計画の中身（場所は id だけ）を取り出す。編集はこの形で行う（→ adr/0094）。 */
+fun PlanDetail.toContent(): PlanContent = PlanContent(
+  title = plan.title,
+  note = plan.note,
+  startDate = plan.startDate,
+  dayCount = plan.dayCount,
+  items = items.map { PlanItem(it.id, it.dayIndex, it.position, it.place?.placeId?.let(::PlaceId), it.title, it.note, it.plannedTime, it.stayMinutes) },
+).arranged()
+
+/** 行が指す場所の名前・座標（場所の id ごと）。 */
+val PlanDetail.places: Map<Uuid, PlanPlace> get() = items.mapNotNull { it.place }.associateBy { it.placeId }
+
+/**
+ * 編集中の中身 [content] を、画面で読む形にする。id・日時・状態は [this] のもの、場所の名前・座標は [places] のもの。
+ * [places] に無い場所の行は落とす（名前も座標も出せない。下書きの読み込みと同じ）。
+ */
+fun PlanView.withContent(content: PlanContent, places: Map<Uuid, PlanPlace>): PlanDetail = PlanDetail(
+  plan = copy(title = content.title, note = content.note, startDate = content.startDate, dayCount = content.dayCount),
+  items = content.items.mapNotNull { item ->
+    val place = item.placeId?.let { places[it.value] ?: return@mapNotNull null }
+    PlanItemView(item.id, id, item.dayIndex, item.position, place, item.title, item.note, item.plannedTime, item.stayMinutes)
+  },
+)
+
+/** 行を日・順番で並べ、日ごとの順番を振り直す（版・下書きを読んだとき → [PlanArrangement.arrange]）。 */
+fun PlanDetail.arranged(): PlanDetail = copy(
+  items = PlanArrangement.arrange(items, { PlanSlot(it.id, it.dayIndex, it.position) }) { item, slot ->
+    item.copy(dayIndex = slot.dayIndex, position = slot.position)
+  },
+)

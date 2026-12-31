@@ -12,19 +12,21 @@ import com.pathly.data.local.entity.PlaceEntity
 import com.pathly.data.local.entity.StopEntity
 import com.pathly.domain.place.PlaceSource
 import com.pathly.domain.plan.PlanTrackSource
+import com.pathly.domain.plan.withSavedChanges
 import com.pathly.domain.query.PlaceView
 import com.pathly.domain.query.PlanTrackLink
 import com.pathly.domain.query.RecordingQueries
 import com.pathly.domain.query.StopView
-import com.pathly.domain.query.newPlanDetail
-import com.pathly.domain.query.sameContentAs
-import com.pathly.domain.query.withDates
-import com.pathly.domain.query.withMemoAdded
-import com.pathly.domain.query.withPlacesAdded
-import com.pathly.domain.query.withSavedChanges
-import com.pathly.domain.query.withTitle
+import com.pathly.domain.query.places
+import com.pathly.domain.query.toContent
+import com.pathly.domain.query.withContent
 import com.pathly.domain.usecase.TrackEditUseCase
+import com.pathly.testing.newPlanDetail
 import com.pathly.testing.uuid
+import com.pathly.testing.withDates
+import com.pathly.testing.withMemoAdded
+import com.pathly.testing.withPlacesAdded
+import com.pathly.testing.withTitle
 import io.mockk.every
 import io.mockk.mockk
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -100,7 +102,7 @@ class PlanRepositoryIntegrationTest {
     assertEquals(planId, repository.savePlan(updated, draftId = null))
     val reloaded = repository.loadPlan(planId)!!
     assertEquals(LocalDate.of(2026, 11, 30), reloaded.plan.startDate)
-    assertTrue(reloaded.sameContentAs(updated))
+    assertTrue(reloaded.toContent().sameAs(updated.toContent()))
   }
 
   @Test
@@ -116,7 +118,7 @@ class PlanRepositoryIntegrationTest {
     assertEquals("下書きの計画", listed.plan.title)
     assertEquals(1, listed.placeCount)
     val loaded = repository.loadDraft(uuid(0), draftId)!!
-    assertTrue(loaded.detail.sameContentAs(draft))
+    assertTrue(loaded.detail.toContent().sameAs(draft.toContent()))
 
     val planId = repository.savePlan(loaded.detail, draftId)
 
@@ -161,7 +163,7 @@ class PlanRepositoryIntegrationTest {
     kit.deletePlace.delete(a)
     kit.mergePlaces.merge(b, c)
     val after = repository.observePlanDetail(planId).first()!!
-    val rebased = editing.withSavedChanges(opened, after)
+    val rebased = editing.plan.withContent(editing.toContent().withSavedChanges(opened.toContent(), after.toContent()), editing.places + after.places)
     repository.savePlan(rebased, draftId = null)
 
     val saved = repository.loadPlan(planId)!!

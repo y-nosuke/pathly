@@ -10,8 +10,9 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.test.ext.junit.runners.AndroidJUnit4
-import com.pathly.domain.query.newPlanDetail
 import com.pathly.presentation.common.MapRegisteredPlaces
+import com.pathly.testing.newPlanDetail
+import com.pathly.testing.planEditState
 import com.pathly.ui.theme.PathlyAndroidTheme
 import org.junit.Assert.assertEquals
 import org.junit.Rule
@@ -39,7 +40,7 @@ class PlanDetailTopBarTest {
         PlanDetailTopBar(
           screen = screen,
           // 保存済み（新しい計画ではない）・下書きなし。
-          edit = PlanEditState(PlanEditSnapshot(plan), saved = plan, persisted = PlanEditSnapshot(plan)),
+          edit = planEditState(plan, saved = plan, persisted = plan),
           day = null,
           savedPlan = null,
           overdue = false,

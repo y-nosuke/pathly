@@ -4,7 +4,7 @@ import com.pathly.domain.query.PlanDetail
 import com.pathly.domain.query.PlanItemView
 import com.pathly.domain.query.PlanPlace
 import com.pathly.domain.query.PlanView
-import com.pathly.domain.query.normalized
+import com.pathly.domain.query.arranged
 import org.json.JSONArray
 import org.json.JSONObject
 import java.time.LocalDate
@@ -48,7 +48,7 @@ internal object PlanVersionCodec {
       note = plan.note,
       startDate = plan.startDate?.toEpochDay(),
       dayCount = plan.dayCount.coerceAtLeast(1),
-      items = detail.normalized().items.map {
+      items = detail.arranged().items.map {
         Item(it.dayIndex, it.place?.placeId, it.place?.name, it.place?.latitude, it.place?.longitude, it.title, it.note, it.plannedTime, it.stayMinutes)
       },
     )
@@ -123,7 +123,7 @@ internal object PlanVersionCodec {
         stayMinutes = if (place != null) item.stayMinutes else null,
       )
     },
-  ).normalized()
+  ).arranged()
 
   /** 読めなければ null。 */
   fun decode(json: String): Content? = runCatching {

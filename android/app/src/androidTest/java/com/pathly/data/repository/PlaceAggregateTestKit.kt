@@ -33,6 +33,7 @@ import com.pathly.domain.policy.UnlinkDeletedTrackPolicy
 import com.pathly.domain.query.PlanDetail
 import com.pathly.domain.query.PlanQueries
 import com.pathly.domain.query.RecordingQueries
+import com.pathly.domain.query.toContent
 import com.pathly.domain.shared.Coordinate
 import com.pathly.domain.shared.UndoToken
 import com.pathly.domain.shared.UnitOfWork
@@ -46,6 +47,7 @@ import com.pathly.domain.usecase.ResolvePlaceNameUseCase
 import com.pathly.domain.usecase.ResolvePlaceRegionUseCase
 import com.pathly.domain.usecase.TrackEditUseCase
 import com.pathly.domain.usecase.TrackMaintenanceUseCase
+import com.pathly.testing.savedId
 import io.mockk.coEvery
 import io.mockk.mockk
 import java.time.Clock
@@ -158,9 +160,9 @@ class PlaceAggregateTestKit(
 class PlanTestWindow(private val queries: PlanQueries, val edit: PlanEditUseCase) : PlanQueries by queries {
   private var lastDeletion: UndoToken? = null
 
-  suspend fun savePlan(detail: PlanDetail, draftId: Uuid?, unlinkTrackIds: Set<Uuid> = emptySet(), linkTrackIds: Set<Uuid> = emptySet()): Uuid = edit.savePlan(detail, draftId, unlinkTrackIds, linkTrackIds)
+  suspend fun savePlan(detail: PlanDetail, draftId: Uuid?, unlinkTrackIds: Set<Uuid> = emptySet(), linkTrackIds: Set<Uuid> = emptySet()): Uuid = edit.savePlan(detail.savedId, detail.toContent(), draftId, unlinkTrackIds, linkTrackIds)
 
-  suspend fun saveDraft(draftId: Uuid?, detail: PlanDetail, unlinkTrackIds: Set<Uuid> = emptySet(), linkTrackIds: Set<Uuid> = emptySet()): Uuid = edit.saveDraft(draftId, detail, unlinkTrackIds, linkTrackIds)
+  suspend fun saveDraft(draftId: Uuid?, detail: PlanDetail, unlinkTrackIds: Set<Uuid> = emptySet(), linkTrackIds: Set<Uuid> = emptySet()): Uuid = edit.saveDraft(draftId, detail.savedId, detail.toContent(), unlinkTrackIds, linkTrackIds)
 
   suspend fun deleteDraft(draftId: Uuid) = edit.deleteDraft(draftId)
 
@@ -174,7 +176,7 @@ class PlanTestWindow(private val queries: PlanQueries, val edit: PlanEditUseCase
 
   /** 計画の詳細で外して保存する（外すのは保存で入る）。 */
   suspend fun unlinkTrack(planId: Uuid, trackId: Uuid) {
-    edit.savePlan(checkNotNull(queries.loadPlan(planId)), null, unlinkTrackIds = setOf(trackId))
+    savePlan(checkNotNull(queries.loadPlan(planId)), null, unlinkTrackIds = setOf(trackId))
   }
 
   suspend fun setPlanStatus(planId: Uuid, status: PlanStatus) = edit.setStatus(planId, status)

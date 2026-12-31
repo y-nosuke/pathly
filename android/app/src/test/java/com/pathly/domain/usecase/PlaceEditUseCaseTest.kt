@@ -32,6 +32,7 @@ import com.pathly.domain.shared.StopId
 import com.pathly.domain.shared.TransactionRunner
 import com.pathly.domain.shared.UnitOfWork
 import com.pathly.domain.shared.WriteLock
+import com.pathly.testing.saveEdits
 import com.pathly.testing.uuid
 import io.mockk.coEvery
 import io.mockk.coVerify
@@ -443,7 +444,7 @@ class PlaceEditUseCaseTest {
     val other = PlaceWithDistance(RegisteredPlace(uuid(2), "隣", 35.0005, 139.0), 55.0)
     coEvery { placeQueries.loadPlacesAround(35.0, 139.0, 200.0) } returns listOf(self, other)
 
-    val candidates = useCase.findMergeCandidates(item())
+    val candidates = useCase.findMergeCandidates(uuid(1), 35.0, 139.0)
 
     assertEquals(listOf(uuid(2)), candidates.map { it.place.placeId })
   }

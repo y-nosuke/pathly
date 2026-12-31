@@ -2,7 +2,6 @@ package com.pathly.presentation.plans
 
 import com.pathly.domain.query.PlanPlace
 import com.pathly.domain.query.PlanQueries
-import com.pathly.domain.query.sameContentAs
 import com.pathly.util.Logger
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -95,7 +94,7 @@ internal class PlanOutsideChanges(
     val before = edit() ?: return
     update(transform)
     val after = edit() ?: return
-    if ((before.hasEditsToReplace || before.isNew) && !after.detail.sameContentAs(before.detail)) {
+    if ((before.hasEditsToReplace || before.isNew) && !after.current.content.sameAs(before.current.content)) {
       outsideChanged()
     }
   }

@@ -12,8 +12,8 @@ import androidx.compose.ui.test.performTextClearance
 import androidx.compose.ui.test.performTextInput
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.pathly.domain.query.PlanDetail
-import com.pathly.domain.query.newPlanDetail
-import com.pathly.domain.query.withNote
+import com.pathly.testing.newPlanDetail
+import com.pathly.testing.withNote
 import com.pathly.ui.theme.PathlyAndroidTheme
 import org.junit.Assert.assertEquals
 import org.junit.Rule

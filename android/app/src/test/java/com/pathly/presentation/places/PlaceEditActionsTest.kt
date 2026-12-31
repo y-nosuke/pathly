@@ -11,6 +11,7 @@ import com.pathly.domain.query.RegisteredPlace
 import com.pathly.domain.query.SameFacilityPlace
 import com.pathly.domain.shared.UndoToken
 import com.pathly.domain.usecase.DeletePlaceUseCase
+import com.pathly.domain.usecase.PlaceChanges
 import com.pathly.domain.usecase.PlaceEditUseCase
 import com.pathly.testing.uuid
 import io.mockk.coEvery
@@ -254,14 +255,14 @@ class PlaceEditActionsTest {
     actions().savePlaceEdits(item, PlaceEdits("名前", "", false, Priority.MEDIUM, false)) { outcome = it }
     advanceUntilIdle()
 
-    coVerify { useCase.saveEdits(item, "名前", "", false, Priority.MEDIUM, false, null, null) }
+    coVerify { useCase.saveEdits(uuid(1), PlaceChanges(name = "名前")) }
     assertEquals(listOf("保存しました"), messages)
     assertEquals(PlaceSaveOutcome.Saved, outcome)
   }
 
   @Test
   fun `保存_書けなかったら失敗を知らせて結果も失敗にする`() = runTest {
-    coEvery { useCase.saveEdits(any(), any(), any(), any(), any(), any(), any(), any()) } throws IllegalStateException("書けなかった")
+    coEvery { useCase.saveEdits(any(), any()) } throws IllegalStateException("書けなかった")
     var outcome: PlaceSaveOutcome? = null
 
     actions().savePlaceEdits(item(uuid(1)), PlaceEdits("名前", "", false, Priority.MEDIUM, false)) { outcome = it }
@@ -274,7 +275,7 @@ class PlaceEditActionsTest {
 
   @Test
   fun `保存_施設の紐付けだけ断られたら結果で知らせる`() = runTest {
-    coEvery { useCase.saveEdits(any(), any(), any(), any(), any(), any(), any(), any()) } returns PlaceEditUseCase.SaveResult(linkRefused = true)
+    coEvery { useCase.saveEdits(any(), any()) } returns PlaceEditUseCase.SaveResult(linkRefused = true)
     var outcome: PlaceSaveOutcome? = null
 
     actions().savePlaceEdits(item(uuid(1)), PlaceEdits("名前", "", false, Priority.MEDIUM, false)) { outcome = it }

@@ -10,7 +10,6 @@ import com.pathly.domain.place.PlaceRepository
 import com.pathly.domain.place.PlaceSearchResult
 import com.pathly.domain.place.Priority
 import com.pathly.domain.place.toFacilityLink
-import com.pathly.domain.query.PlaceListItem
 import com.pathly.domain.query.PlaceQueries
 import com.pathly.domain.query.PlaceStopsQueries
 import com.pathly.domain.query.PlaceWithDistance
@@ -181,45 +180,23 @@ class PlaceEditUseCase @Inject constructor(
   }
 
   /**
-   * 場所の編集内容を差分適用する（名前・メモ・行きたい・優先度・訪問済み）。
+   * 場所の編集で変えたことを書く（→ [PlaceChanges]。null の項目は触らない）。
    *
    * 訪問済みは**行きたいとは独立**に付け外しする（adr/0020）。行きたいを外しても印は残る。
-   * 手動の印は立ち寄り記録が無いときだけ意味を持つ（記録があればそれ自体で訪問済みなので、UI でも切替を出さない）。
    *
-   * [link] が非 null なら、先に Google 施設への紐付け（座標・カテゴリ等の補完）も行う。
-   *
-   * [wishVisit] が非 null で、いま行きたいなら、その行きたいを「行った」として終える。その場所の立ち寄りを選んだなら
-   * その立ち寄りに結び付け（→ adr/0082）、記録なしなら行った日で終える（→ adr/0064）。優先度を直していれば、直した優先度で
-   * 履歴に残す。記録なしで終えた立ち寄りの無い場所には訪問済みの印も付く。
-   *
-   * [undoFulfillmentId] が非 null で、いま行きたいでなければ、その回（手で終えた最後の回）を取り消して行きたいに戻す
-   * （履歴の「行きたいに戻す」→ adr/0082。決まりは [Place.undoFulfillment]）。優先度を直していれば、戻した行きたいに入れる。
-   * 戻した行きたいに、入れた後の立ち寄りがもうあれば、その立ち寄りで改めて終える（[Place.reconcileWithStops]。ここで見ないと、
-   * 後で関係のない立ち寄りを直したときに突然終わる）。
+   * 「行った」（[WishEdit.Fulfill]）は、その場所の立ち寄りを選んだならその立ち寄りに結び付け（→ adr/0082）、記録なしなら
+   * 行った日で終える（→ adr/0064）。記録なしで終えた立ち寄りの無い場所には訪問済みの印も付く。
    *
    * **全部を 1 つの Unit of Work で書く**（→ adr/0066）。途中の姿が画面に流れず、途中で失敗したらどれも入らない。
-   * 差分は [item]（編集部が見せていた保存済みの値）と比べ、違う項目だけを直す。触っていない項目は [item] と同じ値で来るので直さない
-   * （編集している間にほかの画面で直された値を、古い値で上書きしない）。行きたいは、編集部が見せていた回（[PlaceListItem.wishlistId]）が
-   * まだ今の回のときだけ直す（その間に立ち寄りで終わっていたら、終わった回を書き換えない）。
    */
-  suspend fun saveEdits(
-    item: PlaceListItem,
-    name: String,
-    note: String,
-    wishlist: Boolean,
-    priority: Priority,
-    visited: Boolean,
-    link: PlaceSearchResult? = null,
-    wishVisit: WishVisit? = null,
-    undoFulfillmentId: Uuid? = null,
-  ): SaveResult = unitOfWork.run {
-    val place = load(places, PlaceId(item.place.id)) ?: return@run SaveResult(linkRefused = false)
+  suspend fun saveEdits(placeId: Uuid, changes: PlaceChanges): SaveResult = unitOfWork.run {
+    val place = load(places, PlaceId(placeId)) ?: return@run SaveResult(linkRefused = false)
     val now = clock.instant()
     // 同じ施設を他の場所が既に持っていると紐付けは断られる（→ adr/0025）。名前・メモなど
     // 他の編集はそのまま保存し、断られたことだけ呼び出し側へ返す。
     var linkRefused = false
-    if (link != null) {
-      if (placeQueries.loadPlaceHoldingFacility(link.googlePlaceId, exceptPlaceId = item.place.id) != null) {
+    changes.link?.let { link ->
+      if (placeQueries.loadPlaceHoldingFacility(link.googlePlaceId, exceptPlaceId = placeId) != null) {
         // どちらの施設か分かったことは記録し、まとめる・選び直す・別のまま残すをユーザーに選んでもらう（→ adr/0037）。
         place.refuseFacility(link.googlePlaceId, now)
         linkRefused = true
@@ -227,55 +204,44 @@ class PlaceEditUseCase @Inject constructor(
         place.chooseFacility(link.toFacilityLink(), now)
       }
     }
-    if (name.trim() != (item.place.name ?: "").trim()) place.rename(PlaceName.of(name), now)
-    val newNote = note.ifBlank { null }
-    if (newNote != item.note) place.editNote(Note.of(newNote), now)
-
-    val shownWish = item.wishlistId
-    // 編集部が見せていた行きたいが、まだ今の回か（その間に立ち寄りで終わっていない）。
-    val shownWishIsCurrent = shownWish != null && place.wish?.rowId == shownWish
-    // 「行った」で終えたか（その行きたいが先に立ち寄りで終わっていた・選んだ立ち寄りが無くなっていた なら false）。
-    var fulfilledByVisit = false
-    var visitRefused = false
-    var undoRefused = false
-    var fulfilledAgain = false
-    when {
-      // 行きたいに戻す（その回を履歴から消し、その回の優先度・入れた日時で戻す）。直した優先度があれば入れる。
-      undoFulfillmentId != null && shownWish == null -> {
-        val restored = place.undoFulfillment(undoFulfillmentId, now)
-        if (restored && wishlist && priority != place.wish?.priority) place.changeWishPriority(priority, now)
-        // 戻せないのは、その間にほかで行きたいに入れ直した・ほかの回が後にできた とき。
-        undoRefused = !restored
-        if (restored) {
-          place.reconcileWithStops(placeStops.loadStopsOf(place.id), now)
-          fulfilledAgain = place.wish == null
-        }
-      }
-
-      // 行った（行きたいから外し、履歴に 1 回残す）。直した優先度で残す。
-      wishVisit != null && shownWish != null -> if (shownWishIsCurrent) {
-        fulfilledByVisit = fulfill(place, priority, wishVisit, now)
-        // 行きたいはまだ今の回なのに終えられなかったのは、選んだ立ち寄りが無くなっていた（消えた・付け替わった）とき。
-        visitRefused = !fulfilledByVisit
-      }
-
-      // 新たに「行きたい」へ（ほかで入れていれば、その回のまま）。
-      wishlist && shownWish == null -> place.addWish(priority, now)
-
-      // 既に「行きたい」。優先度の変更分だけ反映する。
-      wishlist && shownWish != null -> if (shownWishIsCurrent && priority != item.priority) place.changeWishPriority(priority, now)
-
-      // 「行きたい」を外す（場所自体も訪問済みの印も残す）。
-      !wishlist && shownWish != null -> if (shownWishIsCurrent) place.removeWish()
-    }
-    // 訪問済みは行きたいの有無に関わらず、変更分だけ反映する。
-    // 行ったで終えたなら、印は終えるときに一緒に付けた（記録なし）か、立ち寄りがあって要らないので触らない。
-    // 行ったを断ったなら、[visited] は行った後の姿（訪問済み）で来ているので反映しない（溜めたまま選び直してもらう）。
-    if (!fulfilledByVisit && !visitRefused && item.visitCount == 0 && visited != item.isManuallyVisited) {
-      place.markVisited(visited, placeStops.loadStopsOf(place.id), now)
-    }
+    changes.name?.let { place.rename(PlaceName.of(it), now) }
+    changes.note?.let { place.editNote(Note.of(it), now) }
+    val result = changes.wish?.let { editWish(place, it, now) } ?: SaveResult(linkRefused = false)
+    changes.visited?.let { place.markVisited(it, placeStops.loadStopsOf(place.id), now) }
     save(places, place)
-    SaveResult(linkRefused = linkRefused, visitRefused = visitRefused, undoRefused = undoRefused, fulfilledAgain = fulfilledAgain)
+    result.copy(linkRefused = linkRefused)
+  }
+
+  /** [place] の行きたいに [edit] を当てる。 */
+  private suspend fun editWish(place: Place, edit: WishEdit, now: Instant): SaveResult {
+    var result = SaveResult(linkRefused = false)
+    when (edit) {
+      is WishEdit.Add -> place.addWish(edit.priority, now)
+
+      is WishEdit.ChangePriority -> if (place.wish?.rowId == edit.round) place.changeWishPriority(edit.priority, now)
+
+      // 場所自体も訪問済みの印も残す。
+      is WishEdit.Remove -> if (place.wish?.rowId == edit.round) place.removeWish()
+
+      is WishEdit.Fulfill -> if (place.wish?.rowId == edit.round) {
+        // 行きたいはまだ今の回なのに終えられなかったのは、選んだ立ち寄りが無くなっていた（消えた・付け替わった）とき。
+        result = result.copy(visitRefused = !fulfill(place, edit.priority, edit.visit, now))
+      } else {
+        // 先に立ち寄りで終わっていた。行ったことは確かなので、立ち寄りの無い場所なら印を付ける。
+        place.markVisited(true, placeStops.loadStopsOf(place.id), now)
+      }
+
+      is WishEdit.Restore -> if (place.undoFulfillment(edit.round, now)) {
+        place.changeWishPriority(edit.priority, now)
+        // 入れた後の立ち寄りがもうあれば、その立ち寄りで改めて終える（ここで見ないと、後で関係のない立ち寄りを直したときに突然終わる）。
+        place.reconcileWithStops(placeStops.loadStopsOf(place.id), now)
+        result = result.copy(fulfilledAgain = place.wish == null)
+      } else {
+        // 戻せないのは、その間にほかで行きたいに入れ直した・ほかの回が後にできた とき。
+        result = result.copy(undoRefused = true)
+      }
+    }
+    return result
   }
 
   /** [visit] で [place] のいまの行きたいを「行った」として終える。終えたら true。 */
@@ -340,10 +306,10 @@ class PlaceEditUseCase @Inject constructor(
 
   /**
    * 手でまとめる相手の候補（場所の編集の「ほかの場所とまとめる」→ docs/specs/places.md）。
-   * [item] から [MERGE_RADIUS_METERS] 以内のほかの場所を、近い順に返す（[item] 自身は除く）。
+   * 場所 [placeId]（[latitude]・[longitude]）から [MERGE_RADIUS_METERS] 以内のほかの場所を、近い順に返す（自身は除く）。
    */
-  suspend fun findMergeCandidates(item: PlaceListItem): List<PlaceWithDistance> = placeQueries.loadPlacesAround(item.place.latitude, item.place.longitude, MERGE_RADIUS_METERS)
-    .filter { it.place.placeId != item.place.id }
+  suspend fun findMergeCandidates(placeId: Uuid, latitude: Double, longitude: Double): List<PlaceWithDistance> = placeQueries.loadPlacesAround(latitude, longitude, MERGE_RADIUS_METERS)
+    .filter { it.place.placeId != placeId }
 
   /**
    * 場所を相手にまとめる（[placeId] は消える → adr/0037）。同じ施設と分かったときと、手でまとめるときの両方で使う。
