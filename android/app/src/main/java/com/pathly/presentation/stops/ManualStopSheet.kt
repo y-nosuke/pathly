@@ -41,7 +41,9 @@ import com.pathly.domain.place.PlaceSearchResult
 import com.pathly.domain.place.toPickedFacility
 import com.pathly.domain.query.NearbyPlace
 import com.pathly.domain.shared.GpsPoint
+import com.pathly.domain.track.defaultDepartureIndex
 import com.pathly.domain.track.deriveStopWindow
+import com.pathly.domain.track.nearestPointIndex
 import com.pathly.domain.usecase.StopPlaceChoice
 import com.pathly.presentation.common.FloatingSheet
 import com.pathly.presentation.common.FloatingSheetState

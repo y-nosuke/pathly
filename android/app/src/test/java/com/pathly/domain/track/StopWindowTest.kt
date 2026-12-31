@@ -36,4 +36,18 @@ class StopWindowTest {
 
     assertEquals(Date(2_000) to Date(2_000), deriveStopWindow(points, 35.0, 139.0))
   }
+
+  @Test
+  fun `点が2つ以上_到着は指した地点に最も近い点`() {
+    val points = listOf(point(35.002, 1_000), point(35.0001, 2_000), point(35.001, 3_000))
+
+    assertEquals(1, nearestPointIndex(points, 35.0, 139.0))
+  }
+
+  @Test
+  fun `出発は到着から3分たつ前の最後の点`() {
+    val points = listOf(point(35.0, 0), point(35.0, 60_000), point(35.0, 179_000), point(35.0, 180_000), point(35.0, 240_000))
+
+    assertEquals(2, defaultDepartureIndex(points, 0))
+  }
 }
