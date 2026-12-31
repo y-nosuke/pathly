@@ -10,12 +10,38 @@ data class Photo(
   val trackId: Uuid,
   /** 本人が指定した立ち寄り。null か、経路に無い立ち寄りなら、撮影時刻で並べる（立ち寄りを消しても値は残し、戻せば指定も戻る）。 */
   val stopId: Uuid?,
-  val takenAt: Instant,
+  /** 撮影日時。分からない写真は null（本来ない時刻は作らない → docs/adr/0092）。 */
+  val takenAt: Instant?,
   /** 原本の中身の SHA-256。同じ写真を経路に二重に足さないために使う。 */
   val contentHash: String,
   /** 原本を R2 に送ったか。画面の読み出しだけが埋める（集約は読みも書きもしない）。下書きの写真は [OriginalState.NONE]。 */
   val original: OriginalState = OriginalState.NONE,
-)
+  /** 撮影日時のない写真を本人が置いた区画。null は「撮影日時なし」の欄。撮影日時のある写真は時刻で並ぶので、いつも null。 */
+  val area: PhotoArea? = null,
+  /** 撮影日時のない写真どうしの順番（小さいほうが先）。 */
+  val position: Int = 0,
+) {
+  /** 撮影日時のない写真を置いた所。 */
+  val place: PhotoPlace? get() = area?.let { PhotoPlace(it, stopId) }
+}
+
+/** 撮影日時のない写真を置ける区画（`track_photos.area`）。 */
+enum class PhotoArea {
+  BEFORE_START,
+
+  /** 最初の立ち寄りの前の移動中（立ち寄りの無い経路では、記録の時間内）。 */
+  BEFORE_STOPS,
+
+  /** 立ち寄りの行の下。 */
+  AT_STOP,
+
+  /** 立ち寄りの後の移動中。 */
+  AFTER_STOP,
+  AFTER_END,
+}
+
+/** 区画 1 つ。[stopId] は [PhotoArea.AT_STOP]・[PhotoArea.AFTER_STOP] の立ち寄り（ほかは null）。 */
+data class PhotoPlace(val area: PhotoArea, val stopId: Uuid? = null)
 
 /** 写真の原本の行き先（→ docs/specs/photos.md の「送る」）。 */
 enum class OriginalState {

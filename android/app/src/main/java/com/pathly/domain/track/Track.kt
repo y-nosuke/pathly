@@ -220,8 +220,10 @@ class Track(
     val hashes = photos.mapTo(HashSet()) { it.contentHash }
     val new = added.filter { ids.add(it.id) && hashes.add(it.contentHash) }
     if (new.isEmpty()) return
-    photos = (photos + new).sortedForTrack()
-    record(PhotosAdded(id, new))
+    var position = nextPhotoPosition()
+    val placed = new.map { if (it.takenAt == null) it.copy(position = position++) else it }
+    photos = (photos + placed).sortedForTrack()
+    record(PhotosAdded(id, placed))
   }
 
   /** 写真を外す。無ければ何もしない。 */
@@ -231,10 +233,30 @@ class Track(
     record(PhotosRemoved(id, setOf(photo.contentHash)))
   }
 
-  /** 写真の立ち寄りの指定を変える（null で指定なし）。 */
+  /** 写真の立ち寄りの指定を変える（null で指定なし）。撮影日時のない写真は、その立ち寄りの下に置く。 */
   fun setPhotoStop(photoId: Uuid, stopId: Uuid?) {
-    photos = photos.map { if (it.id == photoId) it.copy(stopId = stopId) else it }
+    val photo = photos.firstOrNull { it.id == photoId } ?: return
+    if (photo.takenAt == null) {
+      movePhotos(listOf(photoId), stopId?.let { PhotoPlace(PhotoArea.AT_STOP, it) })
+    } else {
+      photos = photos.map { if (it.id == photoId) it.copy(stopId = stopId) else it }
+    }
   }
+
+  /**
+   * 撮影日時のない写真を [place]（null で「撮影日時なし」の欄）の末尾へ移す。[photoIds] の順に並ぶ。
+   * 撮影日時のある写真と、もうそこにある写真は動かさない。
+   */
+  fun movePhotos(photoIds: List<Uuid>, place: PhotoPlace?) {
+    var position = nextPhotoPosition()
+    val moved = photoIds.distinct()
+      .mapNotNull { id -> photos.firstOrNull { it.id == id && it.takenAt == null && it.place != place } }
+      .associate { it.id to it.copy(area = place?.area, stopId = place?.stopId, position = position++) }
+    if (moved.isEmpty()) return
+    photos = photos.map { moved[it.id] ?: it }.sortedForTrack()
+  }
+
+  private fun nextPhotoPosition(): Int = (photos.filter { it.takenAt == null }.maxOfOrNull { it.position } ?: -1) + 1
 
   // ---- 消す ----
 
@@ -268,7 +290,8 @@ class Track(
   }
 }
 
-private fun List<Photo>.sortedForTrack(): List<Photo> = sortedWith(compareBy<Photo> { it.takenAt }.thenBy { it.id })
+// 撮影日時のある写真を時刻の順に、その後に撮影日時のない写真を置いた順に。
+private fun List<Photo>.sortedForTrack(): List<Photo> = sortedWith(compareBy<Photo, Instant?>(nullsLast()) { it.takenAt }.thenBy { it.position }.thenBy { it.id })
 
 /**
  * 経路の 1 回の立ち寄り（`stops` の 1 行）。経路の集約の中のエンティティ。

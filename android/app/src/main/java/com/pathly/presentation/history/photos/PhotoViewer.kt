@@ -42,6 +42,7 @@ import androidx.compose.ui.res.painterResource
 import com.pathly.R
 import com.pathly.domain.query.StopView
 import com.pathly.domain.track.OriginalState
+import com.pathly.domain.track.PhotoPlace
 import com.pathly.presentation.common.LIST_SEPARATOR
 import com.pathly.ui.theme.PathlySpacing
 import com.pathly.util.DateFormatters
@@ -66,6 +67,7 @@ internal fun PhotoViewer(
   onRemove: (Uuid) -> Unit,
   onClose: () -> Unit,
   modifier: Modifier = Modifier,
+  onMove: (photoIds: List<Uuid>, place: PhotoPlace?) -> Unit = { _, _ -> },
   originals: Map<String, OriginalImage> = emptyMap(),
   onShowOriginal: (contentHash: String, requested: Boolean) -> Unit = { _, _ -> },
 ) {
@@ -101,7 +103,7 @@ internal fun PhotoViewer(
       Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(horizontal = PathlySpacing.xs)) {
         IconButton(onClick = onClose) { Icon(painterResource(R.drawable.ic_close), contentDescription = "閉じる") }
         Text(
-          text = listOfNotNull(DateFormatters.shortTime(Date.from(current.takenAt)), stopName).joinToString(LIST_SEPARATOR),
+          text = listOfNotNull(current.takenAt?.let { DateFormatters.shortTime(Date.from(it)) } ?: "撮影日時なし", stopName).joinToString(LIST_SEPARATOR),
           style = MaterialTheme.typography.titleMedium,
           modifier = Modifier.weight(1f),
         )
@@ -132,13 +134,28 @@ internal fun PhotoViewer(
       Row(horizontalArrangement = Arrangement.SpaceBetween, modifier = Modifier.fillMaxWidth().padding(horizontal = PathlySpacing.md)) {
         // 黒地なので、テーマの色ではなく白で描く（押せないときは薄く）。
         val colors = ButtonDefaults.textButtonColors(contentColor = Color.White, disabledContentColor = Color.White.copy(alpha = 0.38f))
-        TextButton(onClick = { choosingStop = true }, enabled = stops.isNotEmpty(), colors = colors) { Text("立ち寄りを変える") }
+        // 撮影日時のない写真は、立ち寄り以外の所にも置ける。
+        if (current.takenAt == null) {
+          TextButton(onClick = { choosingStop = true }, colors = colors) { Text("表示する場所を変える") }
+        } else {
+          TextButton(onClick = { choosingStop = true }, enabled = stops.isNotEmpty(), colors = colors) { Text("立ち寄りを変える") }
+        }
         TextButton(onClick = { onRemove(current.id) }, colors = colors) { Text("外す") }
       }
     }
   }
 
-  if (choosingStop) {
+  if (choosingStop && current.takenAt == null) {
+    PhotoPlaceSheet(
+      stops = stops,
+      selected = PhotoPlaceChoice(displayedPlace(current, stops)),
+      onChoose = {
+        choosingStop = false
+        onMove(listOf(current.id), it)
+      },
+      onDismiss = { choosingStop = false },
+    )
+  } else if (choosingStop) {
     val choose: (Uuid?) -> Unit = { stopId ->
       choosingStop = false
       onSetStop(current.id, stopId)
@@ -169,7 +186,7 @@ private fun OriginalStatus(original: OriginalImage, onRequest: () -> Unit, modif
 }
 
 @Composable
-private fun StopChoice(label: String, selected: Boolean, onClick: () -> Unit) {
+internal fun StopChoice(label: String, selected: Boolean, onClick: () -> Unit) {
   ListItem(
     headlineContent = { Text(label) },
     leadingContent = { RadioButton(selected = selected, onClick = null) },

@@ -58,9 +58,7 @@ import com.pathly.R
 import com.pathly.domain.gateway.GalleryPhoto
 import com.pathly.domain.gateway.PhotoAccess
 import com.pathly.ui.theme.PathlySpacing
-import com.pathly.util.DateFormatters
 import java.time.Instant
-import java.util.Date
 
 /**
  * 写真の追加の一覧（全画面）。候補はどれも選んでいない状態で並べる。候補に無い写真は「ほかの写真を選ぶ」
@@ -200,15 +198,6 @@ internal fun PhotoAddScreen(
         }
       }
 
-      if (picked.unknownTime > 0) {
-        Text(
-          "撮影日時の分からない写真 ${picked.unknownTime}件は追加できません",
-          style = MaterialTheme.typography.bodyMedium,
-          color = MaterialTheme.colorScheme.error,
-          modifier = Modifier.padding(horizontal = PathlySpacing.md),
-        )
-      }
-
       Row(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.SpaceBetween,
@@ -227,7 +216,7 @@ internal fun PhotoAddScreen(
 
 @Composable
 private fun CandidateCell(photo: GalleryPhoto, selected: Boolean, added: Boolean, onToggle: () -> Unit) {
-  val label = "${DateFormatters.shortTime(Date.from(photo.takenAt))} の写真" + if (added) "（追加済み）" else ""
+  val label = photoDescription(photo.takenAt) + if (added) "（追加済み）" else ""
   Box(
     modifier = Modifier
       .aspectRatio(1f)
@@ -237,6 +226,11 @@ private fun CandidateCell(photo: GalleryPhoto, selected: Boolean, added: Boolean
   ) {
     AsyncImage(model = photo.uri, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
     Checkbox(checked = selected, onCheckedChange = null, modifier = Modifier.align(Alignment.TopStart).padding(PathlySpacing.xs))
+    if (photo.takenAt == null) {
+      Surface(shape = MaterialTheme.shapes.small, modifier = Modifier.align(Alignment.BottomStart).padding(PathlySpacing.xs)) {
+        Text("撮影日時なし", style = MaterialTheme.typography.labelSmall, modifier = Modifier.padding(horizontal = PathlySpacing.xs))
+      }
+    }
     if (added) {
       Surface(shape = MaterialTheme.shapes.small, modifier = Modifier.align(Alignment.BottomEnd).padding(PathlySpacing.xs)) {
         Text("追加済み", style = MaterialTheme.typography.labelSmall, modifier = Modifier.padding(horizontal = PathlySpacing.xs))

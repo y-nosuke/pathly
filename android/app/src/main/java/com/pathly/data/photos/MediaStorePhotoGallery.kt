@@ -68,12 +68,12 @@ class MediaStorePhotoGallery @Inject constructor(
     context.contentResolver.openInputStream(uri.toUri())?.use { stream ->
       val exif = ExifInterface(stream)
       val text = exif.getAttribute(ExifInterface.TAG_DATETIME_ORIGINAL) ?: return@use null
-      // 秒より細かい部分も読む（候補の MediaStore の値と揃えて、同じ写真と分かるように）。
-      val millis = exif.getAttribute(ExifInterface.TAG_SUBSEC_TIME_ORIGINAL)?.trim()?.take(3)?.padEnd(3, '0')?.toLongOrNull() ?: 0L
-      val local = LocalDateTime.parse(text, EXIF_DATE_TIME).plus(millis, ChronoUnit.MILLIS)
-      // 時差が書かれていなければ、端末の時間帯で撮ったものとみなす。
-      val offset = exif.getAttribute(ExifInterface.TAG_OFFSET_TIME_ORIGINAL)
-      if (offset != null) local.toInstant(ZoneOffset.of(offset)) else local.atZone(ZoneId.systemDefault()).toInstant()
+      exifInstant(
+        text,
+        exif.getAttribute(ExifInterface.TAG_SUBSEC_TIME_ORIGINAL),
+        exif.getAttribute(ExifInterface.TAG_OFFSET_TIME_ORIGINAL),
+        ZoneId.systemDefault(),
+      )
     }
   }
 
@@ -88,8 +88,16 @@ class MediaStorePhotoGallery @Inject constructor(
   }
 
   private fun granted(permission: String): Boolean = ContextCompat.checkSelfPermission(context, permission) == PackageManager.PERMISSION_GRANTED
+}
 
-  private companion object {
-    val EXIF_DATE_TIME: DateTimeFormatter = DateTimeFormatter.ofPattern("yyyy:MM:dd HH:mm:ss")
-  }
+private val EXIF_DATE_TIME: DateTimeFormatter = DateTimeFormatter.ofPattern("yyyy:MM:dd HH:mm:ss")
+
+/** Exif の撮影日時（[text]）を時刻にする。 */
+internal fun exifInstant(text: String, subsec: String?, offset: String?, deviceZone: ZoneId): Instant {
+  // 秒より細かい部分も読む（候補の MediaStore の値と揃えて、同じ写真と分かるように）。
+  val millis = subsec?.trim()?.take(3)?.padEnd(3, '0')?.toLongOrNull() ?: 0L
+  val local = LocalDateTime.parse(text, EXIF_DATE_TIME).plus(millis, ChronoUnit.MILLIS)
+  // 時差が書かれていない・空欄などで読めなければ、端末の時間帯で撮ったものとみなす（撮影日時は捨てない）。
+  val zone = offset?.let { runCatching { ZoneOffset.of(it.trim()) }.getOrNull() }
+  return local.atZone(zone ?: deviceZone).toInstant()
 }

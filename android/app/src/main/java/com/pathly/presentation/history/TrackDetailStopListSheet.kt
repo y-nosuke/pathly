@@ -9,7 +9,11 @@ import androidx.compose.material3.OutlinedIconButton
 import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
@@ -22,6 +26,8 @@ import com.pathly.presentation.common.FloatingSheet
 import com.pathly.presentation.common.MapRegisteredPlaces
 import com.pathly.presentation.common.SheetActionsBar
 import com.pathly.presentation.history.photos.PhotoAddRequest
+import com.pathly.presentation.history.photos.PhotoPlaceSheet
+import com.pathly.presentation.history.photos.PhotoSelection
 import com.pathly.presentation.history.photos.TrackPhotosUi
 import com.pathly.presentation.history.photos.arrangePhotos
 import com.pathly.presentation.stops.LiveStopActions
@@ -70,6 +76,24 @@ internal fun BoxScope.StopListSheet(
   }
 
   val arrangement = remember(stops, photos.photos, track) { arrangePhotos(stops, photos.photos, track.startTime.toInstant(), track.endTime?.toInstant()) }
+  // 選べるのは撮影日時のない写真だけ。外した・戻した後に残った選択は数えない。
+  val undatedIds = remember(arrangement) { arrangement.inDisplayOrder(stops).filter { it.takenAt == null }.map { it.id } }
+  val selectedPhotos = undatedIds.filter { it in state.selectedPhotoIds }
+  // 一覧に無くなった写真の選択は捨てる（残すと、見えない選択を解くために戻るが 1 回使われる）。
+  LaunchedEffect(undatedIds) { state.selectedPhotoIds.retainAll(undatedIds.toSet()) }
+  var movingPhotos by remember { mutableStateOf(false) }
+  if (movingPhotos && selectedPhotos.isNotEmpty()) {
+    PhotoPlaceSheet(
+      stops = stops,
+      selected = null,
+      onChoose = {
+        movingPhotos = false
+        photos.onMove(selectedPhotos, it)
+        state.selectedPhotoIds.clear()
+      },
+      onDismiss = { movingPhotos = false },
+    )
+  }
   // 写真の帯は、記録が終わった経路に写真が 1 枚もないときだけ出す。読み終える前に出すと、ちらつく。
   val photoBanner = when {
     !photos.loaded || track.isActive || photos.photos.isNotEmpty() -> null
@@ -90,6 +114,13 @@ internal fun BoxScope.StopListSheet(
       photoBanner = photoBanner,
       onOpenPhotoAdd = { stop -> state.addingPhotos = PhotoAddRequest(stopId = stop?.id) },
       onOpenPhoto = { state.viewingPhotoId = it.id },
+      photoSelection = PhotoSelection(selectedPhotos.toSet(), onToggle = state::togglePhotoSelection),
+      onSelectAllPhotos = {
+        state.selectedPhotoIds.clear()
+        state.selectedPhotoIds.addAll(undatedIds)
+      },
+      onCancelPhotoSelection = { state.selectedPhotoIds.clear() },
+      onMovePhotos = { movingPhotos = true },
       unresolvedCount = unresolvedCount,
       selectionMode = state.selectionMode,
       selectedStopIds = state.selectedStopIds,
@@ -130,6 +161,7 @@ internal fun BoxScope.StopListSheet(
         onDismiss = { stopActions.onDismissLive() },
       ),
       onEnterSelection = { stop ->
+        state.selectedPhotoIds.clear()
         state.selectionMode = true
         if (stop.id !in state.selectedStopIds) state.selectedStopIds.add(stop.id)
       },

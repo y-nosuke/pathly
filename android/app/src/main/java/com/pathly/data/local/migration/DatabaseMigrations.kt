@@ -993,6 +993,32 @@ object DatabaseMigrations {
     db.execSQL("CREATE INDEX IF NOT EXISTS `index_outbox_events_placeId` ON `outbox_events` (`placeId`)")
   }
 
+  /**
+   * 撮影日時の分からない写真を持てるようにする（→ docs/adr/0092・#480）。`track_photos` と `originals` の撮影日時を
+   * null でもよくし、撮影日時のない写真を置いた所と順番の列を足す。
+   */
+  val MIGRATION_37_38 = loggedMigration(37, 38) { db ->
+    // NOT NULL を外すには、表を作り直す。
+    db.execSQL(
+      "CREATE TABLE `track_photos_new` (`id` TEXT NOT NULL, `trackId` TEXT NOT NULL, `stopId` TEXT, `takenAt` INTEGER, " +
+        "`contentHash` TEXT NOT NULL, `area` TEXT, `beforePhotoId` TEXT, `position` INTEGER NOT NULL, PRIMARY KEY(`id`), " +
+        "FOREIGN KEY(`trackId`) REFERENCES `gps_tracks`(`id`) ON UPDATE NO ACTION ON DELETE CASCADE )",
+    )
+    db.execSQL(
+      "INSERT INTO track_photos_new (id, trackId, stopId, takenAt, contentHash, position) " +
+        "SELECT id, trackId, stopId, takenAt, contentHash, 0 FROM track_photos",
+    )
+    db.execSQL("DROP TABLE `track_photos`")
+    db.execSQL("ALTER TABLE `track_photos_new` RENAME TO `track_photos`")
+    db.execSQL("CREATE UNIQUE INDEX IF NOT EXISTS `index_track_photos_trackId_contentHash` ON `track_photos` (`trackId`, `contentHash`)")
+    db.execSQL("CREATE INDEX IF NOT EXISTS `index_track_photos_stopId` ON `track_photos` (`stopId`)")
+
+    db.execSQL("CREATE TABLE `originals_new` (`contentHash` TEXT NOT NULL, `takenAt` INTEGER, `key` TEXT, `state` TEXT NOT NULL, PRIMARY KEY(`contentHash`))")
+    db.execSQL("INSERT INTO originals_new (contentHash, takenAt, `key`, state) SELECT contentHash, takenAt, `key`, state FROM originals")
+    db.execSQL("DROP TABLE `originals`")
+    db.execSQL("ALTER TABLE `originals_new` RENAME TO `originals`")
+  }
+
   val ALL_MIGRATIONS = arrayOf(
     MIGRATION_1_2,
     MIGRATION_2_3,
@@ -1030,6 +1056,7 @@ object DatabaseMigrations {
     MIGRATION_34_35,
     MIGRATION_35_36,
     MIGRATION_36_37,
+    MIGRATION_37_38,
     // 将来のマイグレーションをここに追加
   )
 }

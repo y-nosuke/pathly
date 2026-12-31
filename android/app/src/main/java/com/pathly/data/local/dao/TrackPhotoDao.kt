@@ -15,16 +15,16 @@ interface TrackPhotoDao {
   /** 経路の写真と、原本の状態（原本の写しを持たない写真は null）。 */
   @Query(
     "SELECT p.*, o.state AS originalState FROM track_photos p LEFT JOIN originals o ON o.contentHash = p.contentHash " +
-      "WHERE p.trackId = :trackId ORDER BY p.takenAt, p.id",
+      "WHERE p.trackId = :trackId ORDER BY p.takenAt IS NULL, p.takenAt, p.position, p.id",
   )
   fun observeByTrack(trackId: Uuid): Flow<List<TrackPhotoWithOriginal>>
 
   @Query("SELECT * FROM track_photos WHERE trackId IN (:trackIds)")
   suspend fun ofTracks(trackIds: Collection<Uuid>): List<TrackPhotoEntity>
 
-  /** 立ち寄りの指定を直す（写真の行で後から変わるのはここだけ）。 */
-  @Query("UPDATE track_photos SET stopId = :stopId WHERE id = :id")
-  suspend fun setStop(id: Uuid, stopId: Uuid?)
+  /** 写真を置いた所を直す（写真の行で後から変わるのはここだけ）。 */
+  @Query("UPDATE track_photos SET stopId = :stopId, area = :area, position = :position WHERE id = :id")
+  suspend fun setPlacement(id: Uuid, stopId: Uuid?, area: String?, position: Int)
 
   @Insert(onConflict = OnConflictStrategy.ABORT)
   suspend fun insert(photos: List<TrackPhotoEntity>)

@@ -7,14 +7,10 @@ import java.time.Duration
 import java.time.Instant
 import javax.inject.Inject
 
-/**
- * 写真選択ツールで選んだものを、追加の一覧に並べた結果。[photos] は一覧に無かった写真、[checked] はチェックを付ける写真の URI、
- * [unknownTime] は撮影日時が分からず追加できない枚数。
- */
+/** 写真選択ツールで選んだものを、追加の一覧に並べた結果。[photos] は一覧に無かった写真、[checked] はチェックを付ける写真の URI。 */
 data class PickPhotosResult(
   val photos: List<GalleryPhoto> = emptyList(),
   val checked: List<String> = emptyList(),
-  val unknownTime: Int = 0,
 )
 
 /** 写真選択ツールで選んだものを、追加の一覧に並べる（→ docs/specs/photos.md の「追加する」）。 */
@@ -26,18 +22,13 @@ class PickPhotosUseCase @Inject constructor(
   suspend operator fun invoke(uris: List<String>, shown: List<GalleryPhoto>): PickPhotosResult {
     val added = mutableListOf<GalleryPhoto>()
     val checked = mutableListOf<String>()
-    var unknownTime = 0
     for (uri in uris) {
       val takenAt = gallery.takenAt(uri)
-      if (takenAt == null) {
-        unknownTime++
-        continue
-      }
       val same = find(uri, takenAt, shown + added)
       if (same == null) added += GalleryPhoto(uri, takenAt)
       checked += same?.uri ?: uri
     }
-    return PickPhotosResult(added, checked.distinct(), unknownTime)
+    return PickPhotosResult(added, checked.distinct())
   }
 
   /** [candidates] のうち、選んで一覧に並べた [picked] と同じ写真の URI（許可した後に、候補にも出てきたもの）。 */
@@ -46,9 +37,12 @@ class PickPhotosUseCase @Inject constructor(
     .mapTo(HashSet()) { it.uri }
 
   /** 選択ツールの URI はギャラリーの URI と違うので、撮影日時が同じものは中身で比べる（時差の分のずれは同じとみなす）。 */
-  private suspend fun find(uri: String, takenAt: Instant, photos: List<GalleryPhoto>): GalleryPhoto? {
+  private suspend fun find(uri: String, takenAt: Instant?, photos: List<GalleryPhoto>): GalleryPhoto? {
     photos.firstOrNull { it.uri == uri }?.let { return it }
-    val sameTime = photos.filter { differsOnlyByOffset(it.takenAt, takenAt) }
+    // 撮影日時のない写真は、撮影日時のないものどうしを中身で比べる（候補はいつも撮影日時を持つ）。
+    val sameTime = photos.filter { other ->
+      if (takenAt == null || other.takenAt == null) takenAt == other.takenAt else differsOnlyByOffset(other.takenAt, takenAt)
+    }
     if (sameTime.isEmpty()) return null
     val hash = store.contentHash(uri) ?: return null
     return sameTime.firstOrNull { store.contentHash(it.uri) == hash }

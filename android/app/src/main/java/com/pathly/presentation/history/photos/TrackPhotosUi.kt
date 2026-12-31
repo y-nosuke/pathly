@@ -1,6 +1,7 @@
 package com.pathly.presentation.history.photos
 
 import com.pathly.domain.gateway.GalleryPhoto
+import com.pathly.domain.track.PhotoPlace
 import kotlin.uuid.Uuid
 
 /** 経路詳細の画面に渡す、写真の表示と操作（→ docs/specs/photos.md）。 */
@@ -19,6 +20,7 @@ data class TrackPhotosUi(
   val onAddClosed: () -> Unit = {},
   val onAdd: (selected: List<GalleryPhoto>, stopId: Uuid?) -> Unit = { _, _ -> },
   val onSetStop: (photoId: Uuid, stopId: Uuid?) -> Unit = { _, _ -> },
+  val onMove: (photoIds: List<Uuid>, place: PhotoPlace?) -> Unit = { _, _ -> },
   val onRemove: (Uuid) -> Unit = {},
   val originals: Map<String, OriginalImage> = emptyMap(),
   val onShowOriginal: (contentHash: String, requested: Boolean) -> Unit = { _, _ -> },

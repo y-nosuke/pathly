@@ -229,15 +229,8 @@ class TrackDetailViewModel @Inject constructor(
   /** 下書きを当てた写真。写真を足すときに、追加済みかを見る。 */
   val draftPhotos: List<Photo> get() = preview.value?.photos.orEmpty()
 
-  /** 一時置き場に作った写真を下書きに足す。[movedIds] は立ち寄りの行から選んだ追加済みの写真。 */
-  fun addPhotos(added: List<Photo>, movedIds: List<Uuid>, stopId: Uuid?) {
-    if (added.isEmpty() && movedIds.isEmpty()) return
-    edit(TrackEdit.AddPhotos(added, movedIds.toSet(), stopId))
-  }
-
-  fun removePhoto(photoId: Uuid) = edit(TrackEdit.RemovePhoto(photoId))
-
-  fun setPhotoStop(photoId: Uuid, stopId: Uuid?) = edit(TrackEdit.SetPhotoStop(photoId, stopId))
+  /** 写真の追加・移動・指定・外す（下書きに溜める）。 */
+  internal val photoActions = TrackPhotoActions { edit(it) }
 
   /** 立ち寄りの行に添える天気（→ adr/0086）。 */
   internal val stopWeather = TrackStopWeather(loadedTrackId, preview.map { it?.stops.orEmpty() }, savedStops, weatherHistory, stopWeatherStore, viewModelScope)

@@ -2,6 +2,8 @@ package com.pathly.presentation.history
 
 import com.pathly.domain.photo.PhotoStore
 import com.pathly.domain.track.Photo
+import com.pathly.domain.track.PhotoPlace
+import com.pathly.domain.usecase.TrackEdit
 import com.pathly.presentation.history.photos.PhotoItem
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
@@ -41,7 +43,7 @@ internal class TrackDetailPhotoList(
   val items: StateFlow<List<PhotoItem>?> = combine(shown, _saved) { list, saved -> list to saved }
     // 保存した直後は出す写真が同じでも、画像が一時置き場から移るので、保存済みが変わったらパスを引き直す。
     .distinctUntilChanged()
-    .map { (list, _) -> list?.map { PhotoItem(it.id, it.stopId, it.takenAt, store.imagePath(it.id), it.original, it.contentHash) } }
+    .map { (list, _) -> list?.map { PhotoItem(it.id, it.stopId, it.takenAt, store.imagePath(it.id), it.original, it.contentHash, it.area, it.position) } }
     .flowOn(dispatcher)
     .stateIn(scope, SharingStarted.WhileSubscribed(5_000), null)
 
@@ -57,4 +59,19 @@ internal class TrackDetailPhotoList(
   suspend fun reload(trackId: Uuid) {
     _saved.value = store.observeOfTrack(trackId).first()
   }
+}
+
+/** 経路詳細の写真への操作。どれも経路の下書きに溜める（[edit]）。 */
+internal class TrackPhotoActions(private val edit: (TrackEdit) -> Unit) {
+  /** 一時置き場に作った写真を下書きに足す。[movedIds] は立ち寄りの行から選んだ追加済みの写真。 */
+  fun add(added: List<Photo>, movedIds: List<Uuid>, stopId: Uuid?) {
+    if (added.isEmpty() && movedIds.isEmpty()) return
+    edit(TrackEdit.AddPhotos(added, movedIds.toSet(), stopId))
+  }
+
+  fun remove(photoId: Uuid) = edit(TrackEdit.RemovePhoto(photoId))
+
+  fun setStop(photoId: Uuid, stopId: Uuid?) = edit(TrackEdit.SetPhotoStop(photoId, stopId))
+
+  fun move(photoIds: List<Uuid>, place: PhotoPlace?) = edit(TrackEdit.MovePhotos(photoIds, place))
 }

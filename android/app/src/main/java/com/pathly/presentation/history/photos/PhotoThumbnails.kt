@@ -1,26 +1,31 @@
 package com.pathly.presentation.history.photos
 
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material3.Checkbox
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -30,55 +35,111 @@ import com.pathly.domain.track.OriginalState
 import com.pathly.ui.theme.PathlySpacing
 import com.pathly.util.DateFormatters
 import java.io.File
+import java.time.Instant
 import java.util.Date
+import kotlin.uuid.Uuid
 
 /** 1 か所に並べるサムネイルの数（超えるときは、最後の枠を「+N」にする）。 */
 private const val MAX_THUMBNAILS = 4
 
-/** 立ち寄りの行の下・行の間に並べるサムネイル。押すと [onOpen]（「+N」は、隠れている先頭の写真）。 */
+/** 読み上げ用の、写真 1 枚の名前。 */
+internal fun photoDescription(takenAt: Instant?): String = if (takenAt == null) "撮影日時なしの写真" else "${DateFormatters.shortTime(Date.from(takenAt))} の写真"
+
+/**
+ * 撮影日時のない写真をまとめて選んでいる状態（→ docs/specs/photos.md の「撮影日時のない写真を移す」）。[onToggle] は
+ * 写真を長押ししたとき（選び始める）と、選んでいる間に押したとき。
+ */
+internal data class PhotoSelection(
+  val selectedIds: Set<Uuid> = emptySet(),
+  val onToggle: (Uuid) -> Unit = {},
+) {
+  val selecting: Boolean get() = selectedIds.isNotEmpty()
+}
+
+/**
+ * 立ち寄りの行の下・行の間に並べるサムネイル。押すと [onOpen]（「+N」は、隠れている先頭の写真）。
+ * [wrapAll] か、写真を選んでいる間は、「+N」にまとめず折り返して全部並べる。[selection] が null なら選べない。
+ */
+@OptIn(ExperimentalFoundationApi::class, ExperimentalLayoutApi::class)
 @Composable
-internal fun PhotoStrip(photos: List<PhotoItem>, onOpen: (PhotoItem) -> Unit, modifier: Modifier = Modifier) {
-  val overflowing = photos.size > MAX_THUMBNAILS
+internal fun PhotoStrip(
+  photos: List<PhotoItem>,
+  onOpen: (PhotoItem) -> Unit,
+  modifier: Modifier = Modifier,
+  selection: PhotoSelection? = null,
+  wrapAll: Boolean = false,
+) {
+  val selecting = selection?.selecting == true
+  val overflowing = !wrapAll && !selecting && photos.size > MAX_THUMBNAILS
   val shown = if (overflowing) photos.take(MAX_THUMBNAILS - 1) else photos
-  Row(modifier = modifier, horizontalArrangement = Arrangement.spacedBy(PathlySpacing.xs)) {
-    shown.forEach { photo ->
-      Box(
-        modifier = Modifier
-          .size(THUMBNAIL_SIZE)
-          .clip(MaterialTheme.shapes.small)
-          .clickable { onOpen(photo) }
-          .testTag("photoThumbnail")
-          .semantics { contentDescription = "${DateFormatters.shortTime(Date.from(photo.takenAt))} の写真" },
-      ) {
-        PhotoImage(path = photo.path, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
-        if (photo.original == OriginalState.PENDING) {
-          Icon(
-            painterResource(R.drawable.ic_cloud_upload),
-            contentDescription = "原本は送信待ち",
-            tint = Color.White,
-            modifier = Modifier
-              .align(Alignment.BottomEnd)
-              .padding(PathlySpacing.xs)
-              .background(Color.Black.copy(alpha = 0.6f), CircleShape)
-              .padding(2.dp)
-              .size(14.dp),
-          )
-        }
-      }
-    }
+  FlowRow(
+    modifier = modifier,
+    horizontalArrangement = Arrangement.spacedBy(PathlySpacing.xs),
+    verticalArrangement = Arrangement.spacedBy(PathlySpacing.xs),
+  ) {
+    shown.forEach { photo -> Thumbnail(photo, onOpen, selection) }
     if (overflowing) {
       val rest = photos.drop(MAX_THUMBNAILS - 1)
+      // 撮影日時のない写真は後ろに並ぶので、「+N」に隠れる。長押しでその 1 枚目を選んで、全部開けるようにする。
+      val hiddenUndated = rest.firstOrNull { it.takenAt == null }
       Box(
         modifier = Modifier
           .size(THUMBNAIL_SIZE)
           .clip(MaterialTheme.shapes.small)
           .background(MaterialTheme.colorScheme.surfaceVariant)
-          .clickable { onOpen(rest.first()) }
+          .combinedClickable(
+            onClick = { onOpen(rest.first()) },
+            onLongClick = if (selection != null && hiddenUndated != null) ({ selection.onToggle(hiddenUndated.id) }) else null,
+          )
           .testTag("photoMore"),
         contentAlignment = Alignment.Center,
       ) {
         Text("+${rest.size}", style = MaterialTheme.typography.titleMedium)
       }
+    }
+  }
+}
+
+/** サムネイル 1 枚。選んでいる間は、撮影日時のない写真だけを押して選べる（撮影日時のある写真は薄くする）。 */
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+private fun Thumbnail(photo: PhotoItem, onOpen: (PhotoItem) -> Unit, selection: PhotoSelection?) {
+  val selecting = selection?.selecting == true
+  val selectable = selection != null && photo.takenAt == null
+  val selected = selecting && photo.id in selection.selectedIds
+  val description = photoDescription(photo.takenAt)
+  Box(
+    modifier = Modifier
+      .size(THUMBNAIL_SIZE)
+      .clip(MaterialTheme.shapes.small)
+      .alpha(if (selecting && !selectable) 0.4f else 1f)
+      .combinedClickable(
+        enabled = !selecting || selectable,
+        onClick = { if (selecting) selection.onToggle(photo.id) else onOpen(photo) },
+        onLongClick = if (selectable) ({ selection.onToggle(photo.id) }) else null,
+      )
+      .testTag("photoThumbnail")
+      .semantics {
+        contentDescription = description
+        if (selecting && selectable) this.selected = selected
+      },
+  ) {
+    PhotoImage(path = photo.path, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
+    if (selecting && selectable) {
+      Checkbox(checked = selected, onCheckedChange = null, modifier = Modifier.align(Alignment.TopStart).padding(PathlySpacing.xxs))
+    }
+    if (photo.original == OriginalState.PENDING) {
+      Icon(
+        painterResource(R.drawable.ic_cloud_upload),
+        contentDescription = "原本は送信待ち",
+        tint = Color.White,
+        modifier = Modifier
+          .align(Alignment.BottomEnd)
+          .padding(PathlySpacing.xs)
+          .background(Color.Black.copy(alpha = 0.6f), CircleShape)
+          .padding(2.dp)
+          .size(14.dp),
+      )
     }
   }
 }

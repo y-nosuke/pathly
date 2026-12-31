@@ -37,7 +37,7 @@ internal fun TrackDetailPhotoOverlays(
   if (request != null) {
     PhotoAddScreen(
       candidates = photos.candidates,
-      addedTimes = remember(photos.photos) { photos.photos.mapTo(HashSet()) { it.takenAt } },
+      addedTimes = remember(photos.photos) { photos.photos.mapNotNullTo(HashSet()) { it.takenAt } },
       timeRange = "${DateFormatters.shortTime(track.startTime)}〜${DateFormatters.shortTime(track.endTime ?: track.startTime)}",
       picked = photos.picked,
       onPick = photos.onPick,
@@ -66,6 +66,7 @@ internal fun TrackDetailPhotoOverlays(
       stopIdOf = { photo -> arrangement.atStop.entries.firstOrNull { photo in it.value }?.key },
       onCurrentChange = { state.viewingPhotoId = it },
       onSetStop = photos.onSetStop,
+      onMove = photos.onMove,
       onRemove = photos.onRemove,
       originals = photos.originals,
       onShowOriginal = photos.onShowOriginal,

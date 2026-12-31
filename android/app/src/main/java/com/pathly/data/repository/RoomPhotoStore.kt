@@ -12,6 +12,7 @@ import com.pathly.domain.photo.StagedPhotos
 import com.pathly.domain.shared.newUuid
 import com.pathly.domain.track.OriginalState
 import com.pathly.domain.track.Photo
+import com.pathly.domain.track.PhotoArea
 import com.pathly.util.Logger
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -57,7 +58,9 @@ class RoomPhotoStore @Inject constructor(
           if (source.stopId != null && existing.id in currentIds) alreadyAdded += existing.id
           continue
         }
-        val photo = Photo(newUuid(), trackId, source.stopId, source.takenAt, hash)
+        // 撮影日時の分からない写真を立ち寄りの行から足したときは、その行の下に置く。
+        val area = PhotoArea.AT_STOP.takeIf { source.takenAt == null && source.stopId != null }
+        val photo = Photo(newUuid(), trackId, source.stopId, source.takenAt, hash, area = area)
         files.writeDraft(photo.id, source.uri)
         copyOriginal(photo.id, source.uri)
         added += photo
@@ -91,7 +94,7 @@ class RoomPhotoStore @Inject constructor(
   override suspend fun register(photos: List<Photo>) {
     for (photo in photos) {
       if (!files.originalFile(photo.contentHash).isFile) continue
-      originals.insert(OriginalEntity(photo.contentHash, Date.from(photo.takenAt), key = null, state = OriginalEntity.STATE_PENDING))
+      originals.insert(OriginalEntity(photo.contentHash, photo.takenAt?.let(Date::from), key = null, state = OriginalEntity.STATE_PENDING))
     }
   }
 
@@ -117,6 +120,6 @@ class RoomPhotoStore @Inject constructor(
   override fun imagePath(id: Uuid): String? = listOf(files.file(id), files.draftFile(id)).firstOrNull { it.isFile }?.path
 }
 
-internal fun TrackPhotoEntity.toPhoto() = Photo(id, trackId, stopId, takenAt.toInstant(), contentHash)
+internal fun TrackPhotoEntity.toPhoto() = Photo(id, trackId, stopId, takenAt?.toInstant(), contentHash, area = area?.let(PhotoArea::valueOf), position = position)
 
-internal fun Photo.toEntity() = TrackPhotoEntity(id, trackId, stopId, Date.from(takenAt), contentHash)
+internal fun Photo.toEntity() = TrackPhotoEntity(id, trackId, stopId, takenAt?.let(Date::from), contentHash, area = area?.name, position = position)

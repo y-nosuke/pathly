@@ -84,7 +84,7 @@ class OriginalSync @Inject constructor(
       return StorageCheckResult.OK
     }
     val bytes = copy.readBytes()
-    val key = original.key ?: originalKey(original.takenAt.toInstant(), ZoneId.systemDefault(), hash, bytes)
+    val key = original.key ?: originalKey(original.takenAt?.toInstant(), ZoneId.systemDefault(), hash, bytes)
     val result = storage.upload(config, key, bytes, trash = !used)
     if (result != StorageCheckResult.OK) return result
     if (used) {

@@ -46,6 +46,8 @@ import com.pathly.domain.query.WishlistFlag
 import com.pathly.domain.settings.MapPlaceFilter
 import com.pathly.domain.shared.GpsPoint
 import com.pathly.domain.shared.StopId
+import com.pathly.domain.track.PhotoArea
+import com.pathly.domain.track.PhotoPlace
 import com.pathly.domain.usecase.TrackEdit
 import com.pathly.presentation.common.MapRegisteredPlaces
 import com.pathly.presentation.history.photos.PhotoCandidates
@@ -1187,11 +1189,10 @@ class TrackDetailScreenTest {
   fun photos_picked_areListedCheckedAndAdded() {
     val picked = GalleryPhoto("content://none/9", Instant.ofEpochMilli(1640995260000L))
     var added: List<GalleryPhoto>? = null
-    setPhotoContent(TrackPhotosUi(picked = PickedPhotos(listOf(picked), toCheck = listOf(picked.uri), unknownTime = 1), onAdd = { selected, _ -> added = selected }))
+    setPhotoContent(TrackPhotosUi(picked = PickedPhotos(listOf(picked), toCheck = listOf(picked.uri)), onAdd = { selected, _ -> added = selected }))
 
     composeTestRule.onNodeWithText("このお出掛けの写真を追加").performClick()
     composeTestRule.onNodeWithText("ほかから選んだ写真").assertIsDisplayed()
-    composeTestRule.onNodeWithText("撮影日時の分からない写真 1件は追加できません").assertIsDisplayed()
     composeTestRule.onNodeWithText("1件を追加").performClick()
 
     assertEquals(listOf(picked), added)
@@ -1247,6 +1248,44 @@ class TrackDetailScreenTest {
     assertEquals(uuid(7) to uuid(1), assigned)
     composeTestRule.onNodeWithText("外す").performClick()
     assertEquals(uuid(7), removed)
+  }
+
+  private fun undatedItem(n: Long) = PhotoItem(uuid(n), null, null, null)
+
+  @Test
+  fun photos_unknownTime_areAllListedInTheirOwnSection() {
+    setPhotoContent(TrackPhotosUi(photos = (1L..6L).map { undatedItem(it) }))
+
+    composeTestRule.onNodeWithText("撮影日時なし").assertIsDisplayed()
+    composeTestRule.onAllNodesWithTag("photoThumbnail").assertCountEquals(6)
+    composeTestRule.onNodeWithTag("photoMore").assertDoesNotExist()
+  }
+
+  @Test
+  fun photos_longPress_selectsAndMovesTogether() {
+    var moved: Pair<List<Uuid>, PhotoPlace?>? = null
+    setPhotoContent(TrackPhotosUi(photos = (1L..3L).map { undatedItem(it) }, onMove = { ids, place -> moved = ids to place }))
+
+    composeTestRule.onAllNodesWithTag("photoThumbnail")[0].performTouchInput { longClick() }
+    composeTestRule.onNodeWithText("写真 1件選択中").assertIsDisplayed()
+    composeTestRule.onAllNodesWithTag("photoThumbnail")[2].performClick()
+    composeTestRule.onNodeWithText("表示する場所を変える").performClick()
+    composeTestRule.onNodeWithText("開始前").performClick()
+
+    assertEquals(listOf(uuid(1), uuid(3)) to PhotoPlace(PhotoArea.BEFORE_START), moved)
+    composeTestRule.onNodeWithText("写真 1件選択中").assertDoesNotExist()
+  }
+
+  @Test
+  fun photos_viewer_movesUnknownTimeToStop() {
+    var moved: Pair<List<Uuid>, PhotoPlace?>? = null
+    setPhotoContent(TrackPhotosUi(photos = listOf(undatedItem(7)), onMove = { ids, place -> moved = ids to place }))
+
+    composeTestRule.onNodeWithTag("photoThumbnail").performClick()
+    composeTestRule.onNodeWithText("表示する場所を変える").performClick()
+    composeTestRule.onNodeWithText("1. カフェ").performClick()
+
+    assertEquals(listOf(uuid(7)) to PhotoPlace(PhotoArea.AT_STOP, uuid(1)), moved)
   }
 
   @Test

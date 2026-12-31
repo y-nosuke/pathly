@@ -11,10 +11,10 @@ enum class PhotoAccess {
   NONE,
 }
 
-/** 端末のギャラリーの写真 1 枚。 */
+/** 端末のギャラリーの写真 1 枚。[takenAt] は撮影日時（分からなければ null。候補はいつも持つ）。 */
 data class GalleryPhoto(
   val uri: String,
-  val takenAt: Instant,
+  val takenAt: Instant?,
 )
 
 /** 端末のギャラリーを読む窓口（読むだけ → docs/specs/photos.md）。 */

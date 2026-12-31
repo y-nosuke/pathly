@@ -23,10 +23,17 @@ class PickPhotosUseCaseTest {
   private val pickPhotos = PickPhotosUseCase(gallery, FakePhotoStore())
 
   @Test
-  fun newPhotosAreListedAndChecked_andUnknownTimeIsCounted() = runTest {
+  fun newPhotosAreListedAndChecked_includingUnknownTime() = runTest {
     val result = pickPhotos(listOf("a", "b", "unknown"), emptyList())
 
-    assertEquals(PickPhotosResult(listOf(GalleryPhoto("a", at), GalleryPhoto("b", at)), listOf("a", "b"), unknownTime = 1), result)
+    assertEquals(PickPhotosResult(listOf(GalleryPhoto("a", at), GalleryPhoto("b", at), GalleryPhoto("unknown", null)), listOf("a", "b", "unknown")), result)
+  }
+
+  @Test
+  fun unknownTime_sameImageAsListed_isNotListedTwice() = runTest {
+    val result = pickPhotos(listOf("unknown"), listOf(GalleryPhoto("unknown", null)))
+
+    assertEquals(PickPhotosResult(checked = listOf("unknown")), result)
   }
 
   @Test

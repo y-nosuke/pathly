@@ -19,6 +19,7 @@ import com.pathly.domain.shared.StayPeriod
 import com.pathly.domain.shared.StopId
 import com.pathly.domain.shared.UnitOfWorkScope
 import com.pathly.domain.track.Photo
+import com.pathly.domain.track.PhotoPlace
 import com.pathly.domain.track.Stop
 import com.pathly.domain.track.StopMerge
 import com.pathly.domain.track.Track
@@ -83,6 +84,9 @@ sealed interface TrackEdit {
 
   /** 写真の立ち寄りの指定を変える（null で指定なし）。 */
   data class SetPhotoStop(val photoId: Uuid, val stopId: Uuid?) : TrackEdit
+
+  /** 撮影日時のない写真をまとめて移す（[place] が null で「撮影日時なし」の欄）。 */
+  data class MovePhotos(val photoIds: List<Uuid>, val place: PhotoPlace?) : TrackEdit
 }
 
 /** 立ち寄りの行から場所を直すときの、場所の指し方。 */
@@ -194,6 +198,8 @@ suspend fun TrackEdit.applyTo(track: Track, now: Instant, places: TrackEditPlace
     is TrackEdit.RemovePhoto -> track.removePhoto(photoId)
 
     is TrackEdit.SetPhotoStop -> track.setPhotoStop(photoId, stopId)
+
+    is TrackEdit.MovePhotos -> track.movePhotos(photoIds, place)
   }
 }
 
