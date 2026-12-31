@@ -21,7 +21,7 @@ Claude Code がこのリポジトリで作業するときの前提と約束。**
 
 パッケージ構成の図は [android/README.md](android/README.md)、レイヤーと「なぜこの構成か」は [designs/architecture.md](docs/designs/architecture.md)。ここには図から読めない約束だけを書く。
 
-- 依存の向き: Screen ← StateFlow ← ViewModel → Repository interface（重複する手順は UseCase）→ 実装 → Room。詳細は [designs/architecture.md](docs/designs/architecture.md)。
+- 依存の向き: Screen ← StateFlow ← ViewModel → UseCase（書き込み）・Queries（読み出し）→ 実装 → Room。詳細は [designs/architecture.md](docs/designs/architecture.md)。
 - 端末の状態（権限・位置情報 ON/OFF）と記録サービスの起動・バインドは `data/tracking/TrackingController` を通す（テストが見るのは Service の import だけ）。
 
 ## 守ること

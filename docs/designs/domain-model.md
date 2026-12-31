@@ -74,7 +74,7 @@ com/pathly/domain/
 | 集約の Repository              | `〜Repository`（`load`・`save` だけ）                                  | `PlaceRepository`                                |
 | ドメインイベント               | 過去形                                                                 | `StopsChanged`・`WishFulfilled`                  |
 | ポリシー                       | `〜Policy`（何をするかで名付ける）                                     | `ReconcileWishesPolicy`                          |
-| アプリケーションサービス       | `〜UseCase`（Google の推奨の名前に合わせる）                           | `EditPlaceUseCase`                               |
+| アプリケーションサービス       | `〜UseCase`（Google の推奨の名前に合わせる）                           | `PlaceEditUseCase`                               |
 | クエリ                         | `〜Queries`（読み出しの interface）                                    | `PlaceQueries`                                   |
 | クエリのメソッド               | `Flow` は `observe〜`、1 回引くのは `load〜`（真偽は `has〜`・`is〜`） | `observePlaces`・`loadTrack`                     |
 | 読み出しの形（集約と同じ概念） | `〜View`（集約と同じ名前にしない）                                     | `PlaceView`・`PlanView`・`StopView`・`TrackView` |
@@ -175,22 +175,21 @@ sequenceDiagram
 
 ## 値オブジェクト
 
-素の `String`・`Double`・`Long`・`Date` で受け渡している値のうち、決まりを持つものを値オブジェクトにする。
-作れた時点で正しい（作るときに決まりを確かめ、だめなら作れない）。
+決まりを持つ値は値オブジェクトにする。作れた時点で正しい（作るときに決まりを確かめ、だめなら作れない）。
 
-| 値                                             | 決まり（例）                                                         | 今の扱い                                             |
-| ---------------------------------------------- | -------------------------------------------------------------------- | ---------------------------------------------------- |
-| id（`PlaceId`・`StopId`・`TrackId`・`PlanId`） | 種類ごとに別の型（`@JvmInline value class`）。取り違えると型で落ちる | 素の `Uuid`（`kotlin.uuid`）                         |
-| 座標（`Coordinate`）                           | 緯度・経度の範囲。距離の計算（`Geo` に任せる）                       | `latitude`・`longitude` の 2 つの `Double`、`Geo`    |
-| 場所の名前（`PlaceName`）                      | 前後の空白を落とす。空なら名前なし                                   | UseCase と `PlaceEdits.isReflectedIn` に分かれている |
-| メモ（`Note`）                                 | 前後の空白を落とす。空ならメモなし                                   | 同上                                                 |
-| 行きたいの優先度                               | 3 段                                                                 | `Priority`（そのまま使う）                           |
-| 行った日（`VisitDate`）                        | 今日以前。分からないこともある（`VisitDate?` の null）               | `UnrecordedVisit`・`Date?`                           |
-| 期間（到着・出発。`StayPeriod`）               | 到着 ≤ 出発（到着 = 出発もありうる）。決まりはここだけに置く         | 2 つの `Date`                                        |
-| 施設の紐付け                                   | Google の place ID・施設名・住所・業種・施設の座標の組               | `PlaceSearchResult` などに分散                       |
-| 地域                                           | 国・都道府県・市区町村の組                                           | `PlaceRegion`                                        |
-| 計画の日付・日数                               | 日数は 1 以上。何日目が日付になる                                    | `Plan` の中                                          |
-| 着く時刻・滞在                                 | 0 時からの分。範囲                                                   | `Int?`                                               |
+| 値                                             | 決まり（例）                                                         | 型                                      |
+| ---------------------------------------------- | -------------------------------------------------------------------- | --------------------------------------- |
+| id（`PlaceId`・`StopId`・`TrackId`・`PlanId`） | 種類ごとに別の型（`@JvmInline value class`）。取り違えると型で落ちる | `shared/Ids.kt`                         |
+| 座標                                           | 緯度・経度の範囲。距離の計算（`Geo` に任せる）                       | `Coordinate`                            |
+| 場所の名前                                     | 前後の空白を落とす。空なら名前なし                                   | `PlaceName`                             |
+| メモ                                           | 前後の空白を落とす。空ならメモなし                                   | `Note`                                  |
+| 行きたいの優先度                               | 3 段                                                                 | `Priority`                              |
+| 行った日                                       | 今日以前。分からないこともある（`VisitDate?` の null）               | `VisitDate`                             |
+| 期間（到着・出発）                             | 到着 ≤ 出発（到着 = 出発もありうる）。決まりはここだけに置く         | `StayPeriod`                            |
+| 施設の紐付け                                   | Google の place ID・施設名・住所・業種・施設の座標の組               | `FacilityLink`                          |
+| 地域                                           | 国・都道府県・市区町村の組                                           | `PlaceRegion`                           |
+| 計画の日付・日数                               | 日数は 1 以上。何日目が日付になる                                    | 型は分けず、`Plan` の集約が決まりを持つ |
+| 着く時刻・滞在                                 | 0 時からの分。範囲                                                   | 型は分けず `Int?`                       |
 
 値オブジェクトは domain の中だけで使い、Room の Entity は今の列の型のまま（変換は data の境界で行う）。
 
@@ -423,15 +422,15 @@ DB は**コミットのときに参照が守れているかを確かめるだけ
   違反なら例外で ROLLBACK させる）。COMMIT そのものが違反で失敗すると、SQLite はトランザクションを開いたまま残し、
   Android はそれを ROLLBACK せずに接続を返すため（書いた変更が見えたまま残る）。Unit of Work を通らない書き込みは、この確認を通らない。
 
-| 外部キー                                 | 今                  | 直すポリシー（イベント）                                      | 移す Issue |
-| ---------------------------------------- | ------------------- | ------------------------------------------------------------- | ---------- |
-| `wishlist_fulfillments.stopId` → `stops` | NO ACTION・deferred | 行きたいの見直し（`StopsChanged`・`TrackDeleted`）            | 移した     |
-| `plan_tracks.trackId` → `gps_tracks`     | NO ACTION・deferred | 結び付きを外して求め直す（`TrackDeleted`）                    | 移した     |
-| `plan_drafts.planId` → `plans`           | NO ACTION・deferred | 計画を消すアプリケーションサービスが下書きも消す              | 移した     |
-| `plan_items.placeId` → `places`          | NO ACTION・deferred | 計画の行を付け替える・消す（`PlaceMerged`・`PlaceDeleted`）   | 移した     |
-| `stops.placeId` → `places`               | NO ACTION・deferred | 立ち寄りを付け替える（`PlaceMerged`）                         | 移した     |
-| `recordings.trackId` → `gps_tracks`      | NO ACTION・deferred | 記録中の集約を消す（`TrackDeleted`）                          | 移した     |
-| `recordings.*PlaceId` → `places`         | NO ACTION・deferred | 記録中の滞在の場所を差し替える（`PlaceMerged`）。消すのは断る | 移した     |
+| 外部キー                                 | 今                  | 直すポリシー（イベント）                                      |
+| ---------------------------------------- | ------------------- | ------------------------------------------------------------- |
+| `wishlist_fulfillments.stopId` → `stops` | NO ACTION・deferred | 行きたいの見直し（`StopsChanged`・`TrackDeleted`）            |
+| `plan_tracks.trackId` → `gps_tracks`     | NO ACTION・deferred | 結び付きを外して求め直す（`TrackDeleted`）                    |
+| `plan_drafts.planId` → `plans`           | NO ACTION・deferred | 計画を消すアプリケーションサービスが下書きも消す              |
+| `plan_items.placeId` → `places`          | NO ACTION・deferred | 計画の行を付け替える・消す（`PlaceMerged`・`PlaceDeleted`）   |
+| `stops.placeId` → `places`               | NO ACTION・deferred | 立ち寄りを付け替える（`PlaceMerged`）                         |
+| `recordings.trackId` → `gps_tracks`      | NO ACTION・deferred | 記録中の集約を消す（`TrackDeleted`）                          |
+| `recordings.*PlaceId` → `places`         | NO ACTION・deferred | 記録中の滞在の場所を差し替える（`PlaceMerged`）。消すのは断る |
 
 集約の中の外部キー（`stops.trackId`・`wishlist.placeId`・`plan_items.planId` など）と、書き足すだけの記録
 （`gps_points`・`smoothed_points`・`plan_versions`・`plan_status_changes`）の CASCADE は今のまま。
