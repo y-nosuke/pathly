@@ -176,6 +176,11 @@ class RoomPhotoStoreTest {
     kit.trackEdit.saveEdits(trackId, listOf(TrackEdit.MovePhotos(listOf(added.id), PhotoPlace(PhotoArea.AFTER_END))))
 
     assertEquals(PhotoPlace(PhotoArea.AFTER_END), photos().single().place)
+
+    val anchor = Uuid.random()
+    kit.trackEdit.saveEdits(trackId, listOf(TrackEdit.MovePhotos(listOf(added.id), PhotoPlace(PhotoArea.BEFORE_START), beforePhotoId = anchor, order = listOf(added.id))))
+
+    assertEquals(anchor, photos().single().beforePhotoId)
   }
 
   @Test

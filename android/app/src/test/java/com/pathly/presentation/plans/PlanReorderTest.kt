@@ -1,5 +1,6 @@
 package com.pathly.presentation.plans
 
+import com.pathly.presentation.common.EdgeScrollAcceleration
 import com.pathly.presentation.plans.PlanSlotKey.Day
 import com.pathly.presentation.plans.PlanSlotKey.Row
 import com.pathly.testing.uuid

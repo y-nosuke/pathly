@@ -16,6 +16,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.key
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
@@ -25,6 +26,7 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.onLongClick
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
@@ -52,6 +54,8 @@ internal fun photoDescription(takenAt: Instant?): String = if (takenAt == null) 
 internal data class PhotoSelection(
   val selectedIds: Set<Uuid> = emptySet(),
   val onToggle: (Uuid) -> Unit = {},
+  // ドラッグできる画面だけが渡す。渡すと、長押しは一覧の外側（[photoDragSource]）が受ける。
+  val drag: PhotoDragState? = null,
 ) {
   val selecting: Boolean get() = selectedIds.isNotEmpty()
 }
@@ -70,14 +74,16 @@ internal fun PhotoStrip(
   wrapAll: Boolean = false,
 ) {
   val selecting = selection?.selecting == true
-  val overflowing = !wrapAll && !selecting && photos.size > MAX_THUMBNAILS
+  // ドラッグしている間は、隠れている写真の間にも置けるように全部開く。
+  val overflowing = !wrapAll && !selecting && selection?.drag?.open != true && photos.size > MAX_THUMBNAILS
   val shown = if (overflowing) photos.take(MAX_THUMBNAILS - 1) else photos
   FlowRow(
     modifier = modifier,
     horizontalArrangement = Arrangement.spacedBy(PathlySpacing.xs),
     verticalArrangement = Arrangement.spacedBy(PathlySpacing.xs),
   ) {
-    shown.forEach { photo -> Thumbnail(photo, onOpen, selection) }
+    // 並びが変わっても、部品は写真に付いて行く（何番目かで使い回すと、場所の登録が古いまま残る）。
+    shown.forEach { photo -> key(photo.id) { Thumbnail(photo, onOpen, selection) } }
     if (overflowing) {
       val rest = photos.drop(MAX_THUMBNAILS - 1)
       // 撮影日時のない写真は後ろに並ぶので、「+N」に隠れる。長押しでその 1 枚目を選んで、全部開けるようにする。
@@ -108,25 +114,53 @@ private fun Thumbnail(photo: PhotoItem, onOpen: (PhotoItem) -> Unit, selection: 
   val selectable = selection != null && photo.takenAt == null
   val selected = selecting && photo.id in selection.selectedIds
   val description = photoDescription(photo.takenAt)
+  val drag = selection?.drag
+  // 浮かせた・置き先を選んでいる写真と、動かせない写真（選んでいる間・掴んでいる間・置き先を選ぶ間）は薄くする。
+  val dimmed = (!selectable && (selecting || drag?.open == true)) || (drag != null && (photo.id in drag.liftedIds || photo.id in drag.placingIds))
   Box(
     modifier = Modifier
+      // 線は写真の外のすき間に引くので、切り抜きの前に置く。
+      .photoInsertionMark(selection?.drag, photo.id)
       .size(THUMBNAIL_SIZE)
       .clip(MaterialTheme.shapes.small)
-      .alpha(if (selecting && !selectable) 0.4f else 1f)
+      .alpha(if (dimmed) 0.4f else 1f)
+      .photoDragItem(selection?.drag, photo.id, draggable = selectable)
       .combinedClickable(
         enabled = !selecting || selectable,
         onClick = { if (selecting) selection.onToggle(photo.id) else onOpen(photo) },
-        onLongClick = if (selectable) ({ selection.onToggle(photo.id) }) else null,
+        onLongClick = if (selectable && selection.drag == null) ({ selection.onToggle(photo.id) }) else null,
       )
       .testTag("photoThumbnail")
       .semantics {
         contentDescription = description
+        // 読み上げ（TalkBack）からも選べるようにする（指の長押しは一覧の外側で受けている）。
+        if (selectable && selection.drag != null) {
+          onLongClick {
+            selection.onToggle(photo.id)
+            true
+          }
+        }
         if (selecting && selectable) this.selected = selected
       },
   ) {
     PhotoImage(path = photo.path, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
     if (selecting && selectable) {
       Checkbox(checked = selected, onCheckedChange = null, modifier = Modifier.align(Alignment.TopStart).padding(PathlySpacing.xxs))
+    }
+    // 動かせる写真の印（計画の並べ替えのつまみと同じ）。
+    if (selectable) {
+      Icon(
+        painterResource(R.drawable.ic_drag_indicator),
+        contentDescription = null,
+        tint = Color.White,
+        modifier = Modifier
+          .align(Alignment.TopEnd)
+          .padding(PathlySpacing.xxs)
+          .background(Color.Black.copy(alpha = 0.6f), CircleShape)
+          .padding(2.dp)
+          .size(14.dp)
+          .testTag("photoMovable"),
+      )
     }
     if (photo.original == OriginalState.PENDING) {
       Icon(
@@ -161,4 +195,4 @@ internal fun PhotoImage(
   }
 }
 
-private val THUMBNAIL_SIZE = 64.dp
+internal val THUMBNAIL_SIZE = 64.dp

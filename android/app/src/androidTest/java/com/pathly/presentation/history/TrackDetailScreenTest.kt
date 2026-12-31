@@ -6,12 +6,15 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertHasClickAction
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.click
 import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasTestTag
@@ -26,6 +29,7 @@ import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.test.performTouchInput
@@ -51,6 +55,7 @@ import com.pathly.domain.track.PhotoPlace
 import com.pathly.domain.usecase.TrackEdit
 import com.pathly.presentation.common.MapRegisteredPlaces
 import com.pathly.presentation.history.photos.PhotoCandidates
+import com.pathly.presentation.history.photos.PhotoInsertion
 import com.pathly.presentation.history.photos.PhotoItem
 import com.pathly.presentation.history.photos.PickedPhotos
 import com.pathly.presentation.history.photos.TrackPhotosUi
@@ -64,6 +69,7 @@ import io.mockk.mockk
 import io.mockk.verify
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Rule
@@ -1261,31 +1267,206 @@ class TrackDetailScreenTest {
     composeTestRule.onNodeWithTag("photoMore").assertDoesNotExist()
   }
 
-  @Test
-  fun photos_longPress_selectsAndMovesTogether() {
-    var moved: Pair<List<Uuid>, PhotoPlace?>? = null
-    setPhotoContent(TrackPhotosUi(photos = (1L..3L).map { undatedItem(it) }, onMove = { ids, place -> moved = ids to place }))
+  // 開始前に、撮影日時のある写真 1 枚と、ない写真 2 枚。画面には 1・2・3 の順で並ぶ。
+  private fun beforeStartPhotos() = listOf(photoItem(1, at = 1640000000000L)) + (2L..3L).map { undatedItem(it).copy(area = PhotoArea.BEFORE_START, position = it.toInt()) }
 
-    composeTestRule.onAllNodesWithTag("photoThumbnail")[0].performTouchInput { longClick() }
-    composeTestRule.onNodeWithText("写真 1件選択中").assertIsDisplayed()
-    composeTestRule.onAllNodesWithTag("photoThumbnail")[2].performClick()
-    composeTestRule.onNodeWithText("表示する場所を変える").performClick()
-    composeTestRule.onNodeWithText("開始前").performClick()
-
-    assertEquals(listOf(uuid(1), uuid(3)) to PhotoPlace(PhotoArea.BEFORE_START), moved)
-    composeTestRule.onNodeWithText("写真 1件選択中").assertDoesNotExist()
+  // [index] 枚目の写真を長押しして掴み、[target] の位置（画面全体の座標）へ運んで離す。
+  private fun dragThumbnail(index: Int, target: () -> Offset) {
+    fun source() = composeTestRule.onAllNodesWithTag("photoThumbnail")[index]
+    source().performTouchInput {
+      down(center)
+      advanceEventTime(viewConfiguration.longPressTimeoutMillis + 100)
+      moveBy(Offset(viewConfiguration.touchSlop * 2, 0f))
+    }
+    composeTestRule.waitForIdle()
+    // 掴むと「ここに置く」の枠が出て位置がずれるので、行き先は出た後に読む。
+    val to = target()
+    val origin = source().fetchSemanticsNode().boundsInRoot.topLeft
+    source().performTouchInput {
+      moveTo(to - origin)
+      up()
+    }
+    composeTestRule.waitForIdle()
   }
 
   @Test
-  fun photos_viewer_movesUnknownTimeToStop() {
-    var moved: Pair<List<Uuid>, PhotoPlace?>? = null
-    setPhotoContent(TrackPhotosUi(photos = listOf(undatedItem(7)), onMove = { ids, place -> moved = ids to place }))
+  fun photos_longPress_liftsThePhotoBeforeItMoves() {
+    setPhotoContent(TrackPhotosUi(photos = (1L..2L).map { undatedItem(it) }))
+
+    composeTestRule.onAllNodesWithTag("photoThumbnail")[0].performTouchInput {
+      down(center)
+      advanceEventTime(viewConfiguration.longPressTimeoutMillis + 100)
+    }
+    // 指を動かさないので、長押しの待ちは画面の時計を進めて終える。
+    composeTestRule.mainClock.advanceTimeBy(1_000)
+    composeTestRule.waitForIdle()
+
+    composeTestRule.onNodeWithTag("photoDragGhost").assertExists()
+    // 掴んだ写真は動かさないので、上の枠ほど画面の外に出る。すぐ上の枠は見える。
+    composeTestRule.onNodeWithTag("photoDrop:undated").assertIsDisplayed()
+    composeTestRule.onNodeWithTag("photoDrop:afterEnd").assertIsDisplayed()
+  }
+
+  @Test
+  fun photos_drag_releasedBelowTheList_dropsAtTheShownEnd() {
+    var place: PhotoPlace? = PhotoPlace(PhotoArea.BEFORE_START)
+    var inserted = false
+    setPhotoContent(
+      TrackPhotosUi(
+        photos = beforeStartPhotos(),
+        onInsert = { _, to, _ ->
+          inserted = true
+          place = to
+        },
+      ),
+    )
+
+    dragThumbnail(1) { Offset(100f, 10_000f) }
+
+    assertEquals(true, inserted)
+    assertNotEquals(PhotoPlace(PhotoArea.BEFORE_START), place)
+  }
+
+  @Test
+  fun photos_afterAMoveIsUndone_theMovedPhotoCanBeGrabbedAgain() {
+    val before = (1L..3L).map { undatedItem(it) }
+    // 3 枚目を終了後へ移した姿と、「一つ戻す」で戻した姿を行き来する。
+    val after = before.map { if (it.id == uuid(3)) it.copy(area = PhotoArea.AFTER_END) else it }
+    var photos by mutableStateOf(before)
+    composeTestRule.setContent {
+      PathlyAndroidTheme {
+        TrackDetailScreen(track = createSampleTrack(), onBackClick = mockOnBackClick, stops = listOf(sampleStop(name = "カフェ")), photos = TrackPhotosUi(photos = photos), mapContent = {})
+      }
+    }
+
+    repeat(2) {
+      photos = after
+      composeTestRule.waitForIdle()
+      photos = before
+      composeTestRule.waitForIdle()
+      composeTestRule.onAllNodesWithTag("photoThumbnail")[2].performTouchInput { longClick() }
+      composeTestRule.onNodeWithText("1件選択中").assertIsDisplayed()
+      composeTestRule.onNodeWithText("やめる").performClick()
+    }
+  }
+
+  @Test
+  fun photos_longPress_doesNotMoveThePhoto() = assertLongPressKeepsThePhoto((1L..6L).map { undatedItem(it) }, index = 5)
+
+  @Test
+  fun photos_longPressAtAStop_doesNotMoveThePhoto() = assertLongPressKeepsThePhoto((1L..4L).map { undatedItem(it).copy(area = PhotoArea.AT_STOP, stopId = uuid(1)) }, index = 3)
+
+  // 掴んでいる間も、離して選択の帯に替わった後も、写真は同じ場所にある。
+  private fun assertLongPressKeepsThePhoto(photos: List<PhotoItem>, index: Int) {
+    setPhotoContent(TrackPhotosUi(photos = photos))
+    fun thumbnail() = composeTestRule.onAllNodesWithTag("photoThumbnail")[index]
+    val before = thumbnail().fetchSemanticsNode().boundsInRoot
+
+    thumbnail().performTouchInput {
+      down(center)
+      advanceEventTime(viewConfiguration.longPressTimeoutMillis + 100)
+      move()
+    }
+    composeTestRule.waitForIdle()
+
+    assertEquals("掴んでいる間", before.top, thumbnail().fetchSemanticsNode().boundsInRoot.top, 1f)
+    val ghost = composeTestRule.onNodeWithTag("photoDragGhost").fetchSemanticsNode().boundsInRoot
+    assertTrue("持ち上げは少しだけ: $before / $ghost", before.top - ghost.top in 0f..before.height / 4 && ghost.left == before.left)
+
+    thumbnail().performTouchInput { up() }
+    composeTestRule.waitForIdle()
+    composeTestRule.onNodeWithText("1件選択中").assertIsDisplayed()
+    assertEquals("選んだ後", before.top, thumbnail().fetchSemanticsNode().boundsInRoot.top, 1f)
+  }
+
+  @Test
+  fun photos_onlyUnknownTime_haveTheMovableMark() {
+    // 開始前の 3 枚のうち、1 枚目だけ撮影日時がある。
+    setPhotoContent(TrackPhotosUi(photos = beforeStartPhotos()))
+
+    composeTestRule.onAllNodesWithTag("photoMovable", useUnmergedTree = true).assertCountEquals(2)
+  }
+
+  @Test
+  fun photos_placing_screenReaderClickOnAFrameOrStopRow_places() {
+    val inserted = mutableListOf<PhotoPlace?>()
+    setPhotoContent(TrackPhotosUi(photos = listOf(undatedItem(7)), onInsert = { _, place, _ -> inserted += place }))
+    fun startPlacing() {
+      composeTestRule.onNodeWithTag("photoThumbnail").performTouchInput { longClick() }
+      composeTestRule.onNodeWithText("場所を変える").performClick()
+    }
+
+    startPlacing()
+    composeTestRule.onNodeWithTag("photoDrop:beforeStart").performSemanticsAction(SemanticsActions.OnClick)
+    startPlacing()
+    composeTestRule.onNodeWithText("カフェ").performSemanticsAction(SemanticsActions.OnClick)
+
+    assertEquals(listOf(PhotoPlace(PhotoArea.BEFORE_START), PhotoPlace(PhotoArea.AT_STOP, uuid(1))), inserted)
+  }
+
+  @Test
+  fun photos_drag_insertsBeforeDatedPhoto() {
+    var inserted: Triple<List<Uuid>, PhotoPlace?, PhotoInsertion>? = null
+    setPhotoContent(TrackPhotosUi(photos = beforeStartPhotos(), onInsert = { ids, place, insertion -> inserted = Triple(ids, place, insertion) }))
+
+    dragThumbnail(2) {
+      val first = composeTestRule.onAllNodesWithTag("photoThumbnail")[0].fetchSemanticsNode().boundsInRoot
+      Offset(first.left + first.width / 4, first.center.y)
+    }
+
+    assertEquals(Triple(listOf(uuid(3)), PhotoPlace(PhotoArea.BEFORE_START), PhotoInsertion(uuid(1), listOf(uuid(3), uuid(2)))), inserted)
+    composeTestRule.onNodeWithText("1件選択中").assertDoesNotExist()
+  }
+
+  @Test
+  fun photos_drag_ontoStopRow_movesUnderTheStop() {
+    var inserted: Pair<List<Uuid>, PhotoPlace?>? = null
+    setPhotoContent(TrackPhotosUi(photos = beforeStartPhotos(), onInsert = { ids, place, _ -> inserted = ids to place }))
+
+    dragThumbnail(1) { composeTestRule.onNodeWithText("カフェ").fetchSemanticsNode().boundsInRoot.center }
+
+    assertEquals(listOf(uuid(2)) to PhotoPlace(PhotoArea.AT_STOP, uuid(1)), inserted)
+  }
+
+  @Test
+  fun photos_longPress_selectsThenPlacesByTappingAFrame() {
+    var inserted: Pair<List<Uuid>, PhotoPlace?>? = null
+    setPhotoContent(TrackPhotosUi(photos = (1L..3L).map { undatedItem(it) }, onInsert = { ids, place, _ -> inserted = ids to place }))
+
+    composeTestRule.onAllNodesWithTag("photoThumbnail")[0].performTouchInput { longClick() }
+    composeTestRule.onNodeWithText("1件選択中").assertIsDisplayed()
+    composeTestRule.onAllNodesWithTag("photoThumbnail")[2].performClick()
+    composeTestRule.onNodeWithText("場所を変える").performClick()
+    composeTestRule.onNodeWithText("写真 2件の置き先をタップ").assertIsDisplayed()
+    composeTestRule.onNodeWithTag("photoDrop:beforeStart").performClick()
+
+    assertEquals(listOf(uuid(1), uuid(3)) to PhotoPlace(PhotoArea.BEFORE_START), inserted)
+    composeTestRule.onNodeWithText("写真 2件の置き先をタップ").assertDoesNotExist()
+  }
+
+  @Test
+  fun photos_viewer_placesUnknownTimeByTappingAStopRow() {
+    var inserted: Pair<List<Uuid>, PhotoPlace?>? = null
+    setPhotoContent(TrackPhotosUi(photos = listOf(undatedItem(7)), onInsert = { ids, place, _ -> inserted = ids to place }))
 
     composeTestRule.onNodeWithTag("photoThumbnail").performClick()
     composeTestRule.onNodeWithText("表示する場所を変える").performClick()
-    composeTestRule.onNodeWithText("1. カフェ").performClick()
+    composeTestRule.onNodeWithTag("photoViewer").assertDoesNotExist()
+    composeTestRule.onNodeWithText("カフェ").performClick()
 
-    assertEquals(listOf(uuid(7)) to PhotoPlace(PhotoArea.AT_STOP, uuid(1)), moved)
+    assertEquals(listOf(uuid(7)) to PhotoPlace(PhotoArea.AT_STOP, uuid(1)), inserted)
+  }
+
+  @Test
+  fun photos_placing_tapOnTheLeftHalfOfAPhoto_insertsBeforeIt() {
+    var inserted: PhotoInsertion? = null
+    setPhotoContent(TrackPhotosUi(photos = beforeStartPhotos(), onInsert = { _, _, insertion -> inserted = insertion }))
+
+    composeTestRule.onAllNodesWithTag("photoThumbnail")[2].performTouchInput { longClick() }
+    composeTestRule.onNodeWithText("場所を変える").performClick()
+    composeTestRule.onAllNodesWithTag("photoThumbnail")[0].performTouchInput { click(Offset(width / 4f, height / 2f)) }
+
+    assertEquals(PhotoInsertion(uuid(1), listOf(uuid(3), uuid(2))), inserted)
   }
 
   @Test

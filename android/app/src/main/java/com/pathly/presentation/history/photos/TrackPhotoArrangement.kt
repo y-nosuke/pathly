@@ -20,6 +20,7 @@ data class PhotoItem(
   val contentHash: String = "",
   val area: PhotoArea? = null,
   val position: Int = 0,
+  val beforePhotoId: Uuid? = null,
 )
 
 /**
@@ -48,6 +49,18 @@ data class PhotoArrangement(
   val afterEnd: List<PhotoItem> = emptyList(),
   val undated: List<PhotoItem> = emptyList(),
 ) {
+  /** 区画 [place]（null は「撮影日時なし」の欄）に並んでいる写真。[stops] は [arrangePhotos] に渡したもの。 */
+  fun at(place: PhotoPlace?, stops: List<StopView>): List<PhotoItem> = when (place?.area) {
+    null -> undated
+    PhotoArea.BEFORE_START -> beforeStart
+    PhotoArea.BEFORE_STOPS -> between[0].orEmpty()
+    PhotoArea.AT_STOP -> atStop[place.stopId].orEmpty()
+    PhotoArea.AFTER_STOP -> between[stops.indexOfFirst { it.id == place.stopId } + 1].orEmpty()
+    PhotoArea.AFTER_END -> afterEnd
+  }
+
+  fun find(id: Uuid): PhotoItem? = (beforeStart + afterEnd + undated + atStop.values.flatten() + between.values.flatten()).firstOrNull { it.id == id }
+
   /** 画面に並ぶ順（拡大表示で左右に送る順）。[stops] は [arrangePhotos] に渡したもの。 */
   fun inDisplayOrder(stops: List<StopView>): List<PhotoItem> = buildList {
     addAll(beforeStart)
@@ -101,5 +114,37 @@ fun arrangePhotos(stops: List<StopView>, photos: List<PhotoItem>, start: Instant
     }
     list.add(photo)
   }
-  return PhotoArrangement(atStop, between, beforeStart, afterEnd, unplaced)
+  return PhotoArrangement(
+    atStop.mapValues { anchored(it.value) },
+    between.mapValues { anchored(it.value) },
+    anchored(beforeStart),
+    anchored(afterEnd),
+    unplaced,
+  )
+}
+
+// 区画の中で、撮影日時のない写真を目印の写真の前へ。目印が無い・同じ区画に無い写真は末尾（[photos] は置いた順）。
+private fun anchored(photos: List<PhotoItem>): List<PhotoItem> {
+  val (dated, undated) = photos.partition { it.takenAt != null }
+  val datedIds = dated.mapTo(HashSet()) { it.id }
+  val byAnchor = undated.groupBy { photo -> photo.beforePhotoId?.takeIf { it in datedIds } }
+  return dated.flatMap { byAnchor[it.id].orEmpty() + it } + byAnchor[null].orEmpty()
+}
+
+/** 写真を差し込んだ結果。[beforePhotoId] は後ろに来る撮影日時のある写真、[order] はその区画の撮影日時のない写真の並び。 */
+data class PhotoInsertion(val beforePhotoId: Uuid?, val order: List<Uuid>)
+
+/**
+ * 区画の並び [section] の [insertBefore] の前（null・見つからなければ末尾）へ [moving] を差し込む。並びが変わらなければ null。
+ */
+fun planInsertion(section: List<PhotoItem>, moving: List<Uuid>, insertBefore: Uuid?): PhotoInsertion? {
+  val rest = section.filterNot { it.id in moving }
+  val index = rest.indexOfFirst { it.id == insertBefore }.takeIf { it >= 0 } ?: rest.size
+  val ids = rest.map { it.id }.toMutableList().apply { addAll(index, moving) }
+  if (ids == section.map { it.id }) return null
+  val datedIds = rest.filter { it.takenAt != null }.mapTo(HashSet()) { it.id }
+  return PhotoInsertion(
+    beforePhotoId = rest.drop(index).firstOrNull { it.takenAt != null }?.id,
+    order = ids.filterNot { it in datedIds },
+  )
 }

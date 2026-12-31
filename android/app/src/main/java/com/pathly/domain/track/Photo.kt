@@ -20,6 +20,8 @@ data class Photo(
   val area: PhotoArea? = null,
   /** 撮影日時のない写真どうしの順番（小さいほうが先）。 */
   val position: Int = 0,
+  /** 撮影日時のない写真を、どの撮影日時のある写真の前に並べるか。null か、同じ区画に無ければ、区画の末尾。 */
+  val beforePhotoId: Uuid? = null,
 ) {
   /** 撮影日時のない写真を置いた所。 */
   val place: PhotoPlace? get() = area?.let { PhotoPlace(it, stopId) }

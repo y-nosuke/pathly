@@ -10,11 +10,13 @@ import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.DropdownMenu
@@ -27,7 +29,9 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -38,6 +42,8 @@ import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.PathEffect
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
@@ -48,6 +54,8 @@ import com.pathly.R
 import com.pathly.domain.query.StopView
 import com.pathly.domain.query.TrackView
 import com.pathly.domain.query.WishlistFlag
+import com.pathly.domain.track.PhotoArea
+import com.pathly.domain.track.PhotoPlace
 import com.pathly.presentation.common.LIST_SEPARATOR
 import com.pathly.presentation.common.SheetContentHorizontalPadding
 import com.pathly.presentation.common.SheetTodoBanner
@@ -57,9 +65,18 @@ import com.pathly.presentation.common.formatDuration
 import com.pathly.presentation.common.formatKm
 import com.pathly.presentation.common.formatStay
 import com.pathly.presentation.history.photos.PhotoArrangement
+import com.pathly.presentation.history.photos.PhotoDragAutoScroll
+import com.pathly.presentation.history.photos.PhotoDragGhost
+import com.pathly.presentation.history.photos.PhotoDragState
+import com.pathly.presentation.history.photos.PhotoDrop
+import com.pathly.presentation.history.photos.PhotoDropArea
+import com.pathly.presentation.history.photos.PhotoInsertion
 import com.pathly.presentation.history.photos.PhotoItem
 import com.pathly.presentation.history.photos.PhotoSelection
 import com.pathly.presentation.history.photos.PhotoStrip
+import com.pathly.presentation.history.photos.holdItemAt
+import com.pathly.presentation.history.photos.photoDragSource
+import com.pathly.presentation.history.photos.planInsertion
 import com.pathly.presentation.stops.CurrentStopListBadge
 import com.pathly.presentation.stops.LiveStopActions
 import com.pathly.presentation.stops.StopNumberBadge
@@ -118,22 +135,53 @@ internal fun TrackDetailSheet(
   onOpenPhoto: (PhotoItem) -> Unit = {},
   // 撮影日時のない写真をまとめて選んでいる状態と、選んだ後の操作。
   photoSelection: PhotoSelection = PhotoSelection(),
+  // 撮影日時のない写真をドラッグで置いたとき（null は「撮影日時なし」の欄）。
+  onDropPhotos: (List<Uuid>, PhotoPlace?, PhotoInsertion) -> Unit = { _, _, _ -> },
   onSelectAllPhotos: () -> Unit = {},
   onCancelPhotoSelection: () -> Unit = {},
   onMovePhotos: () -> Unit = {},
+  // 一覧をタップして置く写真（置き先を選んでいる間だけ）。置くと [onDropPhotos]。
+  placingPhotoIds: List<Uuid> = emptyList(),
+  onCancelPlacing: () -> Unit = {},
 ) {
   val listState = rememberLazyListState()
   // 記録の時間の外の写真の左端。立ち寄りの無い経路では、時間内の写真の並びに揃える。
   val outsideIndent = if (stops.isEmpty()) PathlySpacing.xs else STOP_PHOTO_INDENT
   // 立ち寄りを選んでいる間は、写真は選べない。
-  val selection = photoSelection.takeUnless { selectionMode }
+  val drag = remember { PhotoDragState() }
+  val selection = photoSelection.copy(drag = drag).takeUnless { selectionMode }
+  val dragging = drag.dragging
+  val placing = placingPhotoIds.isNotEmpty()
+  // 置き先の枠が出ている間。
+  val open = dragging || placing
+  PhotoDragAutoScroll(drag, listState)
+  // 選んだ写真は、画面に並んでいる順で差し込む。並びが変わらなければ何もしない。
+  val insert: (List<Uuid>, PhotoDrop) -> Unit = { ids, drop ->
+    val moving = photoArrangement.inDisplayOrder(stops).map { it.id }.filter { it in ids }
+    planInsertion(photoArrangement.at(drop.place, stops), moving, drop.insertBefore)?.let { onDropPhotos(moving, drop.place, it) }
+  }
+  val place: (PhotoDrop) -> Unit = { drop ->
+    insert(placingPhotoIds, drop)
+    onCancelPlacing()
+  }
+  SideEffect {
+    drag.onPlace = place
+    drag.sectionOf = { photoArrangement.at(it, stops) }
+    drag.placingIds = placingPhotoIds
+  }
+  // 先頭を見ているときに枠が出たら、先頭のままにする（上に増える「開始前」の枠が隠れないように）。
+  val keepTop = { if (!listState.canScrollBackward) listState.requestScrollToItem(0) }
   // 地図のピン／行タップで選ばれた立ち寄りを、一覧の見える位置へ寄せる（地図↔一覧の連動）。
   LaunchedEffect(highlightedStopId, stops) {
     val id = highlightedStopId ?: return@LaunchedEffect
     val index = stops.indexOfFirst { it.id == id }
-    // 「開始前」の写真があれば、一覧の先頭はその項目になる。
-    if (index >= 0) listState.animateScrollToItem(index + if (photoArrangement.beforeStart.isEmpty()) 0 else 1)
+    // 一覧は「開始前」の後、立ち寄りごとに「間の写真」と「行」の 2 項目。
+    if (index >= 0) listState.animateScrollToItem(1 + index * 2)
   }
+
+  // 写真の帯は、差し替える前の見出しと同じ高さにする（一覧が上下にずれないように）。
+  var summaryHeight by remember { mutableIntStateOf(0) }
+  val photoBarHeight = Modifier.heightIn(min = with(LocalDensity.current) { summaryHeight.toDp() })
 
   Column(modifier = modifier.fillMaxWidth()) {
     // 固定ヘッダー（スクロールしても消えない）。選択中は選択バーへ差し替える。
@@ -150,15 +198,22 @@ internal fun TrackDetailSheet(
         onMerge = onMergeSelected,
         onCancel = onCancelSelection,
       )
+    } else if (placing) {
+      PhotoPlacingBar(count = placingPhotoIds.size, onCancel = onCancelPlacing, modifier = photoBarHeight)
     } else if (photoSelection.selecting) {
       PhotoSelectionBar(
         selectedCount = photoSelection.selectedIds.size,
         onSelectAll = onSelectAllPhotos,
-        onMove = onMovePhotos,
+        onMove = {
+          keepTop()
+          onMovePhotos()
+        },
         onCancel = onCancelPhotoSelection,
+        modifier = photoBarHeight,
       )
     } else {
       TrackSummaryHeader(
+        modifier = Modifier.onSizeChanged { summaryHeight = it.height }.heightIn(min = HEADER_MIN_HEIGHT),
         track = track,
         stops = stops,
         unresolvedCount = unresolvedCount,
@@ -171,78 +226,121 @@ internal fun TrackDetailSheet(
       )
     }
     // 立ち寄り一覧（ここだけスクロール）。シートの残り領域を埋め、独立してスクロールする。
-    LazyColumn(
-      state = listState,
+    // 撮影日時のない写真のドラッグは、一覧の外側のこの箱が受ける。
+    Box(
       modifier = Modifier
         .weight(1f)
         .fillMaxWidth()
-        .padding(horizontal = SheetContentHorizontalPadding),
-      contentPadding = PaddingValues(top = 4.dp, bottom = 24.dp),
+        .photoDragSource(
+          drag = drag,
+          idsFor = { id -> if (id in photoSelection.selectedIds) photoSelection.selectedIds.toList() else listOf(id) },
+          onLongPress = { photoSelection.onToggle(it) },
+          onDrop = insert,
+          onPlace = place,
+          isScrolling = { listState.isScrollInProgress },
+          hold = listState::holdItemAt,
+        ),
     ) {
-      if (photoArrangement.beforeStart.isNotEmpty()) {
-        item(key = "photosBeforeStart") { OutsideRecordPhotos("開始前", photoArrangement.beforeStart, recordedAt = track.startTime, indent = outsideIndent, onOpen = onOpenPhoto, selection = selection) }
-      }
-      itemsIndexed(stops, key = { _, stop -> stop.id }) { index, stop ->
-        BetweenStopsPhotos(
-          photos = photoArrangement.between[index].orEmpty(),
-          from = stops.getOrNull(index - 1)?.departureTime ?: track.startTime,
-          to = stop.arrivalTime,
-          onOpen = onOpenPhoto,
-          selection = selection,
-        )
-        StopRow(
-          stop = stop,
-          number = index + 1,
-          highlighted = stop.id == highlightedStopId,
-          selectionMode = selectionMode,
-          selected = stop.id in selectedStopIds,
-          onFocus = { onFocusStop(stop) },
-          onEdit = { onEditStop(stop) },
-          onEditNote = { onEditStopNote(stop) },
-          onEditDuration = { onEditStopDuration(stop) },
-          canEditDuration = canEditDuration,
-          onReassign = { onReassignStop(stop) },
-          onDelete = { onDeleteStop(stop) },
-          onToggleSelect = { onToggleSelect(stop) },
-          onEnterSelection = { onEnterSelection(stop) },
-          wishlistFlag = wishlistFlags[stop.place.id] ?: WishlistFlag.NONE,
-          onToggleWishlist = { onToggleWishlist(stop) },
-          weather = stopWeather[stop.id],
-          onAddPhoto = if (track.isActive) null else ({ onOpenPhotoAdd(stop) }),
-        )
-        photoArrangement.atStop[stop.id]?.let {
-          PhotoStrip(it, onOpen = onOpenPhoto, selection = selection, modifier = Modifier.padding(start = STOP_PHOTO_INDENT, bottom = PathlySpacing.xs))
-        }
-      }
-      // 最後の立ち寄りの後の写真（立ち寄りが無い経路では、写真はすべてここ）。
-      photoArrangement.between[stops.size]?.let {
-        item(key = "photosAfterStops") {
-          if (stops.isEmpty()) {
-            PhotoStrip(it, onOpen = onOpenPhoto, selection = selection, modifier = Modifier.padding(horizontal = PathlySpacing.xs, vertical = PathlySpacing.xs))
-          } else {
-            BetweenStopsPhotos(it, from = stops.last().departureTime, to = track.endTime ?: stops.last().departureTime, onOpen = onOpenPhoto, selection = selection)
+      LazyColumn(
+        state = listState,
+        modifier = Modifier
+          .fillMaxSize()
+          .padding(horizontal = SheetContentHorizontalPadding),
+        contentPadding = PaddingValues(top = 4.dp, bottom = 24.dp),
+        // ドラッグしている間は指で一覧を送らない（送るのは端での送りだけ → adr/0051 と同じ）。
+        userScrollEnabled = !dragging,
+      ) {
+        item(key = "photosBeforeStart") {
+          PhotoDropArea(drag, "beforeStart", PhotoPlace(PhotoArea.BEFORE_START), "開始前", photoArrangement.beforeStart.isEmpty()) {
+            OutsideRecordPhotos("開始前", photoArrangement.beforeStart, recordedAt = track.startTime, indent = outsideIndent, onOpen = onOpenPhoto, selection = selection)
           }
         }
-      }
-      if (photoArrangement.afterEnd.isNotEmpty()) {
-        item(key = "photosAfterEnd") { OutsideRecordPhotos("終了後", photoArrangement.afterEnd, recordedAt = track.endTime ?: track.startTime, indent = outsideIndent, onOpen = onOpenPhoto, selection = selection) }
-      }
-      if (photoArrangement.undated.isNotEmpty()) {
-        item(key = "photosUndated") { UndatedPhotos(photoArrangement.undated, indent = outsideIndent, onOpen = onOpenPhoto, selection = selection) }
-      }
-      // 選んでまとめて消す間は、まだ保存していない立ち寄り中は出さない（選べないため）。
-      if (liveStop != null && !selectionMode) {
-        item(key = "live") {
-          LiveStopRow(
-            stop = liveStop,
-            actions = liveActions,
-            onFocus = { onFocusStop(liveStop) },
-            canEditArrival = canEditDuration,
-            wishlistFlag = savedWishlistFlags[liveStop.place.id] ?: WishlistFlag.NONE,
-            onToggleWishlist = { onToggleWishlist(liveStop) },
-          )
+        stops.forEachIndexed { index, stop ->
+          // 行と分けた項目にする（枠が出ても、行と写真の項目は中の位置が変わらない）。
+          item(key = "between:${stop.id}") {
+            val between = photoArrangement.between[index].orEmpty()
+            val betweenPlace = if (index == 0) PhotoPlace(PhotoArea.BEFORE_STOPS) else PhotoPlace(PhotoArea.AFTER_STOP, stops[index - 1].id)
+            PhotoDropArea(drag, "between:$index", betweenPlace, "移動中", between.isEmpty()) {
+              BetweenStopsPhotos(
+                photos = between,
+                from = stops.getOrNull(index - 1)?.departureTime ?: track.startTime,
+                to = stop.arrivalTime,
+                onOpen = onOpenPhoto,
+                selection = selection,
+              )
+            }
+          }
+          item(key = stop.id) {
+            PhotoDropArea(drag, "stop:${stop.id}", PhotoPlace(PhotoArea.AT_STOP, stop.id), label = "", empty = false) {
+              StopRow(
+                stop = stop,
+                number = index + 1,
+                highlighted = stop.id == highlightedStopId,
+                selectionMode = selectionMode,
+                selected = stop.id in selectedStopIds,
+                // 置き先を選んでいる間に行へ届くのは、読み上げからの操作だけ（指のタップは一覧の外側で受ける）。
+                onFocus = { if (placing) place(PhotoDrop(PhotoPlace(PhotoArea.AT_STOP, stop.id), null)) else onFocusStop(stop) },
+                onEdit = { onEditStop(stop) },
+                onEditNote = { onEditStopNote(stop) },
+                onEditDuration = { onEditStopDuration(stop) },
+                canEditDuration = canEditDuration,
+                onReassign = { onReassignStop(stop) },
+                onDelete = { onDeleteStop(stop) },
+                onToggleSelect = { onToggleSelect(stop) },
+                // 置き先を選んでいる間は、長押ししても立ち寄りの選択に入らない。
+                onEnterSelection = { if (!placing) onEnterSelection(stop) },
+                wishlistFlag = wishlistFlags[stop.place.id] ?: WishlistFlag.NONE,
+                onToggleWishlist = { onToggleWishlist(stop) },
+                weather = stopWeather[stop.id],
+                onAddPhoto = if (track.isActive) null else ({ onOpenPhotoAdd(stop) }),
+              )
+              photoArrangement.atStop[stop.id]?.let {
+                PhotoStrip(it, onOpen = onOpenPhoto, selection = selection, modifier = Modifier.padding(start = STOP_PHOTO_INDENT, bottom = PathlySpacing.xs))
+              }
+            }
+          }
         }
+        // 最後の立ち寄りの後の写真（立ち寄りが無い経路では、写真はすべてここ）。
+        val last = photoArrangement.between[stops.size]
+        item(key = "photosAfterStops") {
+          val lastPlace = if (stops.isEmpty()) PhotoPlace(PhotoArea.BEFORE_STOPS) else PhotoPlace(PhotoArea.AFTER_STOP, stops.last().id)
+          PhotoDropArea(drag, "between:last", lastPlace, if (stops.isEmpty()) "記録の時間内" else "移動中", last == null) {
+            last?.let {
+              if (stops.isEmpty()) {
+                PhotoStrip(it, onOpen = onOpenPhoto, selection = selection, modifier = Modifier.padding(horizontal = PathlySpacing.xs, vertical = PathlySpacing.xs))
+              } else {
+                BetweenStopsPhotos(it, from = stops.last().departureTime, to = track.endTime ?: stops.last().departureTime, onOpen = onOpenPhoto, selection = selection)
+              }
+            }
+          }
+        }
+        item(key = "photosAfterEnd") {
+          PhotoDropArea(drag, "afterEnd", PhotoPlace(PhotoArea.AFTER_END), "終了後", photoArrangement.afterEnd.isEmpty()) {
+            OutsideRecordPhotos("終了後", photoArrangement.afterEnd, recordedAt = track.endTime ?: track.startTime, indent = outsideIndent, onOpen = onOpenPhoto, selection = selection)
+          }
+        }
+        item(key = "photosUndated") {
+          PhotoDropArea(drag, "undated", null, "撮影日時なし", photoArrangement.undated.isEmpty()) {
+            UndatedPhotos(photoArrangement.undated, indent = outsideIndent, onOpen = onOpenPhoto, selection = selection)
+          }
+        }
+        // 選んでまとめて消す間は、まだ保存していない立ち寄り中は出さない（選べないため）。
+        if (liveStop != null && !selectionMode) {
+          item(key = "live") {
+            LiveStopRow(
+              stop = liveStop,
+              actions = liveActions,
+              onFocus = { onFocusStop(liveStop) },
+              canEditArrival = canEditDuration,
+              wishlistFlag = savedWishlistFlags[liveStop.place.id] ?: WishlistFlag.NONE,
+              onToggleWishlist = { onToggleWishlist(liveStop) },
+            )
+          }
+        }
+        // 短い一覧でも、枠が増えた分を送り戻して掴んだ写真を指の下に留められるように。
+        if (dragging) item(key = "liftRoom") { Spacer(Modifier.fillParentMaxHeight(LIFT_ROOM)) }
       }
+      PhotoDragGhost(drag, photoArrangement)
     }
   }
 }
@@ -324,8 +422,8 @@ private fun UndatedPhotos(photos: List<PhotoItem>, indent: Dp, onOpen: (PhotoIte
 /** 写真を選んでいる間の固定ヘッダー（立ち寄りの [SelectionBar] と同じ形）。 */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun PhotoSelectionBar(selectedCount: Int, onSelectAll: () -> Unit, onMove: () -> Unit, onCancel: () -> Unit) {
-  Surface(color = MaterialTheme.colorScheme.surfaceVariant, modifier = Modifier.fillMaxWidth()) {
+private fun PhotoSelectionBar(selectedCount: Int, onSelectAll: () -> Unit, onMove: () -> Unit, onCancel: () -> Unit, modifier: Modifier = Modifier) {
+  Surface(color = MaterialTheme.colorScheme.surfaceVariant, modifier = modifier.fillMaxWidth()) {
     FlowRow(
       modifier = Modifier
         .fillMaxWidth()
@@ -334,10 +432,30 @@ private fun PhotoSelectionBar(selectedCount: Int, onSelectAll: () -> Unit, onMov
       verticalArrangement = Arrangement.Center,
       itemVerticalAlignment = Alignment.CenterVertically,
     ) {
-      Text(text = "写真 ${selectedCount}件選択中", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+      Text(text = "${selectedCount}件選択中", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
       TextButton(onClick = onSelectAll) { Text("すべて選ぶ") }
       TextButton(onClick = onCancel) { Text("やめる") }
-      TextButton(onClick = onMove) { Text("表示する場所を変える") }
+      TextButton(onClick = onMove) { Text("場所を変える") }
+    }
+  }
+}
+
+// 見出しと写真の帯の最小の高さ（帯のボタン 1 段分）。
+private val HEADER_MIN_HEIGHT = 56.dp
+
+// 掴んでいる間、一覧の末尾に足す余白（一覧の高さに対する割合）。
+private const val LIFT_ROOM = 0.5f
+
+/** 写真の置き先を一覧から選んでいる間の固定ヘッダー。 */
+@Composable
+private fun PhotoPlacingBar(count: Int, onCancel: () -> Unit, modifier: Modifier = Modifier) {
+  Surface(color = MaterialTheme.colorScheme.surfaceVariant, modifier = modifier.fillMaxWidth()) {
+    Row(
+      modifier = Modifier.fillMaxWidth().padding(start = SheetContentHorizontalPadding, end = PathlySpacing.sm, top = PathlySpacing.xs, bottom = PathlySpacing.xs),
+      verticalAlignment = Alignment.CenterVertically,
+    ) {
+      Text(text = "写真 ${count}件の置き先をタップ", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
+      TextButton(onClick = onCancel) { Text("やめる") }
     }
   }
 }
@@ -389,9 +507,10 @@ internal fun TrackSummaryHeader(
   showWeatherCredit: Boolean = false,
   photoBanner: String? = null,
   onOpenPhotoBanner: () -> Unit = {},
+  modifier: Modifier = Modifier,
 ) {
   Column(
-    modifier = Modifier
+    modifier = modifier
       .fillMaxWidth()
       .padding(bottom = PathlySpacing.sm),
     verticalArrangement = Arrangement.spacedBy(PathlySpacing.sm),

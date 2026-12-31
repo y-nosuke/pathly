@@ -5,6 +5,7 @@ import com.pathly.domain.query.StopView
 import com.pathly.domain.track.PhotoArea
 import com.pathly.testing.uuid
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Test
 import java.time.Instant
 import java.util.Date
@@ -82,7 +83,7 @@ class TrackPhotoArrangementTest {
     assertEquals(listOf(early, assigned, late), result.inDisplayOrder(stops))
   }
 
-  private fun undated(id: Long, area: PhotoArea? = null, stopId: Uuid? = null, position: Int = 0) = PhotoItem(uuid(id), stopId, null, null, area = area, position = position)
+  private fun undated(id: Long, area: PhotoArea? = null, stopId: Uuid? = null, position: Int = 0, beforePhotoId: Uuid? = null) = PhotoItem(uuid(id), stopId, null, null, area = area, position = position, beforePhotoId = beforePhotoId)
 
   @Test
   fun unknownTime_goesToItsArea_afterDatedPhotos_inPlacedOrder() {
@@ -115,12 +116,35 @@ class TrackPhotoArrangementTest {
   }
 
   @Test
-  fun placeOptions_followTheListOrder() {
-    assertEquals(
-      listOf("撮影日時なし（一番下の欄）", "開始前", "1 の前（移動中）", "1. 場所1", "1 と 2 の間（移動中）", "2. 場所2", "2 の後（移動中）", "終了後"),
-      photoPlaceOptions(stops).map { it.second },
-    )
-    assertEquals(listOf("撮影日時なし（一番下の欄）", "開始前", "記録の時間内", "終了後"), photoPlaceOptions(emptyList()).map { it.second })
+  fun unknownTime_goesBeforeItsAnchor_andToTheEndWhenAnchorIsElsewhere() {
+    val first = photo(1, 150)
+    val second = photo(2, 160)
+    val beforeSecond = undated(3, PhotoArea.AT_STOP, uuid(1), beforePhotoId = uuid(2))
+    val elsewhere = undated(4, PhotoArea.AT_STOP, uuid(1), position = 1, beforePhotoId = uuid(99))
+    val beforeFirst = undated(5, PhotoArea.AT_STOP, uuid(1), position = 2, beforePhotoId = uuid(1))
+
+    val result = arrange(stops, listOf(beforeSecond, elsewhere, beforeFirst, second, first))
+
+    assertEquals(listOf(beforeFirst, first, beforeSecond, second, elsewhere), result.atStop[uuid(1)])
+  }
+
+  @Test
+  fun insertion_beforeDatedPhoto_anchorsToIt_andNumbersUndatedPhotosOfTheSection() {
+    val section = listOf(undated(1), photo(2, 150), photo(3, 160), undated(4))
+
+    assertEquals(PhotoInsertion(uuid(3), listOf(uuid(1), uuid(9), uuid(4))), planInsertion(section, listOf(uuid(9)), insertBefore = uuid(3)))
+    // 日時のない写真の前に差し込むときの目印は、その後ろの日時のある写真。
+    assertEquals(PhotoInsertion(uuid(2), listOf(uuid(9), uuid(1), uuid(4))), planInsertion(section, listOf(uuid(9)), insertBefore = uuid(1)))
+    assertEquals(PhotoInsertion(null, listOf(uuid(1), uuid(4), uuid(9))), planInsertion(section, listOf(uuid(9)), insertBefore = null))
+  }
+
+  @Test
+  fun insertion_reordersWithinTheSection_andIsNullWhenNothingChanges() {
+    val section = listOf(undated(1), undated(2), undated(3))
+
+    assertEquals(PhotoInsertion(null, listOf(uuid(3), uuid(1), uuid(2))), planInsertion(section, listOf(uuid(3)), insertBefore = uuid(1)))
+    assertNull(planInsertion(section, listOf(uuid(2)), insertBefore = uuid(3)))
+    assertNull(planInsertion(section, listOf(uuid(3)), insertBefore = null))
   }
 
   /** 記録の時間は、写真の並びの確認に使う時刻をすべて含むようにする。 */

@@ -20,7 +20,7 @@ data class TrackPhotosUi(
   val onAddClosed: () -> Unit = {},
   val onAdd: (selected: List<GalleryPhoto>, stopId: Uuid?) -> Unit = { _, _ -> },
   val onSetStop: (photoId: Uuid, stopId: Uuid?) -> Unit = { _, _ -> },
-  val onMove: (photoIds: List<Uuid>, place: PhotoPlace?) -> Unit = { _, _ -> },
+  val onInsert: (photoIds: List<Uuid>, place: PhotoPlace?, insertion: PhotoInsertion) -> Unit = { _, _, _ -> },
   val onRemove: (Uuid) -> Unit = {},
   val originals: Map<String, OriginalImage> = emptyMap(),
   val onShowOriginal: (contentHash: String, requested: Boolean) -> Unit = { _, _ -> },

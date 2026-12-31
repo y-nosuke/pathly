@@ -230,6 +230,11 @@ class Track(
   fun removePhoto(photoId: Uuid) {
     val photo = photos.firstOrNull { it.id == photoId } ?: return
     photos = photos - photo
+    if (photo.takenAt != null) {
+      // 目印の写真を外したら、次の撮影日時のある写真の前に付け替える（同じ区画に無ければ末尾に並ぶ）。
+      val next = photos.firstOrNull { it.takenAt != null && it.takenAt >= photo.takenAt }?.id
+      photos = photos.map { if (it.beforePhotoId == photoId) it.copy(beforePhotoId = next) else it }
+    }
     record(PhotosRemoved(id, setOf(photo.contentHash)))
   }
 
@@ -244,16 +249,23 @@ class Track(
   }
 
   /**
-   * 撮影日時のない写真を [place]（null で「撮影日時なし」の欄）の末尾へ移す。[photoIds] の順に並ぶ。
-   * 撮影日時のある写真と、もうそこにある写真は動かさない。
+   * 撮影日時のない写真を [place]（null で「撮影日時なし」の欄）へ移す。撮影日時のある写真は動かさない。
+   *
+   * [order] が null なら末尾へ（[photoIds] の順に並ぶ。もうそこにある写真は動かさない）。
+   * 間に差し込むときは、[beforePhotoId] に後ろに来る撮影日時のある写真（無ければ null）を、
+   * [order] に移した後のその区画の撮影日時のない写真の並びを渡す。
    */
-  fun movePhotos(photoIds: List<Uuid>, place: PhotoPlace?) {
+  fun movePhotos(photoIds: List<Uuid>, place: PhotoPlace?, beforePhotoId: Uuid? = null, order: List<Uuid>? = null) {
     var position = nextPhotoPosition()
     val moved = photoIds.distinct()
-      .mapNotNull { id -> photos.firstOrNull { it.id == id && it.takenAt == null && it.place != place } }
-      .associate { it.id to it.copy(area = place?.area, stopId = place?.stopId, position = position++) }
+      .mapNotNull { id -> photos.firstOrNull { it.id == id && it.takenAt == null && (order != null || it.place != place) } }
+      .associate { it.id to it.copy(area = place?.area, stopId = place?.stopId, beforePhotoId = beforePhotoId, position = position++) }
     if (moved.isEmpty()) return
-    photos = photos.map { moved[it.id] ?: it }.sortedForTrack()
+    val positions = order.orEmpty().withIndex().associate { it.value to it.index }
+    photos = photos.map { photo ->
+      val next = moved[photo.id] ?: photo
+      positions[next.id]?.takeIf { next.takenAt == null }?.let { next.copy(position = it) } ?: next
+    }.sortedForTrack()
   }
 
   private fun nextPhotoPosition(): Int = (photos.filter { it.takenAt == null }.maxOfOrNull { it.position } ?: -1) + 1

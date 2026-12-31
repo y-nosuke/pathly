@@ -120,6 +120,6 @@ class RoomPhotoStore @Inject constructor(
   override fun imagePath(id: Uuid): String? = listOf(files.file(id), files.draftFile(id)).firstOrNull { it.isFile }?.path
 }
 
-internal fun TrackPhotoEntity.toPhoto() = Photo(id, trackId, stopId, takenAt?.toInstant(), contentHash, area = area?.let(PhotoArea::valueOf), position = position)
+internal fun TrackPhotoEntity.toPhoto() = Photo(id, trackId, stopId, takenAt?.toInstant(), contentHash, area = area?.let(PhotoArea::valueOf), position = position, beforePhotoId = beforePhotoId)
 
-internal fun Photo.toEntity() = TrackPhotoEntity(id, trackId, stopId, takenAt?.let(Date::from), contentHash, area = area?.name, position = position)
+internal fun Photo.toEntity() = TrackPhotoEntity(id, trackId, stopId, takenAt?.let(Date::from), contentHash, area = area?.name, position = position, beforePhotoId = beforePhotoId)

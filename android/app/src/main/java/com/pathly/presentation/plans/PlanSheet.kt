@@ -66,6 +66,7 @@ import com.pathly.domain.plan.PlanStatus
 import com.pathly.domain.query.PlanDetail
 import com.pathly.domain.query.PlanItemView
 import com.pathly.domain.query.TrackView
+import com.pathly.presentation.common.EdgeScrollAcceleration
 import com.pathly.presentation.common.LIST_SEPARATOR
 import com.pathly.presentation.common.SheetContentHorizontalPadding
 import com.pathly.presentation.common.WeatherCredit
