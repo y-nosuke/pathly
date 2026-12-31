@@ -22,8 +22,8 @@ interface PhotoStore {
   /** [stage] した [photo] の画像と原本の写しを、本来の置き場へ写す。 */
   suspend fun promote(photo: Photo)
 
-  /** [uri] の写真の中身のハッシュ（[Photo.contentHash] と同じ）。読めなければ null。 */
-  suspend fun contentHash(uri: String): String?
+  /** [uri] の写真の画像の中身のハッシュ。位置情報などの付帯情報だけが違う写しは同じになる。読めなければ null。 */
+  suspend fun imageHash(uri: String): String?
 
   /** 送るのを待っている原本の枚数。 */
   fun observePendingOriginalCount(): Flow<Int>

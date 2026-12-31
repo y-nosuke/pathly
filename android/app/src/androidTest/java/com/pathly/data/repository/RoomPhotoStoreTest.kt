@@ -63,6 +63,7 @@ class RoomPhotoStoreTest {
     PhotoFiles(context).deleteOriginalsExcept(emptySet())
     database.close()
     original.delete()
+    redacted.delete()
     Unit
   }
 
@@ -218,6 +219,35 @@ class RoomPhotoStoreTest {
 
     assertEquals(1, photos().size)
     assertEquals("画像が余分に残らない", before + 1, imageCount())
+  }
+
+  // 写真選択ツールが渡す写し: 画像は同じで、位置情報だけ書き換わっている。
+  private val redacted = File(context.cacheDir, "redacted.jpg")
+
+  private fun redactedSource(): PhotoSource {
+    original.copyTo(redacted, overwrite = true)
+    ExifInterface(redacted.path).apply {
+      setAttribute(ExifInterface.TAG_GPS_LATITUDE, "0/1,0/1,0/1")
+      setAttribute(ExifInterface.TAG_GPS_LONGITUDE, "0/1,0/1,0/1")
+      saveAttributes()
+    }
+    return PhotoSource(Uri.fromFile(redacted).toString(), t0)
+  }
+
+  @Test
+  fun add_skipsCopyWhoseLocationWasRemoved() = runBlocking {
+    assertEquals(1, add(source(), redactedSource()).added.size)
+
+    assertEquals(0, add(redactedSource()).added.size)
+    assertEquals(1, photos().size)
+  }
+
+  @Test
+  fun add_skipsOriginalOfAlreadyAddedCopy() = runBlocking {
+    add(redactedSource())
+
+    assertEquals(0, add(source()).added.size)
+    assertEquals(1, photos().size)
   }
 
   @Test

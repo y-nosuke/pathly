@@ -44,8 +44,8 @@ class PickPhotosUseCase @Inject constructor(
       if (takenAt == null || other.takenAt == null) takenAt == other.takenAt else differsOnlyByOffset(other.takenAt, takenAt)
     }
     if (sameTime.isEmpty()) return null
-    val hash = store.contentHash(uri) ?: return null
-    return sameTime.firstOrNull { store.contentHash(it.uri) == hash }
+    val hash = store.imageHash(uri) ?: return null
+    return sameTime.firstOrNull { store.imageHash(it.uri) == hash }
   }
 
   // 時差の書かれていない写真は、ギャラリーが推し量った時差と端末の時間帯がずれることがある。時差は 15 分の倍数。
