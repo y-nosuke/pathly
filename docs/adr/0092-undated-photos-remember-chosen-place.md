@@ -2,7 +2,7 @@
 
 - Status: Accepted
 - Date: 2026-12-31
-- Tags: データ, UI
+- Tags: データ, 画面
 
 関連: 写真の集約は [0090](0090-photos-belong-to-track-aggregate.md)。動きは [specs/photos.md](../specs/photos.md) の「撮影日時のない写真を移す」。
 
