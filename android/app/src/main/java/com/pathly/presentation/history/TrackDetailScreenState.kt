@@ -40,6 +40,7 @@ internal class TrackDetailScreenState(
   placeSheetTargetState: MutableState<PlaceSheetTarget?> = mutableStateOf(null),
   addingPhotosState: MutableState<String?> = mutableStateOf(null),
   viewingPhotoState: MutableState<String?> = mutableStateOf(null),
+  viewingScopeState: MutableState<String?> = mutableStateOf(null),
 ) {
   /** 通常モードの地図タップで開く統一の「場所シート」（未登録の空き地点/POI＝登録、登録済み＝その場で編集）。 */
   var placeSheetTarget by placeSheetTargetState
@@ -68,12 +69,25 @@ internal class TrackDetailScreenState(
       addingPhotosKey = value?.let { it.stopId?.toString().orEmpty() }
     }
 
-  /** 拡大表示している写真。 */
+  private var viewingScopeKey by viewingScopeState
+
+  /** 拡大表示している写真。閉じる（null）と、送る範囲 [viewingScope] も忘れる。 */
   var viewingPhotoId: Uuid?
     get() = viewingPhotoKey?.let(Uuid::parse)
     set(value) {
       viewingPhotoKey = value?.toString()
+      if (value == null) viewingScopeKey = null
     }
+
+  /** 拡大表示で送れる写真。null ならお出掛けの全部。 */
+  val viewingScope: Set<Uuid>?
+    get() = viewingScopeKey?.split(",")?.map(Uuid::parse)?.toSet()
+
+  /** 地図の写真の印を押した: その印にまとまった写真だけを送れる拡大表示を開く。 */
+  fun openPinPhotos(ids: List<Uuid>) {
+    viewingScopeKey = ids.joinToString(",")
+    viewingPhotoId = ids.first()
+  }
 
   /** 経路の名前を編集中か（見出しタップ／チップから開く）。 */
   var renamingTrack by mutableStateOf(false)
@@ -148,6 +162,17 @@ internal class TrackDetailScreenState(
 
   /** 手動追加で選んでいる滞在区間（到着〜出発の点インデックス）。地図に青くハイライトする。 */
   var manualRange by mutableStateOf<Pair<Int, Int>?>(null)
+
+  /** 地図がまとめて映す点（移動中の区間）。[areaNonce] が変わるたびに合わせる。 */
+  var areaTarget by mutableStateOf<List<LatLng>>(emptyList())
+  var areaNonce by mutableIntStateOf(0)
+
+  /** 移動中の区間を映す。行の強調は外す。 */
+  fun focusOnArea(points: List<LatLng>) {
+    highlightedStopId = null
+    areaTarget = points
+    areaNonce++
+  }
 
   fun focusOn(latLng: LatLng) {
     focusTarget = latLng
@@ -309,5 +334,6 @@ internal fun rememberTrackDetailScreenState(): TrackDetailScreenState {
   val placeSheetTarget = rememberPlaceSheetTarget()
   val addingPhotos = rememberSaveable { mutableStateOf<String?>(null) }
   val viewingPhoto = rememberSaveable { mutableStateOf<String?>(null) }
-  return remember { TrackDetailScreenState(placeSheetTarget, addingPhotos, viewingPhoto) }
+  val viewingScope = rememberSaveable { mutableStateOf<String?>(null) }
+  return remember { TrackDetailScreenState(placeSheetTarget, addingPhotos, viewingPhoto, viewingScope) }
 }

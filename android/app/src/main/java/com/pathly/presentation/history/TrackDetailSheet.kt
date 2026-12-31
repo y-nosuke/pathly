@@ -2,6 +2,7 @@ package com.pathly.presentation.history
 
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -133,6 +134,8 @@ internal fun TrackDetailSheet(
   // 写真の追加の一覧を開く（立ち寄りの行からはその立ち寄り、帯からは null）。
   onOpenPhotoAdd: (StopView?) -> Unit = {},
   onOpenPhoto: (PhotoItem) -> Unit = {},
+  // 「移動中」の区間を押したとき（その区間の時刻と、並んでいる写真）。
+  onFocusInterval: (from: Date, to: Date, photoIds: List<Uuid>) -> Unit = { _, _, _ -> },
   // 撮影日時のない写真をまとめて選んでいる状態と、選んだ後の操作。
   photoSelection: PhotoSelection = PhotoSelection(),
   // 撮影日時のない写真をドラッグで置いたとき（null は「撮影日時なし」の欄）。
@@ -154,6 +157,10 @@ internal fun TrackDetailSheet(
   val placing = placingPhotoIds.isNotEmpty()
   // 置き先の枠が出ている間。
   val open = dragging || placing
+  // 置き先の枠が出ている間は、「移動中」を押しても地図は動かさない（押すのは置き先）。
+  val focusInterval: (Date, Date, List<PhotoItem>) -> (() -> Unit)? = { from, to, photos ->
+    if (open) null else ({ onFocusInterval(from, to, photos.map { it.id }) })
+  }
   PhotoDragAutoScroll(drag, listState)
   // 選んだ写真は、画面に並んでいる順で差し込む。並びが変わらなければ何もしない。
   val insert: (List<Uuid>, PhotoDrop) -> Unit = { ids, drop ->
@@ -261,12 +268,14 @@ internal fun TrackDetailSheet(
             val between = photoArrangement.between[index].orEmpty()
             val betweenPlace = if (index == 0) PhotoPlace(PhotoArea.BEFORE_STOPS) else PhotoPlace(PhotoArea.AFTER_STOP, stops[index - 1].id)
             PhotoDropArea(drag, "between:$index", betweenPlace, "移動中", between.isEmpty()) {
+              val from = stops.getOrNull(index - 1)?.departureTime ?: track.startTime
               BetweenStopsPhotos(
                 photos = between,
-                from = stops.getOrNull(index - 1)?.departureTime ?: track.startTime,
+                from = from,
                 to = stop.arrivalTime,
                 onOpen = onOpenPhoto,
                 selection = selection,
+                onClick = focusInterval(from, stop.arrivalTime, between),
               )
             }
           }
@@ -309,7 +318,9 @@ internal fun TrackDetailSheet(
               if (stops.isEmpty()) {
                 PhotoStrip(it, onOpen = onOpenPhoto, selection = selection, modifier = Modifier.padding(horizontal = PathlySpacing.xs, vertical = PathlySpacing.xs))
               } else {
-                BetweenStopsPhotos(it, from = stops.last().departureTime, to = track.endTime ?: stops.last().departureTime, onOpen = onOpenPhoto, selection = selection)
+                val from = stops.last().departureTime
+                val to = track.endTime ?: from
+                BetweenStopsPhotos(it, from = from, to = to, onOpen = onOpenPhoto, selection = selection, onClick = focusInterval(from, to, it))
               }
             }
           }
@@ -355,13 +366,14 @@ private val MOVING_LINE_X = 18.dp
  * 立ち寄りの行の間の写真。番号の丸の下を通る点線で「移動中」を示し、区間の時刻を添える。
  */
 @Composable
-private fun BetweenStopsPhotos(photos: List<PhotoItem>, from: Date, to: Date, onOpen: (PhotoItem) -> Unit, selection: PhotoSelection?) {
+private fun BetweenStopsPhotos(photos: List<PhotoItem>, from: Date, to: Date, onOpen: (PhotoItem) -> Unit, selection: PhotoSelection?, onClick: (() -> Unit)?) {
   if (photos.isEmpty()) return
   val lineColor = MaterialTheme.colorScheme.outline
   Column(
     verticalArrangement = Arrangement.spacedBy(PathlySpacing.xs),
     modifier = Modifier
       .fillMaxWidth()
+      .clickable(enabled = onClick != null, onClickLabel = "地図でこの区間を見る") { onClick?.invoke() }
       .drawBehind {
         val x = MOVING_LINE_X.toPx()
         val dash = PathEffect.dashPathEffect(floatArrayOf(4.dp.toPx(), 4.dp.toPx()))

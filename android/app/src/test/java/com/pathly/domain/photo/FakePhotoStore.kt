@@ -27,7 +27,7 @@ class FakePhotoStore : PhotoStore {
     )
   }
 
-  override suspend fun contentHash(uri: String): String = uri.substringBefore('#')
+  override suspend fun imageHash(uri: String): String = uri.substringBefore('#')
 
   override suspend fun promote(photo: Photo) = Unit
 

@@ -29,6 +29,9 @@ import com.pathly.presentation.common.MapTopBarInset
 import com.pathly.presentation.common.displayName
 import com.pathly.presentation.common.requestCurrentLatLng
 import com.pathly.presentation.common.stopSegmentPoints
+import com.pathly.presentation.history.photos.PhotoItem
+import com.pathly.presentation.history.photos.arrangePhotos
+import com.pathly.presentation.history.photos.photoMapPoints
 import com.pathly.presentation.places.PlaceSheetTarget
 import com.pathly.presentation.stops.ManualStopOrigin
 import com.pathly.presentation.stops.ManualStopTarget
@@ -61,6 +64,9 @@ internal fun TrackDetailMapLayer(
   modifier: Modifier = Modifier,
   // 手動追加・期間の編集で区間を選んでいる軌跡の点（シートと同じもの。記録中は選び始めた時点で固定している）。
   editPoints: List<GpsPoint> = track.smoothedPoints,
+  // 地図に出す写真（レイヤーで切ったときは空）。印を押すと、その印の写真を [onPinPhotosSelected] に渡す。
+  photos: List<PhotoItem> = emptyList(),
+  onPinPhotosSelected: (List<PhotoItem>) -> Unit = {},
 ) {
   val manualPoints = editPoints
   val tuningMode = state.tuningMode
@@ -94,6 +100,17 @@ internal fun TrackDetailMapLayer(
   }
   // 記録中の地図に出すライブ立ち寄り（通常表示のときだけ）。
   val liveCurrentStop = if (specialMode) null else currentStop
+
+  // 写真の印（通常表示のときだけ）。
+  val photoPoints = remember(track, stops, photos, specialMode) {
+    if (specialMode || photos.isEmpty()) {
+      emptyList()
+    } else {
+      val start = track.startTime.toInstant()
+      val end = track.endTime?.toInstant()
+      photoMapPoints(arrangePhotos(stops, photos, start, end), stops, track.smoothedPoints, start, end)
+    }
+  }
 
   // 手動追加・期間編集で選んでいる滞在区間（到着〜出発）の点列。地図に青くハイライトする。
   val editingRange = when {
@@ -136,6 +153,10 @@ internal fun TrackDetailMapLayer(
     focusTarget = state.focusTarget,
     focusNonce = state.focusNonce,
     fitNonce = state.fitNonce,
+    photoPoints = photoPoints,
+    onPhotoClick = { onPinPhotosSelected(it.photos) },
+    areaTarget = state.areaTarget,
+    areaNonce = state.areaNonce,
     // フォーカスがピンをシート/オーバーレイの裏に隠さないよう、下端を空ける。上は上のバーの分を空け、
     // マーカーを押して地図が寄ったときに吹き出しがバーに被らないようにする。
     contentPadding = PaddingValues(top = MapTopBarInset, bottom = bottomPadding),

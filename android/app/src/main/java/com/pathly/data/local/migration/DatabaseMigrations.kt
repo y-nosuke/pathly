@@ -1019,6 +1019,12 @@ object DatabaseMigrations {
     db.execSQL("ALTER TABLE `originals_new` RENAME TO `originals`")
   }
 
+  /** 写真を地図に出すため、撮った場所の列を足す（→ #481）。前に足した写真は null のまま（撮影日時で経路の上に出す）。 */
+  val MIGRATION_38_39 = loggedMigration(38, 39) { db ->
+    db.execSQL("ALTER TABLE `track_photos` ADD COLUMN `latitude` REAL")
+    db.execSQL("ALTER TABLE `track_photos` ADD COLUMN `longitude` REAL")
+  }
+
   val ALL_MIGRATIONS = arrayOf(
     MIGRATION_1_2,
     MIGRATION_2_3,
@@ -1057,6 +1063,7 @@ object DatabaseMigrations {
     MIGRATION_35_36,
     MIGRATION_36_37,
     MIGRATION_37_38,
+    MIGRATION_38_39,
     // 将来のマイグレーションをここに追加
   )
 }

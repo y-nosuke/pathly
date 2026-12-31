@@ -161,6 +161,8 @@ fun TrackDetailScreen(
         },
         // 通常モードの立ち寄りピン: 一覧の該当行を強調＋「場所を選び直す」のシートを出す（記録画面と統一）。
         onStopSelected = state::reassign,
+        photos = if (photos.showOnMap) photos.photos else emptyList(),
+        onPinPhotosSelected = { pinPhotos -> state.openPinPhotos(pinPhotos.map { it.id }) },
       )
     }
 
@@ -168,6 +170,8 @@ fun TrackDetailScreen(
     TrackDetailTopBar(
       track = track,
       mapPlaces = mapPlaces,
+      showPhotos = photos.showOnMap,
+      onToggleShowPhotos = photos.onToggleShowOnMap,
       tuningMode = state.tuningMode,
       canReanalyze = normalMode && !state.selectionMode,
       canTune = normalMode || state.tuningMode,

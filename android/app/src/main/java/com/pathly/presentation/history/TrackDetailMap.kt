@@ -1,16 +1,23 @@
 package com.pathly.presentation.history
 
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.calculateEndPadding
+import androidx.compose.foundation.layout.calculateStartPadding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import com.google.android.gms.maps.CameraUpdateFactory
 import com.google.android.gms.maps.model.CameraPosition
@@ -39,6 +46,10 @@ import com.pathly.presentation.common.MapMarker
 import com.pathly.presentation.common.MapPinMarker
 import com.pathly.presentation.common.RouteMapContent
 import com.pathly.presentation.common.formatStay
+import com.pathly.presentation.history.photos.PhotoMapMarkers
+import com.pathly.presentation.history.photos.PhotoMapPin
+import com.pathly.presentation.history.photos.PhotoMapPoint
+import com.pathly.presentation.history.photos.photoFitPaddingPx
 import com.pathly.ui.theme.PathlyMapColors
 import com.pathly.util.DateFormatters
 
@@ -46,6 +57,9 @@ import com.pathly.util.DateFormatters
 
 // 経路の全体に合わせるときの余白（px）。線の端が画面の縁に掛からないようにする。
 private const val TRACK_FIT_PADDING_PX = 80
+
+// 写真の印の高さ（立ち寄りの上に持ち上げたもの）が入る余白。
+private val PHOTO_FIT_PADDING = 96.dp
 
 /** 経路の線（補正後の点）と立ち寄りの場所が全部入る範囲。どちらも無ければ null。 */
 internal fun trackBounds(points: List<GpsPoint>, stops: List<StopView>): LatLngBounds? {
@@ -83,14 +97,34 @@ internal fun TrackMapView(
   onMapClick: (LatLng) -> Unit = {},
   onStopClick: (StopView) -> Unit = {},
   onRegisteredPlaceClick: (RegisteredPlace) -> Unit = {},
+  // 地図に出す写真と、印を押したとき。
+  photoPoints: List<PhotoMapPoint> = emptyList(),
+  onPhotoClick: (PhotoMapPin) -> Unit = {},
+  // 「移動中」を押したとき、その区間が入るように地図を合わせる。[areaNonce] が変わるたびに合わせる。
+  areaTarget: List<LatLng> = emptyList(),
+  areaNonce: Int = 0,
   // 地図のカメラ。映っている範囲を読みたい画面は自分で作って渡す。
   cameraPositionState: CameraPositionState = rememberCameraPositionState(),
 ) {
-  // カメラ範囲はトラック読み込み時に一度だけ合わせる（スライダー操作では動かさない）
-  LaunchedEffect(track.id) {
+  // カメラ範囲はトラック読み込み時に合わせる（スライダー操作では動かさない）。地図の大きさが決まる前に範囲を合わせると
+  // 外れた所が映る（起動して最初に開いたとき）ので、地図の読み込みが終わったときにもう一度合わせる。読み込みの知らせは
+  // 通信できないと来ないことがあるので、待たずに 1 回目も合わせる。
+  var mapLoaded by remember { mutableStateOf(false) }
+  // 範囲を合わせるときの余白。写真の印は指す点より上に大きく出るので、写真があるときは広げて上のバーに隠れないようにする。
+  var mapSize by remember { mutableStateOf(IntSize.Zero) }
+  val density = LocalDensity.current
+  val layoutDirection = LocalLayoutDirection.current
+  fun fitPadding(): Int = with(density) {
+    if (photoPoints.isEmpty()) return@with TRACK_FIT_PADDING_PX
+    val insets = contentPadding.calculateTopPadding().roundToPx() + contentPadding.calculateBottomPadding().roundToPx()
+    val sides = contentPadding.calculateStartPadding(layoutDirection).roundToPx() + contentPadding.calculateEndPadding(layoutDirection).roundToPx()
+    photoFitPaddingPx(TRACK_FIT_PADDING_PX, PHOTO_FIT_PADDING.roundToPx(), mapSize.width - sides, mapSize.height - insets)
+  }
+  LaunchedEffect(track.id, mapLoaded) {
     val bounds = trackBounds(track.smoothedPoints, emptyList())
     if (bounds != null) {
-      cameraPositionState.animate(CameraUpdateFactory.newLatLngBounds(bounds, TRACK_FIT_PADDING_PX))
+      val update = CameraUpdateFactory.newLatLngBounds(bounds, fitPadding())
+      if (mapLoaded) cameraPositionState.move(update) else cameraPositionState.animate(update)
     } else {
       cameraPositionState.position = CameraPosition.fromLatLngZoom(DefaultMapLocation, 12f)
     }
@@ -101,7 +135,7 @@ internal fun TrackMapView(
   LaunchedEffect(fitNonce) {
     if (fitNonce == 0) return@LaunchedEffect
     val bounds = trackBounds(track.smoothedPoints, stops + listOfNotNull(currentStop)) ?: return@LaunchedEffect
-    cameraPositionState.animate(CameraUpdateFactory.newLatLngBounds(bounds, TRACK_FIT_PADDING_PX))
+    cameraPositionState.animate(CameraUpdateFactory.newLatLngBounds(bounds, fitPadding()))
   }
 
   // 立ち寄り一覧のタップで、その場所へズーム＆センタリングする。
@@ -111,8 +145,19 @@ internal fun TrackMapView(
     cameraPositionState.animate(CameraUpdateFactory.newLatLngZoom(target, 17f))
   }
 
+  LaunchedEffect(areaNonce) {
+    if (areaNonce == 0 || areaTarget.isEmpty()) return@LaunchedEffect
+    val update = if (areaTarget.distinct().size == 1) {
+      CameraUpdateFactory.newLatLngZoom(areaTarget.first(), 17f)
+    } else {
+      val bounds = LatLngBounds.Builder().apply { areaTarget.forEach { include(it) } }.build()
+      CameraUpdateFactory.newLatLngBounds(bounds, fitPadding())
+    }
+    cameraPositionState.animate(update)
+  }
+
   GoogleMap(
-    modifier = modifier,
+    modifier = modifier.onSizeChanged { mapSize = it },
     cameraPositionState = cameraPositionState,
     contentPadding = contentPadding,
     properties = MapProperties(
@@ -127,6 +172,7 @@ internal fun TrackMapView(
       zoomGesturesEnabled = true,
       scrollGesturesEnabled = true,
     ),
+    onMapLoaded = { mapLoaded = true },
     onPOIClick = onPoiClick,
     onMapClick = onMapClick,
   ) {
@@ -158,6 +204,8 @@ internal fun TrackMapView(
       onStopClick = onStopClick,
       onRegisteredPlaceClick = onRegisteredPlaceClick,
     )
+
+    PhotoMapMarkers(photoPoints, onClick = onPhotoClick)
 
     // 再解析の候補（橙のピン）。まだ追加していない＝これから決めるものなので、確定した立ち寄り
     // （紫の丸）とは形で見分ける。

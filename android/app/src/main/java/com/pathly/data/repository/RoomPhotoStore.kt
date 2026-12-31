@@ -9,6 +9,7 @@ import com.pathly.domain.photo.OriginalLedger
 import com.pathly.domain.photo.PhotoSource
 import com.pathly.domain.photo.PhotoStore
 import com.pathly.domain.photo.StagedPhotos
+import com.pathly.domain.shared.Coordinate
 import com.pathly.domain.shared.newUuid
 import com.pathly.domain.track.OriginalState
 import com.pathly.domain.track.Photo
@@ -52,7 +53,14 @@ class RoomPhotoStore @Inject constructor(
     for (source in sources) {
       try {
         val hash = files.contentHash(source.uri)
-        val existing = known[hash]
+        val id = newUuid()
+        var existing = known[hash]
+        if (existing == null) {
+          // ファイル全体が違っても、画像が同じなら同じ写真（写真選択ツールは位置情報を書き換えた写しを渡す）。
+          files.writeDraft(id, source.uri)
+          existing = known.values.firstOrNull { photo -> imagePath(photo.id)?.let { files.sameImage(id, it) } == true }
+          if (existing != null) files.deleteDraft(id)
+        }
         if (existing != null) {
           // 追加済みの写真を立ち寄りの行から選んだときは、指定だけを付ける。
           if (source.stopId != null && existing.id in currentIds) alreadyAdded += existing.id
@@ -60,10 +68,9 @@ class RoomPhotoStore @Inject constructor(
         }
         // 撮影日時の分からない写真を立ち寄りの行から足したときは、その行の下に置く。
         val area = PhotoArea.AT_STOP.takeIf { source.takenAt == null && source.stopId != null }
-        val photo = Photo(newUuid(), trackId, source.stopId, source.takenAt, hash, area = area)
-        files.writeDraft(photo.id, source.uri)
+        val photo = Photo(id, trackId, source.stopId, source.takenAt, hash, area = area)
         copyOriginal(photo.id, source.uri)
-        added += photo
+        added += photo.copy(location = files.draftLocation(photo.id))
         known[hash] = photo
       } catch (e: CancellationException) {
         throw e
@@ -98,9 +105,9 @@ class RoomPhotoStore @Inject constructor(
     }
   }
 
-  override suspend fun contentHash(uri: String): String? = withContext(Dispatchers.IO) {
+  override suspend fun imageHash(uri: String): String? = withContext(Dispatchers.IO) {
     try {
-      files.contentHash(uri)
+      files.imageHash(uri)
     } catch (e: CancellationException) {
       throw e
     } catch (e: Exception) {
@@ -120,6 +127,8 @@ class RoomPhotoStore @Inject constructor(
   override fun imagePath(id: Uuid): String? = listOf(files.file(id), files.draftFile(id)).firstOrNull { it.isFile }?.path
 }
 
-internal fun TrackPhotoEntity.toPhoto() = Photo(id, trackId, stopId, takenAt?.toInstant(), contentHash, area = area?.let(PhotoArea::valueOf), position = position, beforePhotoId = beforePhotoId)
+internal fun TrackPhotoEntity.toPhoto() = Photo(id, trackId, stopId, takenAt?.toInstant(), contentHash, area = area?.let(PhotoArea::valueOf), position = position, beforePhotoId = beforePhotoId, location = location(latitude, longitude))
 
-internal fun Photo.toEntity() = TrackPhotoEntity(id, trackId, stopId, takenAt?.let(Date::from), contentHash, area = area?.name, position = position, beforePhotoId = beforePhotoId)
+private fun location(latitude: Double?, longitude: Double?): Coordinate? = if (latitude != null && longitude != null) Coordinate(latitude, longitude) else null
+
+internal fun Photo.toEntity() = TrackPhotoEntity(id, trackId, stopId, takenAt?.let(Date::from), contentHash, area = area?.name, position = position, beforePhotoId = beforePhotoId, latitude = location?.latitude, longitude = location?.longitude)

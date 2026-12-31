@@ -40,6 +40,11 @@ interface AppSettings {
 
   fun setSendOriginalsOnMobile(send: Boolean)
 
+  /** 経路詳細の地図に写真の印を出すか。既定は出す。 */
+  val showPhotosOnMap: StateFlow<Boolean>
+
+  fun setShowPhotosOnMap(show: Boolean)
+
   /** その画面で「登録済みの場所」を表示するか。画面ごとに独立して覚える。UI が購読する。既定は OFF。 */
   fun showRegisteredPlaces(surface: MapSurface): StateFlow<Boolean>
 

@@ -6,6 +6,7 @@ import com.pathly.domain.gateway.GalleryPhoto
 import com.pathly.domain.gateway.OriginalImages
 import com.pathly.domain.gateway.PhotoAccess
 import com.pathly.domain.gateway.PhotoGallery
+import com.pathly.domain.settings.AppSettings
 import com.pathly.domain.track.Photo
 import com.pathly.domain.usecase.AddPhotosResult
 import com.pathly.domain.usecase.AddPhotosUseCase
@@ -31,7 +32,15 @@ class TrackPhotosViewModel @Inject constructor(
   private val addPhotos: AddPhotosUseCase,
   private val pickPhotos: PickPhotosUseCase,
   private val originalImages: OriginalImages,
+  private val settings: AppSettings,
 ) : ViewModel() {
+
+  /** 地図に写真の印を出すか。 */
+  val showOnMap: StateFlow<Boolean> = settings.showPhotosOnMap
+
+  fun toggleShowOnMap() {
+    settings.setShowPhotosOnMap(!showOnMap.value)
+  }
 
   /** 拡大表示の原本の状態（中身のハッシュごと）。 */
   private val _originals = MutableStateFlow<Map<String, OriginalImage>>(emptyMap())

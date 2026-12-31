@@ -16,6 +16,7 @@ import kotlin.uuid.Uuid
  * [takenAt] が null（撮影日時が分からない）写真は、本人が置いた所を [area]（`PhotoArea` の名前。null は「撮影日時なし」の欄）と
  * [stopId] で、並びを [position] で持つ（→ adr/0092）。[beforePhotoId] はその前に置く撮影日時のある写真（null は区画の末尾。
  * ドラッグで並べ替えるまでは、いつも null）。
+ * [latitude]・[longitude] は原本の Exif の撮った場所（無ければ両方 null）。地図に写真を出すのに使う。
  */
 @Entity(
   tableName = "track_photos",
@@ -39,4 +40,6 @@ data class TrackPhotoEntity(
   val area: String? = null,
   val beforePhotoId: Uuid? = null,
   val position: Int = 0,
+  val latitude: Double? = null,
+  val longitude: Double? = null,
 )
