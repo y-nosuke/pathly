@@ -26,6 +26,8 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.onClick
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import com.pathly.domain.track.PhotoPlace
@@ -62,6 +64,18 @@ internal fun PhotoDropArea(
         .border(if (hovered) 2.dp else 1.dp, if (hovered) colors.primary else colors.outlineVariant, MaterialTheme.shapes.small)
         .background(if (hovered) colors.primaryContainer else colors.surface)
         .testTag("photoDrop:$key")
+        .then(
+          if (!drag.placing) {
+            Modifier
+          } else {
+            Modifier.semantics(mergeDescendants = true) {
+              onClick(label = "ここに置く") {
+                drag.onPlace(PhotoDrop(place, null))
+                true
+              }
+            }
+          },
+        )
     } else {
       Modifier.fillMaxWidth()
     },

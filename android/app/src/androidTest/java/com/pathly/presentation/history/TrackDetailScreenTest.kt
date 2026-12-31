@@ -7,6 +7,7 @@ import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertHasClickAction
@@ -28,6 +29,7 @@ import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.test.performTouchInput
@@ -1383,6 +1385,23 @@ class TrackDetailScreenTest {
     setPhotoContent(TrackPhotosUi(photos = beforeStartPhotos()))
 
     composeTestRule.onAllNodesWithTag("photoMovable", useUnmergedTree = true).assertCountEquals(2)
+  }
+
+  @Test
+  fun photos_placing_screenReaderClickOnAFrameOrStopRow_places() {
+    val inserted = mutableListOf<PhotoPlace?>()
+    setPhotoContent(TrackPhotosUi(photos = listOf(undatedItem(7)), onInsert = { _, place, _ -> inserted += place }))
+    fun startPlacing() {
+      composeTestRule.onNodeWithTag("photoThumbnail").performTouchInput { longClick() }
+      composeTestRule.onNodeWithText("場所を変える").performClick()
+    }
+
+    startPlacing()
+    composeTestRule.onNodeWithTag("photoDrop:beforeStart").performSemanticsAction(SemanticsActions.OnClick)
+    startPlacing()
+    composeTestRule.onNodeWithText("カフェ").performSemanticsAction(SemanticsActions.OnClick)
+
+    assertEquals(listOf(PhotoPlace(PhotoArea.BEFORE_START), PhotoPlace(PhotoArea.AT_STOP, uuid(1))), inserted)
   }
 
   @Test

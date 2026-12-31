@@ -120,6 +120,9 @@ internal class PhotoDragState {
 
   val placing: Boolean get() = placingIds.isNotEmpty()
 
+  /** 読み上げから置き先を選んだときに置く（指のタップは [photoDragSource] が受ける）。一覧を描く側が入れる。 */
+  var onPlace: (PhotoDrop) -> Unit = {}
+
   /** 置ける所の枠を出すか（浮かせている間と、タップで置く間）。 */
   val open: Boolean get() = dragging || placing
 

@@ -155,14 +155,19 @@ internal fun TrackDetailSheet(
   // 置き先の枠が出ている間。
   val open = dragging || placing
   PhotoDragAutoScroll(drag, listState)
-  SideEffect {
-    drag.sectionOf = { photoArrangement.at(it, stops) }
-    drag.placingIds = placingPhotoIds
-  }
   // 選んだ写真は、画面に並んでいる順で差し込む。並びが変わらなければ何もしない。
   val insert: (List<Uuid>, PhotoDrop) -> Unit = { ids, drop ->
     val moving = photoArrangement.inDisplayOrder(stops).map { it.id }.filter { it in ids }
     planInsertion(photoArrangement.at(drop.place, stops), moving, drop.insertBefore)?.let { onDropPhotos(moving, drop.place, it) }
+  }
+  val place: (PhotoDrop) -> Unit = { drop ->
+    insert(placingPhotoIds, drop)
+    onCancelPlacing()
+  }
+  SideEffect {
+    drag.onPlace = place
+    drag.sectionOf = { photoArrangement.at(it, stops) }
+    drag.placingIds = placingPhotoIds
   }
   // 先頭を見ているときに枠が出たら、先頭のままにする（上に増える「開始前」の枠が隠れないように）。
   val keepTop = { if (!listState.canScrollBackward) listState.requestScrollToItem(0) }
@@ -231,10 +236,7 @@ internal fun TrackDetailSheet(
           idsFor = { id -> if (id in photoSelection.selectedIds) photoSelection.selectedIds.toList() else listOf(id) },
           onLongPress = { photoSelection.onToggle(it) },
           onDrop = insert,
-          onPlace = { drop ->
-            insert(placingPhotoIds, drop)
-            onCancelPlacing()
-          },
+          onPlace = place,
           isScrolling = { listState.isScrollInProgress },
           hold = listState::holdItemAt,
         ),
@@ -276,7 +278,8 @@ internal fun TrackDetailSheet(
                 highlighted = stop.id == highlightedStopId,
                 selectionMode = selectionMode,
                 selected = stop.id in selectedStopIds,
-                onFocus = { onFocusStop(stop) },
+                // 置き先を選んでいる間に行へ届くのは、読み上げからの操作だけ（指のタップは一覧の外側で受ける）。
+                onFocus = { if (placing) place(PhotoDrop(PhotoPlace(PhotoArea.AT_STOP, stop.id), null)) else onFocusStop(stop) },
                 onEdit = { onEditStop(stop) },
                 onEditNote = { onEditStopNote(stop) },
                 onEditDuration = { onEditStopDuration(stop) },
