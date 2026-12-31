@@ -91,4 +91,15 @@ class PhotoMapPinsTest {
     assertEquals(1, photoMapPins(listOf(a, b, c), zoom = 12f).size)
     assertEquals(listOf(2, 1), photoMapPins(listOf(a, b, c), zoom = 21f).map { it.photos.size })
   }
+
+  @Test
+  fun `範囲を合わせる余白は、地図が広ければ写真の印の分まで広げる`() {
+    assertEquals(250, photoFitPaddingPx(80, 250, width = 1080, height = 900))
+  }
+
+  @Test
+  fun `地図が狭いときは短い辺の3分の1までにし、元の余白は下回らない`() {
+    assertEquals(150, photoFitPaddingPx(80, 250, width = 1080, height = 450))
+    assertEquals(80, photoFitPaddingPx(80, 250, width = 1080, height = 0))
+  }
 }

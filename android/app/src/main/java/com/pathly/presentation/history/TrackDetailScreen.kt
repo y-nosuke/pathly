@@ -162,7 +162,7 @@ fun TrackDetailScreen(
         // 通常モードの立ち寄りピン: 一覧の該当行を強調＋「場所を選び直す」のシートを出す（記録画面と統一）。
         onStopSelected = state::reassign,
         photos = if (photos.showOnMap) photos.photos else emptyList(),
-        onPhotoSelected = { state.viewingPhotoId = it.id },
+        onPinPhotosSelected = { pinPhotos -> state.openPinPhotos(pinPhotos.map { it.id }) },
       )
     }
 

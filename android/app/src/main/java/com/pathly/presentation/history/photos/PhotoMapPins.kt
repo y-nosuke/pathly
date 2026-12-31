@@ -75,3 +75,9 @@ fun photoMapPins(points: List<PhotoMapPoint>, zoom: Float): List<PhotoMapPin> = 
   val anchor = group.firstOrNull { it.atStop } ?: group.first()
   PhotoMapPin(group.map { it.photo }, anchor.position, anchor.atStop)
 }
+
+/**
+ * 写真の印が入るように範囲を合わせるときの余白（px）。[wanted] まで広げるが、地図の見えている部分（[width]×[height]）が
+ * 狭いときは短い辺の 3 分の 1 までにする（余白が地図より大きいと範囲を合わせられない）。[base] は下回らない。
+ */
+fun photoFitPaddingPx(base: Int, wanted: Int, width: Int, height: Int): Int = maxOf(base, minOf(wanted, minOf(width, height) / 3))

@@ -59,8 +59,9 @@ internal fun TrackDetailPhotoOverlays(
   if (viewingId != null) {
     val arrangement = remember(stops, photos.photos, track) { arrangePhotos(stops, photos.photos, track.startTime.toInstant(), track.endTime?.toInstant()) }
     val ordered = remember(arrangement) { arrangement.inDisplayOrder(stops) }
+    val scope = state.viewingScope
     PhotoViewer(
-      photos = ordered,
+      photos = if (scope == null) ordered else ordered.filter { it.id in scope },
       currentId = viewingId,
       stops = stops,
       stopIdOf = { photo -> arrangement.atStop.entries.firstOrNull { photo in it.value }?.key },

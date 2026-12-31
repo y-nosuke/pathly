@@ -64,9 +64,9 @@ internal fun TrackDetailMapLayer(
   modifier: Modifier = Modifier,
   // 手動追加・期間の編集で区間を選んでいる軌跡の点（シートと同じもの。記録中は選び始めた時点で固定している）。
   editPoints: List<GpsPoint> = track.smoothedPoints,
-  // 地図に出す写真（レイヤーで切ったときは空）。印を押すと、その先頭の写真を [onPhotoSelected] に渡す。
+  // 地図に出す写真（レイヤーで切ったときは空）。印を押すと、その印の写真を [onPinPhotosSelected] に渡す。
   photos: List<PhotoItem> = emptyList(),
-  onPhotoSelected: (PhotoItem) -> Unit = {},
+  onPinPhotosSelected: (List<PhotoItem>) -> Unit = {},
 ) {
   val manualPoints = editPoints
   val tuningMode = state.tuningMode
@@ -154,7 +154,7 @@ internal fun TrackDetailMapLayer(
     focusNonce = state.focusNonce,
     fitNonce = state.fitNonce,
     photoPoints = photoPoints,
-    onPhotoClick = { onPhotoSelected(it.first) },
+    onPhotoClick = { onPinPhotosSelected(it.photos) },
     areaTarget = state.areaTarget,
     areaNonce = state.areaNonce,
     // フォーカスがピンをシート/オーバーレイの裏に隠さないよう、下端を空ける。上は上のバーの分を空け、

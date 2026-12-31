@@ -1,6 +1,8 @@
 package com.pathly.presentation.history
 
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.calculateEndPadding
+import androidx.compose.foundation.layout.calculateStartPadding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.Composable
@@ -12,6 +14,10 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import com.google.android.gms.maps.CameraUpdateFactory
 import com.google.android.gms.maps.model.CameraPosition
@@ -43,6 +49,7 @@ import com.pathly.presentation.common.formatStay
 import com.pathly.presentation.history.photos.PhotoMapMarkers
 import com.pathly.presentation.history.photos.PhotoMapPin
 import com.pathly.presentation.history.photos.PhotoMapPoint
+import com.pathly.presentation.history.photos.photoFitPaddingPx
 import com.pathly.ui.theme.PathlyMapColors
 import com.pathly.util.DateFormatters
 
@@ -50,6 +57,9 @@ import com.pathly.util.DateFormatters
 
 // 経路の全体に合わせるときの余白（px）。線の端が画面の縁に掛からないようにする。
 private const val TRACK_FIT_PADDING_PX = 80
+
+// 写真の印の高さ（立ち寄りの上に持ち上げたもの）が入る余白。
+private val PHOTO_FIT_PADDING = 96.dp
 
 /** 経路の線（補正後の点）と立ち寄りの場所が全部入る範囲。どちらも無ければ null。 */
 internal fun trackBounds(points: List<GpsPoint>, stops: List<StopView>): LatLngBounds? {
@@ -100,10 +110,20 @@ internal fun TrackMapView(
   // 外れた所が映る（起動して最初に開いたとき）ので、地図の読み込みが終わったときにもう一度合わせる。読み込みの知らせは
   // 通信できないと来ないことがあるので、待たずに 1 回目も合わせる。
   var mapLoaded by remember { mutableStateOf(false) }
+  // 範囲を合わせるときの余白。写真の印は指す点より上に大きく出るので、写真があるときは広げて上のバーに隠れないようにする。
+  var mapSize by remember { mutableStateOf(IntSize.Zero) }
+  val density = LocalDensity.current
+  val layoutDirection = LocalLayoutDirection.current
+  fun fitPadding(): Int = with(density) {
+    if (photoPoints.isEmpty()) return@with TRACK_FIT_PADDING_PX
+    val insets = contentPadding.calculateTopPadding().roundToPx() + contentPadding.calculateBottomPadding().roundToPx()
+    val sides = contentPadding.calculateStartPadding(layoutDirection).roundToPx() + contentPadding.calculateEndPadding(layoutDirection).roundToPx()
+    photoFitPaddingPx(TRACK_FIT_PADDING_PX, PHOTO_FIT_PADDING.roundToPx(), mapSize.width - sides, mapSize.height - insets)
+  }
   LaunchedEffect(track.id, mapLoaded) {
     val bounds = trackBounds(track.smoothedPoints, emptyList())
     if (bounds != null) {
-      val update = CameraUpdateFactory.newLatLngBounds(bounds, TRACK_FIT_PADDING_PX)
+      val update = CameraUpdateFactory.newLatLngBounds(bounds, fitPadding())
       if (mapLoaded) cameraPositionState.move(update) else cameraPositionState.animate(update)
     } else {
       cameraPositionState.position = CameraPosition.fromLatLngZoom(DefaultMapLocation, 12f)
@@ -115,7 +135,7 @@ internal fun TrackMapView(
   LaunchedEffect(fitNonce) {
     if (fitNonce == 0) return@LaunchedEffect
     val bounds = trackBounds(track.smoothedPoints, stops + listOfNotNull(currentStop)) ?: return@LaunchedEffect
-    cameraPositionState.animate(CameraUpdateFactory.newLatLngBounds(bounds, TRACK_FIT_PADDING_PX))
+    cameraPositionState.animate(CameraUpdateFactory.newLatLngBounds(bounds, fitPadding()))
   }
 
   // 立ち寄り一覧のタップで、その場所へズーム＆センタリングする。
@@ -131,13 +151,13 @@ internal fun TrackMapView(
       CameraUpdateFactory.newLatLngZoom(areaTarget.first(), 17f)
     } else {
       val bounds = LatLngBounds.Builder().apply { areaTarget.forEach { include(it) } }.build()
-      CameraUpdateFactory.newLatLngBounds(bounds, TRACK_FIT_PADDING_PX)
+      CameraUpdateFactory.newLatLngBounds(bounds, fitPadding())
     }
     cameraPositionState.animate(update)
   }
 
   GoogleMap(
-    modifier = modifier,
+    modifier = modifier.onSizeChanged { mapSize = it },
     cameraPositionState = cameraPositionState,
     contentPadding = contentPadding,
     properties = MapProperties(
