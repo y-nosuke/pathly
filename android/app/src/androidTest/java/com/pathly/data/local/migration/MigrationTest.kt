@@ -1363,6 +1363,28 @@ class MigrationTest {
     }
   }
 
+  @Test
+  fun migrate37To38_keepsPhotosAndAllowsUnknownTime() {
+    helper.createDatabase(TEST_DB, 37).use { db ->
+      db.execSQL("INSERT INTO gps_tracks (id, startTime, isActive, isFavorite, createdAt, updatedAt) VALUES ('t', 0, 0, 0, 0, 0)")
+      db.execSQL("INSERT INTO track_photos (id, trackId, stopId, takenAt, contentHash) VALUES ('a', 't', 's', 1, 'h')")
+      db.execSQL("INSERT INTO originals (contentHash, takenAt, `key`, state) VALUES ('h', 1, 'k.jpg', 'SENT')")
+    }
+
+    helper.runMigrationsAndValidate(TEST_DB, 38, true, DatabaseMigrations.MIGRATION_37_38).use { db ->
+      db.query("SELECT stopId, takenAt, contentHash, area, position FROM track_photos").use { cursor ->
+        assertTrue(cursor.moveToFirst())
+        assertEquals(listOf("s", "1", "h", null, "0"), (0..4).map { cursor.getString(it) })
+      }
+      db.query("SELECT takenAt, `key`, state FROM originals").use { cursor ->
+        assertTrue(cursor.moveToFirst())
+        assertEquals(listOf("1", "k.jpg", "SENT"), (0..2).map { cursor.getString(it) })
+      }
+      db.execSQL("INSERT INTO track_photos (id, trackId, contentHash, position) VALUES ('b', 't', 'i', 0)")
+      db.execSQL("INSERT INTO originals (contentHash, state) VALUES ('i', 'PENDING')")
+    }
+  }
+
   companion object {
     private const val TEST_DB = "migration-test"
   }

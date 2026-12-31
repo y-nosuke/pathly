@@ -17,6 +17,6 @@ data class StagedPhotos(
 /** 足す写真。[uri] は端末のギャラリーの原本を読むための URI。 */
 data class PhotoSource(
   val uri: String,
-  val takenAt: Instant,
+  val takenAt: Instant?,
   val stopId: Uuid? = null,
 )

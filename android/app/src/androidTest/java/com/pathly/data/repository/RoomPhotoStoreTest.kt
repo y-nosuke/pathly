@@ -13,6 +13,8 @@ import com.pathly.data.photos.PhotoFiles
 import com.pathly.domain.photo.PhotoSource
 import com.pathly.domain.photo.StagedPhotos
 import com.pathly.domain.track.OriginalState
+import com.pathly.domain.track.PhotoArea
+import com.pathly.domain.track.PhotoPlace
 import com.pathly.domain.track.Track
 import com.pathly.domain.usecase.TrackEdit
 import kotlinx.coroutines.flow.first
@@ -159,6 +161,21 @@ class RoomPhotoStoreTest {
     kit.outbox.reconcile()
 
     assertEquals(listOf(hash), database.outboxDao().originalEvents().map { it.contentHash })
+  }
+
+  @Test
+  fun unknownTime_isStoredWithItsPlace() = runBlocking {
+    val stopId = Uuid.random()
+    add(PhotoSource(Uri.fromFile(original).toString(), takenAt = null, stopId = stopId))
+
+    val added = photos().single()
+    assertNull(added.takenAt)
+    assertEquals(PhotoPlace(PhotoArea.AT_STOP, stopId), added.place)
+    assertNull(database.originalDao().find(added.contentHash)?.takenAt)
+
+    kit.trackEdit.saveEdits(trackId, listOf(TrackEdit.MovePhotos(listOf(added.id), PhotoPlace(PhotoArea.AFTER_END))))
+
+    assertEquals(PhotoPlace(PhotoArea.AFTER_END), photos().single().place)
   }
 
   @Test

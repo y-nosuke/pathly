@@ -13,6 +13,9 @@ import kotlin.uuid.Uuid
  * [stopId] は本人が指定した立ち寄り。外部キーは張らない（立ち寄りを消しても値を残し、取り消しで戻ったら指定も戻るように。
  * 無い立ち寄りを指す間は、指定なしとして扱う）。
  * 原本を R2 に送ったかは、中身のハッシュで引く [OriginalEntity] が持つ。
+ * [takenAt] が null（撮影日時が分からない）写真は、本人が置いた所を [area]（`PhotoArea` の名前。null は「撮影日時なし」の欄）と
+ * [stopId] で、並びを [position] で持つ（→ adr/0092）。[beforePhotoId] はその前に置く撮影日時のある写真（null は区画の末尾。
+ * ドラッグで並べ替えるまでは、いつも null）。
  */
 @Entity(
   tableName = "track_photos",
@@ -31,6 +34,9 @@ data class TrackPhotoEntity(
   val id: Uuid,
   val trackId: Uuid,
   val stopId: Uuid?,
-  val takenAt: Date,
+  val takenAt: Date?,
   val contentHash: String,
+  val area: String? = null,
+  val beforePhotoId: Uuid? = null,
+  val position: Int = 0,
 )

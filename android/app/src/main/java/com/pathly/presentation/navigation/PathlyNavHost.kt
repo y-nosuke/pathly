@@ -441,10 +441,11 @@ private fun TrackDetailRoute(
       onPickedChecked = photosViewModel::onPickedChecked,
       onAddClosed = photosViewModel::clearPicked,
       onAdd = { selected, stopId ->
-        photosViewModel.add(track.id, selected, stopId, viewModel.draftPhotos, viewModel::addPhotos)
+        photosViewModel.add(track.id, selected, stopId, viewModel.draftPhotos, viewModel.photoActions::add)
       },
-      onSetStop = viewModel::setPhotoStop,
-      onRemove = viewModel::removePhoto,
+      onSetStop = viewModel.photoActions::setStop,
+      onMove = viewModel.photoActions::move,
+      onRemove = viewModel.photoActions::remove,
       originals = originals,
       onShowOriginal = photosViewModel::showOriginal,
     ),

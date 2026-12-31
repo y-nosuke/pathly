@@ -95,7 +95,12 @@ class RoomTrackRepository @Inject constructor(
     val removed = storedById.keys.filter { it !in kept }
     // 外してから同じ写真を足し直せるように、先に消す。
     if (removed.isNotEmpty()) photoDao.delete(removed)
-    now.forEach { photo -> storedById[photo.id]?.let { if (it.stopId != photo.stopId) photoDao.setStop(photo.id, photo.stopId) } }
+    now.forEach { photo ->
+      val old = storedById[photo.id] ?: return@forEach
+      if (old.stopId != photo.stopId || old.area != photo.area || old.position != photo.position) {
+        photoDao.setPlacement(photo.id, photo.stopId, photo.area?.name, photo.position)
+      }
+    }
     val added = now.filter { it.id !in storedById }
     if (added.isNotEmpty()) photoDao.insert(added.map { it.toEntity() })
   }

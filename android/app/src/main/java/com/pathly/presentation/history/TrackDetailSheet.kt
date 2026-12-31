@@ -58,12 +58,14 @@ import com.pathly.presentation.common.formatKm
 import com.pathly.presentation.common.formatStay
 import com.pathly.presentation.history.photos.PhotoArrangement
 import com.pathly.presentation.history.photos.PhotoItem
+import com.pathly.presentation.history.photos.PhotoSelection
 import com.pathly.presentation.history.photos.PhotoStrip
 import com.pathly.presentation.stops.CurrentStopListBadge
 import com.pathly.presentation.stops.LiveStopActions
 import com.pathly.presentation.stops.StopNumberBadge
 import com.pathly.ui.theme.PathlySpacing
 import com.pathly.util.DateFormatters
+import java.time.Instant
 import java.util.Date
 import kotlin.math.roundToInt
 import kotlin.uuid.Uuid
@@ -114,10 +116,17 @@ internal fun TrackDetailSheet(
   // 写真の追加の一覧を開く（立ち寄りの行からはその立ち寄り、帯からは null）。
   onOpenPhotoAdd: (StopView?) -> Unit = {},
   onOpenPhoto: (PhotoItem) -> Unit = {},
+  // 撮影日時のない写真をまとめて選んでいる状態と、選んだ後の操作。
+  photoSelection: PhotoSelection = PhotoSelection(),
+  onSelectAllPhotos: () -> Unit = {},
+  onCancelPhotoSelection: () -> Unit = {},
+  onMovePhotos: () -> Unit = {},
 ) {
   val listState = rememberLazyListState()
   // 記録の時間の外の写真の左端。立ち寄りの無い経路では、時間内の写真の並びに揃える。
   val outsideIndent = if (stops.isEmpty()) PathlySpacing.xs else STOP_PHOTO_INDENT
+  // 立ち寄りを選んでいる間は、写真は選べない。
+  val selection = photoSelection.takeUnless { selectionMode }
   // 地図のピン／行タップで選ばれた立ち寄りを、一覧の見える位置へ寄せる（地図↔一覧の連動）。
   LaunchedEffect(highlightedStopId, stops) {
     val id = highlightedStopId ?: return@LaunchedEffect
@@ -140,6 +149,13 @@ internal fun TrackDetailSheet(
         onDelete = onDeleteSelected,
         onMerge = onMergeSelected,
         onCancel = onCancelSelection,
+      )
+    } else if (photoSelection.selecting) {
+      PhotoSelectionBar(
+        selectedCount = photoSelection.selectedIds.size,
+        onSelectAll = onSelectAllPhotos,
+        onMove = onMovePhotos,
+        onCancel = onCancelPhotoSelection,
       )
     } else {
       TrackSummaryHeader(
@@ -164,7 +180,7 @@ internal fun TrackDetailSheet(
       contentPadding = PaddingValues(top = 4.dp, bottom = 24.dp),
     ) {
       if (photoArrangement.beforeStart.isNotEmpty()) {
-        item(key = "photosBeforeStart") { OutsideRecordPhotos("開始前", photoArrangement.beforeStart, recordedAt = track.startTime, indent = outsideIndent, onOpen = onOpenPhoto) }
+        item(key = "photosBeforeStart") { OutsideRecordPhotos("開始前", photoArrangement.beforeStart, recordedAt = track.startTime, indent = outsideIndent, onOpen = onOpenPhoto, selection = selection) }
       }
       itemsIndexed(stops, key = { _, stop -> stop.id }) { index, stop ->
         BetweenStopsPhotos(
@@ -172,6 +188,7 @@ internal fun TrackDetailSheet(
           from = stops.getOrNull(index - 1)?.departureTime ?: track.startTime,
           to = stop.arrivalTime,
           onOpen = onOpenPhoto,
+          selection = selection,
         )
         StopRow(
           stop = stop,
@@ -193,20 +210,25 @@ internal fun TrackDetailSheet(
           weather = stopWeather[stop.id],
           onAddPhoto = if (track.isActive) null else ({ onOpenPhotoAdd(stop) }),
         )
-        photoArrangement.atStop[stop.id]?.let { PhotoStrip(it, onOpen = onOpenPhoto, modifier = Modifier.padding(start = STOP_PHOTO_INDENT, bottom = PathlySpacing.xs)) }
+        photoArrangement.atStop[stop.id]?.let {
+          PhotoStrip(it, onOpen = onOpenPhoto, selection = selection, modifier = Modifier.padding(start = STOP_PHOTO_INDENT, bottom = PathlySpacing.xs))
+        }
       }
       // 最後の立ち寄りの後の写真（立ち寄りが無い経路では、写真はすべてここ）。
       photoArrangement.between[stops.size]?.let {
         item(key = "photosAfterStops") {
           if (stops.isEmpty()) {
-            PhotoStrip(it, onOpen = onOpenPhoto, modifier = Modifier.padding(horizontal = PathlySpacing.xs, vertical = PathlySpacing.xs))
+            PhotoStrip(it, onOpen = onOpenPhoto, selection = selection, modifier = Modifier.padding(horizontal = PathlySpacing.xs, vertical = PathlySpacing.xs))
           } else {
-            BetweenStopsPhotos(it, from = stops.last().departureTime, to = track.endTime ?: stops.last().departureTime, onOpen = onOpenPhoto)
+            BetweenStopsPhotos(it, from = stops.last().departureTime, to = track.endTime ?: stops.last().departureTime, onOpen = onOpenPhoto, selection = selection)
           }
         }
       }
       if (photoArrangement.afterEnd.isNotEmpty()) {
-        item(key = "photosAfterEnd") { OutsideRecordPhotos("終了後", photoArrangement.afterEnd, recordedAt = track.endTime ?: track.startTime, indent = outsideIndent, onOpen = onOpenPhoto) }
+        item(key = "photosAfterEnd") { OutsideRecordPhotos("終了後", photoArrangement.afterEnd, recordedAt = track.endTime ?: track.startTime, indent = outsideIndent, onOpen = onOpenPhoto, selection = selection) }
+      }
+      if (photoArrangement.undated.isNotEmpty()) {
+        item(key = "photosUndated") { UndatedPhotos(photoArrangement.undated, indent = outsideIndent, onOpen = onOpenPhoto, selection = selection) }
       }
       // 選んでまとめて消す間は、まだ保存していない立ち寄り中は出さない（選べないため）。
       if (liveStop != null && !selectionMode) {
@@ -235,7 +257,7 @@ private val MOVING_LINE_X = 18.dp
  * 立ち寄りの行の間の写真。番号の丸の下を通る点線で「移動中」を示し、区間の時刻を添える。
  */
 @Composable
-private fun BetweenStopsPhotos(photos: List<PhotoItem>, from: Date, to: Date, onOpen: (PhotoItem) -> Unit) {
+private fun BetweenStopsPhotos(photos: List<PhotoItem>, from: Date, to: Date, onOpen: (PhotoItem) -> Unit, selection: PhotoSelection?) {
   if (photos.isEmpty()) return
   val lineColor = MaterialTheme.colorScheme.outline
   Column(
@@ -255,31 +277,68 @@ private fun BetweenStopsPhotos(photos: List<PhotoItem>, from: Date, to: Date, on
       style = MaterialTheme.typography.labelMedium,
       color = MaterialTheme.colorScheme.onSurfaceVariant,
     )
-    PhotoStrip(photos, onOpen = onOpen)
+    PhotoStrip(photos, onOpen = onOpen, selection = selection)
   }
 }
 
 /** 記録の時間の外の写真。撮った時刻を添え、[recordedAt]（記録の開始か終了）と別の日なら日付も出す。 */
 @Composable
-private fun OutsideRecordPhotos(label: String, photos: List<PhotoItem>, recordedAt: Date, indent: Dp, onOpen: (PhotoItem) -> Unit) {
-  fun takenAt(photo: PhotoItem): String {
-    val date = Date.from(photo.takenAt)
+private fun OutsideRecordPhotos(label: String, photos: List<PhotoItem>, recordedAt: Date, indent: Dp, onOpen: (PhotoItem) -> Unit, selection: PhotoSelection?) {
+  fun takenAt(instant: Instant): String {
+    val date = Date.from(instant)
     val day = DateFormatters.shortDate(date)
     val time = DateFormatters.shortTime(date)
     return if (day == DateFormatters.shortDate(recordedAt)) time else "$day $time"
   }
-  val first = takenAt(photos.first())
-  val last = takenAt(photos.last())
+  // 見出しの時刻は、撮影日時のある写真だけから出す。
+  val times = photos.mapNotNull { it.takenAt }.map(::takenAt)
   Column(
     verticalArrangement = Arrangement.spacedBy(PathlySpacing.xs),
     modifier = Modifier.fillMaxWidth().padding(start = indent, top = PathlySpacing.xs, bottom = PathlySpacing.xs),
   ) {
     Text(
-      text = if (first == last) "$label $first" else "$label $first–$last",
+      text = when {
+        times.isEmpty() -> label
+        times.first() == times.last() -> "$label ${times.first()}"
+        else -> "$label ${times.first()}–${times.last()}"
+      },
       style = MaterialTheme.typography.labelMedium,
       color = MaterialTheme.colorScheme.onSurfaceVariant,
     )
-    PhotoStrip(photos, onOpen = onOpen)
+    PhotoStrip(photos, onOpen = onOpen, selection = selection)
+  }
+}
+
+/** 「撮影日時なし」の欄。「+N」にまとめず、折り返して全部並べる。 */
+@Composable
+private fun UndatedPhotos(photos: List<PhotoItem>, indent: Dp, onOpen: (PhotoItem) -> Unit, selection: PhotoSelection?) {
+  Column(
+    verticalArrangement = Arrangement.spacedBy(PathlySpacing.xs),
+    modifier = Modifier.fillMaxWidth().padding(start = indent, top = PathlySpacing.xs, bottom = PathlySpacing.xs).testTag("undatedPhotos"),
+  ) {
+    Text(text = "撮影日時なし", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    PhotoStrip(photos, onOpen = onOpen, selection = selection, wrapAll = true)
+  }
+}
+
+/** 写真を選んでいる間の固定ヘッダー（立ち寄りの [SelectionBar] と同じ形）。 */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun PhotoSelectionBar(selectedCount: Int, onSelectAll: () -> Unit, onMove: () -> Unit, onCancel: () -> Unit) {
+  Surface(color = MaterialTheme.colorScheme.surfaceVariant, modifier = Modifier.fillMaxWidth()) {
+    FlowRow(
+      modifier = Modifier
+        .fillMaxWidth()
+        .padding(start = SheetContentHorizontalPadding, end = PathlySpacing.sm, top = PathlySpacing.xs, bottom = PathlySpacing.xs),
+      horizontalArrangement = Arrangement.spacedBy(PathlySpacing.xs),
+      verticalArrangement = Arrangement.Center,
+      itemVerticalAlignment = Alignment.CenterVertically,
+    ) {
+      Text(text = "写真 ${selectedCount}件選択中", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+      TextButton(onClick = onSelectAll) { Text("すべて選ぶ") }
+      TextButton(onClick = onCancel) { Text("やめる") }
+      TextButton(onClick = onMove) { Text("表示する場所を変える") }
+    }
   }
 }
 

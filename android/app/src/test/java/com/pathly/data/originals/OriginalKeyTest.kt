@@ -16,6 +16,13 @@ class OriginalKeyTest {
   }
 
   @Test
+  fun unknownTime_isNamedByWholeHash() {
+    val bytes = "\u00FF\u00D8\u00FF\u00E1".toByteArray(Charsets.ISO_8859_1)
+
+    assertEquals("undated/a1b2c3d4e5f6.jpg", originalKey(null, ZoneId.of("Asia/Tokyo"), "a1b2c3d4e5f6", bytes))
+  }
+
+  @Test
   fun extensionFollowsContent() {
     assertEquals(
       listOf("png", "webp", "heic", "avif", "bin"),
