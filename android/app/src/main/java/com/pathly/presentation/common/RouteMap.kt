@@ -205,6 +205,26 @@ private val GapPattern = listOf(Dash(12f), Gap(8f))
 /** 立ち寄りの到着〜出発に対応する軌跡点（滞在区間）。時刻で範囲を切り出す（両端含む）。 */
 internal fun stopSegmentPoints(points: List<GpsPoint>, arrival: Date, departure: Date): List<GpsPoint> = points.filter { !it.timestamp.before(arrival) && !it.timestamp.after(departure) }
 
+/** マーカーをまとめ直すズーム（[clusterZoomLevel]）。地図が止まったときだけ変わる。GoogleMap の content の中で呼ぶ。 */
+@Composable
+@GoogleMapComposable
+internal fun rememberClusterZoom(): Float {
+  val cameraPositionState = currentCameraPositionState
+  var zoomLevel by remember(cameraPositionState) {
+    mutableFloatStateOf(clusterZoomLevel(cameraPositionState.position.zoom))
+  }
+  // 動いている間は null にして読み飛ばす。止まっている間のズームの変化（アニメーションなしの
+  // 瞬間移動）も拾えるよう、isMoving の切り替わりではなく「止まっているときの段」を見る。
+  LaunchedEffect(cameraPositionState) {
+    snapshotFlow {
+      if (cameraPositionState.isMoving) null else clusterZoomLevel(cameraPositionState.position.zoom)
+    }
+      .filterNotNull()
+      .collect { zoomLevel = it }
+  }
+  return zoomLevel
+}
+
 /**
  * 「登録済みの場所」マーカー群。トラックの有無に依らず単独で描画できるよう切り出し、
  * 記録画面（トラック未確定でも表示）・経路詳細でも使い回す。GoogleMap の content 内で呼ぶ。
@@ -232,18 +252,7 @@ internal fun RegisteredPlaceMarkers(
   // マーカーの画像は見た目ごとに 1 回だけ描いて使い回す（[MarkerIconCache]）。マーカーごとに
   // Compose で描くと、作り直しのたびに地図が 1 秒近く止まる。
   val cameraPositionState = currentCameraPositionState
-  var zoomLevel by remember(cameraPositionState) {
-    mutableFloatStateOf(clusterZoomLevel(cameraPositionState.position.zoom))
-  }
-  // 動いている間は null にして読み飛ばす。止まっている間のズームの変化（アニメーションなしの
-  // 瞬間移動）も拾えるよう、isMoving の切り替わりではなく「止まっているときの段」を見る。
-  LaunchedEffect(cameraPositionState) {
-    snapshotFlow {
-      if (cameraPositionState.isMoving) null else clusterZoomLevel(cameraPositionState.position.zoom)
-    }
-      .filterNotNull()
-      .collect { zoomLevel = it }
-  }
+  val zoomLevel = rememberClusterZoom()
   val entries = remember(registeredPlaces, zoomLevel) { clusterPlaces(registeredPlaces, zoomLevel) }
   val scope = rememberCoroutineScope()
   val boundsPaddingPx = with(LocalDensity.current) { ClusterBoundsPadding.roundToPx() }

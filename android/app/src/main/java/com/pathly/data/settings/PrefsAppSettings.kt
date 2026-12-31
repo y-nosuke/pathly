@@ -79,6 +79,15 @@ class PrefsAppSettings @Inject constructor(
     _sendOriginalsOnMobile.value = send
   }
 
+  private val _showPhotosOnMap = MutableStateFlow(prefs.getBoolean(KEY_SHOW_PHOTOS_ON_MAP, true))
+
+  override val showPhotosOnMap: StateFlow<Boolean> = _showPhotosOnMap.asStateFlow()
+
+  override fun setShowPhotosOnMap(show: Boolean) {
+    prefs.edit { putBoolean(KEY_SHOW_PHOTOS_ON_MAP, show) }
+    _showPhotosOnMap.value = show
+  }
+
   // 「登録済みの場所」を地図に出すトグル。画面（記録／履歴詳細／場所詳細／地図で選ぶ／履歴の地図）ごとに独立して保持する。
   private val showRegisteredPlacesFlows: Map<MapSurface, MutableStateFlow<Boolean>> =
     MapSurface.entries.associateWith { surface ->
@@ -190,6 +199,7 @@ class PrefsAppSettings @Inject constructor(
     /** 書き出し（data/backup）にも含めるため公開する。 */
     const val PREFS_NAME = "pathly_settings"
     private const val KEY_SEND_ORIGINALS_ON_MOBILE = "send_originals_on_mobile"
+    private const val KEY_SHOW_PHOTOS_ON_MAP = "show_photos_on_map"
     private const val KEY_GPS_INTERVAL = "gps_interval_seconds"
     private const val KEY_LOCATION_ACCURACY = "location_accuracy"
     private const val KEY_PLACE_GROUPING = "places_list_grouping"

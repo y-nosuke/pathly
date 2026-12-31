@@ -423,12 +423,15 @@ private fun TrackDetailRoute(
   val photos by viewModel.photos.collectAsStateWithLifecycle()
   val photoCandidates by photosViewModel.candidates.collectAsStateWithLifecycle()
   val pickedPhotos by photosViewModel.picked.collectAsStateWithLifecycle()
+  val showPhotosOnMap by photosViewModel.showOnMap.collectAsStateWithLifecycle()
   val addingPhotos by photosViewModel.adding.collectAsStateWithLifecycle()
   val photoMessage by photosViewModel.message.collectAsStateWithLifecycle()
   val originals by photosViewModel.originals.collectAsStateWithLifecycle()
 
   TrackDetailScreen(
     photos = TrackPhotosUi(
+      showOnMap = showPhotosOnMap,
+      onToggleShowOnMap = photosViewModel::toggleShowOnMap,
       photos = photos.orEmpty(),
       loaded = photos != null && photoCandidates.loaded,
       candidates = photoCandidates,

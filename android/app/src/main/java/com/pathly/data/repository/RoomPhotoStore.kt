@@ -9,6 +9,7 @@ import com.pathly.domain.photo.OriginalLedger
 import com.pathly.domain.photo.PhotoSource
 import com.pathly.domain.photo.PhotoStore
 import com.pathly.domain.photo.StagedPhotos
+import com.pathly.domain.shared.Coordinate
 import com.pathly.domain.shared.newUuid
 import com.pathly.domain.track.OriginalState
 import com.pathly.domain.track.Photo
@@ -63,7 +64,7 @@ class RoomPhotoStore @Inject constructor(
         val photo = Photo(newUuid(), trackId, source.stopId, source.takenAt, hash, area = area)
         files.writeDraft(photo.id, source.uri)
         copyOriginal(photo.id, source.uri)
-        added += photo
+        added += photo.copy(location = files.draftLocation(photo.id))
         known[hash] = photo
       } catch (e: CancellationException) {
         throw e
@@ -120,6 +121,8 @@ class RoomPhotoStore @Inject constructor(
   override fun imagePath(id: Uuid): String? = listOf(files.file(id), files.draftFile(id)).firstOrNull { it.isFile }?.path
 }
 
-internal fun TrackPhotoEntity.toPhoto() = Photo(id, trackId, stopId, takenAt?.toInstant(), contentHash, area = area?.let(PhotoArea::valueOf), position = position, beforePhotoId = beforePhotoId)
+internal fun TrackPhotoEntity.toPhoto() = Photo(id, trackId, stopId, takenAt?.toInstant(), contentHash, area = area?.let(PhotoArea::valueOf), position = position, beforePhotoId = beforePhotoId, location = location(latitude, longitude))
 
-internal fun Photo.toEntity() = TrackPhotoEntity(id, trackId, stopId, takenAt?.let(Date::from), contentHash, area = area?.name, position = position, beforePhotoId = beforePhotoId)
+private fun location(latitude: Double?, longitude: Double?): Coordinate? = if (latitude != null && longitude != null) Coordinate(latitude, longitude) else null
+
+internal fun Photo.toEntity() = TrackPhotoEntity(id, trackId, stopId, takenAt?.let(Date::from), contentHash, area = area?.name, position = position, beforePhotoId = beforePhotoId, latitude = location?.latitude, longitude = location?.longitude)

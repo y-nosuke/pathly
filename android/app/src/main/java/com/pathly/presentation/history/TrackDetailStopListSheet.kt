@@ -15,6 +15,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
+import com.google.android.gms.maps.model.LatLng
 import com.pathly.R
 import com.pathly.domain.query.StopView
 import com.pathly.domain.query.TrackView
@@ -26,6 +27,7 @@ import com.pathly.presentation.history.photos.PhotoAddRequest
 import com.pathly.presentation.history.photos.PhotoSelection
 import com.pathly.presentation.history.photos.TrackPhotosUi
 import com.pathly.presentation.history.photos.arrangePhotos
+import com.pathly.presentation.history.photos.photoMapPoints
 import com.pathly.presentation.stops.LiveStopActions
 import com.pathly.presentation.stops.ManualStopOrigin
 import com.pathly.presentation.stops.ManualStopTarget
@@ -102,6 +104,14 @@ internal fun BoxScope.StopListSheet(
       photoBanner = photoBanner,
       onOpenPhotoAdd = { stop -> state.addingPhotos = PhotoAddRequest(stopId = stop?.id) },
       onOpenPhoto = { state.viewingPhotoId = it.id },
+      // 移動中の区間: その時間の経路と、そこに並ぶ写真の地図の位置が入るように映す。
+      onFocusInterval = { from, to, photoIds ->
+        val points = track.smoothedPoints.filter { !it.timestamp.before(from) && !it.timestamp.after(to) }.map { LatLng(it.latitude, it.longitude) }
+        val spots = photoMapPoints(arrangement, stops, track.smoothedPoints, track.startTime.toInstant(), track.endTime?.toInstant())
+          .filter { it.photo.id in photoIds }
+          .map { LatLng(it.position.latitude, it.position.longitude) }
+        if (points.isNotEmpty() || spots.isNotEmpty()) state.focusOnArea(points + spots)
+      },
       photoSelection = PhotoSelection(selectedPhotos.toSet(), onToggle = state::togglePhotoSelection),
       onSelectAllPhotos = {
         state.selectedPhotoIds.clear()

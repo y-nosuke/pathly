@@ -24,6 +24,9 @@ data class TrackPhotosUi(
   val onRemove: (Uuid) -> Unit = {},
   val originals: Map<String, OriginalImage> = emptyMap(),
   val onShowOriginal: (contentHash: String, requested: Boolean) -> Unit = { _, _ -> },
+  /** 地図に写真の印を出すか（レイヤーで切り替える）。 */
+  val showOnMap: Boolean = true,
+  val onToggleShowOnMap: () -> Unit = {},
 )
 
 /** 追加の一覧を開いている状態。[stopId] は立ち寄りの行から開いたときの指定。 */

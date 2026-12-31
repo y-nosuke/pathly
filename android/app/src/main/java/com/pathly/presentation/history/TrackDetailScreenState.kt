@@ -149,6 +149,17 @@ internal class TrackDetailScreenState(
   /** 手動追加で選んでいる滞在区間（到着〜出発の点インデックス）。地図に青くハイライトする。 */
   var manualRange by mutableStateOf<Pair<Int, Int>?>(null)
 
+  /** 地図がまとめて映す点（移動中の区間）。[areaNonce] が変わるたびに合わせる。 */
+  var areaTarget by mutableStateOf<List<LatLng>>(emptyList())
+  var areaNonce by mutableIntStateOf(0)
+
+  /** 移動中の区間を映す。行の強調は外す。 */
+  fun focusOnArea(points: List<LatLng>) {
+    highlightedStopId = null
+    areaTarget = points
+    areaNonce++
+  }
+
   fun focusOn(latLng: LatLng) {
     focusTarget = latLng
     focusNonce++

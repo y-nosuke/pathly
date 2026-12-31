@@ -109,6 +109,10 @@ class RoomPhotoStoreTest {
     assertEquals(2048 to 1536, size(path))
     assertNull(ExifInterface(path).getAttribute(ExifInterface.TAG_GPS_LATITUDE))
     assertEquals(t0, photo.takenAt)
+    // 撮った場所は、写真の情報として持つ（地図に出すため）。
+    val location = requireNotNull(photo.location)
+    assertEquals(35.0, location.latitude, 0.001)
+    assertEquals(139.0, location.longitude, 0.001)
   }
 
   @Test

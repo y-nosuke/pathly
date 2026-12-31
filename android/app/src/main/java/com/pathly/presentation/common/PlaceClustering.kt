@@ -1,6 +1,7 @@
 package com.pathly.presentation.common
 
 import com.pathly.domain.query.RegisteredPlace
+import com.pathly.domain.shared.Coordinate
 import kotlin.math.PI
 import kotlin.math.floor
 import kotlin.math.ln
@@ -76,30 +77,38 @@ internal fun clusterPlaces(
 ): List<PlaceMapEntry> {
   if (zoom >= MAX_CLUSTER_ZOOM) return places.map { PlaceMapEntry.Single(it) }
 
+  return groupByScreenDistance(places.sortedBy { it.placeId }, zoom, radiusDp) { Coordinate(it.latitude, it.longitude) }
+    .map { if (it.size == 1) PlaceMapEntry.Single(it.single()) else PlaceMapEntry.Cluster(it) }
+}
+
+/**
+ * [items] を [zoom] での画面上の距離でまとめる（地図の印のまとめ方。場所と写真で同じ）。まだどこにも入っていないものを
+ * 並びの順に起点にし、起点から [radiusDp] 以内の残りをまとめる（貪欲法）。まとまりの中も並びの順。
+ */
+internal fun <T> groupByScreenDistance(items: List<T>, zoom: Float, radiusDp: Double, position: (T) -> Coordinate): List<List<T>> {
   // Google 地図の座標（Web メルカトル）。ズーム 0 で世界が 256dp 四方、1 段で 2 倍になる。
   val worldSize = 256.0 * 2.0.pow(zoom.toDouble())
-  val sorted = places.sortedBy { it.placeId }
-  val xs = DoubleArray(sorted.size) { (sorted[it].longitude + 180.0) / 360.0 * worldSize }
-  val ys = DoubleArray(sorted.size) {
-    val s = sin(sorted[it].latitude * PI / 180.0).coerceIn(-0.9999, 0.9999)
+  val xs = DoubleArray(items.size) { (position(items[it]).longitude + 180.0) / 360.0 * worldSize }
+  val ys = DoubleArray(items.size) {
+    val s = sin(position(items[it]).latitude * PI / 180.0).coerceIn(-0.9999, 0.9999)
     (0.5 - ln((1 + s) / (1 - s)) / (4 * PI)) * worldSize
   }
   val radius2 = radiusDp * radiusDp
-  val assigned = BooleanArray(sorted.size)
-  val entries = mutableListOf<PlaceMapEntry>()
-  for (seed in sorted.indices) {
+  val assigned = BooleanArray(items.size)
+  val groups = mutableListOf<List<T>>()
+  for (seed in items.indices) {
     if (assigned[seed]) continue
-    val members = mutableListOf<RegisteredPlace>()
-    for (i in seed until sorted.size) {
+    val members = mutableListOf<T>()
+    for (i in seed until items.size) {
       if (assigned[i]) continue
       val dx = xs[i] - xs[seed]
       val dy = ys[i] - ys[seed]
       if (dx * dx + dy * dy <= radius2) {
         assigned[i] = true
-        members += sorted[i]
+        members += items[i]
       }
     }
-    entries += if (members.size == 1) PlaceMapEntry.Single(members.single()) else PlaceMapEntry.Cluster(members)
+    groups += members
   }
-  return entries
+  return groups
 }

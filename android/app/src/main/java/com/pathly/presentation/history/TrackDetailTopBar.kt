@@ -13,6 +13,7 @@ import com.pathly.BuildConfig
 import com.pathly.R
 import com.pathly.domain.query.TrackView
 import com.pathly.presentation.common.MapBackTitle
+import com.pathly.presentation.common.MapLayerSwitchItem
 import com.pathly.presentation.common.MapOverflowMenuButton
 import com.pathly.presentation.common.MapRegisteredPlaces
 import com.pathly.presentation.common.MapRoundButton
@@ -46,6 +47,8 @@ internal fun TrackDetailTopBar(
   onOpenDebugInfo: () -> Unit,
   modifier: Modifier = Modifier,
   onAddPhoto: () -> Unit = {},
+  showPhotos: Boolean = true,
+  onToggleShowPhotos: () -> Unit = {},
 ) {
   MapTopBar(
     modifier = modifier,
@@ -70,7 +73,9 @@ internal fun TrackDetailTopBar(
         active = track.isFavorite,
         modifier = Modifier.testTag("trackFavoriteButton"),
       )
-      RegisteredPlacesLayerButton(mapPlaces)
+      RegisteredPlacesLayerButton(mapPlaces) {
+        MapLayerSwitchItem(icon = R.drawable.ic_photo, title = "写真", checked = showPhotos, onToggle = onToggleShowPhotos)
+      }
       // 中身が 1 つも無いとき（記録中で点が 2 つ未満のリリース版）は ⋮ を出さない（空のメニューを開かせない）。
       if (track.hasMenuItems()) {
         MapOverflowMenuButton { close ->

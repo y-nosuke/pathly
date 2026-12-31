@@ -1,5 +1,6 @@
 package com.pathly.domain.track
 
+import com.pathly.domain.shared.Coordinate
 import com.pathly.domain.shared.StopId
 import java.time.Instant
 import kotlin.uuid.Uuid
@@ -22,6 +23,8 @@ data class Photo(
   val position: Int = 0,
   /** 撮影日時のない写真を、どの撮影日時のある写真の前に並べるか。null か、同じ区画に無ければ、区画の末尾。 */
   val beforePhotoId: Uuid? = null,
+  /** 原本に書かれていた撮った場所。無い（付けずに撮った・取り除かれていた・許可が無かった）写真は null。 */
+  val location: Coordinate? = null,
 ) {
   /** 撮影日時のない写真を置いた所。 */
   val place: PhotoPlace? get() = area?.let { PhotoPlace(it, stopId) }

@@ -39,6 +39,9 @@ import com.pathly.presentation.common.MapMarker
 import com.pathly.presentation.common.MapPinMarker
 import com.pathly.presentation.common.RouteMapContent
 import com.pathly.presentation.common.formatStay
+import com.pathly.presentation.history.photos.PhotoMapMarkers
+import com.pathly.presentation.history.photos.PhotoMapPin
+import com.pathly.presentation.history.photos.PhotoMapPoint
 import com.pathly.ui.theme.PathlyMapColors
 import com.pathly.util.DateFormatters
 
@@ -83,6 +86,12 @@ internal fun TrackMapView(
   onMapClick: (LatLng) -> Unit = {},
   onStopClick: (StopView) -> Unit = {},
   onRegisteredPlaceClick: (RegisteredPlace) -> Unit = {},
+  // 地図に出す写真と、印を押したとき。
+  photoPoints: List<PhotoMapPoint> = emptyList(),
+  onPhotoClick: (PhotoMapPin) -> Unit = {},
+  // 「移動中」を押したとき、その区間が入るように地図を合わせる。[areaNonce] が変わるたびに合わせる。
+  areaTarget: List<LatLng> = emptyList(),
+  areaNonce: Int = 0,
   // 地図のカメラ。映っている範囲を読みたい画面は自分で作って渡す。
   cameraPositionState: CameraPositionState = rememberCameraPositionState(),
 ) {
@@ -109,6 +118,17 @@ internal fun TrackMapView(
     val target = focusTarget ?: return@LaunchedEffect
     if (focusNonce == 0) return@LaunchedEffect
     cameraPositionState.animate(CameraUpdateFactory.newLatLngZoom(target, 17f))
+  }
+
+  LaunchedEffect(areaNonce) {
+    if (areaNonce == 0 || areaTarget.isEmpty()) return@LaunchedEffect
+    val update = if (areaTarget.distinct().size == 1) {
+      CameraUpdateFactory.newLatLngZoom(areaTarget.first(), 17f)
+    } else {
+      val bounds = LatLngBounds.Builder().apply { areaTarget.forEach { include(it) } }.build()
+      CameraUpdateFactory.newLatLngBounds(bounds, TRACK_FIT_PADDING_PX)
+    }
+    cameraPositionState.animate(update)
   }
 
   GoogleMap(
@@ -158,6 +178,8 @@ internal fun TrackMapView(
       onStopClick = onStopClick,
       onRegisteredPlaceClick = onRegisteredPlaceClick,
     )
+
+    PhotoMapMarkers(photoPoints, onClick = onPhotoClick)
 
     // 再解析の候補（橙のピン）。まだ追加していない＝これから決めるものなので、確定した立ち寄り
     // （紫の丸）とは形で見分ける。

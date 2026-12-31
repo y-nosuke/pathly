@@ -114,24 +114,30 @@ fun RegisteredPlacesLayerItems(
   places: List<RegisteredPlace>,
   onFilterChange: (MapPlaceFilter) -> Unit,
 ) {
-  Row(
-    modifier = Modifier
-      .fillMaxWidth()
-      .toggleable(value = show, role = Role.Switch, onValueChange = { onToggle() })
-      .heightIn(min = 48.dp)
-      .padding(horizontal = PathlySpacing.lg),
-    verticalAlignment = Alignment.CenterVertically,
-  ) {
-    Icon(painter = painterResource(R.drawable.ic_place), contentDescription = null)
-    Spacer(modifier = Modifier.width(PathlySpacing.md))
-    Text(text = "登録済みの場所", style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
-    // 行全体で切り替える（スイッチ単体は押せる範囲が狭い）。
-    Switch(checked = show, onCheckedChange = null)
-  }
+  MapLayerSwitchItem(icon = R.drawable.ic_place, title = "登録済みの場所", checked = show, onToggle = onToggle)
   if (show) {
     Column(modifier = Modifier.padding(start = PathlySpacing.xl)) {
       MapPlaceFilterPanel(filter = filter, places = places, onFilterChange = onFilterChange)
     }
+  }
+}
+
+/** レイヤーの中の、重ねるかを切り替える行。 */
+@Composable
+fun MapLayerSwitchItem(@DrawableRes icon: Int, title: String, checked: Boolean, onToggle: () -> Unit) {
+  Row(
+    modifier = Modifier
+      .fillMaxWidth()
+      .toggleable(value = checked, role = Role.Switch, onValueChange = { onToggle() })
+      .heightIn(min = 48.dp)
+      .padding(horizontal = PathlySpacing.lg),
+    verticalAlignment = Alignment.CenterVertically,
+  ) {
+    Icon(painter = painterResource(icon), contentDescription = null)
+    Spacer(modifier = Modifier.width(PathlySpacing.md))
+    Text(text = title, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
+    // 行全体で切り替える（スイッチ単体は押せる範囲が狭い）。
+    Switch(checked = checked, onCheckedChange = null)
   }
 }
 
@@ -199,8 +205,14 @@ data class MapRegisteredPlaces(
 
 /** 上のバーのレイヤー［≋］のうち、登録済みの場所の表示・絞り込みだけを持つもの（経路詳細・場所詳細・地図で選ぶ）。 */
 @Composable
-fun RegisteredPlacesLayerButton(mapPlaces: MapRegisteredPlaces, modifier: Modifier = Modifier) {
+fun RegisteredPlacesLayerButton(
+  mapPlaces: MapRegisteredPlaces,
+  modifier: Modifier = Modifier,
+  // 登録済みの場所より上に並べる、その画面だけの項目（経路詳細の「写真」）。
+  extraItems: @Composable ColumnScope.() -> Unit = {},
+) {
   MapLayersButton(active = mapPlaces.shown, filtered = mapPlaces.filtered, modifier = modifier) {
+    extraItems()
     RegisteredPlacesLayerItems(
       show = mapPlaces.shown,
       onToggle = mapPlaces.onToggle,

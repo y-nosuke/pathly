@@ -1385,6 +1385,21 @@ class MigrationTest {
     }
   }
 
+  @Test
+  fun migrate38To39_keepsPhotosWithoutLocation() {
+    helper.createDatabase(TEST_DB, 38).use { db ->
+      db.execSQL("INSERT INTO gps_tracks (id, startTime, isActive, isFavorite, createdAt, updatedAt) VALUES ('t', 0, 0, 0, 0, 0)")
+      db.execSQL("INSERT INTO track_photos (id, trackId, contentHash, position) VALUES ('a', 't', 'h', 0)")
+    }
+
+    helper.runMigrationsAndValidate(TEST_DB, 39, true, DatabaseMigrations.MIGRATION_38_39).use { db ->
+      db.query("SELECT contentHash, latitude, longitude FROM track_photos").use { cursor ->
+        assertTrue(cursor.moveToFirst())
+        assertEquals(listOf("h", null, null), (0..2).map { cursor.getString(it) })
+      }
+    }
+  }
+
   companion object {
     private const val TEST_DB = "migration-test"
   }

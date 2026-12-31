@@ -1,6 +1,7 @@
 package com.pathly.presentation.history.photos
 
 import com.pathly.domain.query.StopView
+import com.pathly.domain.shared.Coordinate
 import com.pathly.domain.track.OriginalState
 import com.pathly.domain.track.PhotoArea
 import com.pathly.domain.track.PhotoPlace
@@ -21,6 +22,7 @@ data class PhotoItem(
   val area: PhotoArea? = null,
   val position: Int = 0,
   val beforePhotoId: Uuid? = null,
+  val location: Coordinate? = null,
 )
 
 /**

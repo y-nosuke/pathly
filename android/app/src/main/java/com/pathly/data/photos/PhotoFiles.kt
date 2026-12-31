@@ -3,9 +3,11 @@ package com.pathly.data.photos
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.ImageDecoder
+import android.media.ExifInterface
 import android.net.Uri
 import android.provider.MediaStore
 import androidx.core.net.toUri
+import com.pathly.domain.shared.Coordinate
 import dagger.hilt.android.qualifiers.ApplicationContext
 import java.io.File
 import java.io.IOException
@@ -96,6 +98,24 @@ class PhotoFiles @Inject constructor(
       if (!staged.renameTo(draftOriginalFile(id))) throw IOException("Cannot rename")
     } finally {
       staged.delete()
+    }
+  }
+
+  /**
+   * 下書きの原本の写しに書かれた撮った場所。写しが無い・位置情報が無い（取り除かれて 0,0 のものも）なら null。
+   * 座標はログに出さない。
+   */
+  fun draftLocation(id: Uuid): Coordinate? {
+    val file = draftOriginalFile(id)
+    if (!file.isFile) return null
+    return try {
+      val latLong = FloatArray(2)
+      if (!ExifInterface(file.path).getLatLong(latLong)) return null
+      val (latitude, longitude) = latLong.map { it.toDouble() }
+      val valid = latitude in -90.0..90.0 && longitude in -180.0..180.0 && (latitude != 0.0 || longitude != 0.0)
+      if (valid) Coordinate(latitude, longitude) else null
+    } catch (e: IOException) {
+      null
     }
   }
 

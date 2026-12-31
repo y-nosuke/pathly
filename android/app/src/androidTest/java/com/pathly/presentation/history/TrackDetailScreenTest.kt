@@ -1215,6 +1215,32 @@ class TrackDetailScreenTest {
   }
 
   @Test
+  fun photos_layerSwitch_togglesPhotosOnMap() {
+    var toggled = 0
+    setPhotoContent(TrackPhotosUi(onToggleShowOnMap = { toggled++ }))
+
+    composeTestRule.onNodeWithContentDescription("地図に重ねるもの").performClick()
+    composeTestRule.onNodeWithText("写真").performClick()
+
+    assertEquals(1, toggled)
+  }
+
+  @Test
+  fun photos_movingInterval_canBePressed() {
+    // 記録の開始から立ち寄りに着くまでに撮った写真は、行の間の「移動中」に並ぶ。
+    val track = createSampleTrack(isActive = false)
+    val start = track.startTime.time
+    val stop = sampleStop(name = "カフェ").copy(arrivalTime = Date(start + 120_000L))
+    composeTestRule.setContent {
+      PathlyAndroidTheme {
+        TrackDetailScreen(track = track, onBackClick = mockOnBackClick, stops = listOf(stop), photos = TrackPhotosUi(photos = listOf(photoItem(1, at = start + 60_000L))), mapContent = {})
+      }
+    }
+
+    composeTestRule.onNodeWithTag("movingPhotos").assertHasClickAction()
+  }
+
+  @Test
   fun photos_recordingTrack_hasNoBannerAndNoRowMenuItem() {
     setPhotoContent(TrackPhotosUi(), isActive = true)
 
