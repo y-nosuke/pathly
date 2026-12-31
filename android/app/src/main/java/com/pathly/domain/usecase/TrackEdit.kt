@@ -329,7 +329,7 @@ internal class AllocatingTrackEditPlaces(
     for (id in newNames.keys + newWishes.keys) {
       val place = scope.load(places, id) ?: continue
       if (id in newNames) place.rename(newNames[id], now)
-      newWishes[id]?.let { place.setWish(it, placeStops.loadStopsOf(id), now) }
+      newWishes[id]?.let { place.setWishWithStopChange(it, placeStops.loadStopsOf(id), now) }
       scope.save(places, place)
     }
   }
@@ -348,22 +348,6 @@ internal class AllocatingTrackEditPlaces(
           if (!clears(value) || id in created) put(id, value)
         }
       }
-    }
-  }
-
-  /**
-   * 旗の値にする。立ち寄りの変化に合わせる見直し（ポリシー）はこの後に走るので、ここで先に済ませる。後に任せると、立ち寄りを消して
-   * 戻った前の回の行きたいが、外した旗をまた付けてしまう。付けるときは、もう行きたいならそのまま（優先度も入れた日時も変えない）。
-   */
-  private fun Place.setWish(wishlisted: Boolean, stops: PlaceStops, now: Instant) {
-    if (wishlisted) {
-      if (wish != null) return
-      reconcileWithStops(stops, now)
-      addWish(Priority.MEDIUM, now)
-    } else {
-      removeWish()
-      reconcileWithStops(stops, now)
-      removeWish()
     }
   }
 

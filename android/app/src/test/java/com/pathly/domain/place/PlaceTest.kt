@@ -33,6 +33,37 @@ class PlaceTest {
 
   private fun Place.events() = pullEvents()
 
+  // ---- 立ち寄りを直すのと同じ保存の旗 ----
+
+  @Test
+  fun `立ち寄りを消す保存で旗を外す_行きたいに戻らない`() {
+    val place = testPlace(fulfillments = listOf(stopRound(uuid(6), uuid(10), wishedAt, at(2))))
+
+    place.setWishWithStopChange(false, PlaceStops.NONE, now)
+
+    assertNull(place.wish)
+    assertTrue(place.fulfillments.isEmpty())
+  }
+
+  @Test
+  fun `立ち寄りを消す保存で旗を付ける_戻った回の行きたいのまま`() {
+    val place = testPlace(fulfillments = listOf(stopRound(uuid(6), uuid(10), wishedAt, at(2))))
+
+    place.setWishWithStopChange(true, PlaceStops.NONE, now)
+
+    assertEquals(Priority.LOW, place.wish?.priority)
+    assertEquals(wishedAt, place.wish?.wishedAt)
+  }
+
+  @Test
+  fun `もう行きたい場所に旗を付ける_優先度も入れた日時も変えない`() {
+    val place = wished()
+
+    place.setWishWithStopChange(true, PlaceStops.NONE, now)
+
+    assertEquals(wished().wish, place.wish)
+  }
+
   // ---- 行ったら行きたいは終わる ----
 
   @Test

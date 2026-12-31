@@ -305,6 +305,24 @@ class Place(
     WishFulfillmentSource.UNRECORDED -> false
   }
 
+  /**
+   * 立ち寄りを直すのと同じ保存で、旗の値にする。立ち寄りの変化に合わせる見直し（ポリシー）はこの後に走るので、ここで先に済ませる。
+   * 後に任せると、立ち寄りを消して戻った前の回の行きたいが、外した旗をまた付けてしまう。付けるときは、もう行きたいならそのまま
+   * （優先度も入れた日時も変えない）。新しく入れるときの優先度は「中」（見直しで戻った行きたいは、その回の優先度のまま）。
+   * 立ち寄りが変わらない付け外し（場所タブの旗など）には見直しが要らないので、[addWish]・[removeWish] を直接使う。
+   */
+  fun setWishWithStopChange(wishlisted: Boolean, stops: PlaceStops, now: Instant) {
+    if (wishlisted) {
+      if (wish != null) return
+      reconcileWithStops(stops, now)
+      addWish(Priority.MEDIUM, now)
+    } else {
+      removeWish()
+      reconcileWithStops(stops, now)
+      removeWish()
+    }
+  }
+
   // ---- 訪問済み ----
 
   /**
