@@ -104,6 +104,9 @@ internal class TrackDetailScreenState(
   /** まとめて移すために選んでいる写真（撮影日時のないもの）。空なら選んでいない。 */
   val selectedPhotoIds = mutableStateListOf<Uuid>()
 
+  // 一覧をタップして置き先を選んでいる写真。
+  val placingPhotoIds = mutableStateListOf<Uuid>()
+
   // 地図を寄せる先（nonce で同じ場所の再タップにも反応）。
   var focusTarget by mutableStateOf<LatLng?>(null)
     private set

@@ -64,6 +64,7 @@ import com.pathly.presentation.history.photos.PhotoArrangement
 import com.pathly.presentation.history.photos.PhotoDragAutoScroll
 import com.pathly.presentation.history.photos.PhotoDragGhost
 import com.pathly.presentation.history.photos.PhotoDragState
+import com.pathly.presentation.history.photos.PhotoDrop
 import com.pathly.presentation.history.photos.PhotoDropArea
 import com.pathly.presentation.history.photos.PhotoInsertion
 import com.pathly.presentation.history.photos.PhotoItem
@@ -134,6 +135,9 @@ internal fun TrackDetailSheet(
   onSelectAllPhotos: () -> Unit = {},
   onCancelPhotoSelection: () -> Unit = {},
   onMovePhotos: () -> Unit = {},
+  // 一覧をタップして置く写真（置き先を選んでいる間だけ）。置くと [onDropPhotos]。
+  placingPhotoIds: List<Uuid> = emptyList(),
+  onCancelPlacing: () -> Unit = {},
 ) {
   val listState = rememberLazyListState()
   // 記録の時間の外の写真の左端。立ち寄りの無い経路では、時間内の写真の並びに揃える。
@@ -142,8 +146,21 @@ internal fun TrackDetailSheet(
   val drag = remember { PhotoDragState() }
   val selection = photoSelection.copy(drag = drag).takeUnless { selectionMode }
   val dragging = drag.dragging
+  val placing = placingPhotoIds.isNotEmpty()
+  // 置き先の枠が出ている間。
+  val open = dragging || placing
   PhotoDragAutoScroll(drag, listState)
-  SideEffect { drag.sectionOf = { photoArrangement.at(it, stops) } }
+  SideEffect {
+    drag.sectionOf = { photoArrangement.at(it, stops) }
+    drag.placingIds = placingPhotoIds
+  }
+  // 選んだ写真は、画面に並んでいる順で差し込む。並びが変わらなければ何もしない。
+  val insert: (List<Uuid>, PhotoDrop) -> Unit = { ids, drop ->
+    val moving = photoArrangement.inDisplayOrder(stops).map { it.id }.filter { it in ids }
+    planInsertion(photoArrangement.at(drop.place, stops), moving, drop.insertBefore)?.let { onDropPhotos(moving, drop.place, it) }
+  }
+  // 先頭を見ているときに枠が出たら、先頭のままにする（上に増える「開始前」の枠が隠れないように）。
+  val keepTop = { if (!listState.canScrollBackward) listState.requestScrollToItem(0) }
   // 地図のピン／行タップで選ばれた立ち寄りを、一覧の見える位置へ寄せる（地図↔一覧の連動）。
   LaunchedEffect(highlightedStopId, stops) {
     val id = highlightedStopId ?: return@LaunchedEffect
@@ -167,11 +184,16 @@ internal fun TrackDetailSheet(
         onMerge = onMergeSelected,
         onCancel = onCancelSelection,
       )
+    } else if (placing) {
+      PhotoPlacingBar(count = placingPhotoIds.size, onCancel = onCancelPlacing)
     } else if (photoSelection.selecting) {
       PhotoSelectionBar(
         selectedCount = photoSelection.selectedIds.size,
         onSelectAll = onSelectAllPhotos,
-        onMove = onMovePhotos,
+        onMove = {
+          keepTop()
+          onMovePhotos()
+        },
         onCancel = onCancelPhotoSelection,
       )
     } else {
@@ -195,13 +217,17 @@ internal fun TrackDetailSheet(
         .fillMaxWidth()
         .photoDragSource(
           drag = drag,
-          idsFor = { id -> if (id in photoSelection.selectedIds) photoSelection.selectedIds.toList() else listOf(id) },
-          onLongPress = { photoSelection.onToggle(it) },
-          onDrop = { ids, drop ->
-            // 選んだ写真は、画面に並んでいる順で差し込む。
-            val moving = photoArrangement.inDisplayOrder(stops).map { it.id }.filter { it in ids }
-            planInsertion(photoArrangement.at(drop.place, stops), moving, drop.insertBefore)?.let { onDropPhotos(moving, drop.place, it) }
+          idsFor = { id ->
+            keepTop()
+            if (id in photoSelection.selectedIds) photoSelection.selectedIds.toList() else listOf(id)
           },
+          onLongPress = { photoSelection.onToggle(it) },
+          onDrop = insert,
+          onPlace = { drop ->
+            insert(placingPhotoIds, drop)
+            onCancelPlacing()
+          },
+          isScrolling = { listState.isScrollInProgress },
         ),
     ) {
       LazyColumn(
@@ -213,7 +239,7 @@ internal fun TrackDetailSheet(
         // ドラッグしている間は指で一覧を送らない（送るのは端での送りだけ → adr/0051 と同じ）。
         userScrollEnabled = !dragging,
       ) {
-        if (photoArrangement.beforeStart.isNotEmpty() || dragging) {
+        if (photoArrangement.beforeStart.isNotEmpty() || open) {
           item(key = "photosBeforeStart") {
             PhotoDropArea(drag, "beforeStart", PhotoPlace(PhotoArea.BEFORE_START), "開始前", photoArrangement.beforeStart.isEmpty()) {
               OutsideRecordPhotos("開始前", photoArrangement.beforeStart, recordedAt = track.startTime, indent = outsideIndent, onOpen = onOpenPhoto, selection = selection)
@@ -247,7 +273,8 @@ internal fun TrackDetailSheet(
               onReassign = { onReassignStop(stop) },
               onDelete = { onDeleteStop(stop) },
               onToggleSelect = { onToggleSelect(stop) },
-              onEnterSelection = { onEnterSelection(stop) },
+              // 置き先を選んでいる間は、長押ししても立ち寄りの選択に入らない。
+              onEnterSelection = { if (!placing) onEnterSelection(stop) },
               wishlistFlag = wishlistFlags[stop.place.id] ?: WishlistFlag.NONE,
               onToggleWishlist = { onToggleWishlist(stop) },
               weather = stopWeather[stop.id],
@@ -260,7 +287,7 @@ internal fun TrackDetailSheet(
         }
         // 最後の立ち寄りの後の写真（立ち寄りが無い経路では、写真はすべてここ）。
         val last = photoArrangement.between[stops.size]
-        if (last != null || dragging) {
+        if (last != null || open) {
           item(key = "photosAfterStops") {
             val lastPlace = if (stops.isEmpty()) PhotoPlace(PhotoArea.BEFORE_STOPS) else PhotoPlace(PhotoArea.AFTER_STOP, stops.last().id)
             PhotoDropArea(drag, "between:last", lastPlace, if (stops.isEmpty()) "記録の時間内" else "移動中", last == null) {
@@ -274,14 +301,14 @@ internal fun TrackDetailSheet(
             }
           }
         }
-        if (photoArrangement.afterEnd.isNotEmpty() || dragging) {
+        if (photoArrangement.afterEnd.isNotEmpty() || open) {
           item(key = "photosAfterEnd") {
             PhotoDropArea(drag, "afterEnd", PhotoPlace(PhotoArea.AFTER_END), "終了後", photoArrangement.afterEnd.isEmpty()) {
               OutsideRecordPhotos("終了後", photoArrangement.afterEnd, recordedAt = track.endTime ?: track.startTime, indent = outsideIndent, onOpen = onOpenPhoto, selection = selection)
             }
           }
         }
-        if (photoArrangement.undated.isNotEmpty() || dragging) {
+        if (photoArrangement.undated.isNotEmpty() || open) {
           item(key = "photosUndated") {
             PhotoDropArea(drag, "undated", null, "撮影日時なし", photoArrangement.undated.isEmpty()) {
               UndatedPhotos(photoArrangement.undated, indent = outsideIndent, onOpen = onOpenPhoto, selection = selection)
@@ -398,6 +425,20 @@ private fun PhotoSelectionBar(selectedCount: Int, onSelectAll: () -> Unit, onMov
       TextButton(onClick = onSelectAll) { Text("すべて選ぶ") }
       TextButton(onClick = onCancel) { Text("やめる") }
       TextButton(onClick = onMove) { Text("表示する場所を変える") }
+    }
+  }
+}
+
+/** 写真の置き先を一覧から選んでいる間の固定ヘッダー。 */
+@Composable
+private fun PhotoPlacingBar(count: Int, onCancel: () -> Unit) {
+  Surface(color = MaterialTheme.colorScheme.surfaceVariant, modifier = Modifier.fillMaxWidth()) {
+    Row(
+      modifier = Modifier.fillMaxWidth().padding(start = SheetContentHorizontalPadding, end = PathlySpacing.sm, top = PathlySpacing.xs, bottom = PathlySpacing.xs),
+      verticalAlignment = Alignment.CenterVertically,
+    ) {
+      Text(text = "写真 ${count}件の置き先をタップ", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
+      TextButton(onClick = onCancel) { Text("やめる") }
     }
   }
 }

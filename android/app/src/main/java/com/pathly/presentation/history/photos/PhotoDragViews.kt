@@ -45,13 +45,13 @@ internal fun PhotoDropArea(
   empty: Boolean,
   content: @Composable () -> Unit,
 ) {
-  if (!drag.dragging && empty) return
+  if (!drag.open && empty) return
   // 指の下かどうかが変わったときだけ組み直す。
   val hovered by remember(drag, place) { derivedStateOf { drag.hovered.let { it != null && it.place == place } } }
   val colors = MaterialTheme.colorScheme
   // 掴んでも離しても入れ物は変えない（中の写真を作り直さない）。
   Column(
-    modifier = if (drag.dragging) {
+    modifier = if (drag.open) {
       Modifier
         .fillMaxWidth()
         .photoDropTarget(drag, key, place)

@@ -42,7 +42,6 @@ import androidx.compose.ui.res.painterResource
 import com.pathly.R
 import com.pathly.domain.query.StopView
 import com.pathly.domain.track.OriginalState
-import com.pathly.domain.track.PhotoPlace
 import com.pathly.presentation.common.LIST_SEPARATOR
 import com.pathly.ui.theme.PathlySpacing
 import com.pathly.util.DateFormatters
@@ -67,7 +66,8 @@ internal fun PhotoViewer(
   onRemove: (Uuid) -> Unit,
   onClose: () -> Unit,
   modifier: Modifier = Modifier,
-  onMove: (photoIds: List<Uuid>, place: PhotoPlace?) -> Unit = { _, _ -> },
+  // 撮影日時のない写真の「表示する場所を変える」。
+  onChangePlace: (photoId: Uuid) -> Unit = {},
   originals: Map<String, OriginalImage> = emptyMap(),
   onShowOriginal: (contentHash: String, requested: Boolean) -> Unit = { _, _ -> },
 ) {
@@ -136,7 +136,7 @@ internal fun PhotoViewer(
         val colors = ButtonDefaults.textButtonColors(contentColor = Color.White, disabledContentColor = Color.White.copy(alpha = 0.38f))
         // 撮影日時のない写真は、立ち寄り以外の所にも置ける。
         if (current.takenAt == null) {
-          TextButton(onClick = { choosingStop = true }, colors = colors) { Text("表示する場所を変える") }
+          TextButton(onClick = { onChangePlace(current.id) }, colors = colors) { Text("表示する場所を変える") }
         } else {
           TextButton(onClick = { choosingStop = true }, enabled = stops.isNotEmpty(), colors = colors) { Text("立ち寄りを変える") }
         }
@@ -145,17 +145,7 @@ internal fun PhotoViewer(
     }
   }
 
-  if (choosingStop && current.takenAt == null) {
-    PhotoPlaceSheet(
-      stops = stops,
-      selected = PhotoPlaceChoice(displayedPlace(current, stops)),
-      onChoose = {
-        choosingStop = false
-        onMove(listOf(current.id), it)
-      },
-      onDismiss = { choosingStop = false },
-    )
-  } else if (choosingStop) {
+  if (choosingStop) {
     val choose: (Uuid?) -> Unit = { stopId ->
       choosingStop = false
       onSetStop(current.id, stopId)

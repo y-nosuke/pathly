@@ -82,18 +82,16 @@ internal fun edgeScrollRatio(y: Float, top: Float, bottom: Float, edge: Float): 
  * 指の動きは一覧の外側（[photoDragSource]）で受ける。掴んだ写真の行が端の送りで画面の外に出ると、その行は捨てられるため。
  */
 internal class PhotoDragState {
-  /** 長押しで浮かせた写真（浮かせていなければ空）。動かす前から指の上に出す。 */
+  /** 長押しで浮かせた写真（浮かせていなければ空）。動かす前から指の上に出し、置ける所の枠も出す。 */
   var liftedIds: List<Uuid> by mutableStateOf(emptyList())
     private set
 
-  // 浮かせた写真を動かし始めたか。
-  private var moving by mutableStateOf(false)
-
-  /** 運んでいる写真（動かし始めるまでは空。置き先の枠などはここから出す）。 */
-  val draggingIds: List<Uuid> get() = if (moving) liftedIds else emptyList()
+  /** 浮かせた写真を動かし始めたか（置く所の判定と端の送りは、動かしてから）。 */
+  var moving by mutableStateOf(false)
+    private set
   var pointer: Offset by mutableStateOf(Offset.Zero)
     private set
-  val dragging: Boolean get() = draggingIds.isNotEmpty()
+  val dragging: Boolean get() = liftedIds.isNotEmpty()
 
   val targets = mutableStateMapOf<Any, PhotoDropTarget>()
 
@@ -106,15 +104,25 @@ internal class PhotoDragState {
   /** 区画に並んでいる写真。一覧を描く側が入れる。 */
   var sectionOf: (PhotoPlace?) -> List<PhotoItem> = { emptyList() }
 
+  /** 一覧をタップして置く写真（タップで置く間でなければ空）。 */
+  var placingIds: List<Uuid> by mutableStateOf(emptyList())
+
+  val placing: Boolean get() = placingIds.isNotEmpty()
+
+  /** 置ける所の枠を出すか（浮かせている間と、タップで置く間）。 */
+  val open: Boolean get() = dragging || placing
+
+  /** [position] に置くとどこに入るか。置き先でなければ null。 */
+  fun dropAt(position: Offset): PhotoDrop? = dropTargetAt(position, targets.values)?.let { PhotoDrop(it.place, insertionBefore(position, shownIn(it.place))) }
+
   /** 一覧の端への寄り具合（[edgeScrollRatio]）。掴んでいなければ 0。 */
-  fun edgeRatio(edge: Float): Float = if (dragging) edgeScrollRatio(pointer.y, listBounds.top, listBounds.bottom, edge) else 0f
+  fun edgeRatio(edge: Float): Float = if (moving) edgeScrollRatio(pointer.y, listBounds.top, listBounds.bottom, edge) else 0f
 
   private val dropPosition: Offset get() = positionForDrop(pointer, listBounds, targets.values.map { it.bounds })
 
-  val hovered: PhotoDropTarget? get() = if (dragging) dropTargetAt(dropPosition, targets.values) else null
+  val hovered: PhotoDropTarget? get() = if (moving) dropTargetAt(dropPosition, targets.values) else null
 
-  val drop: PhotoDrop?
-    get() = hovered?.let { target -> PhotoDrop(target.place, insertionBefore(dropPosition, shownIn(target.place))) }
+  val drop: PhotoDrop? get() = if (moving) dropAt(dropPosition) else null
 
   val mark: PhotoInsertionMark? by derivedStateOf {
     val drop = drop ?: return@derivedStateOf null
@@ -124,7 +132,7 @@ internal class PhotoDragState {
 
   // 掴んでいる写真を除いた、区画の写真の場所（画面に出ているものだけ）。
   private fun shownIn(place: PhotoPlace?): List<Pair<Uuid, Rect>> = sectionOf(place)
-    .filterNot { it.id in draggingIds }
+    .filterNot { it.id in liftedIds || it.id in placingIds }
     .mapNotNull { photo -> thumbnails[photo.id]?.takeIf { !it.isEmpty }?.let { photo.id to it } }
 
   fun thumbnailAt(position: Offset): Uuid? = thumbnails.entries.firstOrNull { it.key in draggable && position in it.value && position in listBounds }?.key
@@ -178,17 +186,23 @@ internal fun Modifier.photoDragItem(drag: PhotoDragState?, id: Uuid, draggable: 
  * 一覧の外側に付ける。撮影日時のない写真を長押しすると浮き、動かせばドラッグ、動かさず離せば [onLongPress]。
  * 長押しになった後の指は、子（押す・一覧のスクロール）に渡さない。
  *
+ * タップで置く間（[PhotoDragState.placing]）は、置き先を押したら [onPlace]。指を動かせば一覧のスクロールになる。
+ *
  * @param idsFor 掴んだ写真から、一緒に動かす写真を決める。
+ * @param isScrolling 一覧が流れている最中か（流れを止めるタップでは置かない）。
  */
 internal fun Modifier.photoDragSource(
   drag: PhotoDragState,
   idsFor: (Uuid) -> List<Uuid>,
   onLongPress: (Uuid) -> Unit,
   onDrop: (List<Uuid>, PhotoDrop) -> Unit,
+  onPlace: (PhotoDrop) -> Unit,
+  isScrolling: () -> Boolean,
 ): Modifier = composed {
   val currentIdsFor by rememberUpdatedState(idsFor)
   val currentOnLongPress by rememberUpdatedState(onLongPress)
   val currentOnDrop by rememberUpdatedState(onDrop)
+  val currentOnPlace by rememberUpdatedState(onPlace)
   val haptic = LocalHapticFeedback.current
   val origin = androidx.compose.runtime.remember { arrayOf(Offset.Zero) }
   onGloballyPositioned {
@@ -197,6 +211,22 @@ internal fun Modifier.photoDragSource(
   }.pointerInput(drag) {
     awaitEachGesture {
       val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
+      if (drag.placing) {
+        if (isScrolling()) return@awaitEachGesture
+        while (true) {
+          val change = awaitPointerEvent(PointerEventPass.Initial).changes.firstOrNull { it.id == down.id } ?: break
+          if ((change.position - down.position).getDistance() > viewConfiguration.touchSlop) break
+          if (!change.pressed) {
+            // 置き先を押したときは、行やボタンには渡さない。
+            drag.dropAt(down.position + origin[0])?.let {
+              change.consume()
+              currentOnPlace(it)
+            }
+            break
+          }
+        }
+        return@awaitEachGesture
+      }
       val id = drag.thumbnailAt(down.position + origin[0]) ?: return@awaitEachGesture
       // 長押しになる前に指が動いた・離れたら、何もしない（一覧のスクロールやタップに任せる）。
       val endedEarly = withTimeoutOrNull(viewConfiguration.longPressTimeoutMillis) {
@@ -220,15 +250,15 @@ internal fun Modifier.photoDragSource(
             break
           }
           val position = change.position + origin[0]
-          if (drag.dragging) {
+          if (drag.moving) {
             drag.moveTo(position)
           } else if ((change.position - down.position).getDistance() > viewConfiguration.touchSlop) {
             drag.start(position)
           }
         }
         if (released) {
-          if (drag.dragging) {
-            drag.drop?.let { currentOnDrop(drag.draggingIds, it) }
+          if (drag.moving) {
+            drag.drop?.let { currentOnDrop(drag.liftedIds, it) }
           } else {
             currentOnLongPress(id)
           }

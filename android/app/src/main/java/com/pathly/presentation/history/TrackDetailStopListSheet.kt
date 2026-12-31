@@ -10,10 +10,7 @@ import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
@@ -26,7 +23,6 @@ import com.pathly.presentation.common.FloatingSheet
 import com.pathly.presentation.common.MapRegisteredPlaces
 import com.pathly.presentation.common.SheetActionsBar
 import com.pathly.presentation.history.photos.PhotoAddRequest
-import com.pathly.presentation.history.photos.PhotoPlaceSheet
 import com.pathly.presentation.history.photos.PhotoSelection
 import com.pathly.presentation.history.photos.TrackPhotosUi
 import com.pathly.presentation.history.photos.arrangePhotos
@@ -80,20 +76,12 @@ internal fun BoxScope.StopListSheet(
   val undatedIds = remember(arrangement) { arrangement.inDisplayOrder(stops).filter { it.takenAt == null }.map { it.id } }
   val selectedPhotos = undatedIds.filter { it in state.selectedPhotoIds }
   // 一覧に無くなった写真の選択は捨てる（残すと、見えない選択を解くために戻るが 1 回使われる）。
-  LaunchedEffect(undatedIds) { state.selectedPhotoIds.retainAll(undatedIds.toSet()) }
-  var movingPhotos by remember { mutableStateOf(false) }
-  if (movingPhotos && selectedPhotos.isNotEmpty()) {
-    PhotoPlaceSheet(
-      stops = stops,
-      selected = null,
-      onChoose = {
-        movingPhotos = false
-        photos.onMove(selectedPhotos, it)
-        state.selectedPhotoIds.clear()
-      },
-      onDismiss = { movingPhotos = false },
-    )
+  LaunchedEffect(undatedIds) {
+    state.selectedPhotoIds.retainAll(undatedIds.toSet())
+    state.placingPhotoIds.retainAll(undatedIds.toSet())
   }
+  // 置き先を選んでいる写真も、一覧に残っているものだけ。
+  val placingPhotos = undatedIds.filter { it in state.placingPhotoIds }
   // 写真の帯は、記録が終わった経路に写真が 1 枚もないときだけ出す。読み終える前に出すと、ちらつく。
   val photoBanner = when {
     !photos.loaded || track.isActive || photos.photos.isNotEmpty() -> null
@@ -120,7 +108,13 @@ internal fun BoxScope.StopListSheet(
         state.selectedPhotoIds.addAll(undatedIds)
       },
       onCancelPhotoSelection = { state.selectedPhotoIds.clear() },
-      onMovePhotos = { movingPhotos = true },
+      onMovePhotos = {
+        state.placingPhotoIds.clear()
+        state.placingPhotoIds.addAll(selectedPhotos)
+        state.selectedPhotoIds.clear()
+      },
+      placingPhotoIds = placingPhotos,
+      onCancelPlacing = { state.placingPhotoIds.clear() },
       onDropPhotos = { ids, place, insertion ->
         photos.onInsert(ids, place, insertion)
         state.selectedPhotoIds.clear()

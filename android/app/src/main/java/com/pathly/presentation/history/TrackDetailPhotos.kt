@@ -66,7 +66,13 @@ internal fun TrackDetailPhotoOverlays(
       stopIdOf = { photo -> arrangement.atStop.entries.firstOrNull { photo in it.value }?.key },
       onCurrentChange = { state.viewingPhotoId = it },
       onSetStop = photos.onSetStop,
-      onMove = photos.onMove,
+      // 拡大表示を閉じて、一覧から置き先を選ぶ。
+      onChangePlace = { id ->
+        state.viewingPhotoId = null
+        state.selectedPhotoIds.clear()
+        state.placingPhotoIds.clear()
+        state.placingPhotoIds.add(id)
+      },
       onRemove = photos.onRemove,
       originals = photos.originals,
       onShowOriginal = photos.onShowOriginal,

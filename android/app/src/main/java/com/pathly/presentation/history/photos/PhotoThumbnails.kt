@@ -74,7 +74,7 @@ internal fun PhotoStrip(
 ) {
   val selecting = selection?.selecting == true
   // ドラッグしている間は、隠れている写真の間にも置けるように全部開く。
-  val overflowing = !wrapAll && !selecting && selection?.drag?.dragging != true && photos.size > MAX_THUMBNAILS
+  val overflowing = !wrapAll && !selecting && selection?.drag?.open != true && photos.size > MAX_THUMBNAILS
   val shown = if (overflowing) photos.take(MAX_THUMBNAILS - 1) else photos
   FlowRow(
     modifier = modifier,
@@ -118,7 +118,7 @@ private fun Thumbnail(photo: PhotoItem, onOpen: (PhotoItem) -> Unit, selection: 
       .photoInsertionMark(selection?.drag, photo.id)
       .size(THUMBNAIL_SIZE)
       .clip(MaterialTheme.shapes.small)
-      .alpha(if ((selecting && !selectable) || selection?.drag?.liftedIds?.contains(photo.id) == true) 0.4f else 1f)
+      .alpha(if ((selecting && !selectable) || selection?.drag?.let { photo.id in it.liftedIds || photo.id in it.placingIds } == true) 0.4f else 1f)
       .photoDragItem(selection?.drag, photo.id, draggable = selectable)
       .combinedClickable(
         enabled = !selecting || selectable,

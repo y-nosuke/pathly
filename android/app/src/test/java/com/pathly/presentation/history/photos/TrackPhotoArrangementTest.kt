@@ -147,15 +147,6 @@ class TrackPhotoArrangementTest {
     assertNull(planInsertion(section, listOf(uuid(3)), insertBefore = null))
   }
 
-  @Test
-  fun placeOptions_followTheListOrder() {
-    assertEquals(
-      listOf("撮影日時なし（一番下の欄）", "開始前", "1 の前（移動中）", "1. 場所1", "1 と 2 の間（移動中）", "2. 場所2", "2 の後（移動中）", "終了後"),
-      photoPlaceOptions(stops).map { it.second },
-    )
-    assertEquals(listOf("撮影日時なし（一番下の欄）", "開始前", "記録の時間内", "終了後"), photoPlaceOptions(emptyList()).map { it.second })
-  }
-
   /** 記録の時間は、写真の並びの確認に使う時刻をすべて含むようにする。 */
   private fun arrange(stops: List<StopView>, photos: List<PhotoItem>) = arrangePhotos(stops, photos, Instant.EPOCH.minusSeconds(50_000), Instant.EPOCH.plusSeconds(50_000))
 }

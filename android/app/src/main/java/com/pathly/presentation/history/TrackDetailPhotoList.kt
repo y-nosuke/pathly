@@ -74,8 +74,6 @@ internal class TrackPhotoActions(private val edit: (TrackEdit) -> Unit) {
 
   fun setStop(photoId: Uuid, stopId: Uuid?) = edit(TrackEdit.SetPhotoStop(photoId, stopId))
 
-  fun move(photoIds: List<Uuid>, place: PhotoPlace?) = edit(TrackEdit.MovePhotos(photoIds, place))
-
   /** ドラッグで置いた所へ差し込む。 */
   fun insert(photoIds: List<Uuid>, place: PhotoPlace?, insertion: PhotoInsertion) = edit(TrackEdit.MovePhotos(photoIds, place, insertion.beforePhotoId, insertion.order))
 }

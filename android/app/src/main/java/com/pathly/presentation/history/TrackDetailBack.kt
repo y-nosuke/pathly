@@ -28,6 +28,7 @@ internal fun TrackDetailBackHandlers(
   // 選択モード中は、選択を解除する。
   BackHandler(enabled = state.selectionMode) { state.clearSelection() }
   BackHandler(enabled = state.selectedPhotoIds.isNotEmpty()) { state.selectedPhotoIds.clear() }
+  BackHandler(enabled = state.placingPhotoIds.isNotEmpty()) { state.placingPhotoIds.clear() }
   // 候補モード中は、候補選択をやめる。
   BackHandler(enabled = candidateMode) { reanalysis.onDismiss() }
   // 期間の編集中は、編集をやめる。
