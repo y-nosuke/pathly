@@ -41,8 +41,8 @@ private const val BADGE_TEXT_DP = 11f
 // 立ち寄りの位置の印は、番号の丸（34dp）の上に出す。
 private const val STOP_LIFT_DP = 34f
 
-// 立ち寄り・開始・終了のピン（[DEFAULT_MARKER_Z_INDEX]）を隠さないよう、写真の印は奥に置く。
-private const val PHOTO_Z_INDEX = 0f
+// 見えている写真を押したら写真が開くように、立ち寄り・開始・終了のピン（[DEFAULT_MARKER_Z_INDEX]）より手前に置く。
+private const val PHOTO_Z_INDEX = DEFAULT_MARKER_Z_INDEX + 1
 
 /** 地図の写真の印。GoogleMap の content の中で呼ぶ。押すと [onClick]。 */
 @Composable
@@ -64,13 +64,14 @@ private fun PhotoMapMarker(pin: PhotoMapPin, onClick: (PhotoMapPin) -> Unit) {
     value = path?.let { withContext(Dispatchers.IO) { decodeThumbnail(it, (THUMBNAIL_DP * density).roundToInt()) } }
   }.value
   val state = remember(pin.position) { MarkerState(position = LatLng(pin.position.latitude, pin.position.longitude)) }
-  val icon = remember(image, pin.photos.size, pin.atStop, density) {
-    BitmapDescriptorFactory.fromBitmap(drawPin(image, pin.photos.size, pin.atStop, density))
-  }
+  val bitmap = remember(image, pin.photos.size, density) { drawPin(image, pin.photos.size, density) }
+  val icon = remember(bitmap) { BitmapDescriptorFactory.fromBitmap(bitmap) }
+  val iconHeight = bitmap.height
   Marker(
     state = state,
     icon = icon,
-    anchor = Offset(0.5f, 1f),
+    // 立ち寄りの写真は番号の丸の上に出す。画像に余白を足すと、その余白が丸へのタップを取るので、指す点を画像の下に外す。
+    anchor = Offset(0.5f, if (pin.atStop) 1f + STOP_LIFT_DP * density / iconHeight else 1f),
     zIndex = PHOTO_Z_INDEX,
     contentDescription = "写真 ${pin.photos.size}件",
     // 吹き出しと地図の移動は出さず、拡大表示を開く。
@@ -90,14 +91,14 @@ private fun decodeThumbnail(path: String, edge: Int): Bitmap? {
   return BitmapFactory.decodeFile(path, BitmapFactory.Options().apply { inSampleSize = max(1, shortEdge / edge) })
 }
 
-private fun drawPin(image: Bitmap?, count: Int, lifted: Boolean, density: Float): Bitmap {
+private fun drawPin(image: Bitmap?, count: Int, density: Float): Bitmap {
   fun dp(value: Float) = value * density
   val size = dp(THUMBNAIL_DP)
   // 枚数の丸が角からはみ出す分。左右に同じだけ取って、指す点を画像の中央に保つ。
   val margin = dp(BADGE_DP) / 2
   val width = (size + margin * 2).roundToInt()
   val tail = dp(TAIL_DP)
-  val height = (margin + size + tail + if (lifted) dp(STOP_LIFT_DP) else 0f).roundToInt()
+  val height = (margin + size + tail).roundToInt()
   val paint = Paint(Paint.ANTI_ALIAS_FLAG)
   return createBitmap(width, height).applyCanvas {
     val frame = RectF(margin, margin, margin + size, margin + size)
