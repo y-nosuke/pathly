@@ -16,6 +16,7 @@ import com.pathly.domain.query.PlaceStopsQueries
 import com.pathly.domain.query.PlaceWithDistance
 import com.pathly.domain.query.RegisteredPlace
 import com.pathly.domain.query.SameFacilityPlace
+import com.pathly.domain.query.loadHiddenNearby
 import com.pathly.domain.shared.Coordinate
 import com.pathly.domain.shared.Note
 import com.pathly.domain.shared.PlaceId
@@ -75,16 +76,9 @@ class PlaceEditUseCase @Inject constructor(
   }
 
   /**
-   * 地図タップからの場所登録。**近接確認の要否まで含めて判断する**。
-   *
-   * - 施設（[facility] あり）は施設の同一性で同定するので確認しない
-   * - 近くの既存のうち、地図に見えているもの（[isShownOnMap] が true）は、ユーザーがその目で見たうえで
-   *   空き地点をタップしているので確認しない
-   * - 見えていないもの（表示 OFF、または地図の絞り込みで隠れている）が近くにあれば、最寄りのそれを
-   *   [RegisterResult.NearbyFound] で返して判断を委ねる（同じ場所の重複登録を防ぐ）
-   *
-   * この分岐はもともと TrackingScreen と TrackDetailScreen の Composable に同じものが
-   * 書かれていた（ドメインの判断が UI 層にあり、画面ごとにずれる余地があった）。
+   * 地図タップからの場所登録。**近接確認の要否まで含めて判断する**（[loadHiddenNearby]）。聞くときは登録せず
+   * [RegisterResult.NearbyFound] を返す。聞かないとき、施設（[facility]）があれば施設の同一性に任せ（隣接する別施設に相乗りしない）、
+   * 無ければ必ず新しい場所を作る。
    */
   suspend fun registerWithNearbyCheck(
     latitude: Double,
@@ -98,25 +92,20 @@ class PlaceEditUseCase @Inject constructor(
     isShownOnMap: (RegisteredPlace) -> Boolean,
     knownDetails: PlaceSearchResult? = null,
   ): RegisterResult {
-    if (facility != null) {
-      // 施設同定に任せる（隣接する別施設に相乗りしない）。
-      return register(
-        latitude,
-        longitude,
-        name,
-        wishlist,
-        priority,
-        visited,
-        memo,
-        facility,
-        forceNewPlace = false,
-        knownDetails = knownDetails,
-      )
-    }
-    placeQueries.loadNearbyPlaces(latitude, longitude)
-      .firstOrNull { !isShownOnMap(it) }
+    placeQueries.loadHiddenNearby(latitude, longitude, facility, isShownOnMap)
       ?.let { return RegisterResult.NearbyFound(it) }
-    return register(latitude, longitude, name, wishlist, priority, visited, memo, facility = null, forceNewPlace = true)
+    return register(
+      latitude,
+      longitude,
+      name,
+      wishlist,
+      priority,
+      visited,
+      memo,
+      facility,
+      forceNewPlace = facility == null,
+      knownDetails = knownDetails,
+    )
   }
 
   /**

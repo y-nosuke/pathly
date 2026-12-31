@@ -48,16 +48,6 @@ class PlanStatusRulesTest {
   }
 
   @Test
-  fun manualActions_finishFromPlanningOrTraveling_andUndoAnyDoneOrCancelled() {
-    assertTrue(PlanStatusRules.canFinishManually(plan(today)))
-    assertTrue(PlanStatusRules.canFinishManually(plan(today, status = PlanStatus.TRAVELING)))
-    assertFalse(PlanStatusRules.canFinishManually(plan(today, status = PlanStatus.DONE)))
-    assertTrue(PlanStatusRules.canUndoManually(plan(today, status = PlanStatus.DONE)))
-    assertTrue(PlanStatusRules.canUndoManually(plan(today, status = PlanStatus.CANCELLED)))
-    assertFalse(PlanStatusRules.canUndoManually(plan(today, status = PlanStatus.TRAVELING)))
-  }
-
-  @Test
   fun unknownStatusName_isPlanning() {
     assertEquals(PlanStatus.PLANNING, PlanStatus.of("SOMETHING"))
     assertEquals(PlanStatus.CANCELLED, PlanStatus.of("CANCELLED"))

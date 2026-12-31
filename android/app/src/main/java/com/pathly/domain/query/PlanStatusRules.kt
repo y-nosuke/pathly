@@ -21,10 +21,4 @@ object PlanStatusRules {
 
   /** 日付が過ぎたのに経路が無い計画（準備中のまま、一覧の「日付が過ぎた」と詳細の帯で知らせる）。 */
   fun isOverdue(plan: PlanView, today: LocalDate): Boolean = plan.status == PlanStatus.PLANNING && plan.endDate?.isBefore(today) == true
-
-  /** 手で「完了にする」「中止にする」を出すか（準備中・旅行中のとき）。 */
-  fun canFinishManually(plan: PlanView): Boolean = plan.status == PlanStatus.PLANNING || plan.status == PlanStatus.TRAVELING
-
-  /** 「完了を取り消す」「中止を取り消す」を出すか（完了・中止はどれも手で付けたもの）。 */
-  fun canUndoManually(plan: PlanView): Boolean = plan.status == PlanStatus.DONE || plan.status == PlanStatus.CANCELLED
 }

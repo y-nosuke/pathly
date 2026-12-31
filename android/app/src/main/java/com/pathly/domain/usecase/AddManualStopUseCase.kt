@@ -5,6 +5,7 @@ import com.pathly.domain.place.PlaceAllocation
 import com.pathly.domain.place.PlaceRepository
 import com.pathly.domain.query.PlaceQueries
 import com.pathly.domain.query.RegisteredPlace
+import com.pathly.domain.query.loadHiddenNearby
 import com.pathly.domain.shared.Coordinate
 import com.pathly.domain.shared.PlaceId
 import com.pathly.domain.shared.PlaceName
@@ -56,19 +57,8 @@ class AddManualStopUseCase @Inject constructor(
     data class NearbyFound(val nearby: RegisteredPlace) : AddResult
   }
 
-  /**
-   * 地点に立ち寄りを足す前に聞く、近くの見えていない場所（[addWithNearbyCheck] の判断）。聞かなくてよければ null。
-   *
-   * - 施設（[facility] あり）は施設の同一性で同定するので確認しない
-   * - 近くの既存のうち、地図に見えているもの（[isShownOnMap] が true）は、ユーザーがその目で見たうえで
-   *   地点を指しているので確認しない
-   * - 見えていないもの（表示 OFF、または地図の絞り込みで隠れている）が近くにあれば、最寄りのそれを返して判断を委ねる
-   *   （同じ場所の重複登録を防ぐ）
-   */
-  suspend fun findHiddenNearby(latitude: Double, longitude: Double, facility: PickedFacility?, isShownOnMap: (RegisteredPlace) -> Boolean): RegisteredPlace? {
-    if (facility != null) return null
-    return placeQueries.loadNearbyPlaces(latitude, longitude).firstOrNull { !isShownOnMap(it) }
-  }
+  /** 地点に立ち寄りを足す前に聞く、近くの見えていない場所（[loadHiddenNearby]）。聞かなくてよければ null。 */
+  suspend fun findHiddenNearby(latitude: Double, longitude: Double, facility: PickedFacility?, isShownOnMap: (RegisteredPlace) -> Boolean): RegisteredPlace? = placeQueries.loadHiddenNearby(latitude, longitude, facility, isShownOnMap)
 
   /**
    * 立ち寄りを追加する。近接確認の要否まで含めて判断する（[findHiddenNearby]）。

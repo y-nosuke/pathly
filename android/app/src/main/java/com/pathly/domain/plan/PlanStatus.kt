@@ -15,6 +15,12 @@ enum class PlanStatus(val label: String) {
   CANCELLED("中止"),
   ;
 
+  /** 手で「完了にする」「中止にする」ができるか（準備中・旅行中のとき）。 */
+  val canFinishManually: Boolean get() = this == PLANNING || this == TRAVELING
+
+  /** 手で付けた完了・中止を取り消せるか（完了・中止はどれも手で付けたもの）。 */
+  val canUndoManually: Boolean get() = this == DONE || this == CANCELLED
+
   companion object {
     /** 知らない値（先の版の書き出しなど）は準備中として扱う。 */
     fun of(name: String): PlanStatus = entries.firstOrNull { it.name == name } ?: PLANNING
