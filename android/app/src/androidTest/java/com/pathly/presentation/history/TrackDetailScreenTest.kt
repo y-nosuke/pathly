@@ -6,6 +6,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertHasClickAction
@@ -51,6 +52,7 @@ import com.pathly.domain.track.PhotoPlace
 import com.pathly.domain.usecase.TrackEdit
 import com.pathly.presentation.common.MapRegisteredPlaces
 import com.pathly.presentation.history.photos.PhotoCandidates
+import com.pathly.presentation.history.photos.PhotoInsertion
 import com.pathly.presentation.history.photos.PhotoItem
 import com.pathly.presentation.history.photos.PickedPhotos
 import com.pathly.presentation.history.photos.TrackPhotosUi
@@ -1274,6 +1276,52 @@ class TrackDetailScreenTest {
 
     assertEquals(listOf(uuid(1), uuid(3)) to PhotoPlace(PhotoArea.BEFORE_START), moved)
     composeTestRule.onNodeWithText("写真 1件選択中").assertDoesNotExist()
+  }
+
+  // 開始前に、撮影日時のある写真 1 枚と、ない写真 2 枚。画面には 1・2・3 の順で並ぶ。
+  private fun beforeStartPhotos() = listOf(photoItem(1, at = 1640000000000L)) + (2L..3L).map { undatedItem(it).copy(area = PhotoArea.BEFORE_START, position = it.toInt()) }
+
+  // [index] 枚目の写真を長押しして掴み、[target] の位置（画面全体の座標）へ運んで離す。
+  private fun dragThumbnail(index: Int, target: () -> Offset) {
+    fun source() = composeTestRule.onAllNodesWithTag("photoThumbnail")[index]
+    source().performTouchInput {
+      down(center)
+      advanceEventTime(viewConfiguration.longPressTimeoutMillis + 100)
+      moveBy(Offset(viewConfiguration.touchSlop * 2, 0f))
+    }
+    composeTestRule.waitForIdle()
+    // 掴むと「ここに置く」の枠が出て位置がずれるので、行き先は出た後に読む。
+    val to = target()
+    val origin = source().fetchSemanticsNode().boundsInRoot.topLeft
+    source().performTouchInput {
+      moveTo(to - origin)
+      up()
+    }
+    composeTestRule.waitForIdle()
+  }
+
+  @Test
+  fun photos_drag_insertsBeforeDatedPhoto() {
+    var inserted: Triple<List<Uuid>, PhotoPlace?, PhotoInsertion>? = null
+    setPhotoContent(TrackPhotosUi(photos = beforeStartPhotos(), onInsert = { ids, place, insertion -> inserted = Triple(ids, place, insertion) }))
+
+    dragThumbnail(2) {
+      val first = composeTestRule.onAllNodesWithTag("photoThumbnail")[0].fetchSemanticsNode().boundsInRoot
+      Offset(first.left + first.width / 4, first.center.y)
+    }
+
+    assertEquals(Triple(listOf(uuid(3)), PhotoPlace(PhotoArea.BEFORE_START), PhotoInsertion(uuid(1), listOf(uuid(3), uuid(2)))), inserted)
+    composeTestRule.onNodeWithText("写真 1件選択中").assertDoesNotExist()
+  }
+
+  @Test
+  fun photos_drag_ontoStopRow_movesUnderTheStop() {
+    var inserted: Pair<List<Uuid>, PhotoPlace?>? = null
+    setPhotoContent(TrackPhotosUi(photos = beforeStartPhotos(), onInsert = { ids, place, _ -> inserted = ids to place }))
+
+    dragThumbnail(1) { composeTestRule.onNodeWithText("カフェ").fetchSemanticsNode().boundsInRoot.center }
+
+    assertEquals(listOf(uuid(2)) to PhotoPlace(PhotoArea.AT_STOP, uuid(1)), inserted)
   }
 
   @Test

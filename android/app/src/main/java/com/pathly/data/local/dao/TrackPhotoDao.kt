@@ -23,8 +23,8 @@ interface TrackPhotoDao {
   suspend fun ofTracks(trackIds: Collection<Uuid>): List<TrackPhotoEntity>
 
   /** 写真を置いた所を直す（写真の行で後から変わるのはここだけ）。 */
-  @Query("UPDATE track_photos SET stopId = :stopId, area = :area, position = :position WHERE id = :id")
-  suspend fun setPlacement(id: Uuid, stopId: Uuid?, area: String?, position: Int)
+  @Query("UPDATE track_photos SET stopId = :stopId, area = :area, beforePhotoId = :beforePhotoId, position = :position WHERE id = :id")
+  suspend fun setPlacement(id: Uuid, stopId: Uuid?, area: String?, beforePhotoId: Uuid?, position: Int)
 
   @Insert(onConflict = OnConflictStrategy.ABORT)
   suspend fun insert(photos: List<TrackPhotoEntity>)

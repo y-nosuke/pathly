@@ -25,6 +25,7 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.onLongClick
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
@@ -52,6 +53,8 @@ internal fun photoDescription(takenAt: Instant?): String = if (takenAt == null) 
 internal data class PhotoSelection(
   val selectedIds: Set<Uuid> = emptySet(),
   val onToggle: (Uuid) -> Unit = {},
+  // ドラッグできる画面だけが渡す。渡すと、長押しは一覧の外側（[photoDragSource]）が受ける。
+  val drag: PhotoDragState? = null,
 ) {
   val selecting: Boolean get() = selectedIds.isNotEmpty()
 }
@@ -70,7 +73,8 @@ internal fun PhotoStrip(
   wrapAll: Boolean = false,
 ) {
   val selecting = selection?.selecting == true
-  val overflowing = !wrapAll && !selecting && photos.size > MAX_THUMBNAILS
+  // ドラッグしている間は、隠れている写真の間にも置けるように全部開く。
+  val overflowing = !wrapAll && !selecting && selection?.drag?.dragging != true && photos.size > MAX_THUMBNAILS
   val shown = if (overflowing) photos.take(MAX_THUMBNAILS - 1) else photos
   FlowRow(
     modifier = modifier,
@@ -110,17 +114,27 @@ private fun Thumbnail(photo: PhotoItem, onOpen: (PhotoItem) -> Unit, selection: 
   val description = photoDescription(photo.takenAt)
   Box(
     modifier = Modifier
+      // 線は写真の外のすき間に引くので、切り抜きの前に置く。
+      .photoInsertionMark(selection?.drag, photo.id)
       .size(THUMBNAIL_SIZE)
       .clip(MaterialTheme.shapes.small)
-      .alpha(if (selecting && !selectable) 0.4f else 1f)
+      .alpha(if ((selecting && !selectable) || selection?.drag?.draggingIds?.contains(photo.id) == true) 0.4f else 1f)
+      .photoDragItem(selection?.drag, photo.id, draggable = selectable)
       .combinedClickable(
         enabled = !selecting || selectable,
         onClick = { if (selecting) selection.onToggle(photo.id) else onOpen(photo) },
-        onLongClick = if (selectable) ({ selection.onToggle(photo.id) }) else null,
+        onLongClick = if (selectable && selection.drag == null) ({ selection.onToggle(photo.id) }) else null,
       )
       .testTag("photoThumbnail")
       .semantics {
         contentDescription = description
+        // 読み上げ（TalkBack）からも選べるようにする（指の長押しは一覧の外側で受けている）。
+        if (selectable && selection.drag != null) {
+          onLongClick {
+            selection.onToggle(photo.id)
+            true
+          }
+        }
         if (selecting && selectable) this.selected = selected
       },
   ) {

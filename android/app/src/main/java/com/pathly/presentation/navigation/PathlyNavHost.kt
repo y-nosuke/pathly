@@ -445,6 +445,7 @@ private fun TrackDetailRoute(
       },
       onSetStop = viewModel.photoActions::setStop,
       onMove = viewModel.photoActions::move,
+      onInsert = viewModel.photoActions::insert,
       onRemove = viewModel.photoActions::remove,
       originals = originals,
       onShowOriginal = photosViewModel::showOriginal,

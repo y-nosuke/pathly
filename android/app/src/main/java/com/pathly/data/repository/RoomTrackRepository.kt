@@ -97,8 +97,8 @@ class RoomTrackRepository @Inject constructor(
     if (removed.isNotEmpty()) photoDao.delete(removed)
     now.forEach { photo ->
       val old = storedById[photo.id] ?: return@forEach
-      if (old.stopId != photo.stopId || old.area != photo.area || old.position != photo.position) {
-        photoDao.setPlacement(photo.id, photo.stopId, photo.area?.name, photo.position)
+      if (old.stopId != photo.stopId || old.area != photo.area || old.beforePhotoId != photo.beforePhotoId || old.position != photo.position) {
+        photoDao.setPlacement(photo.id, photo.stopId, photo.area?.name, photo.beforePhotoId, photo.position)
       }
     }
     val added = now.filter { it.id !in storedById }

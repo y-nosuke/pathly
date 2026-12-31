@@ -234,6 +234,35 @@ class TrackTest {
   // 写真（→ docs/specs/photos.md の「経路詳細での見え方」）
 
   @Test
+  fun movePhotos_withOrder_insertsBeforeAnchor_andRenumbersTheSection() {
+    val dated = Photo(uuid(501), uuid(1), null, at(30), "a")
+    val first = Photo(uuid(502), uuid(1), null, null, "b", area = PhotoArea.BEFORE_START, position = 0)
+    val unplaced = Photo(uuid(503), uuid(1), null, null, "c", position = 1)
+    val track = testTrack(photos = listOf(dated, first, unplaced))
+
+    track.movePhotos(listOf(uuid(503)), PhotoPlace(PhotoArea.BEFORE_START), beforePhotoId = uuid(501), order = listOf(uuid(503), uuid(502)))
+
+    val byId = track.photos.associateBy { it.id }
+    assertEquals(uuid(501), byId.getValue(uuid(503)).beforePhotoId)
+    assertEquals(listOf(0, 1), listOf(uuid(503), uuid(502)).map { byId.getValue(it).position })
+    assertNull(byId.getValue(uuid(501)).area)
+  }
+
+  @Test
+  fun removePhoto_repointsAnchoredPhotosToTheNextDatedPhoto() {
+    val first = Photo(uuid(501), uuid(1), null, at(10), "a")
+    val next = Photo(uuid(502), uuid(1), null, at(20), "b")
+    val anchored = Photo(uuid(503), uuid(1), null, null, "c", area = PhotoArea.BEFORE_START, beforePhotoId = uuid(501))
+    val track = testTrack(photos = listOf(first, next, anchored))
+
+    track.removePhoto(uuid(501))
+    assertEquals(uuid(502), track.photos.single { it.id == uuid(503) }.beforePhotoId)
+
+    track.removePhoto(uuid(502))
+    assertNull(track.photos.single().beforePhotoId)
+  }
+
+  @Test
   fun mergeStops_movesPhotosOfAbsorbedStopsToSurvivor() {
     val photo = Photo(uuid(501), uuid(1), uuid(12), at(30), "a")
     val track = testTrack(stops = listOf(testStop(uuid(11), uuid(100), 0), testStop(uuid(12), uuid(100), 30)), photos = listOf(photo))

@@ -86,7 +86,13 @@ sealed interface TrackEdit {
   data class SetPhotoStop(val photoId: Uuid, val stopId: Uuid?) : TrackEdit
 
   /** 撮影日時のない写真をまとめて移す（[place] が null で「撮影日時なし」の欄）。 */
-  data class MovePhotos(val photoIds: List<Uuid>, val place: PhotoPlace?) : TrackEdit
+  data class MovePhotos(
+    val photoIds: List<Uuid>,
+    val place: PhotoPlace?,
+    val beforePhotoId: Uuid? = null,
+    /** 間に差し込んだときの、区画の撮影日時のない写真の並び（null は末尾へ）。 */
+    val order: List<Uuid>? = null,
+  ) : TrackEdit
 }
 
 /** 立ち寄りの行から場所を直すときの、場所の指し方。 */
@@ -199,7 +205,7 @@ suspend fun TrackEdit.applyTo(track: Track, now: Instant, places: TrackEditPlace
 
     is TrackEdit.SetPhotoStop -> track.setPhotoStop(photoId, stopId)
 
-    is TrackEdit.MovePhotos -> track.movePhotos(photoIds, place)
+    is TrackEdit.MovePhotos -> track.movePhotos(photoIds, place, beforePhotoId, order)
   }
 }
 

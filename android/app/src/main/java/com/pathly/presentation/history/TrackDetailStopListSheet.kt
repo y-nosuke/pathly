@@ -121,6 +121,10 @@ internal fun BoxScope.StopListSheet(
       },
       onCancelPhotoSelection = { state.selectedPhotoIds.clear() },
       onMovePhotos = { movingPhotos = true },
+      onDropPhotos = { ids, place, insertion ->
+        photos.onInsert(ids, place, insertion)
+        state.selectedPhotoIds.clear()
+      },
       unresolvedCount = unresolvedCount,
       selectionMode = state.selectionMode,
       selectedStopIds = state.selectedStopIds,

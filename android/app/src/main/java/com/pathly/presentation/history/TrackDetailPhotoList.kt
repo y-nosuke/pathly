@@ -4,6 +4,7 @@ import com.pathly.domain.photo.PhotoStore
 import com.pathly.domain.track.Photo
 import com.pathly.domain.track.PhotoPlace
 import com.pathly.domain.usecase.TrackEdit
+import com.pathly.presentation.history.photos.PhotoInsertion
 import com.pathly.presentation.history.photos.PhotoItem
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
@@ -43,7 +44,7 @@ internal class TrackDetailPhotoList(
   val items: StateFlow<List<PhotoItem>?> = combine(shown, _saved) { list, saved -> list to saved }
     // 保存した直後は出す写真が同じでも、画像が一時置き場から移るので、保存済みが変わったらパスを引き直す。
     .distinctUntilChanged()
-    .map { (list, _) -> list?.map { PhotoItem(it.id, it.stopId, it.takenAt, store.imagePath(it.id), it.original, it.contentHash, it.area, it.position) } }
+    .map { (list, _) -> list?.map { PhotoItem(it.id, it.stopId, it.takenAt, store.imagePath(it.id), it.original, it.contentHash, it.area, it.position, it.beforePhotoId) } }
     .flowOn(dispatcher)
     .stateIn(scope, SharingStarted.WhileSubscribed(5_000), null)
 
@@ -74,4 +75,7 @@ internal class TrackPhotoActions(private val edit: (TrackEdit) -> Unit) {
   fun setStop(photoId: Uuid, stopId: Uuid?) = edit(TrackEdit.SetPhotoStop(photoId, stopId))
 
   fun move(photoIds: List<Uuid>, place: PhotoPlace?) = edit(TrackEdit.MovePhotos(photoIds, place))
+
+  /** ドラッグで置いた所へ差し込む。 */
+  fun insert(photoIds: List<Uuid>, place: PhotoPlace?, insertion: PhotoInsertion) = edit(TrackEdit.MovePhotos(photoIds, place, insertion.beforePhotoId, insertion.order))
 }
