@@ -7,6 +7,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
@@ -95,11 +96,15 @@ internal fun TrackMapView(
   // 地図のカメラ。映っている範囲を読みたい画面は自分で作って渡す。
   cameraPositionState: CameraPositionState = rememberCameraPositionState(),
 ) {
-  // カメラ範囲はトラック読み込み時に一度だけ合わせる（スライダー操作では動かさない）
-  LaunchedEffect(track.id) {
+  // カメラ範囲はトラック読み込み時に合わせる（スライダー操作では動かさない）。地図の大きさが決まる前に範囲を合わせると
+  // 外れた所が映る（起動して最初に開いたとき）ので、地図の読み込みが終わったときにもう一度合わせる。読み込みの知らせは
+  // 通信できないと来ないことがあるので、待たずに 1 回目も合わせる。
+  var mapLoaded by remember { mutableStateOf(false) }
+  LaunchedEffect(track.id, mapLoaded) {
     val bounds = trackBounds(track.smoothedPoints, emptyList())
     if (bounds != null) {
-      cameraPositionState.animate(CameraUpdateFactory.newLatLngBounds(bounds, TRACK_FIT_PADDING_PX))
+      val update = CameraUpdateFactory.newLatLngBounds(bounds, TRACK_FIT_PADDING_PX)
+      if (mapLoaded) cameraPositionState.move(update) else cameraPositionState.animate(update)
     } else {
       cameraPositionState.position = CameraPosition.fromLatLngZoom(DefaultMapLocation, 12f)
     }
@@ -147,6 +152,7 @@ internal fun TrackMapView(
       zoomGesturesEnabled = true,
       scrollGesturesEnabled = true,
     ),
+    onMapLoaded = { mapLoaded = true },
     onPOIClick = onPoiClick,
     onMapClick = onMapClick,
   ) {
