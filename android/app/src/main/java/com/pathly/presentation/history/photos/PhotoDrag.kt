@@ -103,8 +103,8 @@ internal class PhotoDragState {
   // 一覧が送られたら線の位置を計算し直すので、状態として持つ。
   val thumbnails = mutableStateMapOf<Uuid, ShownThumbnail>()
 
-  /** 掴んだ写真と、掴んだ時の場所（指の下に留めて見せる）。 */
-  var grabbed: Pair<Uuid, Offset>? by mutableStateOf(null)
+  /** 長押しで掴んだ写真。 */
+  var grabbed: Uuid? by mutableStateOf(null)
     private set
 
   /** 掴んだ時の、写真の左上から指まで。 */
@@ -151,7 +151,7 @@ internal class PhotoDragState {
   /** [grabbedId] を長押しできた。[ids] は一緒に動かす写真。 */
   fun lift(grabbedId: Uuid, ids: List<Uuid>, position: Offset) {
     val topLeft = thumbnails[grabbedId]?.topLeft
-    grabbed = topLeft?.let { grabbedId to it }
+    grabbed = grabbedId
     grabOffset = topLeft?.let { position - it } ?: Offset.Zero
     pointer = position
     liftedIds = ids
@@ -202,6 +202,7 @@ internal fun Modifier.photoDragItem(drag: PhotoDragState?, id: Uuid, draggable: 
  * タップで置く間（[PhotoDragState.placing]）は、置き先を押したら [onPlace]。指を動かせば一覧のスクロールになる。
  *
  * @param idsFor 掴んだ写真から、一緒に動かす写真を決める。
+ * @param hold 枠が出る・消える直前に、指の高さ（この箱の上から）を渡す（[holdItemAt]）。
  * @param isScrolling 一覧が流れている最中か（流れを止めるタップでは置かない）。
  */
 internal fun Modifier.photoDragSource(
@@ -211,11 +212,13 @@ internal fun Modifier.photoDragSource(
   onDrop: (List<Uuid>, PhotoDrop) -> Unit,
   onPlace: (PhotoDrop) -> Unit,
   isScrolling: () -> Boolean,
+  hold: (Float) -> Unit,
 ): Modifier = composed {
   val currentIdsFor by rememberUpdatedState(idsFor)
   val currentOnLongPress by rememberUpdatedState(onLongPress)
   val currentOnDrop by rememberUpdatedState(onDrop)
   val currentOnPlace by rememberUpdatedState(onPlace)
+  val currentHold by rememberUpdatedState(hold)
   val haptic = LocalHapticFeedback.current
   val origin = androidx.compose.runtime.remember { arrayOf(Offset.Zero) }
   onGloballyPositioned {
@@ -252,6 +255,7 @@ internal fun Modifier.photoDragSource(
       if (endedEarly) return@awaitEachGesture
       haptic.performHapticFeedback(HapticFeedbackType.LongPress)
       var released = false
+      currentHold(down.position.y)
       drag.lift(id, currentIdsFor(id), down.position + origin[0])
       try {
         while (true) {
@@ -277,6 +281,8 @@ internal fun Modifier.photoDragSource(
           }
         }
       } finally {
+        // 動かさず離したら、掴む前の場所に戻る。
+        if (!drag.moving) currentHold(down.position.y)
         drag.end()
       }
     }
@@ -289,24 +295,19 @@ private val AUTO_SCROLL_EDGE = 48.dp
 private val AUTO_SCROLL_PER_SECOND = 300.dp
 
 /**
- * 掴んで置ける所の枠が出ると、上に増えた分だけ写真がずれる。掴んだ写真が指の下から動かないように、一覧を送って戻す。
+ * 一覧の上から [y] にある項目を、次の描画でも同じ場所に置く。枠が出る・消えるときに、掴んだ写真を指の下から動かさないため
+ * （描いた後で送り戻すと、一瞬ずれて見える）。
  */
-@Composable
-private fun PhotoLiftAnchor(drag: PhotoDragState, listState: LazyListState) {
-  val grabbed = drag.grabbed
-  LaunchedEffect(grabbed) {
-    val (id, before) = grabbed ?: return@LaunchedEffect
-    // 枠が出た後の場所が決まるまで待つ。
-    repeat(2) { withFrameNanos {} }
-    val after = drag.thumbnails[id]?.topLeft ?: return@LaunchedEffect
-    if (!drag.moving) listState.scrollBy(after.y - before.y)
-  }
+internal fun LazyListState.holdItemAt(y: Float) {
+  val info = layoutInfo
+  val offset = y + info.viewportStartOffset
+  val item = info.visibleItemsInfo.firstOrNull { offset >= it.offset && offset < it.offset + it.size } ?: return
+  requestScrollToItem(item.index, -item.offset)
 }
 
 /** ドラッグしている間、指が一覧の端に寄っていれば一覧を送る。 */
 @Composable
 internal fun PhotoDragAutoScroll(drag: PhotoDragState, listState: LazyListState) {
-  PhotoLiftAnchor(drag, listState)
   val density = LocalDensity.current
   val edge = with(density) { AUTO_SCROLL_EDGE.toPx() }
   // 端に寄せて送れる間だけフレームを回す（掴んでいるだけで回し続けると、画面が落ち着かない）。

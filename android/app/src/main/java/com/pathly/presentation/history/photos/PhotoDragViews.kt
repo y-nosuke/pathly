@@ -82,7 +82,7 @@ internal fun PhotoDropArea(
 /** 掴んだ写真と枚数。掴んだだけなら元の場所で少し持ち上げ、動かし始めたら指の上に出す。 */
 @Composable
 internal fun PhotoDragGhost(drag: PhotoDragState, arrangement: PhotoArrangement) {
-  val shownId = drag.grabbed?.first ?: return
+  val shownId = drag.grabbed ?: return
   val first = arrangement.find(shownId) ?: return
   Box(
     modifier = Modifier

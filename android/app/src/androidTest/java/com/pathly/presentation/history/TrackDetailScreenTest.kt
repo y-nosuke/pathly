@@ -1300,8 +1300,9 @@ class TrackDetailScreenTest {
     composeTestRule.waitForIdle()
 
     composeTestRule.onNodeWithTag("photoDragGhost").assertExists()
-    composeTestRule.onNodeWithTag("photoDrop:undated").assertExists()
-    composeTestRule.onNodeWithTag("photoDrop:stop:${uuid(1)}").assertExists()
+    // 掴んだ写真は動かさないので、上の枠ほど画面の外に出る。すぐ上の枠は見える。
+    composeTestRule.onNodeWithTag("photoDrop:undated").assertIsDisplayed()
+    composeTestRule.onNodeWithTag("photoDrop:afterEnd").assertIsDisplayed()
   }
 
   @Test
@@ -1342,16 +1343,22 @@ class TrackDetailScreenTest {
       photos = before
       composeTestRule.waitForIdle()
       composeTestRule.onAllNodesWithTag("photoThumbnail")[2].performTouchInput { longClick() }
-      composeTestRule.onNodeWithText("写真 1件選択中").assertIsDisplayed()
+      composeTestRule.onNodeWithText("1件選択中").assertIsDisplayed()
       composeTestRule.onNodeWithText("やめる").performClick()
     }
   }
 
   @Test
-  fun photos_longPress_keepsThePhotoWhereTheFingerIs() {
-    // 2 段目の写真は、枠が増えると一覧の外まで押し出される。
-    setPhotoContent(TrackPhotosUi(photos = (1L..6L).map { undatedItem(it) }))
-    fun thumbnail() = composeTestRule.onAllNodesWithTag("photoThumbnail")[5]
+  fun photos_longPress_doesNotMoveThePhoto() = assertLongPressKeepsThePhoto((1L..6L).map { undatedItem(it) }, index = 5)
+
+  @Test
+  fun photos_longPressAtAStop_doesNotMoveThePhoto() = assertLongPressKeepsThePhoto((1L..4L).map { undatedItem(it).copy(area = PhotoArea.AT_STOP, stopId = uuid(1)) }, index = 3)
+
+  // 掴んでいる間も、離して選択の帯に替わった後も、写真は同じ場所にある。
+  private fun assertLongPressKeepsThePhoto(photos: List<PhotoItem>, index: Int) {
+    setPhotoContent(TrackPhotosUi(photos = photos))
+    fun thumbnail() = composeTestRule.onAllNodesWithTag("photoThumbnail")[index]
+    val before = thumbnail().fetchSemanticsNode().boundsInRoot
 
     thumbnail().performTouchInput {
       down(center)
@@ -1360,10 +1367,14 @@ class TrackDetailScreenTest {
     }
     composeTestRule.waitForIdle()
 
-    val photo = thumbnail().fetchSemanticsNode().boundsInRoot
+    assertEquals("掴んでいる間", before.top, thumbnail().fetchSemanticsNode().boundsInRoot.top, 1f)
     val ghost = composeTestRule.onNodeWithTag("photoDragGhost").fetchSemanticsNode().boundsInRoot
-    assertTrue("持ち上げは少しだけ: $photo / $ghost", photo.top - ghost.top in 0f..photo.height / 4 && ghost.left == photo.left)
+    assertTrue("持ち上げは少しだけ: $before / $ghost", before.top - ghost.top in 0f..before.height / 4 && ghost.left == before.left)
+
     thumbnail().performTouchInput { up() }
+    composeTestRule.waitForIdle()
+    composeTestRule.onNodeWithText("1件選択中").assertIsDisplayed()
+    assertEquals("選んだ後", before.top, thumbnail().fetchSemanticsNode().boundsInRoot.top, 1f)
   }
 
   @Test
@@ -1377,7 +1388,7 @@ class TrackDetailScreenTest {
     }
 
     assertEquals(Triple(listOf(uuid(3)), PhotoPlace(PhotoArea.BEFORE_START), PhotoInsertion(uuid(1), listOf(uuid(3), uuid(2)))), inserted)
-    composeTestRule.onNodeWithText("写真 1件選択中").assertDoesNotExist()
+    composeTestRule.onNodeWithText("1件選択中").assertDoesNotExist()
   }
 
   @Test
@@ -1396,9 +1407,9 @@ class TrackDetailScreenTest {
     setPhotoContent(TrackPhotosUi(photos = (1L..3L).map { undatedItem(it) }, onInsert = { ids, place, _ -> inserted = ids to place }))
 
     composeTestRule.onAllNodesWithTag("photoThumbnail")[0].performTouchInput { longClick() }
-    composeTestRule.onNodeWithText("写真 1件選択中").assertIsDisplayed()
+    composeTestRule.onNodeWithText("1件選択中").assertIsDisplayed()
     composeTestRule.onAllNodesWithTag("photoThumbnail")[2].performClick()
-    composeTestRule.onNodeWithText("表示する場所を変える").performClick()
+    composeTestRule.onNodeWithText("場所を変える").performClick()
     composeTestRule.onNodeWithText("写真 2件の置き先をタップ").assertIsDisplayed()
     composeTestRule.onNodeWithTag("photoDrop:beforeStart").performClick()
 
@@ -1425,7 +1436,7 @@ class TrackDetailScreenTest {
     setPhotoContent(TrackPhotosUi(photos = beforeStartPhotos(), onInsert = { _, _, insertion -> inserted = insertion }))
 
     composeTestRule.onAllNodesWithTag("photoThumbnail")[2].performTouchInput { longClick() }
-    composeTestRule.onNodeWithText("表示する場所を変える").performClick()
+    composeTestRule.onNodeWithText("場所を変える").performClick()
     composeTestRule.onAllNodesWithTag("photoThumbnail")[0].performTouchInput { click(Offset(width / 4f, height / 2f)) }
 
     assertEquals(PhotoInsertion(uuid(1), listOf(uuid(3), uuid(2))), inserted)
