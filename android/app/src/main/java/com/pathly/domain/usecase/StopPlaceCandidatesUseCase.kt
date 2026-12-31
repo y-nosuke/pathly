@@ -6,6 +6,7 @@ import com.pathly.domain.query.NearbyPlace
 import com.pathly.domain.query.PlaceAllocationQueries
 import com.pathly.domain.query.PlaceQueries
 import com.pathly.domain.query.RegisteredPlace
+import com.pathly.domain.query.loadHiddenNearby
 import com.pathly.domain.shared.Coordinate
 import com.pathly.domain.shared.Geo
 import com.pathly.domain.shared.GeoBounds
@@ -45,7 +46,7 @@ class StopPlaceCandidatesUseCase @Inject constructor(
    * 地図の空き地点を押したとき: その近く（検出半径）にある、地図に見えていない場所（[isShownOnMap] が false）のうち近いもの。
    * あれば紐付けるか新しい場所にするかを聞く（「地図で指して足す」の近接確認と同じ → docs/specs/map.md の「基本の考え方」）。
    */
-  suspend fun hiddenNear(point: Coordinate, isShownOnMap: (RegisteredPlace) -> Boolean): RegisteredPlace? = placeQueries.loadNearbyPlaces(point.latitude, point.longitude).firstOrNull { !isShownOnMap(it) }
+  suspend fun hiddenNear(point: Coordinate, isShownOnMap: (RegisteredPlace) -> Boolean): RegisteredPlace? = placeQueries.loadHiddenNearby(point.latitude, point.longitude, facility = null, isShownOnMap)
 
   companion object {
     /** 「このエリアで探す」で並べる登録済みの場所の上限（シートの一覧が長くなりすぎないように）。 */

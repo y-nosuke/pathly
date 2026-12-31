@@ -129,13 +129,13 @@ class Plan(
   /** 手で完了・中止にする（準備中・旅行中のときだけ。ほかは何もしない）。 */
   fun finish(status: PlanStatus, now: Instant) {
     require(status == PlanStatus.DONE || status == PlanStatus.CANCELLED) { "手で付けられるのは完了・中止だけ" }
-    if (!canFinishManually) return
+    if (!this.status.canFinishManually) return
     change(PlanStatusTransition(status, PlanStatusReason.MANUAL, now))
   }
 
   /** 手で付けた完了・中止を取り消し、自動の状態に戻す（完了・中止のときだけ）。 */
   fun undoFinish(now: Instant) {
-    if (!canUndoManually) return
+    if (!status.canUndoManually) return
     change(PlanStatusTransition(PlanStatus.auto(tracks.isNotEmpty()), PlanStatusReason.UNDO, now))
   }
 
@@ -143,10 +143,6 @@ class Plan(
   fun turnOffCompletionPrompt() {
     completionPromptOff = true
   }
-
-  val canFinishManually: Boolean get() = status == PlanStatus.PLANNING || status == PlanStatus.TRAVELING
-
-  val canUndoManually: Boolean get() = status == PlanStatus.DONE || status == PlanStatus.CANCELLED
 
   // ---- 消す ----
 

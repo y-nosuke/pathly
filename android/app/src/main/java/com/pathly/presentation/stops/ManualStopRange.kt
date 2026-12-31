@@ -22,35 +22,13 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import com.pathly.domain.shared.Geo
 import com.pathly.domain.shared.GpsPoint
 import com.pathly.presentation.common.formatStay
 import com.pathly.ui.theme.PathlySpacing
 import com.pathly.util.DateFormatters
 import java.util.Date
 import kotlin.math.abs
-import kotlin.math.cos
 import kotlin.math.roundToInt
-
-/** 手動追加の既定の滞在時間（この幅ぶん出発を後ろに置く）。 */
-const val DEFAULT_MANUAL_STAY_MILLIS = 3 * 60 * 1000L
-
-/** 指定座標に最も近い軌跡点のインデックス（経度は緯度で補正した簡易距離）。 */
-fun nearestPointIndex(points: List<GpsPoint>, lat: Double, lng: Double): Int {
-  if (points.isEmpty()) return 0
-  var best = 0
-  var bestD = Double.MAX_VALUE
-  points.forEachIndexed { i, p ->
-    val dLat = p.latitude - lat
-    val dLng = (p.longitude - lng) * cos(Math.toRadians(lat))
-    val d = dLat * dLat + dLng * dLng
-    if (d < bestD) {
-      bestD = d
-      best = i
-    }
-  }
-  return best
-}
 
 /**
  * 指定時刻に最も近い軌跡点のインデックス。保存済みの立ち寄りの到着・出発を、
@@ -68,17 +46,6 @@ fun nearestIndexByTime(points: List<GpsPoint>, time: Date): Int {
     }
   }
   return best
-}
-
-/** 到着インデックスから、既定の滞在時間ぶん後ろの出発インデックスを求める。 */
-fun defaultDepartureIndex(points: List<GpsPoint>, arrivalIdx: Int): Int {
-  if (points.isEmpty()) return arrivalIdx
-  val arrivalMillis = points[arrivalIdx].timestamp.time
-  var idx = arrivalIdx
-  while (idx + 1 < points.size && points[idx + 1].timestamp.time - arrivalMillis < DEFAULT_MANUAL_STAY_MILLIS) {
-    idx++
-  }
-  return idx
 }
 
 /**
@@ -206,16 +173,4 @@ private fun StepperRow(
       modifier = Modifier.size(40.dp),
     ) { Text("＋", style = MaterialTheme.typography.titleLarge) }
   }
-}
-
-/** 手動追加の到着/出発を、指した地点の近傍の軌跡点から推定する（両端の時刻）。近傍が無ければ最寄り点。 */
-fun deriveStopWindow(points: List<GpsPoint>, lat: Double, lng: Double): Pair<Date, Date> {
-  if (points.isEmpty()) return Date() to Date()
-  val near = points.filter { Geo.distanceMeters(it.latitude, it.longitude, lat, lng) <= 60.0 }
-  if (near.isNotEmpty()) {
-    val times = near.map { it.timestamp }
-    return times.min() to times.max()
-  }
-  val nearest = points.minByOrNull { Geo.distanceMeters(it.latitude, it.longitude, lat, lng) }!!
-  return nearest.timestamp to nearest.timestamp
 }

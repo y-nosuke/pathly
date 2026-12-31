@@ -29,7 +29,6 @@ import androidx.compose.ui.unit.dp
 import com.pathly.R
 import com.pathly.domain.plan.PlanStatus
 import com.pathly.domain.query.PlanDetail
-import com.pathly.domain.query.PlanStatusRules
 import com.pathly.domain.query.PlanView
 import com.pathly.presentation.common.MapBackTitle
 import com.pathly.presentation.common.MapNoticeBanner
@@ -244,7 +243,7 @@ internal val DraftBannerHeight = 48.dp
  */
 @Composable
 private fun PlanStatusMenuItems(plan: PlanView, cancelUndoOverlap: PlanView?, onSetStatus: (PlanStatus) -> Unit, onUndo: () -> Unit, close: () -> Unit) {
-  if (PlanStatusRules.canFinishManually(plan)) {
+  if (plan.status.canFinishManually) {
     DropdownMenuItem(text = { Text("完了にする") }, onClick = {
       close()
       onSetStatus(PlanStatus.DONE)
@@ -254,7 +253,7 @@ private fun PlanStatusMenuItems(plan: PlanView, cancelUndoOverlap: PlanView?, on
       onSetStatus(PlanStatus.CANCELLED)
     }, modifier = Modifier.testTag("planMenuCancel"))
   }
-  if (PlanStatusRules.canUndoManually(plan)) {
+  if (plan.status.canUndoManually) {
     val label = if (plan.status == PlanStatus.CANCELLED) "中止を取り消す" else "完了を取り消す"
     val blockedBy = cancelUndoOverlap?.takeIf { plan.status == PlanStatus.CANCELLED }
     DropdownMenuItem(

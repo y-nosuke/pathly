@@ -24,7 +24,7 @@ Pathly Android の構成方針と、その背景にある設計判断をまと�
 presentation ──▶ domain ◀── data
    (UI/VM)    (interface/UseCase)  (impl/Room/Places/Work)
                     ▲
-         service ───┘（Repository と DAO で書き込む）
+         service ───┘（UseCase を通して書き込む）
 ```
 
 - **presentation（プレゼンテーション）**: Compose 画面 + ViewModel。UI 状態を `StateFlow` で持ち、画面は購読するだけ。
@@ -35,7 +35,7 @@ presentation ──▶ domain ◀── data
   [domain-model.md](domain-model.md) の「domain のパッケージ構成」。
 - **data（データ）**: 集約の Repository とクエリの実装、Room（DAO/Entity/マイグレーション）、Places 連携、設定の保存に加え、
   記録サービスの制御（`tracking/`）・書き出し（`backup/`）・異常終了の記録（`crash/`）とバックグラウンドジョブ（`work/`）。
-- **service（サービス）**: バックグラウンド GPS 追跡。UI からは切り離され、Repository と DAO で永続化する。
+- **service（サービス）**: バックグラウンド GPS 追跡。UI からは切り離され、`RecordingUseCase` を通して永続化する。
 
 domain 層は DDD（集約・値オブジェクト・ドメインイベント）で作り込み、書き込みは集約（アプリケーションサービスと Unit of Work）、
 読み出しはクエリに分ける（→ [ADR-0067](../adr/0067-domain-driven-design-with-cqrs-and-events.md)・
@@ -62,34 +62,26 @@ domain 層は DDD（集約・値オブジェクト・ドメインイベント）
 
 ## データフロー
 
-記録・表示の基本形（詳細な手順は [CLAUDE.md](../../CLAUDE.md) の「データフロー」）:
+記録・表示の基本形:
 
-- **表示系**: Room（DAO）→ Repository → ViewModel（`StateFlow`）→ Compose（`collectAsState`）。
-- **記録系**: `LocationTrackingService` が GPS 点を取得 → Repository → Room に永続化。
+- **表示系**: Room（DAO）→ クエリ（`〜Queries`）→ ViewModel（`StateFlow`）→ Compose（`collectAsState`）。
+- **記録系**: `LocationTrackingService` が GPS 点を取得 → `RecordingUseCase` → Room に永続化。
   補正・立ち寄り検出も記録中にこの流れへ相乗りする（[smoothing.md](smoothing.md) / [stops.md](stops.md)）。
 
-UI とサービスの**唯一の合流点が Repository** で、記録中の書き込みと画面のリアクティブ更新がここで噛み合う。
+UI とサービスは**直接つながず Room で噛み合う**。記録中の書き込みは、クエリの `Flow` を通して画面に反映される。
 
 ---
 
 ## 設計判断（このプロジェクト固有の「なぜ」）
 
-### UseCase は「複数画面で重複したもの」だけ置く
+### 書き込みは必ず UseCase（アプリケーションサービス）を通す
 
-原則は **ViewModel から Repository を直接呼ぶ**。一人開発で画面ごとのロジックが薄く、
-全操作に UseCase を用意してもボイラープレートが増えるだけだから。
+1 画面でしか使わない書き込みも、ViewModel から集約の Repository を呼ばず、`domain/usecase/` のアプリケーションサービスを通す。
+読む・通信する・Unit of Work を通す順番と、イベントからポリシーへの流れが 1 か所にまとまり、画面を作らずにテストできる
+（→ [ADR-0067](../adr/0067-domain-driven-design-with-cqrs-and-events.md)・[domain-model.md](domain-model.md) の「書き込みの流れ」）。
+presentation が集約の Repository を使わないことは `ArchitectureTest` が止める。
 
-例外として、**同じ手順が 3 画面に重複した**ものだけ `domain/usecase/` に切り出してある。
-
-- `PlaceEditUseCase` … 場所の登録・近接確認・紐付け・編集の差分適用。記録画面・経路詳細・場所タブに
-  同じコードが散らばっており、しかも近接確認の分岐が Composable 側にあってテストできなかった。
-- `AddManualStopUseCase` … 手動での立ち寄り追加（近接確認の要否判断を含む）。記録画面と経路詳細で共有。
-
-「層として全部に置く」のではなく「重複とテスト不能を潰すために置く」という基準にしている。
-1 画面でしか使わない操作は ViewModel に置いたままでよい。
-
-> この基準は、DDD に移すときにやめる。移した書き込みは、1 画面でしか使わなくても必ずアプリケーションサービス（UseCase）を通す
-> （→ [ADR-0067](../adr/0067-domain-driven-design-with-cqrs-and-events.md)・[domain-model.md](domain-model.md) の「書き込みの流れ」）。
+読み出しに手順は要らないので、ViewModel はクエリ（`〜Queries`）を直接呼ぶ。
 
 ### 画面をまたぐ操作は presentation の部品にまとめる
 
@@ -173,7 +165,7 @@ UseCase を呼ぶだけの ViewModel の関数でも、確認待ち・結果の�
 | ---------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------ | ---------------------------------------------------------------------------------------------- |
 | 場所の編集（`PlaceEditorState`。場所詳細・マーカーのシート・記録・経路詳細） | 触った項目だけ（Compose の状態。画面を作り直しても残す）                                                                     | `PlaceEditUseCase.saveEdits`（名前・メモ・行きたい・訪問済み・紐付け・記録なしで行った）                                      | 押したときの値（`PlaceEdits`）を、保存した値が DB から戻るまで見せる。戻らないまま場所が変わったら（同じ時にほかで直された）待つのをやめる | 触っていない項目は追いかける。保存も触った項目だけを書く（見せていた値と比べる）               |
 | 経路詳細（`TrackEditDraft`。ViewModel）                                      | 経路への操作の列（`TrackEdit`。↶↷ は 50 まで → [ADR-0081](../adr/0081-track-detail-edits-saved-by-replaying-operations.md)） | `TrackEditUseCase.saveEdits`（最新の経路に操作を順に当て、場所の確保と、行から直した場所の名前・行きたいも含めて 1 回で書く） | 立ち寄りと登録済みの場所（旗）を読み直し、名前・お気に入りを見せる値に入れて下書きを捨てる                                                 | 追いかける（見せる姿は、最新の読み出しに同じ操作を当てて作る。消えた立ち寄りへの操作は飛ばす） |
-| 計画の詳細（`PlanEditState`。ViewModel）                                     | 全項目の写し（下書きに残すこともできる → [ADR-0052](../adr/0052-plan-edits-saved-explicitly-with-drafts.md)）                | `PlanRepository.savePlan`（中身・版・経路の結び付けと外し・状態の求め直し）                                                   | 保存した中身を読み直して作り直す                                                                                                           | 追わない（場所の名前・座標だけ追いかける）                                                     |
+| 計画の詳細（`PlanEditState`。ViewModel）                                     | 全項目の写し（下書きに残すこともできる → [ADR-0052](../adr/0052-plan-edits-saved-explicitly-with-drafts.md)）                | `PlanEditUseCase.savePlan`（中身・版・経路の結び付けと外し・状態の求め直し）                                                  | 保存した中身を読み直して作り直す                                                                                                           | 追わない（場所の名前・座標だけ追いかける）                                                     |
 
 ### Service の Android 依存は data 層へ寄せる
 

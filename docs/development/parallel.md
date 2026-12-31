@@ -54,7 +54,7 @@
 
 - Claude Desktop では、Issue を 2 つ以上頼まれたら、頼まれたセッション（親）が Issue を読んで順番を計画し、図で見せてユーザーの OK を取る。
   そのうえで、**順番が来た Issue だけ、子のセッションを worktree 付きで立てる**（[start-issue](../../.claude/skills/start-issue/SKILL.md) の 2）。
-  子は仕様をユーザーと決め、触る画面・層・DB を変えるかを Issue のコメントに残して、そのまま PR まで進める。親は前の子の PR が出たら
+  子と PR は、1 回の確認でまとめて確かめられる Issue の束ごとにする（→ [multiple-issues.md](../../.claude/skills/start-issue/multiple-issues.md)）。子は仕様をユーザーと決め、触る画面・層・DB を変えるかを Issue のコメントに残して、そのまま PR まで進める。親は前の子の PR が出たら
   （触るところが重なる・依存があるなら、マージされたら）、そのコメントを見て残りの順番を見直し、次の子を立てる。
   仕様の相談・作業・確認・承認は子のチャットで行い、親は順番だけを受け持つ。
   1 つだけなら子は立てず、頼まれたセッションが `EnterWorktree` で worktree を切って作業する。本体はいつも main のままにしておき、
