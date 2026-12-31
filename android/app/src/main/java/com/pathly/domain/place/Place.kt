@@ -144,12 +144,23 @@ class Place(
     record(WishChanged(id))
   }
 
-  /** いまの行きたいの優先度を変える。行きたいでない・同じ優先度なら何もしない。 */
-  fun changeWishPriority(priority: Priority, now: Instant) {
-    val current = wish ?: return
+  /** 見せていた回 [round] の行きたいの優先度を変える。もう今の回でない・同じ優先度なら何もしない。 */
+  fun changeWishPriority(round: Uuid, priority: Priority, now: Instant) {
+    val current = currentWish(round) ?: return
     if (current.priority == priority) return
     wish = current.copy(priority = priority, updatedAt = now)
     record(WishChanged(id))
+  }
+
+  /**
+   * 編集部が見せていた回 [round] が、まだ今の回ならその行きたい。その間に立ち寄りで終わった・ほかで入れ直したなら null
+   * （終わった回・入れ直した回を、古い画面の操作で書き換えないため）。
+   */
+  private fun currentWish(round: Uuid): Wish? = wish?.takeIf { it.rowId == round }
+
+  /** 見せていた回 [round] を行きたいから外す（→ [removeWish]）。もう今の回でなければ何もしない。 */
+  fun removeWish(round: Uuid) {
+    if (currentWish(round) != null) removeWish()
   }
 
   /** 行きたいから外す（行かずにやめた。履歴には残らない。場所と訪問済みの印は残る）。行きたいでなければ何もしない。 */
@@ -163,12 +174,12 @@ class Place(
    * 記録なしで行った（→ adr/0064）。いまの行きたいを「行った」として終え、履歴に 1 回残す。
    * 立ち寄りの無い場所なら、手動の訪問済みの印も付ける（もう付いていれば付けた日時はそのまま）。
    *
+   * @param round 見せていた回。もう今の回でなければ、行きたいには触らず訪問済みの印だけ付ける（[FulfillResult.ALREADY_ENDED]）。
    * @param priority 履歴に残す優先度（編集で直していればその値）。
    * @param visitDate 行った日。分からなければ null。その日の 0 時（[zone]）を行った日時にする。
-   * @return 終えたら true。行きたいでなければ（立ち寄りで先に終わっていた など）false で、何もしない。
    */
-  fun fulfillWithoutRecord(priority: Priority, visitDate: VisitDate?, zone: ZoneId, stops: PlaceStops, now: Instant): Boolean {
-    val current = wish ?: return false
+  fun fulfillWithoutRecord(round: Uuid, priority: Priority, visitDate: VisitDate?, zone: ZoneId, stops: PlaceStops, now: Instant): FulfillResult {
+    val current = currentWish(round) ?: return alreadyEnded(stops, now)
     fulfillments = fulfillments + WishFulfillment(
       rowId = newUuid(),
       priority = priority,
@@ -180,23 +191,23 @@ class Place(
     wish = null
     if (!stops.any && visitedMarkedAt == null) visitedMarkedAt = now
     record(WishFulfilled(id))
-    return true
+    return FulfillResult.FULFILLED
   }
 
   /**
    * その場所の立ち寄りを選んで行った（→ adr/0082）。いまの行きたいを「行った」として終え、選んだ立ち寄りを指す回を履歴に残す。
    * 行った日時はその到着。入れる前の立ち寄りでもよい（入れる前に行った回を結び付けるため）。
    *
+   * @param round 見せていた回。もう今の回でなければ、行きたいには触らず訪問済みの印だけ付ける（[FulfillResult.ALREADY_ENDED]）。
    * @param priority 履歴に残す優先度（編集で直していればその値）。
-   * @param stopId 選んだ立ち寄り。
-   * @return 終えたら true。行きたいでない・その場所の立ち寄りでない（消えた・付け替わった）・ほかの回がもう指している、
-   *   のどれかなら false で、何もしない。
+   * @param stopId 選んだ立ち寄り。その場所の立ち寄りでない（消えた・付け替わった）・ほかの回がもう指しているなら、
+   *   何もしない（[FulfillResult.STOP_UNAVAILABLE]）。
    */
-  fun fulfillAtChosenStop(priority: Priority, stopId: StopId, stops: PlaceStops): Boolean {
-    val current = wish ?: return false
-    val stop = stops.stops.firstOrNull { it.stopId == stopId } ?: return false
+  fun fulfillAtChosenStop(round: Uuid, priority: Priority, stopId: StopId, stops: PlaceStops, now: Instant): FulfillResult {
+    val current = currentWish(round) ?: return alreadyEnded(stops, now)
+    val stop = stops.stops.firstOrNull { it.stopId == stopId } ?: return FulfillResult.STOP_UNAVAILABLE
     // 同じ訪問を 2 回の「行きたいで行った」に数えない。
-    if (fulfillments.any { it.stopId == stopId }) return false
+    if (fulfillments.any { it.stopId == stopId }) return FulfillResult.STOP_UNAVAILABLE
     fulfillments = fulfillments + WishFulfillment(
       rowId = newUuid(),
       priority = priority,
@@ -208,25 +219,59 @@ class Place(
     wish = null
     // 立ち寄りのある場所なので、手動の訪問済みの印は触らない（立ち寄りそれ自体で訪問済み → adr/0020）。
     record(WishFulfilled(id))
-    return true
+    return FulfillResult.FULFILLED
+  }
+
+  /** 「行った」の前に、見せていた回がもう終わっていた。行ったことは確かなので、立ち寄りの無い場所なら訪問済みの印を付ける。 */
+  private fun alreadyEnded(stops: PlaceStops, now: Instant): FulfillResult {
+    markVisited(true, stops, now)
+    return FulfillResult.ALREADY_ENDED
+  }
+
+  /** 「行った」で行きたいを終えようとした結果。 */
+  enum class FulfillResult {
+    /** 終えて、履歴に 1 回残した。 */
+    FULFILLED,
+
+    /** 見せていた回が先に終わっていた（立ち寄りで終わった など）。 */
+    ALREADY_ENDED,
+
+    /** 選んだ立ち寄りを使えない（消えた・付け替わった・ほかの回がもう指している）。行きたいのまま。 */
+    STOP_UNAVAILABLE,
   }
 
   /**
    * 手で終えた最後の回を取り消し、行きたいに戻す（履歴の「行きたいに戻す」→ adr/0082）。
-   * 間違えて「行った」を保存したときに直すため。その回を履歴から消し、その回の優先度・入れた日時で行きたいに戻す。
+   * 間違えて「行った」を保存したときに直すため。その回を履歴から消し、その回の入れた日時で行きたいに戻す。
    * 訪問済みの印は触らない（行きたいとは別の軸 → adr/0020。行ったこと自体が誤りなら、訪問済みのボタンで外す）。
    *
+   * 戻した行きたいに、入れた後の立ち寄りがもうあれば、その立ち寄りで改めて終える（[reconcileWithStops]。ここで見ないと、
+   * 後で関係のない立ち寄りを直したときに突然終わる）。
+   *
    * @param rowId 戻す回（画面で見ていた回）。
-   * @return 戻したら true。いま行きたい・[rowId] が最後の回でない・手で終えた回でない、のどれかなら false で、何もしない。
+   * @param priority 戻した行きたいの優先度（編集で直していればその値。改めて終えるときも、この優先度で履歴に残す）。
    */
-  fun undoFulfillment(rowId: Uuid, now: Instant): Boolean {
-    if (wish != null) return false
-    val last = fulfillments.lastWished() ?: return false
-    if (last.rowId != rowId || !last.source.byHand) return false
+  fun undoFulfillment(rowId: Uuid, priority: Priority, stops: PlaceStops, now: Instant): UndoFulfillmentResult {
+    if (wish != null) return UndoFulfillmentResult.REFUSED
+    val last = fulfillments.lastWished() ?: return UndoFulfillmentResult.REFUSED
+    if (last.rowId != rowId || !last.source.byHand) return UndoFulfillmentResult.REFUSED
     fulfillments = fulfillments - last
-    wish = Wish(rowId = newUuid(), priority = last.priority, wishedAt = last.wishedAt, updatedAt = now)
+    wish = Wish(rowId = newUuid(), priority = priority, wishedAt = last.wishedAt, updatedAt = now)
     record(WishRestored(id))
-    return true
+    reconcileWithStops(stops, now)
+    return if (wish == null) UndoFulfillmentResult.FULFILLED_AGAIN else UndoFulfillmentResult.RESTORED
+  }
+
+  /** 手で終えた回を取り消そうとした結果。 */
+  enum class UndoFulfillmentResult {
+    /** 行きたいに戻した。 */
+    RESTORED,
+
+    /** 戻したが、入れた後の立ち寄りがもうあったので、その立ち寄りで改めて終えた。 */
+    FULFILLED_AGAIN,
+
+    /** いま行きたい・最後の回でない・手で終えた回でない、のどれか。何もしていない。 */
+    REFUSED,
   }
 
   /**

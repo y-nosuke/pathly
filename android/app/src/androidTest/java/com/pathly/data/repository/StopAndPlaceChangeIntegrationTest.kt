@@ -19,6 +19,7 @@ import com.pathly.data.local.entity.VisitedPlaceEntity
 import com.pathly.data.local.entity.WishlistEntity
 import com.pathly.data.local.entity.WishlistFulfillmentEntity
 import com.pathly.domain.place.PickedFacility
+import com.pathly.domain.place.Place
 import com.pathly.domain.place.PlaceSource
 import com.pathly.domain.place.Priority
 import com.pathly.domain.place.WishFulfillmentSource
@@ -1235,14 +1236,18 @@ class StopAndPlaceChangeIntegrationTest {
     val place = load(kit.places, PlaceId(placeId))!!
     val date = visitedOn?.let { VisitDate.of(Instant.ofEpochMilli(it).atZone(ZoneId.systemDefault()).toLocalDate(), LocalDate.now()) }
     val stops = kit.placeStops.loadStopsOf(PlaceId(placeId))
-    place.fulfillWithoutRecord(priority, date, ZoneId.systemDefault(), stops, Instant.now()).also { save(kit.places, place) }
+    val result = place.fulfillWithoutRecord(place.wish?.rowId ?: newUuid(), priority, date, ZoneId.systemDefault(), stops, Instant.now())
+    save(kit.places, place)
+    result == Place.FulfillResult.FULFILLED
   }
 
   /** その場所の立ち寄りを選んで行った（場所の編集と同じく、場所の集約を Unit of Work で書く）。 */
   private suspend fun fulfillAtChosenStop(placeId: Uuid, stopId: Uuid): Boolean = kit.unitOfWork.run {
     val place = load(kit.places, PlaceId(placeId))!!
     val stops = kit.placeStops.loadStopsOf(PlaceId(placeId))
-    place.fulfillAtChosenStop(Priority.MEDIUM, StopId(stopId), stops).also { save(kit.places, place) }
+    val result = place.fulfillAtChosenStop(place.wish?.rowId ?: newUuid(), Priority.MEDIUM, StopId(stopId), stops, Instant.now())
+    save(kit.places, place)
+    result == Place.FulfillResult.FULFILLED
   }
 
   /** 別の場所として残す（場所の編集と同じく、場所の集約を Unit of Work で書く）。 */

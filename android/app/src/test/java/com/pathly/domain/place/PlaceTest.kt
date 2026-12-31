@@ -273,7 +273,7 @@ class PlaceTest {
     val place = wished()
     val day = LocalDate.of(2026, 7, 4)
 
-    assertTrue(place.fulfillWithoutRecord(Priority.LOW, VisitDate.of(day, LocalDate.of(2026, 12, 10)), ZoneOffset.UTC, PlaceStops.NONE, now))
+    assertEquals(Place.FulfillResult.FULFILLED, place.fulfillWithoutRecord(uuid(5), Priority.LOW, VisitDate.of(day, LocalDate.of(2026, 12, 10)), ZoneOffset.UTC, PlaceStops.NONE, now))
 
     assertNull(place.wish)
     val round = place.fulfillments.single()
@@ -289,7 +289,7 @@ class PlaceTest {
   fun `記録なしで行った_日付が分からなければ日付なしで残る`() {
     val place = wished()
 
-    place.fulfillWithoutRecord(Priority.HIGH, null, ZoneOffset.UTC, PlaceStops.NONE, now)
+    place.fulfillWithoutRecord(uuid(5), Priority.HIGH, null, ZoneOffset.UTC, PlaceStops.NONE, now)
 
     assertNull(place.fulfillments.single().fulfilledAt)
   }
@@ -298,7 +298,7 @@ class PlaceTest {
   fun `記録なしで行った_立ち寄りのある場所には訪問済みの印を付けない`() {
     val place = wished()
 
-    place.fulfillWithoutRecord(Priority.HIGH, null, ZoneOffset.UTC, stops(uuid(10) to t0), now)
+    place.fulfillWithoutRecord(uuid(5), Priority.HIGH, null, ZoneOffset.UTC, stops(uuid(10) to t0), now)
 
     assertNull(place.visitedMarkedAt)
   }
@@ -308,25 +308,42 @@ class PlaceTest {
     val marked = Instant.parse("2026-02-01T00:00:00Z")
     val place = testPlace(wish = Wish(uuid(5), Priority.HIGH, wishedAt, wishedAt), visitedMarkedAt = marked)
 
-    place.fulfillWithoutRecord(Priority.HIGH, null, ZoneOffset.UTC, PlaceStops.NONE, now)
+    place.fulfillWithoutRecord(uuid(5), Priority.HIGH, null, ZoneOffset.UTC, PlaceStops.NONE, now)
 
     assertEquals(marked, place.visitedMarkedAt)
   }
 
   @Test
-  fun `記録なしで行った_いま行きたいでなければ何もしない`() {
-    val place = testPlace()
+  fun `行った_見せていた回がもう今の回でなければ_行きたいには触らず_立ち寄りの無い場所なら訪問済みの印だけ付ける`() {
+    // 先に終わって行きたいでなくなっていた・ほかで入れ直して別の回（uuid(5)）になっていた。
+    listOf(testPlace(), wished()).forEach { place ->
+      val wish = place.wish
 
-    assertFalse(place.fulfillWithoutRecord(Priority.HIGH, null, ZoneOffset.UTC, PlaceStops.NONE, now))
+      assertEquals(Place.FulfillResult.ALREADY_ENDED, place.fulfillWithoutRecord(uuid(99), Priority.HIGH, null, ZoneOffset.UTC, PlaceStops.NONE, now))
 
-    assertTrue(place.fulfillments.isEmpty())
+      assertTrue(place.fulfillments.isEmpty())
+      assertEquals(wish, place.wish)
+      assertEquals(now, place.visitedMarkedAt)
+    }
+  }
+
+  @Test
+  fun `行った_先に立ち寄りで終わっていれば_選んだ立ち寄りがあっても二重に数えず_印も付けない`() {
+    val place = testPlace(fulfillments = listOf(stopRound(uuid(1), stopId = uuid(10), wishedAt = wishedAt, fulfilledAt = at(1))))
+
+    assertEquals(
+      Place.FulfillResult.ALREADY_ENDED,
+      place.fulfillAtChosenStop(uuid(5), Priority.HIGH, StopId(uuid(11)), stops(uuid(10) to at(1), uuid(11) to t0), now),
+    )
+
+    assertEquals(1, place.fulfillments.size)
     assertNull(place.visitedMarkedAt)
   }
 
   @Test
   fun `記録なしで行った回の後に立ち寄りを消しても戻らない`() {
     val place = wished()
-    place.fulfillWithoutRecord(Priority.HIGH, null, ZoneOffset.UTC, PlaceStops.NONE, now)
+    place.fulfillWithoutRecord(uuid(5), Priority.HIGH, null, ZoneOffset.UTC, PlaceStops.NONE, now)
 
     assertFalse(place.reconcileWithStops(PlaceStops.NONE, now))
 
@@ -341,7 +358,7 @@ class PlaceTest {
     // 入れる前の立ち寄り（t0）だけがある。
     val facts = stops(uuid(10) to t0)
 
-    assertTrue(place.fulfillAtChosenStop(Priority.LOW, StopId(uuid(10)), facts))
+    assertEquals(Place.FulfillResult.FULFILLED, place.fulfillAtChosenStop(uuid(5), Priority.LOW, StopId(uuid(10)), facts, now))
 
     assertNull(place.wish)
     val round = place.fulfillments.single()
@@ -360,7 +377,7 @@ class PlaceTest {
   fun `選んで結び付けた回は_入れる前の立ち寄りでも見直しで戻らない`() {
     val place = wished()
     val facts = stops(uuid(10) to t0)
-    place.fulfillAtChosenStop(Priority.HIGH, StopId(uuid(10)), facts)
+    place.fulfillAtChosenStop(uuid(5), Priority.HIGH, StopId(uuid(10)), facts, now)
     place.events()
 
     assertFalse(place.reconcileWithStops(facts, now))
@@ -372,7 +389,7 @@ class PlaceTest {
   @Test
   fun `選んだ立ち寄りを消す_履歴のその回が消え行きたいに戻る`() {
     val place = wished(priority = Priority.MEDIUM)
-    place.fulfillAtChosenStop(Priority.MEDIUM, StopId(uuid(10)), stops(uuid(10) to t0))
+    place.fulfillAtChosenStop(uuid(5), Priority.MEDIUM, StopId(uuid(10)), stops(uuid(10) to t0), now)
     place.events()
 
     assertTrue(place.reconcileWithStops(PlaceStops.NONE, now))
@@ -385,7 +402,7 @@ class PlaceTest {
   @Test
   fun `選んだ立ち寄りをほかの場所へ付け替える_行きたいに戻る`() {
     val place = wished()
-    place.fulfillAtChosenStop(Priority.HIGH, StopId(uuid(10)), stops(uuid(10) to t0, uuid(11) to t0))
+    place.fulfillAtChosenStop(uuid(5), Priority.HIGH, StopId(uuid(10)), stops(uuid(10) to t0, uuid(11) to t0), now)
 
     // 付け替えた立ち寄りは、この場所の事実から消える。
     place.reconcileWithStops(stops(uuid(11) to t0), now)
@@ -397,7 +414,7 @@ class PlaceTest {
   @Test
   fun `選んだ立ち寄りをまとめて残る立ち寄りを指す_行ったのまま`() {
     val place = wished()
-    place.fulfillAtChosenStop(Priority.HIGH, StopId(uuid(10)), stops(uuid(10) to t0))
+    place.fulfillAtChosenStop(uuid(5), Priority.HIGH, StopId(uuid(10)), stops(uuid(10) to t0), now)
 
     assertTrue(place.repointFulfillments(setOf(StopId(uuid(10))), StopId(uuid(20))))
     assertFalse(place.reconcileWithStops(stops(uuid(20) to t0), now))
@@ -411,7 +428,7 @@ class PlaceTest {
     // 前の回（入れた日時は t0）は 3 月のお出掛けの uuid(10) で終わった。6 月に入れ直した後、同じお出掛けの uuid(11) を選んで終えた。
     val march = Instant.parse("2026-03-01T10:00:00Z")
     val place = wished(fulfillments = listOf(stopRound(uuid(1), stopId = uuid(10), wishedAt = t0, fulfilledAt = march)))
-    assertTrue(place.fulfillAtChosenStop(Priority.HIGH, StopId(uuid(11)), stops(uuid(10) to march, uuid(11) to march)))
+    assertEquals(Place.FulfillResult.FULFILLED, place.fulfillAtChosenStop(uuid(5), Priority.HIGH, StopId(uuid(11)), stops(uuid(10) to march, uuid(11) to march), now))
     place.events()
 
     // uuid(11) を uuid(10) にまとめる。
@@ -447,7 +464,7 @@ class PlaceTest {
     // 前の回（入れた日時は t0）が uuid(10) で終わっている。いまの行きたいはその後に入れ直したもの。
     val place = wished(fulfillments = listOf(stopRound(uuid(1), stopId = uuid(10), wishedAt = t0, fulfilledAt = at(1))))
 
-    assertFalse(place.fulfillAtChosenStop(Priority.HIGH, StopId(uuid(10)), stops(uuid(10) to at(1))))
+    assertEquals(Place.FulfillResult.STOP_UNAVAILABLE, place.fulfillAtChosenStop(uuid(5), Priority.HIGH, StopId(uuid(10)), stops(uuid(10) to at(1)), now))
 
     assertEquals(1, place.fulfillments.size)
     assertEquals(wishedAt, place.wish?.wishedAt)
@@ -457,17 +474,17 @@ class PlaceTest {
   fun `その場所の立ち寄りでなければ選べない`() {
     val place = wished()
 
-    assertFalse(place.fulfillAtChosenStop(Priority.HIGH, StopId(uuid(10)), stops(uuid(11) to t0)))
+    assertEquals(Place.FulfillResult.STOP_UNAVAILABLE, place.fulfillAtChosenStop(uuid(5), Priority.HIGH, StopId(uuid(10)), stops(uuid(11) to t0), now))
 
     assertTrue(place.fulfillments.isEmpty())
     assertEquals(wishedAt, place.wish?.wishedAt)
   }
 
   @Test
-  fun `立ち寄りを選んで行った_いま行きたいでなければ何もしない`() {
+  fun `立ち寄りを選んで行った_いま行きたいでなければ履歴に残さない`() {
     val place = testPlace()
 
-    assertFalse(place.fulfillAtChosenStop(Priority.HIGH, StopId(uuid(10)), stops(uuid(10) to t0)))
+    assertEquals(Place.FulfillResult.ALREADY_ENDED, place.fulfillAtChosenStop(uuid(5), Priority.HIGH, StopId(uuid(10)), stops(uuid(10) to t0), now))
 
     assertTrue(place.fulfillments.isEmpty())
   }
@@ -479,11 +496,11 @@ class PlaceTest {
   @Test
   fun `記録なしで行った最後の回を戻す_その回が消えその回の優先度と入れた日時で行きたいに戻り_訪問済みの印は残る`() {
     val place = wished(priority = Priority.MEDIUM)
-    place.fulfillWithoutRecord(Priority.LOW, null, ZoneOffset.UTC, PlaceStops.NONE, now)
+    place.fulfillWithoutRecord(uuid(5), Priority.LOW, null, ZoneOffset.UTC, PlaceStops.NONE, now)
     place.events()
     val round = place.fulfillments.single()
 
-    assertTrue(place.undoFulfillment(round.rowId, now))
+    assertEquals(Place.UndoFulfillmentResult.RESTORED, place.undoFulfillment(round.rowId, Priority.LOW, PlaceStops.NONE, now))
 
     assertTrue(place.fulfillments.isEmpty())
     assertEquals(Priority.LOW, place.wish?.priority)
@@ -495,9 +512,9 @@ class PlaceTest {
   @Test
   fun `選んで結び付けた最後の回も戻せる`() {
     val place = wished()
-    place.fulfillAtChosenStop(Priority.HIGH, StopId(uuid(10)), stops(uuid(10) to t0))
+    place.fulfillAtChosenStop(uuid(5), Priority.HIGH, StopId(uuid(10)), stops(uuid(10) to t0), now)
 
-    assertTrue(place.undoFulfillment(place.fulfillments.single().rowId, now))
+    assertEquals(Place.UndoFulfillmentResult.RESTORED, place.undoFulfillment(place.fulfillments.single().rowId, Priority.LOW, PlaceStops.NONE, now))
 
     assertTrue(place.fulfillments.isEmpty())
     assertEquals(wishedAt, place.wish?.wishedAt)
@@ -508,7 +525,7 @@ class PlaceTest {
     val round = stopRound(uuid(20), uuid(10), wishedAt, at(5))
     val place = testPlace(fulfillments = listOf(round))
 
-    assertFalse(place.undoFulfillment(round.rowId, now))
+    assertEquals(Place.UndoFulfillmentResult.REFUSED, place.undoFulfillment(round.rowId, Priority.LOW, PlaceStops.NONE, now))
 
     assertEquals(listOf(round), place.fulfillments)
     assertNull(place.wish)
@@ -520,7 +537,7 @@ class PlaceTest {
     val newer = handRound(uuid(21), WishFulfillmentSource.UNRECORDED, wishedAt)
     val place = testPlace(fulfillments = listOf(older, newer))
 
-    assertFalse(place.undoFulfillment(older.rowId, now))
+    assertEquals(Place.UndoFulfillmentResult.REFUSED, place.undoFulfillment(older.rowId, Priority.LOW, PlaceStops.NONE, now))
 
     assertEquals(2, place.fulfillments.size)
     assertNull(place.wish)
@@ -531,10 +548,58 @@ class PlaceTest {
     val round = handRound(uuid(20), WishFulfillmentSource.UNRECORDED, t0)
     val place = wished(fulfillments = listOf(round))
 
-    assertFalse(place.undoFulfillment(round.rowId, now))
+    assertEquals(Place.UndoFulfillmentResult.REFUSED, place.undoFulfillment(round.rowId, Priority.LOW, PlaceStops.NONE, now))
 
     assertEquals(listOf(round), place.fulfillments)
     assertEquals(uuid(5), place.wish?.rowId)
+  }
+
+  @Test
+  fun `戻した行きたいの優先度は渡した値になる`() {
+    val round = handRound(uuid(20), WishFulfillmentSource.UNRECORDED, wishedAt, priority = Priority.LOW)
+    val place = testPlace(fulfillments = listOf(round))
+
+    assertEquals(Place.UndoFulfillmentResult.RESTORED, place.undoFulfillment(round.rowId, Priority.HIGH, PlaceStops.NONE, now))
+
+    assertEquals(Priority.HIGH, place.wish?.priority)
+    assertEquals(wishedAt, place.wish?.wishedAt)
+  }
+
+  @Test
+  fun `入れた後の立ち寄りがもうある回を戻すと_渡した優先度でその立ち寄りの行ったになる`() {
+    val round = handRound(uuid(20), WishFulfillmentSource.UNRECORDED, wishedAt, priority = Priority.LOW)
+    val place = testPlace(fulfillments = listOf(round))
+
+    assertEquals(Place.UndoFulfillmentResult.FULFILLED_AGAIN, place.undoFulfillment(round.rowId, Priority.HIGH, stops(uuid(10) to at(5)), now))
+
+    assertNull(place.wish)
+    val again = place.fulfillments.single()
+    assertEquals(StopId(uuid(10)), again.stopId)
+    assertEquals(Priority.HIGH, again.priority)
+  }
+
+  // ---- 編集部で見せていた回だけを直す（docs/specs/places.md の「編集して保存する」・adr/0066） ----
+
+  @Test
+  fun `見せていた回が今の回なら_優先度を変える・外すが効く`() {
+    val place = wished(priority = Priority.LOW)
+
+    place.changeWishPriority(uuid(5), Priority.HIGH, now)
+    assertEquals(Wish(uuid(5), Priority.HIGH, wishedAt, now), place.wish)
+
+    place.removeWish(uuid(5))
+    assertNull(place.wish)
+  }
+
+  @Test
+  fun `見せていた回がもう今の回でなければ_優先度も変えず外しもしない`() {
+    val place = wished(priority = Priority.LOW)
+    val before = place.wish
+
+    place.changeWishPriority(uuid(99), Priority.HIGH, now)
+    place.removeWish(uuid(99))
+
+    assertEquals(before, place.wish)
   }
 
   // ---- 訪問済みの印（adr/0020） ----

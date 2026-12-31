@@ -212,49 +212,38 @@ class PlaceEditUseCase @Inject constructor(
     result.copy(linkRefused = linkRefused)
   }
 
-  /** [place] の行きたいに [edit] を当てる。 */
+  /** [edit] を [place] のメソッドに振り分ける（決まりは [Place] が持つ）。 */
   private suspend fun editWish(place: Place, edit: WishEdit, now: Instant): SaveResult {
-    var result = SaveResult(linkRefused = false)
     when (edit) {
       is WishEdit.Add -> place.addWish(edit.priority, now)
 
-      is WishEdit.ChangePriority -> if (place.wish?.rowId == edit.round) place.changeWishPriority(edit.priority, now)
+      is WishEdit.ChangePriority -> place.changeWishPriority(edit.round, edit.priority, now)
 
-      // 場所自体も訪問済みの印も残す。
-      is WishEdit.Remove -> if (place.wish?.rowId == edit.round) place.removeWish()
+      is WishEdit.Remove -> place.removeWish(edit.round)
 
-      is WishEdit.Fulfill -> if (place.wish?.rowId == edit.round) {
-        // 行きたいはまだ今の回なのに終えられなかったのは、選んだ立ち寄りが無くなっていた（消えた・付け替わった）とき。
-        result = result.copy(visitRefused = !fulfill(place, edit.priority, edit.visit, now))
-      } else {
-        // 先に立ち寄りで終わっていた。行ったことは確かなので、立ち寄りの無い場所なら印を付ける。
-        place.markVisited(true, placeStops.loadStopsOf(place.id), now)
+      is WishEdit.Fulfill -> {
+        val stops = placeStops.loadStopsOf(place.id)
+        val result = when (val visit = edit.visit) {
+          is WishVisit.AtStop -> place.fulfillAtChosenStop(edit.round, edit.priority, StopId(visit.stopId), stops, now)
+
+          is WishVisit.Unrecorded -> {
+            val zone = ZoneId.systemDefault()
+            place.fulfillWithoutRecord(edit.round, edit.priority, visit.toVisitDate(today = now.atZone(zone).toLocalDate()), zone, stops, now)
+          }
+        }
+        return SaveResult(linkRefused = false, visitRefused = result == Place.FulfillResult.STOP_UNAVAILABLE)
       }
 
-      is WishEdit.Restore -> if (place.undoFulfillment(edit.round, now)) {
-        place.changeWishPriority(edit.priority, now)
-        // 入れた後の立ち寄りがもうあれば、その立ち寄りで改めて終える（ここで見ないと、後で関係のない立ち寄りを直したときに突然終わる）。
-        place.reconcileWithStops(placeStops.loadStopsOf(place.id), now)
-        result = result.copy(fulfilledAgain = place.wish == null)
-      } else {
-        // 戻せないのは、その間にほかで行きたいに入れ直した・ほかの回が後にできた とき。
-        result = result.copy(undoRefused = true)
-      }
-    }
-    return result
-  }
-
-  /** [visit] で [place] のいまの行きたいを「行った」として終える。終えたら true。 */
-  private suspend fun fulfill(place: Place, priority: Priority, visit: WishVisit, now: Instant): Boolean {
-    val stops = placeStops.loadStopsOf(place.id)
-    return when (visit) {
-      is WishVisit.AtStop -> place.fulfillAtChosenStop(priority, StopId(visit.stopId), stops)
-
-      is WishVisit.Unrecorded -> {
-        val zone = ZoneId.systemDefault()
-        place.fulfillWithoutRecord(priority, visit.toVisitDate(today = now.atZone(zone).toLocalDate()), zone, stops, now)
+      is WishEdit.Restore -> {
+        val result = place.undoFulfillment(edit.round, edit.priority, placeStops.loadStopsOf(place.id), now)
+        return SaveResult(
+          linkRefused = false,
+          undoRefused = result == Place.UndoFulfillmentResult.REFUSED,
+          fulfilledAgain = result == Place.UndoFulfillmentResult.FULFILLED_AGAIN,
+        )
       }
     }
+    return SaveResult(linkRefused = false)
   }
 
   /**
