@@ -78,13 +78,14 @@ internal fun PhotoDropArea(
 /** 指に付いて動く写真（1 枚目）と枚数。 */
 @Composable
 internal fun PhotoDragGhost(drag: PhotoDragState, arrangement: PhotoArrangement) {
-  if (!drag.dragging) return
-  val first = arrangement.find(drag.draggingIds.first()) ?: return
+  val first = drag.liftedIds.firstOrNull()?.let(arrangement::find) ?: return
   Box(
     modifier = Modifier
       .offset {
         val size = GHOST_SIZE.toPx()
-        IntOffset((drag.pointer.x - drag.listBounds.left - size / 2).roundToInt(), (drag.pointer.y - drag.listBounds.top - size).roundToInt())
+        // 指が一覧の上下にはみ出しても、写真は一覧の中に残す。
+        val y = (drag.pointer.y - drag.listBounds.top - size).coerceIn(0f, maxOf(0f, drag.listBounds.height - size))
+        IntOffset((drag.pointer.x - drag.listBounds.left - size / 2).roundToInt(), y.roundToInt())
       }
       .size(GHOST_SIZE)
       // 下の差し込む位置の線が透けて見えるように。
@@ -92,7 +93,7 @@ internal fun PhotoDragGhost(drag: PhotoDragState, arrangement: PhotoArrangement)
       .testTag("photoDragGhost"),
   ) {
     PhotoImage(path = first.path, contentScale = ContentScale.Crop, modifier = Modifier.size(GHOST_SIZE).clip(MaterialTheme.shapes.small))
-    if (drag.draggingIds.size > 1) Badge(modifier = Modifier.align(Alignment.TopEnd)) { Text("${drag.draggingIds.size}枚") }
+    if (drag.liftedIds.size > 1) Badge(modifier = Modifier.align(Alignment.TopEnd)) { Text("${drag.liftedIds.size}枚") }
   }
 }
 

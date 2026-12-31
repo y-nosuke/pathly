@@ -66,6 +66,7 @@ import io.mockk.mockk
 import io.mockk.verify
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Rule
@@ -1298,6 +1299,42 @@ class TrackDetailScreenTest {
       up()
     }
     composeTestRule.waitForIdle()
+  }
+
+  @Test
+  fun photos_longPress_liftsThePhotoBeforeItMoves() {
+    setPhotoContent(TrackPhotosUi(photos = (1L..2L).map { undatedItem(it) }))
+
+    composeTestRule.onAllNodesWithTag("photoThumbnail")[0].performTouchInput {
+      down(center)
+      advanceEventTime(viewConfiguration.longPressTimeoutMillis + 100)
+    }
+    // 指を動かさないので、長押しの待ちは画面の時計を進めて終える。
+    composeTestRule.mainClock.advanceTimeBy(1_000)
+    composeTestRule.waitForIdle()
+
+    composeTestRule.onNodeWithTag("photoDragGhost").assertExists()
+    composeTestRule.onNodeWithTag("photoDrop:undated").assertDoesNotExist()
+  }
+
+  @Test
+  fun photos_drag_releasedBelowTheList_dropsAtTheShownEnd() {
+    var place: PhotoPlace? = PhotoPlace(PhotoArea.BEFORE_START)
+    var inserted = false
+    setPhotoContent(
+      TrackPhotosUi(
+        photos = beforeStartPhotos(),
+        onInsert = { _, to, _ ->
+          inserted = true
+          place = to
+        },
+      ),
+    )
+
+    dragThumbnail(1) { Offset(100f, 10_000f) }
+
+    assertEquals(true, inserted)
+    assertNotEquals(PhotoPlace(PhotoArea.BEFORE_START), place)
   }
 
   @Test

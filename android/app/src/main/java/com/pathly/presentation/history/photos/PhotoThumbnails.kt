@@ -118,7 +118,7 @@ private fun Thumbnail(photo: PhotoItem, onOpen: (PhotoItem) -> Unit, selection: 
       .photoInsertionMark(selection?.drag, photo.id)
       .size(THUMBNAIL_SIZE)
       .clip(MaterialTheme.shapes.small)
-      .alpha(if ((selecting && !selectable) || selection?.drag?.draggingIds?.contains(photo.id) == true) 0.4f else 1f)
+      .alpha(if ((selecting && !selectable) || selection?.drag?.liftedIds?.contains(photo.id) == true) 0.4f else 1f)
       .photoDragItem(selection?.drag, photo.id, draggable = selectable)
       .combinedClickable(
         enabled = !selecting || selectable,

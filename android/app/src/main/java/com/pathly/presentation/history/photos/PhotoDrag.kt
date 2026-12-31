@@ -56,6 +56,18 @@ internal data class PhotoDrop(val place: PhotoPlace?, val insertBefore: Uuid?)
 internal data class PhotoInsertionMark(val photoId: Uuid, val after: Boolean)
 
 /**
+ * 置き先を決める指の位置。一覧の上下にはみ出した指は、端に見えている置き先にいるものとして扱う
+ * （シートは低く、指が外に出やすいため）。
+ */
+internal fun positionForDrop(pointer: Offset, listBounds: Rect, targets: List<Rect>): Offset {
+  if (pointer.y >= listBounds.top && pointer.y < listBounds.bottom) return pointer
+  val shown = targets.filterNot { it.isEmpty }
+  if (shown.isEmpty()) return pointer
+  val top = shown.minOf { it.top }
+  return pointer.copy(y = pointer.y.coerceIn(top, maxOf(top, shown.maxOf { it.bottom } - 1f)))
+}
+
+/**
  * 端での送りの向きと強さ（-1 で上端いっぱい、1 で下端いっぱい、0 は送らない）。[edge] は端の帯の幅。
  */
 internal fun edgeScrollRatio(y: Float, top: Float, bottom: Float, edge: Float): Float = when {
@@ -70,9 +82,15 @@ internal fun edgeScrollRatio(y: Float, top: Float, bottom: Float, edge: Float): 
  * 指の動きは一覧の外側（[photoDragSource]）で受ける。掴んだ写真の行が端の送りで画面の外に出ると、その行は捨てられるため。
  */
 internal class PhotoDragState {
-  /** 掴んでいる写真（掴んでいなければ空）。 */
-  var draggingIds: List<Uuid> by mutableStateOf(emptyList())
+  /** 長押しで浮かせた写真（浮かせていなければ空）。動かす前から指の上に出す。 */
+  var liftedIds: List<Uuid> by mutableStateOf(emptyList())
     private set
+
+  // 浮かせた写真を動かし始めたか。
+  private var moving by mutableStateOf(false)
+
+  /** 運んでいる写真（動かし始めるまでは空。置き先の枠などはここから出す）。 */
+  val draggingIds: List<Uuid> get() = if (moving) liftedIds else emptyList()
   var pointer: Offset by mutableStateOf(Offset.Zero)
     private set
   val dragging: Boolean get() = draggingIds.isNotEmpty()
@@ -91,10 +109,12 @@ internal class PhotoDragState {
   /** 一覧の端への寄り具合（[edgeScrollRatio]）。掴んでいなければ 0。 */
   fun edgeRatio(edge: Float): Float = if (dragging) edgeScrollRatio(pointer.y, listBounds.top, listBounds.bottom, edge) else 0f
 
-  val hovered: PhotoDropTarget? get() = if (dragging) dropTargetAt(pointer, targets.values) else null
+  private val dropPosition: Offset get() = positionForDrop(pointer, listBounds, targets.values.map { it.bounds })
+
+  val hovered: PhotoDropTarget? get() = if (dragging) dropTargetAt(dropPosition, targets.values) else null
 
   val drop: PhotoDrop?
-    get() = hovered?.let { target -> PhotoDrop(target.place, insertionBefore(pointer, shownIn(target.place))) }
+    get() = hovered?.let { target -> PhotoDrop(target.place, insertionBefore(dropPosition, shownIn(target.place))) }
 
   val mark: PhotoInsertionMark? by derivedStateOf {
     val drop = drop ?: return@derivedStateOf null
@@ -109,9 +129,16 @@ internal class PhotoDragState {
 
   fun thumbnailAt(position: Offset): Uuid? = thumbnails.entries.firstOrNull { it.key in draggable && position in it.value && position in listBounds }?.key
 
-  fun start(ids: List<Uuid>, position: Offset) {
+  /** 長押しできた。 */
+  fun lift(ids: List<Uuid>, position: Offset) {
     pointer = position
-    draggingIds = ids
+    liftedIds = ids
+  }
+
+  /** 浮かせた写真を動かし始めた。 */
+  fun start(position: Offset) {
+    pointer = position
+    moving = true
   }
 
   fun moveTo(position: Offset) {
@@ -120,7 +147,8 @@ internal class PhotoDragState {
 
   /** 離した・打ち切られた。 */
   fun end() {
-    draggingIds = emptyList()
+    moving = false
+    liftedIds = emptyList()
   }
 }
 
@@ -147,7 +175,7 @@ internal fun Modifier.photoDragItem(drag: PhotoDragState?, id: Uuid, draggable: 
 }
 
 /**
- * 一覧の外側に付ける。撮影日時のない写真を長押しして、動かせばドラッグ、動かさず離せば [onLongPress]。
+ * 一覧の外側に付ける。撮影日時のない写真を長押しすると浮き、動かせばドラッグ、動かさず離せば [onLongPress]。
  * 長押しになった後の指は、子（押す・一覧のスクロール）に渡さない。
  *
  * @param idsFor 掴んだ写真から、一緒に動かす写真を決める。
@@ -181,6 +209,7 @@ internal fun Modifier.photoDragSource(
       if (endedEarly) return@awaitEachGesture
       haptic.performHapticFeedback(HapticFeedbackType.LongPress)
       var released = false
+      drag.lift(currentIdsFor(id), down.position + origin[0])
       try {
         while (true) {
           val event = awaitPointerEvent(PointerEventPass.Initial)
@@ -194,7 +223,7 @@ internal fun Modifier.photoDragSource(
           if (drag.dragging) {
             drag.moveTo(position)
           } else if ((change.position - down.position).getDistance() > viewConfiguration.touchSlop) {
-            drag.start(currentIdsFor(id), position)
+            drag.start(position)
           }
         }
         if (released) {
