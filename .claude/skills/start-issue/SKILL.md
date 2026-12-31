@@ -35,6 +35,9 @@ gh project item-list 3 --owner y-nosuke --format json --limit 100 --query 'statu
 - In Progress の Issue と同じ画面・層を触りそう。
 - DB のスキーマを変えそうで、In Progress にも DB を変えるものがある。
 
+**どれを何件やるかが指示から決まらないとき、指示がこのスキルの進め方と食い違うときは、着手の前に一言確かめる**
+（例: Issue を何件も立てた直後の「issue に着手して」、2 件以上あるのに「このチャットで」）。どちらかに解釈して黙って進めない。
+
 ## 2. どこで進めるか決める（Claude Desktop）
 
 **頼まれた Issue が 1 つなら、子のセッションを立てずにそのセッションで進める**。分けても往復が増えるだけなので。
