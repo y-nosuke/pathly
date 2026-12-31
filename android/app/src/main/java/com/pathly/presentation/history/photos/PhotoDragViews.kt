@@ -21,6 +21,7 @@ import androidx.compose.ui.composed
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.layout.ContentScale
@@ -33,7 +34,10 @@ import kotlin.math.roundToInt
 import kotlin.uuid.Uuid
 
 private const val GHOST_ALPHA = 0.7f
-private val GHOST_SIZE = 64.dp
+
+// 掴んだだけのときに持ち上げる高さ。元の場所にあると分かる程度にする。
+private val LIFT_RAISE = 6.dp
+private val LIFT_SHADOW = 6.dp
 
 /** 置き先の 1 区画。ドラッグしている間は、写真の無い所にも「ここに置く」の枠を出し、指の下の区画を塗る。 */
 @Composable
@@ -75,24 +79,31 @@ internal fun PhotoDropArea(
   }
 }
 
-/** 指に付いて動く写真（1 枚目）と枚数。 */
+/** 掴んだ写真と枚数。掴んだだけなら元の場所で少し持ち上げ、動かし始めたら指の上に出す。 */
 @Composable
 internal fun PhotoDragGhost(drag: PhotoDragState, arrangement: PhotoArrangement) {
-  val first = drag.liftedIds.firstOrNull()?.let(arrangement::find) ?: return
+  val shownId = drag.grabbed?.first ?: return
+  val first = arrangement.find(shownId) ?: return
   Box(
     modifier = Modifier
       .offset {
-        val size = GHOST_SIZE.toPx()
+        val size = THUMBNAIL_SIZE.toPx()
+        val topLeft = if (drag.moving) {
+          Offset(drag.pointer.x - size / 2, drag.pointer.y - size)
+        } else {
+          drag.pointer - drag.grabOffset - Offset(0f, LIFT_RAISE.toPx())
+        }
         // 指が一覧の上下にはみ出しても、写真は一覧の中に残す。
-        val y = (drag.pointer.y - drag.listBounds.top - size).coerceIn(0f, maxOf(0f, drag.listBounds.height - size))
-        IntOffset((drag.pointer.x - drag.listBounds.left - size / 2).roundToInt(), y.roundToInt())
+        val y = (topLeft.y - drag.listBounds.top).coerceIn(0f, maxOf(0f, drag.listBounds.height - size))
+        IntOffset((topLeft.x - drag.listBounds.left).roundToInt(), y.roundToInt())
       }
-      .size(GHOST_SIZE)
-      // 下の差し込む位置の線が透けて見えるように。
-      .alpha(GHOST_ALPHA)
+      .size(THUMBNAIL_SIZE)
+      // 動かしている間は、下の差し込む位置の線が透けて見えるように。
+      .alpha(if (drag.moving) GHOST_ALPHA else 1f)
+      .shadow(LIFT_SHADOW, MaterialTheme.shapes.small)
       .testTag("photoDragGhost"),
   ) {
-    PhotoImage(path = first.path, contentScale = ContentScale.Crop, modifier = Modifier.size(GHOST_SIZE).clip(MaterialTheme.shapes.small))
+    PhotoImage(path = first.path, contentScale = ContentScale.Crop, modifier = Modifier.size(THUMBNAIL_SIZE).clip(MaterialTheme.shapes.small))
     if (drag.liftedIds.size > 1) Badge(modifier = Modifier.align(Alignment.TopEnd)) { Text("${drag.liftedIds.size}枚") }
   }
 }

@@ -1325,6 +1325,48 @@ class TrackDetailScreenTest {
   }
 
   @Test
+  fun photos_afterAMoveIsUndone_theMovedPhotoCanBeGrabbedAgain() {
+    val before = (1L..3L).map { undatedItem(it) }
+    // 3 枚目を終了後へ移した姿と、「一つ戻す」で戻した姿を行き来する。
+    val after = before.map { if (it.id == uuid(3)) it.copy(area = PhotoArea.AFTER_END) else it }
+    var photos by mutableStateOf(before)
+    composeTestRule.setContent {
+      PathlyAndroidTheme {
+        TrackDetailScreen(track = createSampleTrack(), onBackClick = mockOnBackClick, stops = listOf(sampleStop(name = "カフェ")), photos = TrackPhotosUi(photos = photos), mapContent = {})
+      }
+    }
+
+    repeat(2) {
+      photos = after
+      composeTestRule.waitForIdle()
+      photos = before
+      composeTestRule.waitForIdle()
+      composeTestRule.onAllNodesWithTag("photoThumbnail")[2].performTouchInput { longClick() }
+      composeTestRule.onNodeWithText("写真 1件選択中").assertIsDisplayed()
+      composeTestRule.onNodeWithText("やめる").performClick()
+    }
+  }
+
+  @Test
+  fun photos_longPress_keepsThePhotoWhereTheFingerIs() {
+    // 2 段目の写真は、枠が増えると一覧の外まで押し出される。
+    setPhotoContent(TrackPhotosUi(photos = (1L..6L).map { undatedItem(it) }))
+    fun thumbnail() = composeTestRule.onAllNodesWithTag("photoThumbnail")[5]
+
+    thumbnail().performTouchInput {
+      down(center)
+      advanceEventTime(viewConfiguration.longPressTimeoutMillis + 100)
+      move()
+    }
+    composeTestRule.waitForIdle()
+
+    val photo = thumbnail().fetchSemanticsNode().boundsInRoot
+    val ghost = composeTestRule.onNodeWithTag("photoDragGhost").fetchSemanticsNode().boundsInRoot
+    assertTrue("持ち上げは少しだけ: $photo / $ghost", photo.top - ghost.top in 0f..photo.height / 4 && ghost.left == photo.left)
+    thumbnail().performTouchInput { up() }
+  }
+
+  @Test
   fun photos_drag_insertsBeforeDatedPhoto() {
     var inserted: Triple<List<Uuid>, PhotoPlace?, PhotoInsertion>? = null
     setPhotoContent(TrackPhotosUi(photos = beforeStartPhotos(), onInsert = { ids, place, insertion -> inserted = Triple(ids, place, insertion) }))

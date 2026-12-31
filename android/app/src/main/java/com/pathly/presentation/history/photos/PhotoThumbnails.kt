@@ -16,6 +16,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.key
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
@@ -81,7 +82,8 @@ internal fun PhotoStrip(
     horizontalArrangement = Arrangement.spacedBy(PathlySpacing.xs),
     verticalArrangement = Arrangement.spacedBy(PathlySpacing.xs),
   ) {
-    shown.forEach { photo -> Thumbnail(photo, onOpen, selection) }
+    // 並びが変わっても、部品は写真に付いて行く（何番目かで使い回すと、場所の登録が古いまま残る）。
+    shown.forEach { photo -> key(photo.id) { Thumbnail(photo, onOpen, selection) } }
     if (overflowing) {
       val rest = photos.drop(MAX_THUMBNAILS - 1)
       // 撮影日時のない写真は後ろに並ぶので、「+N」に隠れる。長押しでその 1 枚目を選んで、全部開けるようにする。
@@ -175,4 +177,4 @@ internal fun PhotoImage(
   }
 }
 
-private val THUMBNAIL_SIZE = 64.dp
+internal val THUMBNAIL_SIZE = 64.dp

@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -217,10 +218,7 @@ internal fun TrackDetailSheet(
         .fillMaxWidth()
         .photoDragSource(
           drag = drag,
-          idsFor = { id ->
-            keepTop()
-            if (id in photoSelection.selectedIds) photoSelection.selectedIds.toList() else listOf(id)
-          },
+          idsFor = { id -> if (id in photoSelection.selectedIds) photoSelection.selectedIds.toList() else listOf(id) },
           onLongPress = { photoSelection.onToggle(it) },
           onDrop = insert,
           onPlace = { drop ->
@@ -328,6 +326,8 @@ internal fun TrackDetailSheet(
             )
           }
         }
+        // 短い一覧でも、枠が増えた分を送り戻して掴んだ写真を指の下に留められるように。
+        if (dragging) item(key = "liftRoom") { Spacer(Modifier.fillParentMaxHeight(LIFT_ROOM)) }
       }
       PhotoDragGhost(drag, photoArrangement)
     }
@@ -428,6 +428,9 @@ private fun PhotoSelectionBar(selectedCount: Int, onSelectAll: () -> Unit, onMov
     }
   }
 }
+
+// 掴んでいる間、一覧の末尾に足す余白（一覧の高さに対する割合）。
+private const val LIFT_ROOM = 0.5f
 
 /** 写真の置き先を一覧から選んでいる間の固定ヘッダー。 */
 @Composable

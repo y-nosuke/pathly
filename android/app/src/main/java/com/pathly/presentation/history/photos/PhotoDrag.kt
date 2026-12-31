@@ -52,6 +52,10 @@ internal fun insertionBefore(position: Offset, thumbnails: List<Pair<Uuid, Rect>
 /** 置く所。[insertBefore] はその区画でこの写真の前に差し込む（null は末尾）。 */
 internal data class PhotoDrop(val place: PhotoPlace?, val insertBefore: Uuid?)
 
+/** 画面に出ている写真 1 枚。[owner] は登録した部品（後片付けで、後から同じ写真を登録した部品の分を消さない）。 */
+// [bounds] は見えている所だけ（一覧の外に出た分は切り詰められる）。[topLeft] は切り詰めない左上。
+internal data class ShownThumbnail(val owner: Any, val bounds: Rect, val topLeft: Offset, val draggable: Boolean)
+
 /** 差し込む位置の線を引く写真と、その右側（末尾）か。 */
 internal data class PhotoInsertionMark(val photoId: Uuid, val after: Boolean)
 
@@ -95,10 +99,17 @@ internal class PhotoDragState {
 
   val targets = mutableStateMapOf<Any, PhotoDropTarget>()
 
-  /** 写真の場所（差し込む位置を決める）と、そのうち掴めるもの。 */
+  /** 写真の場所（差し込む位置を決める）と、掴めるか。 */
   // 一覧が送られたら線の位置を計算し直すので、状態として持つ。
-  val thumbnails = mutableStateMapOf<Uuid, Rect>()
-  val draggable = HashSet<Uuid>()
+  val thumbnails = mutableStateMapOf<Uuid, ShownThumbnail>()
+
+  /** 掴んだ写真と、掴んだ時の場所（指の下に留めて見せる）。 */
+  var grabbed: Pair<Uuid, Offset>? by mutableStateOf(null)
+    private set
+
+  /** 掴んだ時の、写真の左上から指まで。 */
+  var grabOffset: Offset = Offset.Zero
+    private set
   var listBounds: Rect = Rect.Zero
 
   /** 区画に並んでいる写真。一覧を描く側が入れる。 */
@@ -133,12 +144,15 @@ internal class PhotoDragState {
   // 掴んでいる写真を除いた、区画の写真の場所（画面に出ているものだけ）。
   private fun shownIn(place: PhotoPlace?): List<Pair<Uuid, Rect>> = sectionOf(place)
     .filterNot { it.id in liftedIds || it.id in placingIds }
-    .mapNotNull { photo -> thumbnails[photo.id]?.takeIf { !it.isEmpty }?.let { photo.id to it } }
+    .mapNotNull { photo -> thumbnails[photo.id]?.bounds?.takeIf { !it.isEmpty }?.let { photo.id to it } }
 
-  fun thumbnailAt(position: Offset): Uuid? = thumbnails.entries.firstOrNull { it.key in draggable && position in it.value && position in listBounds }?.key
+  fun thumbnailAt(position: Offset): Uuid? = thumbnails.entries.firstOrNull { it.value.draggable && position in it.value.bounds && position in listBounds }?.key
 
-  /** 長押しできた。 */
-  fun lift(ids: List<Uuid>, position: Offset) {
+  /** [grabbedId] を長押しできた。[ids] は一緒に動かす写真。 */
+  fun lift(grabbedId: Uuid, ids: List<Uuid>, position: Offset) {
+    val topLeft = thumbnails[grabbedId]?.topLeft
+    grabbed = topLeft?.let { grabbedId to it }
+    grabOffset = topLeft?.let { position - it } ?: Offset.Zero
     pointer = position
     liftedIds = ids
   }
@@ -157,13 +171,16 @@ internal class PhotoDragState {
   fun end() {
     moving = false
     liftedIds = emptyList()
+    grabbed = null
   }
 }
 
 /** この場所を置き先として覚える。画面から外れたら忘れる。 */
 internal fun Modifier.photoDropTarget(drag: PhotoDragState, key: Any, place: PhotoPlace?): Modifier = composed {
-  DisposableEffect(drag, key) { onDispose { drag.targets.remove(key) } }
-  onGloballyPositioned { drag.targets[key] = PhotoDropTarget(place, it.boundsInRoot()) }
+  val registered = remember(drag, key) { arrayOfNulls<PhotoDropTarget>(1) }
+  // 後から登録した部品の分は消さない（作り直しでは、新しい部品の登録が先に来ることがある）。
+  DisposableEffect(drag, key) { onDispose { if (drag.targets[key] === registered[0]) drag.targets.remove(key) } }
+  onGloballyPositioned { drag.targets[key] = PhotoDropTarget(place, it.boundsInRoot()).also { target -> registered[0] = target } }
 }
 
 /** この写真の場所を覚える。[draggable] なら掴める。 */
@@ -171,14 +188,10 @@ internal fun Modifier.photoDragItem(drag: PhotoDragState?, id: Uuid, draggable: 
   this
 } else {
   composed {
-    DisposableEffect(drag, id, draggable) {
-      if (draggable) drag.draggable.add(id)
-      onDispose {
-        drag.thumbnails.remove(id)
-        drag.draggable.remove(id)
-      }
-    }
-    onGloballyPositioned { drag.thumbnails[id] = it.boundsInRoot() }
+    val owner = remember(drag, id) { Any() }
+    // 写真が別の所へ移ると、新しい部品の登録が、古い部品の後片付けより先に来ることがある。
+    DisposableEffect(drag, id) { onDispose { if (drag.thumbnails[id]?.owner === owner) drag.thumbnails.remove(id) } }
+    onGloballyPositioned { drag.thumbnails[id] = ShownThumbnail(owner, it.boundsInRoot(), it.positionInRoot(), draggable) }
   }
 }
 
@@ -239,7 +252,7 @@ internal fun Modifier.photoDragSource(
       if (endedEarly) return@awaitEachGesture
       haptic.performHapticFeedback(HapticFeedbackType.LongPress)
       var released = false
-      drag.lift(currentIdsFor(id), down.position + origin[0])
+      drag.lift(id, currentIdsFor(id), down.position + origin[0])
       try {
         while (true) {
           val event = awaitPointerEvent(PointerEventPass.Initial)
@@ -275,9 +288,25 @@ private val AUTO_SCROLL_EDGE = 48.dp
 // 端いっぱいでの初めの速さ。寄せ続けると速める（計画の並べ替えと同じ → adr/0051）。
 private val AUTO_SCROLL_PER_SECOND = 300.dp
 
+/**
+ * 掴んで置ける所の枠が出ると、上に増えた分だけ写真がずれる。掴んだ写真が指の下から動かないように、一覧を送って戻す。
+ */
+@Composable
+private fun PhotoLiftAnchor(drag: PhotoDragState, listState: LazyListState) {
+  val grabbed = drag.grabbed
+  LaunchedEffect(grabbed) {
+    val (id, before) = grabbed ?: return@LaunchedEffect
+    // 枠が出た後の場所が決まるまで待つ。
+    repeat(2) { withFrameNanos {} }
+    val after = drag.thumbnails[id]?.topLeft ?: return@LaunchedEffect
+    if (!drag.moving) listState.scrollBy(after.y - before.y)
+  }
+}
+
 /** ドラッグしている間、指が一覧の端に寄っていれば一覧を送る。 */
 @Composable
 internal fun PhotoDragAutoScroll(drag: PhotoDragState, listState: LazyListState) {
+  PhotoLiftAnchor(drag, listState)
   val density = LocalDensity.current
   val edge = with(density) { AUTO_SCROLL_EDGE.toPx() }
   // 端に寄せて送れる間だけフレームを回す（掴んでいるだけで回し続けると、画面が落ち着かない）。
