@@ -17,6 +17,7 @@ import kotlin.uuid.Uuid
  * @property googleName Google の施設名（未解決・POIに名前無しは null）。
  * @property googleAddress Google の住所。
  * @property category Google のカテゴリ（業種）。未解決・業種なしは null。
+ * @property isAutoDetected 検出が作り、まだ自分で選んでいない場所。
  */
 data class PlaceView(
   val id: Uuid,
@@ -31,7 +32,11 @@ data class PlaceView(
   val googlePlaceId: String?,
   val createdAt: Date,
   val updatedAt: Date,
+  val isAutoDetected: Boolean = false,
 ) {
+  /** 名前も施設も無く、自分で選んでもいない（立ち寄りの行に「場所を選ぶ」を出す → docs/specs/stops.md の「名前が付く条件」）。 */
+  val needsPlaceChoice: Boolean get() = isAutoDetected && name == null && googleName == null && googlePlaceId == null
+
   /** 表示名。自分の名前 → Google 名 → 住所 → 座標 の順にフォールバックする。 */
   val displayName: String
     get() = name

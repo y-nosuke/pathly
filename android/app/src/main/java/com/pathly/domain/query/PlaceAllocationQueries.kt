@@ -10,12 +10,12 @@ import com.pathly.domain.shared.PlaceId
  */
 interface PlaceAllocationQueries {
 
-  /** [center] から [radiusMeters] 以内にある場所のうち、id の小さいもの（古いもの）。無ければ null。距離はアンカーで測る（→ adr/0023）。 */
-  suspend fun loadFirstPlaceWithin(center: Coordinate, radiusMeters: Double): PlaceId?
+  /** [center] から [radiusMeters] 以内にある場所のうち、いちばん近いもの（同じ距離なら古いもの）。無ければ null。距離はアンカーで測る（→ adr/0023・0097）。 */
+  suspend fun loadNearestPlaceWithin(center: Coordinate, radiusMeters: Double): PlaceId?
 
   /**
-   * [center] から [radiusMeters] 以内にある場所を、[loadFirstPlaceWithin] と同じ順（作った順。同じなら id 順）で全部。
-   * 先頭が [loadFirstPlaceWithin] の返すもの。距離はアンカーで測る（→ adr/0023）。
+   * [center] から [radiusMeters] 以内にある場所を、[loadNearestPlaceWithin] と同じ順（近い順。同じ距離なら作った順）で全部。
+   * 先頭が [loadNearestPlaceWithin] の返すもの。距離はアンカーで測る（→ adr/0023）。
    */
   suspend fun loadPlacesWithin(center: Coordinate, radiusMeters: Double): List<NearbyPlace>
 

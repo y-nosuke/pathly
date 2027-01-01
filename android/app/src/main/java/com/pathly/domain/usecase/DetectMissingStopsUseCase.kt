@@ -59,8 +59,11 @@ class DetectMissingStopsUseCase @Inject constructor(
 
   /** 近く（同じ場所とみなす距離）に「名前のある」場所（自分の名前か Google の名前）があれば、その名前を借りた候補（無ければ null）。 */
   private suspend fun reusedName(d: DetectedStop): StopCandidate? {
-    for (place in placeQueries.loadNamedPlacesNear(d.latitude, d.longitude)) {
-      if (Geo.distanceMeters(place.latitude, place.longitude, d.latitude, d.longitude) > PlaceAllocation.SAME_PLACE_RADIUS_METERS) continue
+    val nearestFirst = placeQueries.loadNamedPlacesNear(d.latitude, d.longitude)
+      .map { it to Geo.distanceMeters(it.latitude, it.longitude, d.latitude, d.longitude) }
+      .filter { (_, distance) -> distance <= PlaceAllocation.SAME_PLACE_RADIUS_METERS }
+      .sortedBy { (_, distance) -> distance }
+    for ((place, _) in nearestFirst) {
       val name = place.name ?: place.googleName ?: continue
       return StopCandidate(d, name, place.googleAddress, place.category, place.googlePlaceId, place.googleLatitude, place.googleLongitude, namedAfter = place.placeId)
     }

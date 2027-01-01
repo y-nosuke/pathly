@@ -17,7 +17,7 @@ import javax.inject.Singleton
  * 寄せ方（どれか 1 つ）:
  * - 施設が分かっている → その施設を持つ場所（施設の同一性。座標では寄せない＝隣の店に相乗りしない → adr/0025）
  * - 必ず新しく作る（地図の空き地点を指した・近接確認で「新規」を選んだ）
- * - それ以外 → [SAME_PLACE_RADIUS_METERS] 以内の場所（GPS の誤差を吸う → adr/0023）
+ * - それ以外 → [SAME_PLACE_RADIUS_METERS] 以内でいちばん近い場所（GPS の誤差を吸う → adr/0023・0097）
  *
  * 複数の場所を探して決めるので集約の外に置く。Unit of Work の中から呼び、寄せた・作った場所を保存する（何も変えなければ保存しない）。
  */
@@ -117,7 +117,7 @@ class PlaceAllocation @Inject constructor(
 
       newPlace -> null
 
-      else -> queries.loadFirstPlaceWithin(anchor, SAME_PLACE_RADIUS_METERS)
+      else -> queries.loadNearestPlaceWithin(anchor, SAME_PLACE_RADIUS_METERS)
     }?.let { load(places, it) }
     val place = existing ?: Place.create(anchor, source, now)
     val changed = apply(place, now)

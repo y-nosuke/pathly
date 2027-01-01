@@ -97,15 +97,13 @@ class FakePlaceRepository : PlaceRepository {
 /** テスト用の、場所の確保が寄せ先を探す読み出し（[FakePlaceRepository] の今の姿を見る）。 */
 class FakePlaceAllocationQueries(private val places: FakePlaceRepository) : PlaceAllocationQueries {
 
-  override suspend fun loadFirstPlaceWithin(center: Coordinate, radiusMeters: Double): PlaceId? = places.all
-    .filter { Geo.distanceMeters(it.anchor.latitude, it.anchor.longitude, center.latitude, center.longitude) <= radiusMeters }
-    // 本物と同じく、作った順（同じなら id）で最初のもの。
-    .minWithOrNull(compareBy({ it.createdAt }, { it.id.value }))?.id
+  override suspend fun loadNearestPlaceWithin(center: Coordinate, radiusMeters: Double): PlaceId? = loadPlacesWithin(center, radiusMeters).firstOrNull()?.let { PlaceId(it.placeId) }
 
   override suspend fun loadPlacesWithin(center: Coordinate, radiusMeters: Double): List<NearbyPlace> = places.all
     .map { it.toNearbyPlace(center) }
     .filter { it.distanceMeters <= radiusMeters }
-    .sortedWith(compareBy({ places.all.first { p -> p.id.value == it.placeId }.createdAt }, { it.placeId }))
+    // 本物と同じく、近い順（同じ距離なら作った順、その次に id）。
+    .sortedWith(compareBy({ it.distanceMeters }, { places.all.first { p -> p.id.value == it.placeId }.createdAt }, { it.placeId }))
 
   override suspend fun loadPlacesInArea(area: GeoBounds, from: Coordinate): List<NearbyPlace> = places.all
     .filter { area.contains(it.anchor.latitude, it.anchor.longitude) }

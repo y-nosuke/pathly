@@ -98,11 +98,11 @@ class PlaceAllocationTest {
   }
 
   @Test
-  fun detectedStay_severalWithin30m_reusesTheOldest() = runTest {
-    places.put(testPlace(id = uuid(9), anchor = here, source = PlaceSource.DETECTED))
+  fun detectedStay_severalWithin30m_reusesTheNearest() = runTest {
+    places.put(testPlace(id = uuid(9), anchor = north(2.0), source = PlaceSource.DETECTED))
     places.put(testPlace(id = uuid(4), anchor = north(20.0), source = PlaceSource.DETECTED))
 
-    assertEquals(PlaceId(uuid(4)), detected(here).placeId)
+    assertEquals(PlaceId(uuid(9)), detected(here).placeId)
   }
 
   @Test

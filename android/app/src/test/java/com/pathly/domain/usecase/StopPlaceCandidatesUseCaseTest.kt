@@ -35,13 +35,15 @@ class StopPlaceCandidatesUseCaseTest {
 
   @Test
   fun nearby_listsPlacesWithin30m_inTheOrderTheyWouldBeJoined() = runTest {
+    // 同じ距離の 2 件は作った順。近い方があればそれが先頭。
+    places.put(testPlace(uuid(6), name = "少し離れた", anchor = Coordinate(35.0001, 139.0), at = Instant.parse("2025-01-01T00:00:00Z")))
     places.put(testPlace(uuid(8), name = "新しい方", at = Instant.parse("2026-02-01T00:00:00Z")))
     places.put(testPlace(uuid(7), name = "古い方", at = Instant.parse("2026-01-01T00:00:00Z")))
     places.put(testPlace(uuid(9), name = "遠い", anchor = Coordinate(35.001, 139.0)))
 
     val nearby = useCase.nearby(here)
 
-    assertEquals("先に作った方が先頭（今まで黙って寄せていた先）", listOf(uuid(7), uuid(8)), nearby.map { it.placeId })
+    assertEquals("近い順（同じ距離なら先に作った順）", listOf(uuid(7), uuid(8), uuid(6)), nearby.map { it.placeId })
     assertEquals("古い方", nearby.first().name)
   }
 

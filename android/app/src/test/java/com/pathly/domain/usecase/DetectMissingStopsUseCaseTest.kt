@@ -173,6 +173,17 @@ class DetectMissingStopsUseCaseTest {
   }
 
   @Test
+  fun severalNamedPlacesNearby_borrowsTheNearestName() = runTest {
+    givenTrack(finishedVisitPoints())
+    coEvery { placeQueries.loadNamedPlacesNear(any(), any()) } returns listOf(
+      NamedPlace(uuid(7), 35.0002, 139.0, "少し遠い", null, null, null, null, null, null),
+      NamedPlace(uuid(8), 35.0, 139.0, "近い", null, null, null, null, null, null),
+    )
+
+    assertEquals("近い", useCase(uuid(1)).single().name)
+  }
+
+  @Test
   fun overlappingExisting_isExcluded() = runTest {
     givenTrack(finishedVisitPoints(), stops = listOf(stopBetween(0, 240)))
 
