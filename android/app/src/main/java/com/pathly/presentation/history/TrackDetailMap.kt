@@ -41,6 +41,7 @@ import com.pathly.domain.shared.TrackSegments
 import com.pathly.domain.usecase.StopCandidate
 import com.pathly.presentation.common.DefaultMapLocation
 import com.pathly.presentation.common.LIST_SEPARATOR
+import com.pathly.presentation.common.ManualPickMapMarker
 import com.pathly.presentation.common.MapInfoWindowState
 import com.pathly.presentation.common.MapMarker
 import com.pathly.presentation.common.MapPinMarker
@@ -96,6 +97,8 @@ internal fun TrackMapView(
   onPoiClick: (PointOfInterest) -> Unit = {},
   onMapClick: (LatLng) -> Unit = {},
   onStopClick: (StopView) -> Unit = {},
+  // 立ち寄りの吹き出しの「場所を選び直す ›」。選び直せない間は null（→ [RouteMapContent]）。
+  onStopReassign: ((StopView) -> Unit)? = null,
   onRegisteredPlaceClick: (RegisteredPlace) -> Unit = {},
   // 地図に出す写真と、印を押したとき。
   photoPoints: List<PhotoMapPoint> = emptyList(),
@@ -202,6 +205,7 @@ internal fun TrackMapView(
       currentStopSegment = currentStopSegment,
       registeredPlaces = registeredPlaces,
       onStopClick = onStopClick,
+      onStopReassign = onStopReassign,
       onRegisteredPlaceClick = onRegisteredPlaceClick,
     )
 
@@ -242,19 +246,6 @@ internal fun TrackMapView(
     }
 
     // 手動追加で指した地点（青いピン）。いま自分で置いている最中のもの。
-    manualPickTarget?.let { target ->
-      val pickMarkerState = remember(target) { MarkerState(position = target) }
-      MapMarker(
-        "manual-pick",
-        target.latitude,
-        target.longitude,
-        infoWindow = infoWindow,
-        state = pickMarkerState,
-        title = "足す地点",
-        bubbleColor = PathlyMapColors.Picked,
-      ) {
-        MapPinMarker(bg = PathlyMapColors.Picked, glyph = R.drawable.ic_add)
-      }
-    }
+    manualPickTarget?.let { ManualPickMapMarker(it, infoWindow) }
   }
 }

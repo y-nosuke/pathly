@@ -122,6 +122,7 @@ internal data class RecordTabActions(
   val todos: RecordSheetTodos = RecordSheetTodos(),
   val onRenameTrack: () -> Unit = {},
   val rowActions: RecordingStopRowActions = RecordingStopRowActions(),
+  val selection: RecordingStopSelection = RecordingStopSelection(),
   val wishlistFlags: Map<Uuid, WishlistFlag> = emptyMap(),
 )
 
@@ -183,6 +184,7 @@ internal fun ColumnScope.TrackingRecordContent(
       stops = uiState.stops,
       currentStop = uiState.currentStop,
       rowActions = rowActions,
+      selection = actions.selection,
       wishlistFlags = wishlistFlags,
       modifier = Modifier.weight(1f),
     )

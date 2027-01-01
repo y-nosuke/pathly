@@ -47,6 +47,8 @@ import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
@@ -115,6 +117,8 @@ internal fun TrackDetailSheet(
   onDeleteSelected: () -> Unit,
   onMergeSelected: () -> Unit,
   modifier: Modifier = Modifier,
+  // 地図のピンを押すたびに増える。同じ立ち寄りを押し直しても、その行まで送る。
+  highlightNonce: Int = 0,
   // 期間の編集は軌跡点のインデックスで調整するので、点が2つ以上ある経路でだけ出す。
   canEditDuration: Boolean = true,
   // 場所 id ごとの行きたいの旗の見た目。立ち寄りの行の旗に使う（無ければ輪郭の旗）。
@@ -179,7 +183,7 @@ internal fun TrackDetailSheet(
   // 先頭を見ているときに枠が出たら、先頭のままにする（上に増える「開始前」の枠が隠れないように）。
   val keepTop = { if (!listState.canScrollBackward) listState.requestScrollToItem(0) }
   // 地図のピン／行タップで選ばれた立ち寄りを、一覧の見える位置へ寄せる（地図↔一覧の連動）。
-  LaunchedEffect(highlightedStopId, stops) {
+  LaunchedEffect(highlightedStopId, highlightNonce, stops) {
     val id = highlightedStopId ?: return@LaunchedEffect
     val index = stops.indexOfFirst { it.id == id }
     // 一覧は「開始前」の後、立ち寄りごとに「間の写真」と「行」の 2 項目。
@@ -666,6 +670,8 @@ internal fun StopRow(
       .background(
         if (highlighted) MaterialTheme.colorScheme.secondaryContainer else Color.Transparent,
       )
+      // 強調は色だけなので、読み上げにも伝える（複数選択の間はチェックが伝える）。
+      .semantics { if (highlighted && !selectionMode) this.selected = true }
       .combinedClickable(
         onClick = { if (selectionMode) onToggleSelect() else onFocus() },
         onLongClick = { if (!selectionMode && !live) onEnterSelection() },

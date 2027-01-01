@@ -45,6 +45,7 @@ internal fun RecordingStopList(
   currentStop: StopView?,
   rowActions: RecordingStopRowActions,
   modifier: Modifier = Modifier,
+  selection: RecordingStopSelection = RecordingStopSelection(),
   wishlistFlags: Map<Uuid, WishlistFlag> = emptyMap(),
 ) {
   val count = stops.size + if (currentStop != null) 1 else 0
@@ -54,6 +55,16 @@ internal fun RecordingStopList(
   val newestKey: Any? = if (currentStop != null) "current" else stops.lastOrNull()?.id
   LaunchedEffect(newestKey) {
     if (newestKey != null) listState.animateScrollToItem(0)
+  }
+  // 地図のピンで選ばれた立ち寄りを、見える位置へ送る。上の「先頭へ戻す」より後に置く（一覧が出たときに両方走ると、後のほうが勝つ）。
+  LaunchedEffect(selection.scrollToId) {
+    val id = selection.scrollToId ?: return@LaunchedEffect
+    val index = stops.asReversed().indexOfFirst { it.id == id }
+    try {
+      if (index >= 0) listState.animateScrollToItem(index + if (currentStop != null) 1 else 0)
+    } finally {
+      selection.onScrolled(id)
+    }
   }
   Column(modifier = modifier.fillMaxWidth().testTag("recordingStopList")) {
     Text(
@@ -89,7 +100,7 @@ internal fun RecordingStopList(
           StopRow(
             stop = stop,
             number = number,
-            highlighted = false,
+            highlighted = stop.id == selection.highlightedId,
             selectionMode = false,
             selected = false,
             onFocus = { rowActions.onFocus(stop) },
@@ -109,6 +120,13 @@ internal fun RecordingStopList(
     }
   }
 }
+
+/** 一覧で強調する立ち寄り [highlightedId] と、見える位置へ送る立ち寄り [scrollToId]（送り終えたら [onScrolled]）。 */
+internal data class RecordingStopSelection(
+  val highlightedId: Uuid? = null,
+  val scrollToId: Uuid? = null,
+  val onScrolled: (Uuid) -> Unit = {},
+)
 
 /**
  * 記録のシートの立ち寄りの行の操作（経路詳細の行と同じ → [StopRow]）。[canEditDuration] は軌跡の点が 2 つ以上あるときだけ。

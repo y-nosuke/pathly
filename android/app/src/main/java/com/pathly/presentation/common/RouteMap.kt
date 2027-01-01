@@ -467,6 +467,24 @@ internal fun RouteBadgeMarker(bg: Color, size: Dp = 34.dp, content: @Composable 
   }
 }
 
+/** 手動追加で指した地点・場所を選ぶシートで選んだ場所の青いピン（記録画面・経路詳細で共通）。 */
+@Composable
+@GoogleMapComposable
+internal fun ManualPickMapMarker(target: LatLng, infoWindow: MapInfoWindowState) {
+  val state = androidx.compose.runtime.remember(target) { MarkerState(position = target) }
+  MapMarker(
+    "manual-pick",
+    target.latitude,
+    target.longitude,
+    infoWindow = infoWindow,
+    state = state,
+    title = "足す地点",
+    bubbleColor = PathlyMapColors.Picked,
+  ) {
+    MapPinMarker(bg = PathlyMapColors.Picked, glyph = R.drawable.ic_add)
+  }
+}
+
 /**
  * 経路の共通描画（GoogleMap の中身）。呼び出しは GoogleMap の content 内で行う。
  *
@@ -474,6 +492,8 @@ internal fun RouteBadgeMarker(bg: Color, size: Dp = 34.dp, content: @Composable 
  * 開始/終了マーカー → 立ち寄りマーカー（番号）→ 立ち寄り中マーカー（滞在時間ラベル付き）。
  *
  * @param showEndMarker 終了/現在地マーカーを出すか。記録画面は端末の現在地ドットがあるので false。
+ * @param onStopReassign 確定した立ち寄りの吹き出しを押したとき（「場所を選び直す ›」）。選び直せない間（立ち寄りを足している・
+ *   場所を選んでいるなど）は null にする。吹き出しに出さず、出ていた吹き出しは閉じる。
  */
 @Composable
 @GoogleMapComposable
@@ -487,10 +507,17 @@ internal fun RouteMapContent(
   currentStopSegment: List<GpsPoint> = emptyList(),
   showEndMarker: Boolean = true,
   onStopClick: (StopView) -> Unit = {},
+  onStopReassign: ((StopView) -> Unit)? = null,
+  // false なら、ピンを押したときに地図を寄せるのは [onStopClick] の側（→ [MapMarker]）。
+  centerOnStopClick: Boolean = true,
   // 「登録済みの場所」マーカー（トグルON時）。タップは②の紐付け用（既定は無反応）。
   registeredPlaces: List<RegisteredPlace> = emptyList(),
   onRegisteredPlaceClick: (RegisteredPlace) -> Unit = {},
 ) {
+  // 吹き出しは出したときの画像のまま残るので、選び直せなくなったら閉じる（押せない「場所を選び直す ›」を残さない）。
+  val canReassign = onStopReassign != null
+  LaunchedEffect(canReassign) { if (!canReassign) infoWindow.close() }
+
   // 確定した立ち寄りの滞在区間（軌跡の下に濃い青の帯）。
   stopSegments.forEach { segment ->
     if (segment.size >= 2) {
@@ -643,6 +670,11 @@ internal fun RouteMapContent(
         anchor = icon.anchor,
         bubbleColor = PathlyMapColors.Stop,
         onClick = { onStopClick(stop) },
+        bubbleAction = if (canReassign) "場所を選び直す ›" else null,
+        onInfoWindowClick = onStopReassign?.let { { it(stop) } },
+        centerOnClick = centerOnStopClick,
+        // 立ち寄りを足している・場所を選んでいる間のタップは、その場所を選ぶ操作なので閉じる操作にしない。
+        closeOnReclick = canReassign,
       )
     }
   }

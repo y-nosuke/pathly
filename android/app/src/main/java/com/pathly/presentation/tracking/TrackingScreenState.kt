@@ -186,8 +186,38 @@ internal class TrackingScreenState(
     focusNonce++
   }
 
+  /** 一覧で強調している立ち寄り（地図のピン・一覧の行のどちらから選んでも）。 */
+  var highlightedStopId by mutableStateOf<Uuid?>(null)
+    private set
+
+  /** 一覧で見える位置へ送る立ち寄り。送ったら [onStopListScrolled] で下ろす（一覧が出ていなければ、次に出たときに送る）。 */
+  var scrollToStopId by mutableStateOf<Uuid?>(null)
+    private set
+
+  /** 地図のピンから立ち寄りを選ぶ: 一覧の行を強調して見える位置へ送る。シートは開かない・タブも替えない。 */
+  fun highlightStop(stop: StopView) {
+    highlightedStopId = stop.id
+    scrollToStopId = stop.id
+  }
+
+  /** 一覧の行から立ち寄りを選ぶ: 行を強調し、地図を寄せる（行は見えているので一覧は送らない）。 */
+  fun focusOnRow(stop: StopView) {
+    highlightedStopId = stop.id
+    focusOn(stop)
+  }
+
+  fun onStopListScrolled(stopId: Uuid) {
+    if (scrollToStopId == stopId) scrollToStopId = null
+  }
+
+  /** 地図の吹き出しから場所を選び直せるか。立ち寄りを足している・場所を選んでいる・滞在時間を直している間は出さない。 */
+  val canReassignFromMap: Boolean
+    get() = !manualMode && manualTarget == null && durationEditStop == null
+
   /** 確定した立ち寄り [stop] の「場所を選び直す」（誤検知の訂正）。場所を選ぶシートを出し、その場所へ地図を寄せる。 */
   fun reassign(stop: StopView) {
+    // 検索窓を開いたまま吹き出しを押しても、シートと重ねない。
+    mapSearchOpen = false
     manualTarget = stop.reassignTarget()
     focusOn(stop)
   }
@@ -228,6 +258,8 @@ internal class TrackingScreenState(
       // （足す先・付け替える先の記録中の経路が無くなる）。
       manualTarget = null
       durationEditStop = null
+      highlightedStopId = null
+      scrollToStopId = null
       editingStop = null
       editingNoteStop = null
       renamingTrack = false

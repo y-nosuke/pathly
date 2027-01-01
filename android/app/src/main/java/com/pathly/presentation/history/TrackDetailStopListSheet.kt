@@ -133,6 +133,7 @@ internal fun BoxScope.StopListSheet(
       selectionMode = state.selectionMode,
       selectedStopIds = state.selectedStopIds,
       highlightedStopId = state.highlightedStopId,
+      highlightNonce = state.highlightNonce,
       // 行きたいの状態は登録済みの場所の一覧（全場所・DB の変化で流れ直す）から引き、溜めている変更を重ねる。
       savedWishlistFlags = savedFlags,
       wishlistFlags = remember(savedFlags, edit.wishlistFlags) { savedFlags + edit.wishlistFlags },
