@@ -352,6 +352,7 @@ internal fun TrackingMapView(
             onStopClick(stop)
           },
           onStopReassign = onStopReassign,
+          centerOnStopClick = onStopReassign == null,
         )
       }
       // 手動追加: 選んだ滞在区間を青い太線で見せる（経路詳細と同じ描き分け）。

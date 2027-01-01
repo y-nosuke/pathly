@@ -241,14 +241,18 @@ internal fun MapMarker(
   // 吹き出しの末尾の 1 行と、吹き出しを押したとき（上の [MapMarker] と同じ）。
   bubbleAction: String? = null,
   onInfoWindowClick: (() -> Unit)? = null,
+  // false なら、押しても地図の既定の「真ん中へ寄せる」をさせない（[onClick] が寄せるとき。2 つの動きが競うと、どちらが残るか決まらない）。
+  centerOnClick: Boolean = true,
 ) {
   DisposableEffect(state) {
     onDispose { infoWindow.onMarkerDisposed(state) }
   }
   val handleClick: (com.google.android.gms.maps.model.Marker) -> Boolean = {
     if (dismissWithBack) infoWindow.onMarkerClick(state)
+    // 既定の動きを止めると吹き出しも出ないので、自分で出す。
+    if (!centerOnClick) state.showInfoWindow()
     onClick()
-    false
+    !centerOnClick
   }
   val bubbleTitle = title?.takeIf { it.isNotBlank() }
   if (bubbleTitle == null) {

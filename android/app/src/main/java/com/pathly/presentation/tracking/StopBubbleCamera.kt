@@ -32,7 +32,7 @@ private val BUBBLE_HALF_WIDTH = 128.dp
 
 /**
  * 吹き出しを出すピンを置く画面の位置。[visible] はシートと上のバーを除いた地図の見える所、[statusBar] はステータスバーの高さ（どちらも px）。
- * 真ん中で隠れないなら null（地図の既定のまま）。隠れるなら、左上のピルを避けて右へ、検索窓を避けて下へずらす。
+ * 真ん中で隠れないなら null（真ん中に寄せる）。隠れるなら、左上のピルを避けて右へ、検索窓を避けて下へずらす。
  */
 internal fun stopBubbleAnchor(visible: IntRect, statusBar: Int, density: Density): IntOffset? = with(density) {
   val center = visible.center
@@ -45,7 +45,7 @@ internal fun stopBubbleAnchor(visible: IntRect, statusBar: Int, density: Density
   )
 }
 
-/** 立ち寄りのピンを押したときに地図を寄せる関数（→ [stopBubbleAnchor]）。 */
+/** 立ち寄りのピンを押したときに地図を寄せる関数（→ [stopBubbleAnchor]）。地図の既定の「真ん中へ寄せる」は止めておく（`centerOnStopClick`）。 */
 @Composable
 internal fun rememberStopBubbleCamera(camera: CameraPositionState): (StopView) -> Unit {
   val scope = rememberCoroutineScope()
@@ -53,20 +53,20 @@ internal fun rememberStopBubbleCamera(camera: CameraPositionState): (StopView) -
   val statusBar = WindowInsets.statusBars.getTop(density)
   return remember(camera, scope, density, statusBar) {
     { stop ->
-      // ピンのタップの既定の動き（真ん中へ寄せる）が始まった後に上書きする。
-      scope.launch { camera.targetFor(stop, statusBar, density)?.let { camera.animate(CameraUpdateFactory.newLatLng(it)) } }
+      scope.launch { camera.animate(CameraUpdateFactory.newLatLng(camera.targetFor(stop, statusBar, density))) }
     }
   }
 }
 
-private fun CameraPositionState.targetFor(stop: StopView, statusBar: Int, density: Density): LatLng? {
-  val projection = projection ?: return null
+private fun CameraPositionState.targetFor(stop: StopView, statusBar: Int, density: Density): LatLng {
+  val position = LatLng(stop.place.latitude, stop.place.longitude)
+  val projection = projection ?: return position
   // 見える所（シートと上のバーの余白を除いた範囲）の左上と右下。
   val topLeft = projection.toScreenLocation(projection.visibleRegion.farLeft)
   val bottomRight = projection.toScreenLocation(projection.visibleRegion.nearRight)
   val visible = IntRect(topLeft.x, topLeft.y, bottomRight.x, bottomRight.y)
-  val anchor = stopBubbleAnchor(visible, statusBar, density) ?: return null
-  val pin = projection.toScreenLocation(LatLng(stop.place.latitude, stop.place.longitude))
+  val anchor = stopBubbleAnchor(visible, statusBar, density) ?: return position
+  val pin = projection.toScreenLocation(position)
   // カメラの対象は見える所の真ん中に来るので、ピンが [anchor] に来る分だけずらした点を真ん中にする。
   return projection.fromScreenLocation(Point(visible.center.x + pin.x - anchor.x, visible.center.y + pin.y - anchor.y))
 }

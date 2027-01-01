@@ -508,6 +508,8 @@ internal fun RouteMapContent(
   showEndMarker: Boolean = true,
   onStopClick: (StopView) -> Unit = {},
   onStopReassign: ((StopView) -> Unit)? = null,
+  // false なら、ピンを押したときに地図を寄せるのは [onStopClick] の側（→ [MapMarker]）。
+  centerOnStopClick: Boolean = true,
   // 「登録済みの場所」マーカー（トグルON時）。タップは②の紐付け用（既定は無反応）。
   registeredPlaces: List<RegisteredPlace> = emptyList(),
   onRegisteredPlaceClick: (RegisteredPlace) -> Unit = {},
@@ -670,6 +672,7 @@ internal fun RouteMapContent(
         onClick = { onStopClick(stop) },
         bubbleAction = if (canReassign) "場所を選び直す ›" else null,
         onInfoWindowClick = onStopReassign?.let { { it(stop) } },
+        centerOnClick = centerOnStopClick,
       )
     }
   }
