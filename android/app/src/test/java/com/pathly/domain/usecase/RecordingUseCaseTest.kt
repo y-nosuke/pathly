@@ -19,6 +19,7 @@ import com.pathly.domain.shared.GpsPoint
 import com.pathly.domain.shared.PlaceId
 import com.pathly.domain.shared.PlanId
 import com.pathly.domain.shared.TrackId
+import com.pathly.domain.shared.TrackSmoother
 import com.pathly.domain.shared.testUnitOfWork
 import com.pathly.domain.track.FakeTrackRepository
 import com.pathly.domain.track.T0
@@ -154,6 +155,8 @@ class RecordingUseCaseTest {
     assertEquals("末尾の滞在も確定する", 1, track.stops.size)
     assertNull("記録を終えたら記録中の集約は消す", recordings[trackId.value])
     assertEquals(13, points.smoothedCount(trackId))
+    // 書き足した点は、経路全体を補正し直したものに差し替わる（→ adr/0096）。
+    assertEquals(TrackSmoother.smooth(points.raw(trackId)), points.smoothedAfter(trackId, after = null))
   }
 
   @Test

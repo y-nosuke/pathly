@@ -102,10 +102,10 @@ class PathlyApplication :
     appScope.launch {
       // v11 より前に記録した経路の総移動距離を埋める（対象が無ければ即終了する）。
       trackMaintenance.backfillMissingDistances()
-      // 欠落をまたいで平均された補正点を作り直す（→ adr/0022）。やり切れたときだけ世代を
-      // 進めるので、途中で落ちても記録中でも、次の起動でやり直される。
+      // 古い世代の補正で作った点を作り直す（→ adr/0022・adr/0096）。やり切れたときだけ世代を
+      // 進めるので、途中で落ちたら、次の起動でやり直される。
       if (maintenanceStore.smoothingGeneration < TrackSmoother.GENERATION &&
-        trackMaintenance.resmoothGappedTracks()
+        trackMaintenance.resmoothFinishedTracks()
       ) {
         maintenanceStore.smoothingGeneration = TrackSmoother.GENERATION
       }

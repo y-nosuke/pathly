@@ -57,7 +57,7 @@ class RecordingUseCase @Inject constructor(
   }
 
   /**
-   * 記録を終える（1 つの Unit of Work）: 末尾の補正の点と立ち寄りを確定し、総移動距離を焼き込み、経路を閉じる（→ adr/0021。順番はイベントの順）。
+   * 記録を終える（1 つの Unit of Work）: 経路全体を平滑化し直して立ち寄りを確定し、総移動距離を焼き込み、経路を閉じる（→ adr/0021。順番はイベントの順）。
    * 失敗すれば全部戻り、経路は記録中のまま残る。
    *
    * @param endTime 経路の終了時刻（止めた時刻。中断した記録なら最後の点の時刻）。
@@ -89,17 +89,22 @@ class RecordingUseCase @Inject constructor(
     }
   }
 
-  /** 生の点を全部補正して記録中の集約に渡し、補正の点（距離を求めるため）を返す。 */
+  /**
+   * 生の点を全部補正して記録中の集約に渡し、距離を求める点の列を返す。立ち寄りは記録中の補正で決め、
+   * 終えるとき（[isFinal]）は、残す点の列を経路全体の補正に作り直す。
+   */
   private suspend fun feed(recording: Recording, isFinal: Boolean): List<GpsPoint> {
     val trackId = recording.id
     val raw = points.raw(trackId)
-    val smoothed = if (raw.size >= 2) TrackSmoother.smooth(raw) else emptyList()
+    val live = if (raw.size >= 2) TrackSmoother.smoothLive(raw) else emptyList()
+    val smoothed = if (isFinal && raw.size >= 2) TrackSmoother.smooth(raw) else live
     recording.recordPoints(
-      smoothed = smoothed,
+      smoothed = live,
       persistedSmoothedCount = points.smoothedCount(trackId),
       storedTail = points.smoothedAfter(trackId, recording.detectionBoundary),
       latest = raw.lastOrNull(),
       isFinal = isFinal,
+      rewritten = smoothed,
     )
     return smoothed
   }

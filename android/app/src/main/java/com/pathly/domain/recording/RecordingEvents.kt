@@ -18,6 +18,9 @@ import java.time.Instant
  */
 data class PointsRecorded(val trackId: TrackId, val firstSeq: Int, val points: List<GpsPoint>) : DomainEvent
 
+/** 記録を終え、経路全体を平滑化した（投影のポリシーが `smoothed_points` を [points] に差し替える）。 */
+data class PointsSmoothed(val trackId: TrackId, val points: List<GpsPoint>) : DomainEvent
+
 /** 検出の立ち寄り中を初めて見せる（ポリシーが場所を確保し、[Recording.assignStayPlace] で返す。1 つの滞在に 1 回 → adr/0023）。 */
 data class StopStarted(val trackId: TrackId, val arrival: Instant, val center: Coordinate) : DomainEvent
 

@@ -42,7 +42,4 @@ interface TrackQueries {
 
   /** 記録を終えた経路のうち、総移動距離がまだ無いもの（v11 より前に記録したもの）の id。 */
   suspend fun loadFinishedTrackIdsWithoutDistance(): List<Uuid>
-
-  /** 記録中の経路があるか（中断して残った経路も記録中）。 */
-  suspend fun hasActiveTrack(): Boolean
 }

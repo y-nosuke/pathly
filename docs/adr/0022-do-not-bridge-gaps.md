@@ -1,6 +1,6 @@
 # 0022. GPS が取れなかった区間は、線では繋がず距離では直線で補う
 
-- Status: Accepted
+- Status: Accepted（作り直す経路の範囲と補正の方法は [0096](0096-kalman-smoothing-and-rewrite-on-finish.md) が置き換え）
 - Date: 2026-08-18
 - Tags: 記録, 経路, 地図
 

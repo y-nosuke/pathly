@@ -9,6 +9,7 @@ import com.pathly.domain.query.TrackQueries
 import com.pathly.domain.recording.FakeRecordedPoints
 import com.pathly.domain.shared.GpsPoint
 import com.pathly.domain.shared.TrackId
+import com.pathly.domain.shared.TrackSmoother
 import com.pathly.domain.shared.testUnitOfWork
 import com.pathly.domain.track.FakeTrackRepository
 import com.pathly.domain.track.T0
@@ -21,7 +22,6 @@ import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -31,7 +31,7 @@ import java.util.Date
 import kotlin.uuid.Uuid
 
 /**
- * [TrackMaintenanceUseCase]: 起動時の、総移動距離の埋め戻しと、欠落をまたいだ補正の点の作り直し（→ adr/0022）。
+ * [TrackMaintenanceUseCase]: 起動時の、総移動距離の埋め戻しと、古い補正で作った点の作り直し（→ adr/0022・adr/0096）。
  * 記録中の補正の点の確定は記録中の集約（`RecordingTest`・`RecordingUseCaseTest`）。
  */
 class TrackMaintenanceUseCaseTest {
@@ -115,32 +115,19 @@ class TrackMaintenanceUseCaseTest {
   }
 
   @Test
-  fun resmooth_whenStoredPointsHaveGap_rebuildsThemAndBakesDistance_inOneUnitOfWork() = runTest {
-    // 保存済みの補正の点に 10 分の空白がある＝欠落をまたいで平均した頃のデータ（→ adr/0022）。
+  fun resmooth_rebuildsEveryFinishedTrackAndBakesDistance_inOneUnitOfWork() = runTest {
+    // 途切れの無い経路でも、古い補正の点は生の点から作り直す（→ adr/0096）。
     tracks.put(testTrack(id = uuid(1)))
-    points.smoothedPoints[TrackId(uuid(1))] = straight(uuid(1), listOf(0L, 10000L, 610000L)).toMutableList()
+    points.smoothedPoints[TrackId(uuid(1))] = straight(uuid(1), listOf(0L, 10000L, 20000L)).toMutableList()
     points.rawPoints[TrackId(uuid(1))] = straight(uuid(1), every10s(6)).toMutableList()
     coEvery { trackQueries.loadFinishedTrackIds() } returns listOf(uuid(1))
-    coEvery { trackQueries.hasActiveTrack() } returns false
 
-    assertTrue("やり切ったので二度目は要らない", useCase.resmoothGappedTracks())
+    assertTrue("やり切ったので二度目は要らない", useCase.resmoothFinishedTracks())
 
     // 生の点から末尾まで作り直し（丸ごと差し替え）、距離もその点の列で焼き直す。
-    assertEquals(6, points.smoothedPoints[TrackId(uuid(1))]!!.size)
-    assertEquals(55.6, tracks[uuid(1)]!!.totalDistanceMeters!!, 1.0)
-  }
-
-  @Test
-  fun resmooth_whenNoGap_leavesStoredPointsAlone() = runTest {
-    tracks.put(testTrack(id = uuid(1)))
-    val stored = straight(uuid(1), listOf(0L, 10000L, 20000L))
-    points.smoothedPoints[TrackId(uuid(1))] = stored.toMutableList()
-    coEvery { trackQueries.loadFinishedTrackIds() } returns listOf(uuid(1))
-
-    assertTrue(useCase.resmoothGappedTracks())
-
-    assertEquals(stored, points.smoothedPoints[TrackId(uuid(1))])
-    assertEquals(0, tracks.saveCount)
+    val rebuilt = points.smoothedPoints[TrackId(uuid(1))]!!
+    assertEquals(6, rebuilt.size)
+    assertEquals(TrackSmoother.totalDistanceMeters(rebuilt), tracks[uuid(1)]!!.totalDistanceMeters!!, 0.001)
   }
 
   @Test
@@ -151,18 +138,9 @@ class TrackMaintenanceUseCaseTest {
     points.smoothedPoints[TrackId(uuid(1))] = stored.toMutableList()
     coEvery { trackQueries.loadFinishedTrackIds() } returns listOf(uuid(1))
 
-    assertTrue(useCase.resmoothGappedTracks())
+    assertTrue(useCase.resmoothFinishedTracks())
 
     assertEquals(stored, points.smoothedPoints[TrackId(uuid(1))])
     assertNull(tracks[uuid(1)]!!.totalDistanceMeters)
-  }
-
-  @Test
-  fun resmooth_whileRecording_isNotDoneYet() = runTest {
-    // 記録中の経路には触らないので、やり切ったとは言えない（次の起動でやり直す）。
-    coEvery { trackQueries.loadFinishedTrackIds() } returns emptyList()
-    coEvery { trackQueries.hasActiveTrack() } returns true
-
-    assertFalse(useCase.resmoothGappedTracks())
   }
 }

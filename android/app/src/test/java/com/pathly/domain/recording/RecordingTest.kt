@@ -67,8 +67,8 @@ class RecordingTest {
   // ---- 補正の点 ----
 
   @Test
-  fun recordPoints_whenNotFinal_confirmsPrefixExcludingTrailingHalf() {
-    // window=5 → half=2。6 点なら確定は 6-2=4 点（seq 0..3）。
+  fun recordPoints_whenNotFinal_confirmsPrefixExcludingTheLookahead() {
+    // 先を 2 点見て決めるので、6 点なら確定は 4 点（seq 0..3）。
     val recording = Recording.start(trackId)
     val smoothed = finishedVisit()
 
@@ -80,16 +80,16 @@ class RecordingTest {
   }
 
   @Test
-  fun recordPoints_onlyConfirmsNewlyFinalizedDelta() {
-    // すでに 4 点保存済み → 終えるときは残り 2 点（seq 4, 5）だけ。
+  fun recordPoints_whenFinal_replacesAllSmoothedPoints() {
+    // 終えるときは全体を平滑化し直した点に丸ごと差し替える（書き足さない）。
     val recording = Recording.start(trackId)
     val smoothed = finishedVisit()
 
     recording.recordPoints(smoothed, persistedSmoothedCount = 4, storedTail = emptyList(), latest = null, isFinal = true)
 
-    val recorded = recording.pullEvents().filterIsInstance<PointsRecorded>().single()
-    assertEquals(4, recorded.firstSeq)
-    assertEquals(smoothed.drop(4), recorded.points)
+    val events = recording.pullEvents()
+    assertEquals(smoothed, events.filterIsInstance<PointsSmoothed>().single().points)
+    assertTrue(events.filterIsInstance<PointsRecorded>().isEmpty())
   }
 
   @Test
