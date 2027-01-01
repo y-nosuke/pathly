@@ -108,8 +108,8 @@ data class PlanVersionDiff(
   companion object {
     /** [current] の版を [previous] の版と比べる。 */
     fun of(previous: PlanDetail, current: PlanDetail): PlanVersionDiff {
-      val prevItems = previous.normalized().items
-      val curItems = current.normalized().items
+      val prevItems = previous.arranged().items
+      val curItems = current.arranged().items
       // 前の版の行を、対応の鍵ごとに並びの順で待たせる。
       val waiting = prevItems.withIndex().groupBy({ it.value.matchKey() }) { it }.mapValues { ArrayDeque(it.value) }.toMutableMap()
       val matchedPrev = mutableSetOf<Int>()

@@ -10,10 +10,11 @@ import com.pathly.data.local.PathlyDatabase
 import com.pathly.data.repository.PlaceAggregateTestKit
 import com.pathly.data.repository.RoomStopQueries
 import com.pathly.domain.query.PlanDetail
-import com.pathly.domain.query.newPlanDetail
-import com.pathly.domain.query.withMemoAdded
+import com.pathly.domain.query.toContent
 import com.pathly.domain.usecase.PlanCompletionUseCase
+import com.pathly.testing.newPlanDetail
 import com.pathly.testing.uuid
+import com.pathly.testing.withMemoAdded
 import io.mockk.mockk
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
@@ -111,7 +112,7 @@ class PlanOpenedTwiceTest {
   }
 
   /** 「朝食」だけの、保存済みの計画。 */
-  private suspend fun savedPlan(): Uuid = kit.planEdit.savePlan(newPlanDetail("鎌倉").withMemoAdded(1, "朝食", null, null, uuid(1)), draftId = null)
+  private suspend fun savedPlan(): Uuid = kit.planEdit.savePlan(planId = null, newPlanDetail("鎌倉").withMemoAdded(1, "朝食", null, null, uuid(1)).toContent(), draftId = null)
 
   /** 計画タブで「昼食」を足してからタブを移った画面。 */
   private suspend fun editedAndHidden(planId: Uuid): PlanDetailViewModel = open(planId).also {

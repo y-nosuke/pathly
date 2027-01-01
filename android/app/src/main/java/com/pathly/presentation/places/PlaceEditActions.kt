@@ -176,23 +176,13 @@ class PlaceEditActions internal constructor(
   override fun plansFor(placeId: Uuid): Flow<List<PlanUsingPlace>> = planQueries.observePlansUsingPlace(placeId).map { it.inPlanListOrder(LocalDate.now()) }
 
   /**
-   * 編集を一括で保存する（名前・メモ・行きたい・優先度・訪問済み・Google 施設の紐付けを差分適用。1 つのトランザクション → adr/0066）。
+   * 編集を一括で保存する（名前・メモ・行きたい・優先度・訪問済み・Google 施設の紐付けのうち、[item] から変えたものだけ。1 つのトランザクション → adr/0066）。
    * 書き終えたら（失敗も）[onDone] に結果を渡す。同じ施設の場所が既にあって紐付けを断られたときは、編集部が選択肢のダイアログを出す（→ adr/0037）。
    */
   override fun savePlaceEdits(item: PlaceListItem, edits: PlaceEdits, onDone: (PlaceSaveOutcome) -> Unit) {
     scope.launch {
       val outcome = try {
-        val result = placeEditUseCase.saveEdits(
-          item,
-          edits.name,
-          edits.note,
-          edits.wishlist,
-          edits.priority,
-          edits.visited,
-          edits.link,
-          edits.wishVisit,
-          edits.undoFulfillmentId,
-        )
+        val result = placeEditUseCase.saveEdits(item.place.id, edits.changesFrom(item))
         when {
           // 選んだ立ち寄りが無くなっていた。ほかの編集は入ったが、溜めた「行った」は残して選び直してもらう（→ adr/0082）。
           result.visitRefused -> {
@@ -288,7 +278,7 @@ class PlaceEditActions internal constructor(
   }
 
   /** 手でまとめる相手の候補（場所の編集の「ほかの場所とまとめる」）。近くのほかの場所を近い順に返す。 */
-  override suspend fun mergeCandidates(item: PlaceListItem): List<PlaceWithDistance> = placeEditUseCase.findMergeCandidates(item)
+  override suspend fun mergeCandidates(item: PlaceListItem): List<PlaceWithDistance> = placeEditUseCase.findMergeCandidates(item.place.id, item.place.latitude, item.place.longitude)
 
   /** 同じ施設の相手がいても、施設情報なしで別の場所として残す（→ adr/0037）。二度と聞かない。 */
   override fun keepAsSeparatePlace(placeId: Uuid) {

@@ -2,6 +2,7 @@ package com.pathly.presentation.plans
 
 import com.pathly.domain.query.PlanDetail
 import com.pathly.domain.query.PlanView
+import com.pathly.domain.query.toContent
 import com.pathly.domain.shared.UndoToken
 import com.pathly.domain.usecase.PlanEditUseCase
 import com.pathly.testing.uuid
@@ -39,18 +40,18 @@ class PlanLeaveNoticeViewModelTest {
     Dispatchers.resetMain()
   }
 
-  private fun kept(before: PlanEditSnapshot?) = PlanDetailEvent.DraftKept("鎌倉", uuid(5), before)
+  private fun kept(before: PlanEditSnapshot?) = PlanDetailEvent.DraftKept("鎌倉", uuid(5), uuid(1), before)
 
   @Test
   fun discardingTheChanges_putsBackTheDraftBeforeThem() = runTest(testDispatcher) {
     val detail = PlanDetail(PlanView(uuid(1), "鎌倉", null, null, 3, Date(0), Date(0)), emptyList())
     val vm = PlanLeaveNoticeViewModel(planEdit)
 
-    vm.draftKept(kept(PlanEditSnapshot(detail, setOf(uuid(20)), setOf(uuid(30)))))
+    vm.draftKept(kept(PlanEditSnapshot(detail.toContent(), setOf(uuid(20)), setOf(uuid(30)))))
     vm.act(vm.notice.value!!)
     advanceUntilIdle()
 
-    coVerify(exactly = 1) { planEdit.saveDraft(uuid(5), detail, setOf(uuid(20)), setOf(uuid(30))) }
+    coVerify(exactly = 1) { planEdit.saveDraft(uuid(5), uuid(1), detail.toContent(), setOf(uuid(20)), setOf(uuid(30))) }
     coVerify(exactly = 0) { planEdit.deleteDraft(any()) }
   }
 

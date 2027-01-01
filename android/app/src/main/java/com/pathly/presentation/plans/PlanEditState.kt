@@ -1,13 +1,17 @@
 package com.pathly.presentation.plans
 
+import com.pathly.domain.plan.PlanContent
+import com.pathly.domain.plan.withDates
+import com.pathly.domain.plan.withItemsOfPlacesRemoved
+import com.pathly.domain.plan.withSavedChanges
 import com.pathly.domain.query.PlanDetail
 import com.pathly.domain.query.PlanPlace
+import com.pathly.domain.query.PlanView
 import com.pathly.domain.query.StoredPlanDraft
-import com.pathly.domain.query.newPlanDetail
-import com.pathly.domain.query.sameContentAs
-import com.pathly.domain.query.withDates
-import com.pathly.domain.query.withItemsOfPlacesRemoved
-import com.pathly.domain.query.withSavedChanges
+import com.pathly.domain.query.places
+import com.pathly.domain.query.toContent
+import com.pathly.domain.query.withContent
+import com.pathly.domain.shared.PlaceId
 import java.time.LocalDate
 import java.util.Date
 import kotlin.uuid.Uuid
@@ -18,14 +22,14 @@ import kotlin.uuid.Uuid
  * 編集できる項目を足すときは、ここと [sameAs] に足す。
  */
 data class PlanEditSnapshot(
-  val detail: PlanDetail,
+  val content: PlanContent,
   /** 外す予定の経路（手で外した・日付の変更で「結び付きを外す」を選んだ）。見た目では外し、「保存」で実際に外す。 */
   val unlinkTrackIds: Set<Uuid> = emptySet(),
   /** 結び付ける予定の経路（見た目では結び付け、「保存」で実際に結び付ける）。 */
   val linkTrackIds: Set<Uuid> = emptySet(),
 ) {
   /** 同じ中身か（変更ありか・一つ戻すに数えるかは、どれもこれで決める）。 */
-  internal fun sameAs(other: PlanEditSnapshot): Boolean = detail.sameContentAs(other.detail) && unlinkTrackIds == other.unlinkTrackIds && linkTrackIds == other.linkTrackIds
+  internal fun sameAs(other: PlanEditSnapshot): Boolean = content.sameAs(other.content) && unlinkTrackIds == other.unlinkTrackIds && linkTrackIds == other.linkTrackIds
 
   /** [trackId] を結び付ける（[linked]）・外すことにした中身。外す予定・結び付ける予定を打ち消すだけのこともある。 */
   internal fun withTrackLinked(trackId: Uuid, linked: Boolean): PlanEditSnapshot = if (linked) {
@@ -45,7 +49,7 @@ data class PlanEditSnapshot(
 data class PlanEditState(
   /** 今の中身。 */
   val current: PlanEditSnapshot,
-  /** 保存済みの中身（一度も保存していなければ null）。結び付きの予定は持たない。 */
+  /** 保存済みの計画（一度も保存していなければ null）。結び付きの予定は持たない。 */
   val saved: PlanDetail?,
   /** 最後に書いた中身（保存か下書き。新しい計画なら開いたときの空の中身）。離れるときに下書きに残すかの基準。 */
   val persisted: PlanEditSnapshot,
@@ -61,9 +65,13 @@ data class PlanEditState(
    * 書けたら保存した中身で作り直し、書けなかったら下書き（[current]）をそのまま残す。
    */
   val isSaving: Boolean = false,
+  /** 行が指す場所の名前・座標（場所の id ごと）。中身は場所を id で指すだけなので、画面に出すときにここから引く。 */
+  val places: Map<Uuid, PlanPlace> = emptyMap(),
 ) {
+  /** 画面で読む形の今の中身（id・日時は保存済みの計画のもの）。 */
+  val detail: PlanDetail by lazy { (saved?.plan ?: NEW_PLAN).withContent(current.content, places) }
+
   // 画面などが読むための近道（値は [current] だけが持つ）。
-  val detail: PlanDetail get() = current.detail
   val unlinkTrackIds: Set<Uuid> get() = current.unlinkTrackIds
   val linkTrackIds: Set<Uuid> get() = current.linkTrackIds
 
@@ -88,12 +96,15 @@ data class PlanEditState(
    */
   internal fun changed(transform: (PlanEditSnapshot) -> PlanEditSnapshot): PlanEditState = if (isSaving) this else edited(transform(current))
 
-  /** 1 つの操作で計画の中身を変える（[changed] の中身だけの形）。 */
-  internal fun contentChanged(transform: (PlanDetail) -> PlanDetail): PlanEditState = changed { it.copy(detail = transform(it.detail)) }
+  /** 1 つの操作で計画の中身を変える（[changed] の中身だけの形）。[added] は、変えた中身で初めて指す場所の名前・座標。 */
+  internal fun contentChanged(added: Collection<PlanPlace> = emptyList(), transform: (PlanContent) -> PlanContent): PlanEditState {
+    val next = changed { it.copy(content = transform(it.content)) }
+    return if (next === this || added.isEmpty()) next else next.copy(places = places + added.associateBy { it.placeId })
+  }
 
   /** 日付と日数を変え、[unlinkTrackIds] の経路を外す予定にする（日付と「結び付きを外す」は 1 つの操作で、一つ戻すで一緒に戻る）。 */
   internal fun withDates(startDate: LocalDate?, dayCount: Int, unlinkTrackIds: Collection<Uuid> = emptyList()): PlanEditState = changed { s ->
-    unlinkTrackIds.fold(s.copy(detail = s.detail.withDates(startDate, dayCount))) { acc, id -> acc.withTrackLinked(id, linked = false) }
+    unlinkTrackIds.fold(s.copy(content = s.content.withDates(startDate, dayCount))) { acc, id -> acc.withTrackLinked(id, linked = false) }
   }
 
   /** 経路を結び付ける・外す予定にする（1 回が一つ戻すの 1 つ）。 */
@@ -113,14 +124,11 @@ data class PlanEditState(
 
   /**
    * 行が持つ場所の名前・座標を、場所の一覧の今の値 [known] に合わせる（場所の名前は場所のもの → docs/specs/plans.md）。
-   * 操作には数えない（中身の比べ方は場所の id しか見ないので、取り直しても「変更あり」にはならない）。変わらなければ同じものを返す。
+   * 中身は場所を id で指すだけなので、一つ戻すの控えにも効き、「変更あり」にもならない。変わらなければ同じものを返す。
    */
   internal fun withFreshPlaces(known: Map<Uuid, PlanPlace>): PlanEditState {
-    val fresh = detail.items.map { item ->
-      val place = item.place?.let { known[it.placeId] }
-      if (place != null && place != item.place) item.copy(place = place) else item
-    }
-    return if (fresh == detail.items) this else copy(current = current.copy(detail = detail.copy(items = fresh)))
+    val fresh = places.mapValues { (id, place) -> known[id] ?: place }
+    return if (fresh == places) this else copy(places = fresh)
   }
 
   /**
@@ -132,15 +140,18 @@ data class PlanEditState(
   internal fun withSavedChanged(after: PlanDetail): PlanEditState {
     val before = saved ?: return this
     if (before == after) return this
-    fun PlanEditSnapshot.rebased() = copy(detail = detail.withSavedChanges(before, after))
-    val untouched = draftId == null && detail.sameContentAs(before)
+    val was = before.toContent()
+    val now = after.toContent()
+    fun PlanEditSnapshot.rebased() = copy(content = content.withSavedChanges(was, now))
+    val untouched = draftId == null && current.content.sameAs(was)
     return copy(
-      current = if (untouched) current.copy(detail = after) else current.rebased(),
+      current = if (untouched) current.copy(content = now) else current.rebased(),
       saved = after,
       // 下書きが無ければ最後に書いたのは保存済みの中身。下書きがあれば下書きのまま（直した行は「下書き」で残せる）。
-      persisted = if (draftId == null) persisted.copy(detail = after) else persisted,
+      persisted = if (draftId == null) persisted.copy(content = now) else persisted,
       undoStack = undoStack.map { it.rebased() },
       redoStack = redoStack.map { it.rebased() },
+      places = places + after.places,
     )
   }
 
@@ -151,7 +162,9 @@ data class PlanEditState(
    */
   internal fun withPlacesGone(placeIds: Set<Uuid>): PlanEditState {
     if (placeIds.isEmpty()) return this
-    fun PlanEditSnapshot.cleaned() = copy(detail = detail.withItemsOfPlacesRemoved(placeIds, saved))
+    val gone = placeIds.mapTo(HashSet(), ::PlaceId)
+    val savedContent = saved?.toContent()
+    fun PlanEditSnapshot.cleaned() = copy(content = content.withItemsOfPlacesRemoved(gone, savedContent))
     val next = copy(
       current = current.cleaned(),
       undoStack = undoStack.map { it.cleaned() },
@@ -181,13 +194,13 @@ data class PlanEditState(
   internal fun discarded(): PlanEditState? = saved?.let { ofSaved(it) }
 
   /** [day] 日目がまだあればそれ、無くなっていれば null（選んでいた日を「すべて」に戻す）。 */
-  internal fun dayStillThere(day: Int?): Int? = day?.takeIf { it <= detail.plan.dayCount }
+  internal fun dayStillThere(day: Int?): Int? = day?.takeIf { it <= current.content.dayCount }
 
   /** 「この版から編集する」で置き換えるものがある（保存していない変更か下書きがある）。 */
   val hasEditsToReplace: Boolean get() = hasUnsavedChanges || draftId != null
 
   /** 保存できる（保存済みと違う・結び付きを変える。新しい計画は中身があれば）。 */
-  val canSave: Boolean get() = saved?.let { !current.sameAs(PlanEditSnapshot(it)) } ?: (draftId != null || hasUnsavedChanges)
+  val canSave: Boolean get() = saved?.let { !current.sameAs(PlanEditSnapshot(it.toContent())) } ?: (draftId != null || hasUnsavedChanges)
 
   /** 離れるときに下書きに残す（最後に書いた中身・結び付きの予定から変えた）。 */
   val hasUnsavedChanges: Boolean get() = !current.sameAs(persisted)
@@ -199,15 +212,18 @@ data class PlanEditState(
     /** 一つ戻すで戻れる数（古いものから捨てる）。 */
     const val UNDO_LIMIT = 50
 
+    /** 一度も保存していない計画の見出し（名前などは中身から入れる → [detail]）。 */
+    private val NEW_PLAN = PlanView(Uuid.NIL, title = "", note = null, startDate = null, dayCount = 1, createdAt = Date(0), updatedAt = Date(0))
+
     /** 保存済みの中身をそのまま開いた（保存した直後・下書きを捨てた後も）。 */
-    internal fun ofSaved(saved: PlanDetail): PlanEditState = PlanEditSnapshot(saved).let { PlanEditState(current = it, saved = saved, persisted = it) }
+    internal fun ofSaved(saved: PlanDetail): PlanEditState = PlanEditSnapshot(saved.toContent()).let { PlanEditState(current = it, saved = saved, persisted = it, places = saved.places) }
 
     /** 下書きを開いた（[saved] は保存済みの中身。一度も保存していなければ null）。 */
-    internal fun ofDraft(draft: StoredPlanDraft, saved: PlanDetail?): PlanEditState = PlanEditSnapshot(draft.detail, draft.unlinkTrackIds, draft.linkTrackIds).let {
-      PlanEditState(current = it, saved = saved, persisted = it, draftId = draft.draftId, draftUpdatedAt = draft.updatedAt)
+    internal fun ofDraft(draft: StoredPlanDraft, saved: PlanDetail?): PlanEditState = PlanEditSnapshot(draft.detail.toContent(), draft.unlinkTrackIds, draft.linkTrackIds).let {
+      PlanEditState(current = it, saved = saved, persisted = it, draftId = draft.draftId, draftUpdatedAt = draft.updatedAt, places = saved?.places.orEmpty() + draft.detail.places)
     }
 
     /** 新しい計画を開いた（まだ何も書いていない）。 */
-    internal fun ofNew(title: String): PlanEditState = PlanEditSnapshot(newPlanDetail(title)).let { PlanEditState(current = it, saved = null, persisted = it) }
+    internal fun ofNew(title: String): PlanEditState = PlanEditSnapshot(PlanContent.empty(title)).let { PlanEditState(current = it, saved = null, persisted = it) }
   }
 }

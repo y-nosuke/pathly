@@ -158,6 +158,28 @@ class ArchitectureTest {
   }
 
   @Test
+  fun `アプリケーションサービスは読み出しの形を引数に取らない`() {
+    val wrong = filesIn("com.pathly.domain.usecase").flatMap { file ->
+      val readModels = file.imports.map { it.name }
+        .filter { it.startsWith("com.pathly.domain.query.") && !it.endsWith("Queries") }
+        .map { it.substringAfterLast('.') }
+        .toSet() - READ_MODELS_ALLOWED_AS_PARAMETERS
+      file.functions(includeNested = true).flatMap { fn ->
+        fn.parameters
+          // 条件を受け取る関数の型（`(RegisteredPlace) -> Boolean`）は、読み出しの形を書き込みに使うものではない。
+          .filterNot { "->" in it.type.text }
+          .filter { param -> readModels.any { Regex("\\b$it\\b").containsMatchIn(param.type.text) } }
+          .map { "${file.name}.${fn.name}(${it.name}: ${it.type.text})" }
+      }
+    }
+    Assert.assertTrue(
+      "アプリケーションサービスは domain/query の読み出しの形を引数に取らない。id と、集約の中身（PlanContent）か変えたこと" +
+        "（PlaceChanges・TrackEdit）で受け取り、画面の側で作って渡す（docs/designs/domain-model.md・ADR-0094）: $wrong",
+      wrong.isEmpty(),
+    )
+  }
+
+  @Test
   fun `クエリのメソッド名は observe か load で始める`() {
     val wrong = scope.interfaces()
       .filter { it.packagee?.name == "com.pathly.domain.query" && it.name.endsWith("Queries") }
@@ -249,6 +271,9 @@ class ArchitectureTest {
 
     /** 集約のパッケージ（集約・その Repository・イベント → docs/designs/domain-model.md）。 */
     val AGGREGATE_PACKAGES = listOf("com.pathly.domain.place", "com.pathly.domain.track", "com.pathly.domain.plan", "com.pathly.domain.recording")
+
+    /** アプリケーションサービスの引数に取ってよい domain/query の型。書く中身でなく、保存の前に自分で引いた判断の材料を、保存の後に比べるために受け取るもの。 */
+    val READ_MODELS_ALLOWED_AS_PARAMETERS = setOf("PlanCompletionCheck")
 
     /** クエリの Flow でないメソッドの名前の頭。 */
     val QUERY_LOAD_PREFIXES = listOf("load", "has", "is")

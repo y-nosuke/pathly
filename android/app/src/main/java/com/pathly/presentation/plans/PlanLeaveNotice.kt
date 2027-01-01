@@ -30,7 +30,7 @@ sealed interface PlanLeaveNotice {
   data class Deleted(override val title: String, override val seq: Long, val undoToken: UndoToken) : PlanLeaveNotice
 
   /** 戻るときに変えた中身を下書きに残した（「変更を捨てる」で [draftId] を [before] に戻す。null なら下書きを消す）。 */
-  data class DraftKept(override val title: String, override val seq: Long, val draftId: Uuid, val before: PlanEditSnapshot?) : PlanLeaveNotice
+  data class DraftKept(override val title: String, override val seq: Long, val draftId: Uuid, val planId: Uuid?, val before: PlanEditSnapshot?) : PlanLeaveNotice
 }
 
 /**
@@ -59,7 +59,7 @@ class PlanLeaveNoticeViewModel @Inject constructor(
 
   /** 詳細で戻るときに、変えた中身を下書きに残した。 */
   fun draftKept(kept: PlanDetailEvent.DraftKept) {
-    _notice.value = PlanLeaveNotice.DraftKept(kept.title, ++count, kept.draftId, kept.before)
+    _notice.value = PlanLeaveNotice.DraftKept(kept.title, ++count, kept.draftId, kept.planId, kept.before)
   }
 
   /**
@@ -87,7 +87,7 @@ class PlanLeaveNoticeViewModel @Inject constructor(
             if (before == null) {
               planEdit.deleteDraft(notice.draftId)
             } else {
-              planEdit.saveDraft(notice.draftId, before.detail, before.unlinkTrackIds, before.linkTrackIds)
+              planEdit.saveDraft(notice.draftId, notice.planId, before.content, before.unlinkTrackIds, before.linkTrackIds)
             }
           }
         }

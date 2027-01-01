@@ -53,6 +53,8 @@ import com.pathly.domain.query.PlanUsingPlace
 import com.pathly.domain.query.SameFacilityPlace
 import com.pathly.domain.query.WishHistoryEntry
 import com.pathly.domain.query.undoableEntry
+import com.pathly.domain.usecase.PlaceChanges
+import com.pathly.domain.usecase.WishEdit
 import com.pathly.domain.usecase.WishVisit
 import com.pathly.presentation.common.NearbyCandidatePickerDialog
 import com.pathly.presentation.common.SameFacilityDialog
@@ -490,6 +492,37 @@ data class PlaceEdits(
     (!wishlist || priority == item.priority) &&
     // 立ち寄りの記録があれば、それ自体で訪問済み（手の印は見ない）。
     (item.visitCount > 0 || visited == item.isManuallyVisited)
+
+  /**
+   * 見せていた保存済みの値 [item] から変えたこと（保存に渡す → adr/0094）。違う項目だけを入れる
+   * （触っていない項目は [item] と同じ値なので、編集している間にほかの画面で直された値を上書きしない）。
+   */
+  internal fun changesFrom(item: PlaceListItem): PlaceChanges = PlaceChanges(
+    name = name.takeIf { it.trim() != item.place.name.orEmpty().trim() },
+    note = note.takeIf { it.trim() != item.note.orEmpty().trim() },
+    // 立ち寄りの記録があれば、それ自体で訪問済み（手の印は見ない）。「行った」のときの印は、「行った」が決める。
+    visited = visited.takeIf { wishChangeFrom(item) !is WishEdit.Fulfill && item.visitCount == 0 && it != item.isManuallyVisited },
+    link = link,
+    wish = wishChangeFrom(item),
+  )
+
+  private fun wishChangeFrom(item: PlaceListItem): WishEdit? {
+    val round = item.wishlistId
+    return if (round == null) {
+      when {
+        undoFulfillmentId != null -> WishEdit.Restore(undoFulfillmentId, priority)
+        wishlist -> WishEdit.Add(priority)
+        else -> null
+      }
+    } else {
+      when {
+        wishVisit != null -> WishEdit.Fulfill(round, priority, wishVisit)
+        !wishlist -> WishEdit.Remove(round)
+        priority != item.priority -> WishEdit.ChangePriority(round, priority)
+        else -> null
+      }
+    }
+  }
 }
 
 /** 場所の編集を保存した結果。 */

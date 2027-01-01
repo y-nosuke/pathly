@@ -1,11 +1,12 @@
 package com.pathly.presentation.plans
 
+import com.pathly.domain.plan.PlanContent
 import com.pathly.domain.query.PlanDetail
 import com.pathly.domain.query.PlanHistoryLog
 import com.pathly.domain.query.PlanPlace
 import com.pathly.domain.query.PlanQueries
 import com.pathly.domain.query.TrackView
-import com.pathly.domain.query.normalized
+import com.pathly.domain.query.toContent
 import com.pathly.util.Logger
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -17,19 +18,16 @@ import java.time.LocalDate
 import kotlin.uuid.Uuid
 
 /** 版の中身を読み込んだ結果（[dropped] は、もう無い場所の行で外した数）。 */
-internal data class VersionLoad(val detail: PlanDetail, val dropped: Int)
+internal data class VersionLoad(val content: PlanContent, val dropped: Int)
 
 /**
- * 今の中身 [current] に、版 [version] の中身（題名・メモ・日付・日数・行）を入れる（→ docs/specs/plans.md の「版を見る」）。
- * もう無い場所の行は読み込めないので外す（下書きを開いたときと同じ）。場所の名前・座標は今の値 [known] にし、行には [newItemId] で仮の id を振る。
+ * 版の中身（題名・メモ・日付・日数・行）を、編集する中身にする（→ docs/specs/plans.md の「版を見る」）。
+ * もう無い場所（[known] に無い）の行は読み込めないので外す（下書きを開いたときと同じ）。行には [newItemId] で新しい id を振る。
  */
-internal fun PlanDetail.withVersionContent(version: PlanDetail, known: Map<Uuid, PlanPlace>, newItemId: () -> Uuid): VersionLoad {
-  val items = version.items.filter { item -> item.place == null || item.place.placeId in known }
-  val loaded = copy(
-    plan = plan.copy(title = version.plan.title, note = version.plan.note, startDate = version.plan.startDate, dayCount = version.plan.dayCount),
-    items = items.map { item -> item.copy(id = newItemId(), planId = plan.id, place = item.place?.let { known[it.placeId] }) },
-  ).normalized()
-  return VersionLoad(loaded, dropped = version.items.size - items.size)
+internal fun PlanDetail.toEditableContent(known: Set<Uuid>, newItemId: () -> Uuid): VersionLoad {
+  val content = toContent()
+  val items = content.items.filter { item -> item.placeId == null || item.placeId.value in known }
+  return VersionLoad(content.copy(items = items.map { it.copy(id = newItemId()) }).arranged(), dropped = content.items.size - items.size)
 }
 
 /**
@@ -48,8 +46,8 @@ internal class PlanHistoryActions(
   private val newItemId: () -> Uuid,
   /** 日付と日数をそうしたときに日付の外になる、結び付いた経路。 */
   private val tracksOutside: (startDate: LocalDate?, dayCount: Int) -> List<TrackView>,
-  /** 読み込んだ中身を、保存していない変更として入れる（一つ戻すの 1 つ）。 */
-  private val applyVersion: (PlanDetail) -> Unit,
+  /** 読み込んだ中身と、その行が指す場所を、保存していない変更として入れる（一つ戻すの 1 つ）。 */
+  private val applyVersion: (PlanContent, Collection<PlanPlace>) -> Unit,
 ) {
   private val logger = Logger("PlanHistoryActions")
 
@@ -93,11 +91,12 @@ internal class PlanHistoryActions(
    */
   fun editFromVersion(versionId: Uuid): Boolean {
     val version = _log.value?.versions?.firstOrNull { it.id == versionId }?.detail ?: return false
-    val current = edit?.detail ?: return false
-    val (loaded, dropped) = current.withVersionContent(version, places.value, newItemId)
-    applyVersion(loaded)
+    if (edit == null) return false
+    val known = places.value
+    val (loaded, dropped) = version.toEditableContent(known.keys, newItemId)
+    applyVersion(loaded, loaded.placeIds.mapNotNull { known[it.value] })
     // 日付の外になる結び付いた経路は、そのまま残す（外すかは「日付と日数」で選べる）。気付けるように一言に添える。
-    val outside = tracksOutside(loaded.plan.startDate, loaded.plan.dayCount).size
+    val outside = tracksOutside(loaded.startDate, loaded.dayCount).size
     // 版を見る画面から詳細へ戻ってから出す（今は詳細の画面が無く、一言を受け取る人がいない）。
     val notes = listOfNotNull(
       "もう無い場所の行 $dropped 件は外しました".takeIf { dropped > 0 },

@@ -83,7 +83,7 @@ class RoomPlaceRepositoryTest {
       place.editNote(Note.of("朝が空いている"), base.plusSeconds(2))
       place.linkFacility(cafe, base.plusSeconds(3))
       place.addWish(Priority.HIGH, base.plusSeconds(4))
-      place.fulfillWithoutRecord(Priority.HIGH, VisitDate.of(LocalDate.of(2025, 1, 2), LocalDate.of(2026, 1, 1)), ZoneOffset.UTC, PlaceStops.NONE, base.plusSeconds(5))
+      place.fulfillWithoutRecord(place.wish!!.rowId, Priority.HIGH, VisitDate.of(LocalDate.of(2025, 1, 2), LocalDate.of(2026, 1, 1)), ZoneOffset.UTC, PlaceStops.NONE, base.plusSeconds(5))
       place.addWish(Priority.LOW, base.plusSeconds(6))
       place.resolveRegion(PlaceRegion("JP", "京都府", "京都市"), base.plusSeconds(7))
     }
@@ -110,7 +110,7 @@ class RoomPlaceRepositoryTest {
     edit { it.addWish(Priority.LOW, base) }
     val rowId = database.wishlistDao().getByPlaceId(placeId.value)!!.id
 
-    edit { it.changeWishPriority(Priority.HIGH, base.plusSeconds(1)) }
+    edit { it.changeWishPriority(rowId, Priority.HIGH, base.plusSeconds(1)) }
 
     val row = database.wishlistDao().getByPlaceId(placeId.value)!!
     assertEquals("同じ行を直す（計画などが見ている id を変えない）", rowId, row.id)

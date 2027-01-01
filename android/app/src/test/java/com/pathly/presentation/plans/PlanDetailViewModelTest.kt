@@ -26,6 +26,7 @@ import com.pathly.domain.query.TrackQueries
 import com.pathly.domain.query.TrackStart
 import com.pathly.domain.query.TrackView
 import com.pathly.domain.query.TrackVisit
+import com.pathly.domain.query.toContent
 import com.pathly.domain.shared.UndoToken
 import com.pathly.domain.usecase.PlaceEditUseCase
 import com.pathly.domain.usecase.PlanCompletionUseCase
@@ -329,7 +330,7 @@ class PlanDetailViewModelTest {
   fun changingDates_asksToUnlinkTracksOutside_andUnlinksThemOnSave() = runTest(testDispatcher) {
     val day = LocalDate.of(2026, 11, 30)
     coEvery { planRepository.loadPlan(uuid(1)) } returns PlanDetail(PlanView(uuid(1), "鎌倉", null, day, 1, Date(0), Date(0)), emptyList())
-    coEvery { planEdit.savePlan(any(), any(), any()) } returns uuid(1)
+    coEvery { planEdit.savePlan(any(), any(), any(), any()) } returns uuid(1)
     val onDay = Date.from(day.atTime(10, 0).atZone(ZoneId.systemDefault()).toInstant())
     tracks.value = listOf(gpsTrack(uuid(20), onDay))
     links.value = listOf(PlanTrackLink(uuid(20), uuid(1), PlanTrackSource.START))
@@ -349,7 +350,7 @@ class PlanDetailViewModelTest {
 
     vm.save()
     advanceUntilIdle()
-    coVerify { planEdit.savePlan(any(), any(), setOf(uuid(20))) }
+    coVerify { planEdit.savePlan(any(), any(), any(), setOf(uuid(20))) }
   }
 
   @Test
@@ -357,8 +358,8 @@ class PlanDetailViewModelTest {
     val day = LocalDate.of(2026, 11, 30)
     val saved = PlanDetail(PlanView(uuid(1), "鎌倉", null, day, 1, Date(0), Date(0)), emptyList())
     coEvery { planRepository.loadPlan(uuid(1)) } returns saved
-    coEvery { planEdit.saveDraft(any(), any(), any()) } returns uuid(5)
-    coEvery { planEdit.savePlan(any(), any(), any()) } returns uuid(1)
+    coEvery { planEdit.saveDraft(any(), any(), any(), any()) } returns uuid(5)
+    coEvery { planEdit.savePlan(any(), any(), any(), any()) } returns uuid(1)
     tracks.value = listOf(gpsTrack(uuid(20), Date.from(day.atTime(10, 0).atZone(ZoneId.systemDefault()).toInstant())))
     links.value = listOf(PlanTrackLink(uuid(20), uuid(1), PlanTrackSource.START))
     val vm = viewModel()
@@ -369,7 +370,7 @@ class PlanDetailViewModelTest {
     vm.setDates(day.plusDays(7), 1, unlinkOutside = true)
     vm.saveDraft()
     advanceUntilIdle()
-    coVerify { planEdit.saveDraft(any(), any(), setOf(uuid(20))) }
+    coVerify { planEdit.saveDraft(any(), any(), any(), setOf(uuid(20))) }
 
     // 下書きから開き直して保存すると外れる。
     coEvery { planRepository.loadDraft(uuid(1), any()) } returns StoredPlanDraft(uuid(5), saved.copy(plan = saved.plan.copy(startDate = day.plusDays(7))), Date(0), setOf(uuid(20)))
@@ -377,14 +378,14 @@ class PlanDetailViewModelTest {
     advanceUntilIdle()
     reopened.save()
     advanceUntilIdle()
-    coVerify { planEdit.savePlan(any(), any(), setOf(uuid(20))) }
+    coVerify { planEdit.savePlan(any(), any(), any(), setOf(uuid(20))) }
   }
 
   @Test
   fun hiddenTracks_comeBack_whenTheChoiceIsUndone() = runTest(testDispatcher) {
     val day = LocalDate.of(2026, 11, 30)
     coEvery { planRepository.loadPlan(uuid(1)) } returns PlanDetail(PlanView(uuid(1), "鎌倉", null, day, 1, Date(0), Date(0)), emptyList())
-    coEvery { planEdit.savePlan(any(), any(), any()) } returns uuid(1)
+    coEvery { planEdit.savePlan(any(), any(), any(), any()) } returns uuid(1)
     tracks.value = listOf(gpsTrack(uuid(20), Date.from(day.atTime(10, 0).atZone(ZoneId.systemDefault()).toInstant())))
     links.value = listOf(PlanTrackLink(uuid(20), uuid(1), PlanTrackSource.START))
     val vm = viewModel()
@@ -406,14 +407,14 @@ class PlanDetailViewModelTest {
     vm.setTrackLinked(uuid(20), linked = true)
     vm.save()
     advanceUntilIdle()
-    coVerify { planEdit.savePlan(any(), any(), emptySet()) }
+    coVerify { planEdit.savePlan(any(), any(), any(), emptySet()) }
   }
 
   @Test
   fun choosingToUnlink_withoutChangingTheDates_canBeSaved_andAsksOnLeave() = runTest(testDispatcher) {
     val day = LocalDate.of(2026, 11, 30)
     coEvery { planRepository.loadPlan(uuid(1)) } returns PlanDetail(PlanView(uuid(1), "鎌倉", null, day, 1, Date(0), Date(0)), emptyList())
-    coEvery { planEdit.savePlan(any(), any(), any()) } returns uuid(1)
+    coEvery { planEdit.savePlan(any(), any(), any(), any()) } returns uuid(1)
     // 最初から計画の日付の外にある経路（手動で結び付けた前の週の経路）。
     tracks.value = listOf(gpsTrack(uuid(20), Date.from(day.minusDays(7).atTime(10, 0).atZone(ZoneId.systemDefault()).toInstant())))
     links.value = listOf(PlanTrackLink(uuid(20), uuid(1), PlanTrackSource.MANUAL))
@@ -431,14 +432,14 @@ class PlanDetailViewModelTest {
 
     vm.save()
     advanceUntilIdle()
-    coVerify { planEdit.savePlan(any(), any(), setOf(uuid(20))) }
+    coVerify { planEdit.savePlan(any(), any(), any(), setOf(uuid(20))) }
   }
 
   @Test
   fun keepingTracksOutside_doesNotUnlink() = runTest(testDispatcher) {
     val day = LocalDate.of(2026, 11, 30)
     coEvery { planRepository.loadPlan(uuid(1)) } returns PlanDetail(PlanView(uuid(1), "鎌倉", null, day, 1, Date(0), Date(0)), emptyList())
-    coEvery { planEdit.savePlan(any(), any(), any()) } returns uuid(1)
+    coEvery { planEdit.savePlan(any(), any(), any(), any()) } returns uuid(1)
     tracks.value = listOf(gpsTrack(uuid(20), Date.from(day.atTime(10, 0).atZone(ZoneId.systemDefault()).toInstant())))
     links.value = listOf(PlanTrackLink(uuid(20), uuid(1), PlanTrackSource.MANUAL))
     val vm = viewModel()
@@ -449,7 +450,7 @@ class PlanDetailViewModelTest {
     vm.save()
     advanceUntilIdle()
 
-    coVerify { planEdit.savePlan(any(), any(), emptySet()) }
+    coVerify { planEdit.savePlan(any(), any(), any(), emptySet()) }
   }
 
   @Test
@@ -466,7 +467,7 @@ class PlanDetailViewModelTest {
     vm.setDates(day, 3)
     vm.save()
     advanceUntilIdle()
-    coVerify(exactly = 0) { planEdit.savePlan(any(), any(), any()) }
+    coVerify(exactly = 0) { planEdit.savePlan(any(), any(), any(), any()) }
   }
 
   @Test
@@ -511,7 +512,7 @@ class PlanDetailViewModelTest {
 
   @Test
   fun setTrackLinked_waitsForSave_andShowsAtOnce() = runTest(testDispatcher) {
-    coEvery { planEdit.savePlan(any(), any(), any(), any()) } returns uuid(1)
+    coEvery { planEdit.savePlan(any(), any(), any(), any(), any()) } returns uuid(1)
     tracks.value = listOf(gpsTrack(uuid(30), Date(0)), gpsTrack(uuid(31), Date(0)))
     links.value = listOf(PlanTrackLink(uuid(31), uuid(1), PlanTrackSource.START))
     val vm = viewModel()
@@ -533,7 +534,7 @@ class PlanDetailViewModelTest {
     runCurrent()
     vm.save()
     advanceUntilIdle()
-    coVerify { planEdit.savePlan(any(), any(), setOf(uuid(31)), setOf(uuid(30))) }
+    coVerify { planEdit.savePlan(any(), any(), any(), setOf(uuid(31)), setOf(uuid(30))) }
     // 保存しても画面に残り、一言を出す。結び付きの予定は保存済みになって消える。
     assertEquals(PlanDetailEvent.Message("保存しました"), event.await())
     assertEquals(emptySet<Uuid>(), vm.edit.linkTrackIds)
@@ -542,7 +543,7 @@ class PlanDetailViewModelTest {
 
   @Test
   fun pressingSaveTwice_savesOnce() = runTest(testDispatcher) {
-    coEvery { planEdit.savePlan(any(), any(), any(), any()) } returns uuid(1)
+    coEvery { planEdit.savePlan(any(), any(), any(), any(), any()) } returns uuid(1)
     val vm = viewModel()
     advanceUntilIdle()
     vm.addMemo(1, "昼食", null, null)
@@ -551,13 +552,13 @@ class PlanDetailViewModelTest {
     vm.save()
     advanceUntilIdle()
 
-    coVerify(exactly = 1) { planEdit.savePlan(any(), any(), any(), any()) }
+    coVerify(exactly = 1) { planEdit.savePlan(any(), any(), any(), any(), any()) }
   }
 
   @Test
   fun whileSaving_editsAreNotAccepted_andTheButtonSaysSaving() = runTest(testDispatcher) {
     val written = CompletableDeferred<Uuid>()
-    coEvery { planEdit.savePlan(any(), any(), any(), any()) } coAnswers { written.await() }
+    coEvery { planEdit.savePlan(any(), any(), any(), any(), any()) } coAnswers { written.await() }
     val vm = viewModel()
     advanceUntilIdle()
     vm.addMemo(1, "昼食", null, null)
@@ -576,7 +577,7 @@ class PlanDetailViewModelTest {
 
   @Test
   fun whenSavingFails_theDraftIsKept_andCanBeSavedAgain() = runTest(testDispatcher) {
-    coEvery { planEdit.savePlan(any(), any(), any(), any()) } throws IllegalStateException("書けなかった")
+    coEvery { planEdit.savePlan(any(), any(), any(), any(), any()) } throws IllegalStateException("書けなかった")
     val vm = viewModel()
     advanceUntilIdle()
     vm.addMemo(1, "昼食", null, null)
@@ -607,8 +608,8 @@ class PlanDetailViewModelTest {
 
   @Test
   fun aNewPlan_canLinkTracks_andTheyAreSavedWithThePlan() = runTest(testDispatcher) {
-    coEvery { planEdit.savePlan(any(), any(), any(), any()) } returns uuid(2)
-    coEvery { planEdit.saveDraft(any(), any(), any(), any()) } returns uuid(5)
+    coEvery { planEdit.savePlan(any(), any(), any(), any(), any()) } returns uuid(2)
+    coEvery { planEdit.saveDraft(any(), any(), any(), any(), any()) } returns uuid(5)
     tracks.value = listOf(gpsTrack(uuid(30), Date(0)))
     val vm = PlanDetailViewModel(planRepository, planEdit, SavedStateHandle(), useCase, placeQueries, placeSearch, trackQueries, stopQueries, recordingQueries, testDispatcher, completion, weatherForecasts)
     backgroundScope.launch { vm.actuals.state.collect {} }
@@ -623,12 +624,12 @@ class PlanDetailViewModelTest {
     vm.saveDraft()
     advanceUntilIdle()
     // 新しい計画の下書きの id は、画面が書く前に振る。
-    coVerify { planEdit.saveDraft(isNull(inverse = true), any(), emptySet(), setOf(uuid(30))) }
+    coVerify { planEdit.saveDraft(isNull(inverse = true), any(), any(), emptySet(), setOf(uuid(30))) }
     assertFalse(vm.edit.hasUnsavedChanges)
 
     vm.save()
     advanceUntilIdle()
-    coVerify { planEdit.savePlan(any(), uuid(5), emptySet(), setOf(uuid(30))) }
+    coVerify { planEdit.savePlan(any(), any(), uuid(5), emptySet(), setOf(uuid(30))) }
   }
 
   @Test
@@ -771,7 +772,7 @@ class PlanDetailViewModelTest {
 
   @Test
   fun savingADraft_keepsTheHistory_andSavedPlansCanSaveDrafts() = runTest(testDispatcher) {
-    coEvery { planEdit.saveDraft(any(), any(), any(), any()) } returns uuid(5)
+    coEvery { planEdit.saveDraft(any(), any(), any(), any(), any()) } returns uuid(5)
     val vm = viewModel()
     advanceUntilIdle()
     assertFalse("保存済みの計画でも、変えるまでは行を出さない", vm.edit.showsEditActions)
@@ -784,7 +785,7 @@ class PlanDetailViewModelTest {
     advanceUntilIdle()
     assertTrue(vm.edit.canUndo)
     assertEquals("下書きでは画面を離れない", listOf<PlanDetailEvent>(PlanDetailEvent.Message("下書きに残しました")), events)
-    coVerify { planEdit.saveDraft(any(), any(), emptySet(), emptySet()) }
+    coVerify { planEdit.saveDraft(any(), any(), any(), emptySet(), emptySet()) }
   }
 
   @Test
@@ -849,7 +850,7 @@ class PlanDetailViewModelTest {
 
   @Test
   fun saving_comparesTheConditionsBeforeAndAfter_andAsksWhenANewOneIsMet() = runTest(testDispatcher) {
-    coEvery { planEdit.savePlan(any(), any(), any(), any()) } returns uuid(1)
+    coEvery { planEdit.savePlan(any(), any(), any(), any(), any()) } returns uuid(1)
     val before = PlanCompletionCheck(allVisited = false, lastDay = null, today = LocalDate.now())
     coEvery { completion.before(uuid(1), any()) } returns before
     coEvery { completion.checkOnSave(uuid(1), before, any()) } returns completePrompt
@@ -864,7 +865,7 @@ class PlanDetailViewModelTest {
     assertEquals(completePrompt, vm.status.completionPrompt.value)
     coVerifyOrder {
       completion.before(uuid(1), any())
-      planEdit.savePlan(any(), any(), any(), any())
+      planEdit.savePlan(any(), any(), any(), any(), any())
       completion.checkOnSave(uuid(1), before, any())
     }
 
@@ -886,7 +887,7 @@ class PlanDetailViewModelTest {
 
   @Test
   fun saving_doesNotAsk_whenNothingNewIsMet() = runTest(testDispatcher) {
-    coEvery { planEdit.savePlan(any(), any(), any(), any()) } returns uuid(1)
+    coEvery { planEdit.savePlan(any(), any(), any(), any(), any()) } returns uuid(1)
     val vm = viewModel()
     advanceUntilIdle()
 
@@ -957,7 +958,7 @@ class PlanDetailViewModelTest {
   @Test
   fun placeDeletedOutside_whileEditing_dropsTheRow_tellsIt_andSavesWithoutIt() = runTest(testDispatcher) {
     coEvery { planRepository.loadPlan(uuid(1)) } returns savedAB
-    coEvery { planEdit.savePlan(any(), any(), any(), any()) } returns uuid(1)
+    coEvery { planEdit.savePlan(any(), any(), any(), any(), any()) } returns uuid(1)
     val vm = viewModel()
     advanceUntilIdle()
     savedDetailFlow.value = savedAB
@@ -974,7 +975,7 @@ class PlanDetailViewModelTest {
 
     // 画面が裏にあっても消えないよう、戻ったときに出す一言として残る。
     assertEquals(PlanDetailViewModel.OUTSIDE_CHANGE_MESSAGE, vm.returnMessage.value)
-    coVerify { planEdit.savePlan(match { d -> d.plan.title == "鎌倉と江の島" && d.items.map { it.id } == listOf(uuid(51)) }, any(), any(), any()) }
+    coVerify { planEdit.savePlan(any(), match { d -> d.title == "鎌倉と江の島" && d.items.map { it.id } == listOf(uuid(51)) }, any(), any(), any()) }
   }
 
   @Test
@@ -999,7 +1000,7 @@ class PlanDetailViewModelTest {
 
   @Test
   fun hiddenWithChanges_keepsADraftQuietly_andKeepsTheHistory() = runTest(testDispatcher) {
-    coEvery { planEdit.saveDraft(any(), any(), any(), any()) } returns uuid(5)
+    coEvery { planEdit.saveDraft(any(), any(), any(), any(), any()) } returns uuid(5)
     val vm = viewModel()
     advanceUntilIdle()
     vm.addMemo(1, "昼食", null, null)
@@ -1009,7 +1010,7 @@ class PlanDetailViewModelTest {
     vm.keepDraftWhenHidden()
     advanceUntilIdle()
 
-    coVerify(exactly = 1) { planEdit.saveDraft(null, any(), emptySet(), emptySet()) }
+    coVerify(exactly = 1) { planEdit.saveDraft(null, any(), any(), emptySet(), emptySet()) }
     assertEquals("黙って残す", emptyList<PlanDetailEvent>(), events)
     assertEquals(uuid(5), vm.edit.draftId)
     assertFalse("残した後は戻るときに聞かない", vm.edit.hasUnsavedChanges)
@@ -1018,7 +1019,7 @@ class PlanDetailViewModelTest {
     // 続けて隠れても、変えていなければもう書かない。
     vm.keepDraftWhenHidden()
     advanceUntilIdle()
-    coVerify(exactly = 1) { planEdit.saveDraft(any(), any(), any(), any()) }
+    coVerify(exactly = 1) { planEdit.saveDraft(any(), any(), any(), any(), any()) }
   }
 
   @Test
@@ -1029,12 +1030,12 @@ class PlanDetailViewModelTest {
     vm.keepDraftWhenHidden()
     advanceUntilIdle()
 
-    coVerify(exactly = 0) { planEdit.saveDraft(any(), any(), any(), any()) }
+    coVerify(exactly = 0) { planEdit.saveDraft(any(), any(), any(), any(), any()) }
   }
 
   @Test
   fun back_withChanges_keepsADraftWithoutAsking_andLeavesWithTheNotice() = runTest(testDispatcher) {
-    coEvery { planEdit.saveDraft(any(), any(), any(), any()) } returns uuid(5)
+    coEvery { planEdit.saveDraft(any(), any(), any(), any(), any()) } returns uuid(5)
     val vm = viewModel()
     advanceUntilIdle()
     vm.addMemo(1, "昼食", null, null)
@@ -1049,13 +1050,13 @@ class PlanDetailViewModelTest {
     vm.keepDraftWhenHidden()
     advanceUntilIdle()
 
-    coVerify(exactly = 1) { planEdit.saveDraft(null, any(), emptySet(), emptySet()) }
-    assertEquals(listOf<PlanDetailEvent>(PlanDetailEvent.DraftKept("鎌倉", uuid(5), before = null)), events)
+    coVerify(exactly = 1) { planEdit.saveDraft(null, any(), any(), emptySet(), emptySet()) }
+    assertEquals(listOf<PlanDetailEvent>(PlanDetailEvent.DraftKept("鎌倉", uuid(5), uuid(1), before = null)), events)
   }
 
   @Test
   fun backAfterTheHiddenDraft_showsTheNoticeToo_butNotAfterTheDraftButton() = runTest(testDispatcher) {
-    coEvery { planEdit.saveDraft(any(), any(), any(), any()) } returns uuid(5)
+    coEvery { planEdit.saveDraft(any(), any(), any(), any(), any()) } returns uuid(5)
     val vm = viewModel()
     advanceUntilIdle()
     vm.addMemo(1, "昼食", null, null)
@@ -1069,8 +1070,8 @@ class PlanDetailViewModelTest {
     advanceUntilIdle()
     runCurrent()
 
-    coVerify(exactly = 1) { planEdit.saveDraft(any(), any(), any(), any()) }
-    assertEquals(listOf<PlanDetailEvent>(PlanDetailEvent.DraftKept("鎌倉", uuid(5), before = null)), events)
+    coVerify(exactly = 1) { planEdit.saveDraft(any(), any(), any(), any(), any()) }
+    assertEquals(listOf<PlanDetailEvent>(PlanDetailEvent.DraftKept("鎌倉", uuid(5), uuid(1), before = null)), events)
 
     // 「下書き」を押して自分で残した後は、そのまま戻っても出さない。
     val other = viewModel()
@@ -1089,7 +1090,7 @@ class PlanDetailViewModelTest {
   /** 戻るまでに変えた分だけを捨てられるように、変える前の下書きを添える（タブで移って残した分も今回の変更）。 */
   @Test
   fun back_carriesTheDraftBeforeThisEdit_evenAfterAHiddenDraft() = runTest(testDispatcher) {
-    coEvery { planEdit.saveDraft(any(), any(), any(), any()) } returns uuid(5)
+    coEvery { planEdit.saveDraft(any(), any(), any(), any(), any()) } returns uuid(5)
     val vm = viewModel()
     advanceUntilIdle()
     // 「下書き」で残した中身（結び付ける予定も）が戻り先。
@@ -1110,14 +1111,14 @@ class PlanDetailViewModelTest {
     runCurrent()
 
     assertEquals(setOf(uuid(30)), kept.linkTrackIds)
-    assertEquals(listOf<PlanDetailEvent>(PlanDetailEvent.DraftKept("鎌倉", uuid(5), kept)), events)
+    assertEquals(listOf<PlanDetailEvent>(PlanDetailEvent.DraftKept("鎌倉", uuid(5), uuid(1), kept)), events)
   }
 
   @Test
   fun back_fromAnOpenedDraft_carriesTheDraftAsOpened() = runTest(testDispatcher) {
     val opened = PlanDetail(PlanView(uuid(1), "鎌倉の下書き", null, null, 3, Date(0), Date(0)), emptyList())
     coEvery { planRepository.loadDraft(any(), any()) } returns StoredPlanDraft(uuid(5), opened, Date(0), linkTrackIds = setOf(uuid(30)))
-    coEvery { planEdit.saveDraft(any(), any(), any(), any()) } returns uuid(5)
+    coEvery { planEdit.saveDraft(any(), any(), any(), any(), any()) } returns uuid(5)
     val vm = viewModel()
     advanceUntilIdle()
     vm.addMemo(1, "昼食", null, null)
@@ -1128,15 +1129,15 @@ class PlanDetailViewModelTest {
     advanceUntilIdle()
     runCurrent()
 
-    val before = PlanEditSnapshot(opened, emptySet(), setOf(uuid(30)))
-    assertEquals(listOf<PlanDetailEvent>(PlanDetailEvent.DraftKept("鎌倉の下書き", uuid(5), before)), events)
+    val before = PlanEditSnapshot(opened.toContent(), emptySet(), setOf(uuid(30)))
+    assertEquals(listOf<PlanDetailEvent>(PlanDetailEvent.DraftKept("鎌倉の下書き", uuid(5), uuid(1), before)), events)
   }
 
   /** 保存すると下書きは無くなるので、その後に変えた分を捨てたら保存済みの中身に戻る（保存の前の下書きへは戻さない）。 */
   @Test
   fun back_afterSaving_carriesNoDraft() = runTest(testDispatcher) {
-    coEvery { planEdit.saveDraft(any(), any(), any(), any()) } returns uuid(5)
-    coEvery { planEdit.savePlan(any(), any(), any(), any()) } returns uuid(1)
+    coEvery { planEdit.saveDraft(any(), any(), any(), any(), any()) } returns uuid(5)
+    coEvery { planEdit.savePlan(any(), any(), any(), any(), any()) } returns uuid(1)
     val vm = viewModel()
     advanceUntilIdle()
     vm.addMemo(1, "昼食", null, null)
@@ -1155,12 +1156,12 @@ class PlanDetailViewModelTest {
     advanceUntilIdle()
     runCurrent()
 
-    assertEquals(listOf<PlanDetailEvent>(PlanDetailEvent.DraftKept("鎌倉", uuid(5), before = null)), events)
+    assertEquals(listOf<PlanDetailEvent>(PlanDetailEvent.DraftKept("鎌倉", uuid(5), uuid(1), before = null)), events)
   }
 
   @Test
   fun back_afterUndoingWhatWasKeptQuietly_removesThatDraft() = runTest(testDispatcher) {
-    coEvery { planEdit.saveDraft(any(), any(), any(), any()) } returns uuid(5)
+    coEvery { planEdit.saveDraft(any(), any(), any(), any(), any()) } returns uuid(5)
     val vm = viewModel()
     advanceUntilIdle()
     vm.addMemo(1, "昼食", null, null)
@@ -1175,19 +1176,19 @@ class PlanDetailViewModelTest {
     runCurrent()
 
     coVerify(exactly = 1) { planEdit.deleteDraft(uuid(5)) }
-    coVerify(exactly = 1) { planEdit.saveDraft(any(), any(), any(), any()) }
+    coVerify(exactly = 1) { planEdit.saveDraft(any(), any(), any(), any(), any()) }
     assertEquals(listOf<PlanDetailEvent>(PlanDetailEvent.Leave), events)
   }
 
   @Test
   fun back_afterUndoingToTheEarlierDraft_putsThatDraftBackWithoutTheNotice() = runTest(testDispatcher) {
-    coEvery { planEdit.saveDraft(any(), any(), any(), any()) } returns uuid(5)
+    coEvery { planEdit.saveDraft(any(), any(), any(), any(), any()) } returns uuid(5)
     val vm = viewModel()
     advanceUntilIdle()
     vm.addMemo(1, "昼食", null, null)
     vm.saveDraft()
     advanceUntilIdle()
-    val kept = vm.edit.detail
+    val kept = vm.edit.current.content
     vm.addMemo(1, "夕食", null, null)
     vm.keepDraftWhenHidden()
     advanceUntilIdle()
@@ -1200,14 +1201,14 @@ class PlanDetailViewModelTest {
     runCurrent()
 
     coVerify(exactly = 0) { planEdit.deleteDraft(any()) }
-    coVerify(exactly = 2) { planEdit.saveDraft(any(), kept, any(), any()) }
+    coVerify(exactly = 2) { planEdit.saveDraft(any(), any(), kept, any(), any()) }
     assertEquals(listOf<PlanDetailEvent>(PlanDetailEvent.Leave), events)
   }
 
   /** 離れる合図を受ける画面がいなかった（書いている間に画面を回した）ら、また見えたときに編集と戻るを続けられる。 */
   @Test
   fun shownAgainAfterTheLeaveSignalWasLost_canLeaveAndKeepDrafts() = runTest(testDispatcher) {
-    coEvery { planEdit.saveDraft(any(), any(), any(), any()) } returns uuid(5)
+    coEvery { planEdit.saveDraft(any(), any(), any(), any(), any()) } returns uuid(5)
     val vm = viewModel()
     advanceUntilIdle()
     vm.addMemo(1, "昼食", null, null)
@@ -1222,15 +1223,15 @@ class PlanDetailViewModelTest {
     advanceUntilIdle()
     runCurrent()
 
-    coVerify(exactly = 2) { planEdit.saveDraft(any(), any(), any(), any()) }
-    assertEquals(listOf<PlanDetailEvent>(PlanDetailEvent.DraftKept("鎌倉", uuid(5), before = null)), events)
+    coVerify(exactly = 2) { planEdit.saveDraft(any(), any(), any(), any(), any()) }
+    assertEquals(listOf<PlanDetailEvent>(PlanDetailEvent.DraftKept("鎌倉", uuid(5), uuid(1), before = null)), events)
   }
 
   /** 新しい計画の下書きの id は書き終える前に控える（書けなければ控えも戻す）。 */
   @Test
   fun hiddenNewPlan_remembersTheDraftIdBeforeItIsWritten() = runTest(testDispatcher) {
     val written = CompletableDeferred<Uuid>()
-    coEvery { planEdit.saveDraft(any(), any(), any(), any()) } coAnswers { written.await() }
+    coEvery { planEdit.saveDraft(any(), any(), any(), any(), any()) } coAnswers { written.await() }
     val handle = SavedStateHandle(mapOf(PlanDetailViewModel.ARG_PLAN_ID to Uuid.NIL.toString()))
     val vm = viewModel(handle)
     advanceUntilIdle()
@@ -1239,7 +1240,7 @@ class PlanDetailViewModelTest {
     vm.keepDraftWhenHidden()
     runCurrent()
     val remembered = Uuid.parse(handle.get<String>(PlanDetailViewModel.ARG_DRAFT_ID)!!)
-    coVerify { planEdit.saveDraft(remembered, any(), any(), any()) }
+    coVerify { planEdit.saveDraft(remembered, any(), any(), any(), any()) }
 
     written.completeExceptionally(IllegalStateException("disk"))
     advanceUntilIdle()
@@ -1258,13 +1259,13 @@ class PlanDetailViewModelTest {
     // 一言を受けるのは backgroundScope の収集なので、それも回す。
     runCurrent()
 
-    coVerify(exactly = 0) { planEdit.saveDraft(any(), any(), any(), any()) }
+    coVerify(exactly = 0) { planEdit.saveDraft(any(), any(), any(), any(), any()) }
     assertEquals(listOf<PlanDetailEvent>(PlanDetailEvent.Leave), events)
   }
 
   @Test
   fun back_whenTheDraftCannotBeKept_staysWithTheChanges() = runTest(testDispatcher) {
-    coEvery { planEdit.saveDraft(any(), any(), any(), any()) } throws IllegalStateException("disk")
+    coEvery { planEdit.saveDraft(any(), any(), any(), any(), any()) } throws IllegalStateException("disk")
     val vm = viewModel()
     advanceUntilIdle()
     vm.addMemo(1, "昼食", null, null)
@@ -1282,7 +1283,7 @@ class PlanDetailViewModelTest {
 
   @Test
   fun pressingBackTwice_leavesOnce() = runTest(testDispatcher) {
-    coEvery { planEdit.saveDraft(any(), any(), any(), any()) } returns uuid(5)
+    coEvery { planEdit.saveDraft(any(), any(), any(), any(), any()) } returns uuid(5)
     val vm = viewModel()
     advanceUntilIdle()
     vm.addMemo(1, "昼食", null, null)
@@ -1294,7 +1295,7 @@ class PlanDetailViewModelTest {
     advanceUntilIdle()
     runCurrent()
 
-    coVerify(exactly = 1) { planEdit.saveDraft(any(), any(), any(), any()) }
+    coVerify(exactly = 1) { planEdit.saveDraft(any(), any(), any(), any(), any()) }
     assertEquals(1, events.size)
   }
 
@@ -1304,7 +1305,7 @@ class PlanDetailViewModelTest {
 
   @Test
   fun returning_afterTheDraftWasRewrittenElsewhere_reloadsIt() = runTest(testDispatcher) {
-    coEvery { planEdit.saveDraft(any(), any(), any(), any()) } returns uuid(5)
+    coEvery { planEdit.saveDraft(any(), any(), any(), any(), any()) } returns uuid(5)
     val vm = viewModel()
     advanceUntilIdle()
     vm.updateTitle("この画面で変えた")
@@ -1328,7 +1329,7 @@ class PlanDetailViewModelTest {
 
   @Test
   fun returning_afterItWasSavedElsewhere_showsTheSavedPlan_withoutTheOutsideMessage() = runTest(testDispatcher) {
-    coEvery { planEdit.saveDraft(any(), any(), any(), any()) } returns uuid(5)
+    coEvery { planEdit.saveDraft(any(), any(), any(), any(), any()) } returns uuid(5)
     val vm = viewModel()
     advanceUntilIdle()
     vm.addMemo(1, "昼食", null, null)
@@ -1370,7 +1371,7 @@ class PlanDetailViewModelTest {
 
   @Test
   fun hiddenDraft_whoseTimeCannotBeRead_isStillKept() = runTest(testDispatcher) {
-    coEvery { planEdit.saveDraft(any(), any(), any(), any()) } returns uuid(5)
+    coEvery { planEdit.saveDraft(any(), any(), any(), any(), any()) } returns uuid(5)
     val vm = viewModel()
     advanceUntilIdle()
     vm.addMemo(1, "昼食", null, null)
@@ -1398,7 +1399,7 @@ class PlanDetailViewModelTest {
 
   @Test
   fun returning_afterTheHiddenDraftFailed_keepsTheChangesOnScreen() = runTest(testDispatcher) {
-    coEvery { planEdit.saveDraft(any(), any(), any(), any()) } throws IllegalStateException("disk")
+    coEvery { planEdit.saveDraft(any(), any(), any(), any(), any()) } throws IllegalStateException("disk")
     val vm = viewModel()
     advanceUntilIdle()
     vm.updateTitle("変えた")
@@ -1424,14 +1425,14 @@ class PlanDetailViewModelTest {
     vm.keepDraftWhenHidden()
     advanceUntilIdle()
 
-    coVerify(exactly = 0) { planEdit.saveDraft(any(), any(), any(), any()) }
+    coVerify(exactly = 0) { planEdit.saveDraft(any(), any(), any(), any(), any()) }
   }
 
   @Test
   fun savingWhileTheHiddenDraftIsBeingWritten_savesWithThatDraft() = runTest(testDispatcher) {
     val written = CompletableDeferred<Uuid>()
-    coEvery { planEdit.saveDraft(any(), any(), any(), any()) } coAnswers { written.await() }
-    coEvery { planEdit.savePlan(any(), any(), any(), any()) } returns uuid(1)
+    coEvery { planEdit.saveDraft(any(), any(), any(), any(), any()) } coAnswers { written.await() }
+    coEvery { planEdit.savePlan(any(), any(), any(), any(), any()) } returns uuid(1)
     val vm = viewModel()
     advanceUntilIdle()
     vm.addMemo(1, "昼食", null, null)
@@ -1441,17 +1442,17 @@ class PlanDetailViewModelTest {
     // 下書きを書き終える前に戻ってきて「保存」を押す。
     vm.save()
     runCurrent()
-    coVerify(exactly = 0) { planEdit.savePlan(any(), any(), any(), any()) }
+    coVerify(exactly = 0) { planEdit.savePlan(any(), any(), any(), any(), any()) }
 
     written.complete(uuid(5))
     advanceUntilIdle()
 
-    coVerify { planEdit.savePlan(any(), uuid(5), any(), any()) }
+    coVerify { planEdit.savePlan(any(), any(), uuid(5), any(), any()) }
   }
 
   @Test
   fun hiddenDraftThatFails_isToldOnReturn() = runTest(testDispatcher) {
-    coEvery { planEdit.saveDraft(any(), any(), any(), any()) } throws IllegalStateException("disk")
+    coEvery { planEdit.saveDraft(any(), any(), any(), any(), any()) } throws IllegalStateException("disk")
     val vm = viewModel()
     advanceUntilIdle()
     vm.addMemo(1, "昼食", null, null)
@@ -1466,8 +1467,8 @@ class PlanDetailViewModelTest {
   @Test
   fun hiddenWhileSaving_keepsADraftOnlyIfTheSaveFails() = runTest(testDispatcher) {
     val saving = CompletableDeferred<Uuid>()
-    coEvery { planEdit.savePlan(any(), any(), any(), any()) } coAnswers { saving.await() }
-    coEvery { planEdit.saveDraft(any(), any(), any(), any()) } returns uuid(5)
+    coEvery { planEdit.savePlan(any(), any(), any(), any(), any()) } coAnswers { saving.await() }
+    coEvery { planEdit.saveDraft(any(), any(), any(), any(), any()) } returns uuid(5)
     val vm = viewModel()
     advanceUntilIdle()
     vm.addMemo(1, "昼食", null, null)
@@ -1476,18 +1477,18 @@ class PlanDetailViewModelTest {
     runCurrent()
     vm.keepDraftWhenHidden()
     runCurrent()
-    coVerify(exactly = 0) { planEdit.saveDraft(any(), any(), any(), any()) }
+    coVerify(exactly = 0) { planEdit.saveDraft(any(), any(), any(), any(), any()) }
 
     saving.completeExceptionally(IllegalStateException("disk"))
     advanceUntilIdle()
 
-    coVerify(exactly = 1) { planEdit.saveDraft(any(), any(), any(), any()) }
+    coVerify(exactly = 1) { planEdit.saveDraft(any(), any(), any(), any(), any()) }
   }
 
   @Test
   fun discardingWhileTheHiddenDraftIsBeingWritten_deletesThatDraft() = runTest(testDispatcher) {
     val written = CompletableDeferred<Uuid>()
-    coEvery { planEdit.saveDraft(any(), any(), any(), any()) } coAnswers { written.await() }
+    coEvery { planEdit.saveDraft(any(), any(), any(), any(), any()) } coAnswers { written.await() }
     val vm = viewModel()
     advanceUntilIdle()
     vm.addMemo(1, "昼食", null, null)

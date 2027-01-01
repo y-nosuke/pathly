@@ -6,24 +6,25 @@ import androidx.lifecycle.viewModelScope
 import com.pathly.di.ComputeDispatcher
 import com.pathly.domain.gateway.PlaceSearch
 import com.pathly.domain.gateway.WeatherForecasts
+import com.pathly.domain.plan.PlanContent
+import com.pathly.domain.plan.withDayRemoved
+import com.pathly.domain.plan.withItemMovedToDay
+import com.pathly.domain.plan.withItemRemoved
+import com.pathly.domain.plan.withItemUpdated
+import com.pathly.domain.plan.withMemoAdded
+import com.pathly.domain.plan.withNote
+import com.pathly.domain.plan.withOrder
+import com.pathly.domain.plan.withPlacesAdded
+import com.pathly.domain.plan.withTitle
 import com.pathly.domain.query.PlaceQueries
 import com.pathly.domain.query.PlanActuals
-import com.pathly.domain.query.PlanDetail
 import com.pathly.domain.query.PlanPlace
 import com.pathly.domain.query.PlanQueries
 import com.pathly.domain.query.RecordingQueries
 import com.pathly.domain.query.StopQueries
 import com.pathly.domain.query.TrackQueries
 import com.pathly.domain.query.TrackView
-import com.pathly.domain.query.withDayRemoved
-import com.pathly.domain.query.withItemMovedToDay
-import com.pathly.domain.query.withItemRemoved
-import com.pathly.domain.query.withItemUpdated
-import com.pathly.domain.query.withMemoAdded
-import com.pathly.domain.query.withNote
-import com.pathly.domain.query.withOrder
-import com.pathly.domain.query.withPlacesAdded
-import com.pathly.domain.query.withTitle
+import com.pathly.domain.shared.PlaceId
 import com.pathly.domain.shared.UndoToken
 import com.pathly.domain.shared.newUuid
 import com.pathly.domain.usecase.PlaceEditUseCase
@@ -70,8 +71,8 @@ sealed interface PlanDetailEvent {
   /** 計画を消した（一覧に戻って取り消しを出す。[undoToken] で取り消す）。 */
   data class Deleted(val title: String, val undoToken: UndoToken) : PlanDetailEvent
 
-  /** 戻るときに変えた中身を下書きに残した（戻った先で［変更を捨てる］を出す。[draftId] を [before] に戻し、null なら下書きを消す）。 */
-  data class DraftKept(val title: String, val draftId: Uuid, val before: PlanEditSnapshot?) : PlanDetailEvent
+  /** 戻るときに変えた中身を下書きに残した（戻った先で［変更を捨てる］を出す。[planId] の計画の [draftId] を [before] に戻し、null なら下書きを消す）。 */
+  data class DraftKept(val title: String, val draftId: Uuid, val planId: Uuid?, val before: PlanEditSnapshot?) : PlanDetailEvent
 
   /** 画面を離れる（変えていない・一度も保存していない計画の下書きを捨てた）。 */
   data object Leave : PlanDetailEvent
@@ -161,7 +162,7 @@ class PlanDetailViewModel @Inject constructor(
     places = places,
     newItemId = ::newItemId,
     tracksOutside = ::tracksOutside,
-    applyVersion = { loaded -> updateEdit { it.contentChanged { loaded } } },
+    applyVersion = { loaded, known -> updateEdit { it.contentChanged(known) { loaded } } },
   )
 
   /** 地図・検索から場所を登録して日に足す・地図の上の検索窓（→ docs/specs/plans.md の「場所を足す」）。 */
@@ -173,7 +174,7 @@ class PlanDetailViewModel @Inject constructor(
     placeSearch = placeSearch,
     places = places,
     currentPlan = { edit?.detail?.plan },
-    addToDay = { day, place -> change { it.withPlacesAdded(day, listOf(place)) { newItemId() } } },
+    addToDay = { day, place -> addPlaceRows(day, listOf(place)) },
     emit = { _events.tryEmit(it) },
   )
 
@@ -187,7 +188,7 @@ class PlanDetailViewModel @Inject constructor(
       // 裏で落とされて戻ったときに空の計画が開いてしまう）。
       if (e.isNew && e.draftId == null) savedStateHandle[ARG_DRAFT_ID] = newUuid().toString()
       try {
-        val draftId = planEdit.saveDraft(e.draftId ?: draftIdArg, e.detail, e.unlinkTrackIds, e.linkTrackIds)
+        val draftId = planEdit.saveDraft(e.draftId ?: draftIdArg, e.saved?.plan?.id, e.current.content, e.unlinkTrackIds, e.linkTrackIds)
         savedStateHandle[ARG_DRAFT_ID] = draftId.toString()
         val writtenAt = outside.writtenAt(e.saved?.plan?.id ?: Uuid.NIL, draftId)
         setEdit { it.draftWritten(e.current, draftId, writtenAt) }
@@ -268,13 +269,13 @@ class PlanDetailViewModel @Inject constructor(
   }
 
   /** 計画の中身を変える（1 回が一つ戻すの 1 つ → docs/specs/plans.md の「一つ戻す・進める」）。 */
-  private fun change(transform: (PlanDetail) -> PlanDetail) = updateEdit { it.contentChanged(transform) }
+  private fun change(transform: (PlanContent) -> PlanContent) = updateEdit { it.contentChanged(transform = transform) }
 
-  /** 一つ戻す。控えの場所の名前・座標は古いことがあるので、場所の一覧の今の値に合わせる（名前の取り直しは操作に数えない）。 */
-  fun undo() = updateEdit { it.undone().withFreshPlaces(places.value) }
+  /** 一つ戻す。 */
+  fun undo() = updateEdit { it.undone() }
 
   /** 一つ進める。 */
-  fun redo() = updateEdit { it.redone().withFreshPlaces(places.value) }
+  fun redo() = updateEdit { it.redone() }
 
   fun selectDay(day: Int?) {
     savedStateHandle[KEY_SELECTED_DAY] = day
@@ -301,8 +302,12 @@ class PlanDetailViewModel @Inject constructor(
 
   fun addPlaces(day: Int, placeIds: List<Uuid>) {
     val known = places.value
-    val added = placeIds.mapNotNull { known[it] }
-    change { it.withPlacesAdded(day, added) { newItemId() } }
+    addPlaceRows(day, placeIds.mapNotNull { known[it] })
+  }
+
+  /** [added] の場所の行を [day] 日目の末尾に足す（1 つの操作）。 */
+  private fun addPlaceRows(day: Int, added: List<PlanPlace>) = updateEdit { e ->
+    e.contentChanged(added) { content -> content.withPlacesAdded(day, added.map { PlaceId(it.placeId) }) { newItemId() } }
   }
 
   fun addMemo(day: Int, title: String, plannedTime: Int?, note: String?) = change { it.withMemoAdded(day, title.trim(), plannedTime, note?.trim(), newItemId()) }
@@ -353,7 +358,7 @@ class PlanDetailViewModel @Inject constructor(
         val before = status.checkBeforeSave(e.saved?.plan?.id ?: Uuid.NIL, today)
         // 結び付ける・外す予定も、保存と一緒に入れる（状態は入れた後で一度だけ求め直す）。
         // 隠れたときの下書きを書いている途中なら、書き終えてから、その下書きの番号で保存する（保存の後に下書きが残らないように）。
-        val planId = drafts.inTurn { planEdit.savePlan(e.detail, edit?.draftId ?: e.draftId, e.unlinkTrackIds, e.linkTrackIds) }
+        val planId = drafts.inTurn { planEdit.savePlan(e.saved?.plan?.id, e.current.content, edit?.draftId ?: e.draftId, e.unlinkTrackIds, e.linkTrackIds) }
         // 新しい計画を保存したら、この画面はその計画を指す（アプリが裏で落とされて戻ったときに、保存した計画を開くように）。
         savedStateHandle[ARG_PLAN_ID] = planId.toString()
         savedStateHandle[ARG_DRAFT_ID] = null
@@ -412,7 +417,7 @@ class PlanDetailViewModel @Inject constructor(
       if (drafts.leaving || after.isSaving || after.hasUnsavedChanges) return@io
       drafts.leave()
       val draftId = after.draftId
-      _events.tryEmit(if (drafts.keptQuietly && draftId != null) PlanDetailEvent.DraftKept(after.detail.plan.title, draftId, drafts.beforeQuiet) else PlanDetailEvent.Leave)
+      _events.tryEmit(if (drafts.keptQuietly && draftId != null) PlanDetailEvent.DraftKept(after.detail.plan.title, draftId, after.saved?.plan?.id, drafts.beforeQuiet) else PlanDetailEvent.Leave)
     }
   }
 
