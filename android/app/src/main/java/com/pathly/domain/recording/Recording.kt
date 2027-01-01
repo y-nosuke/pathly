@@ -81,7 +81,8 @@ class Recording(
   ) {
     val newSmoothed = confirmSmoothed(smoothed, persistedSmoothedCount, isFinal)
     if (isFinal) {
-      if (rewritten.isNotEmpty()) record(PointsSmoothed(id, rewritten))
+      // 測れた点が 1 つも無ければ rewritten は空。記録中に書き足した点を残さないよう、空でも差し替える。
+      if (smoothed.isNotEmpty()) record(PointsSmoothed(id, rewritten))
     } else if (newSmoothed.isNotEmpty()) {
       record(PointsRecorded(id, persistedSmoothedCount, newSmoothed))
     }

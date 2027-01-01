@@ -30,6 +30,9 @@ object TrackSmoother {
   /** 記録中に、各点を何点先まで見て確定するか。確定した点は、後から点が増えても変わらない。 */
   const val LIVE_LOOKAHEAD = 2
 
+  /** accuracy がこれより悪い点は、測れていないとみなす（m）。衛星を見失った長い移動では、止まった位置のまま数 km〜100km まで悪くなる。 */
+  private const val UNMEASURED_ACCURACY_METERS = 1000f
+
   /** 飛んで戻る点のまとまりとみなす、いちばん多い点数。 */
   private const val SPIKE_MAX_POINTS = 8
 
@@ -49,18 +52,19 @@ object TrackSmoother {
    * 記録を終えた経路の補正後の点列を、**途切れていない区間ごと**に返す。
    *
    * 区間で分けてから補正するのが要点。分けずにかけると、欠落をまたいで点どうしが混ざり、境目が大きくずれる（→ adr/0022）。
+   * 測れていない点（[UNMEASURED_ACCURACY_METERS]）は、分ける前に除く。残すと、推測で埋めた線が実測の実線に見えるため。
    */
-  fun smoothSegments(points: List<GpsPoint>, params: SmoothingParams = SmoothingParams()): List<List<GpsPoint>> = TrackSegments.split(points).map { segment ->
-    if (segment.size < 3) segment else KalmanSmoother.smooth(removeSpikes(segment), params, lookahead = null)
+  fun smoothSegments(points: List<GpsPoint>, params: SmoothingParams = SmoothingParams()): List<List<GpsPoint>> {
+    val measured = points.filter { it.accuracy <= UNMEASURED_ACCURACY_METERS }
+    return TrackSegments.split(measured).map { segment ->
+      if (segment.size < 3) segment else KalmanSmoother.smooth(removeSpikes(segment), params, lookahead = null)
+    }
   }
 
   /**
-   * [smoothSegments] を 1 本に繋げて返す（区間の境目が要るときは [smoothSegments] を使う）。点が少ない場合はそのまま返す。
+   * [smoothSegments] を 1 本に繋げて返す（区間の境目が要るときは [smoothSegments] を使う）。測れた点が 1 つも無ければ空になる。
    */
-  fun smooth(points: List<GpsPoint>, params: SmoothingParams = SmoothingParams()): List<GpsPoint> {
-    if (points.size < 3) return points
-    return smoothSegments(points, params).flatten()
-  }
+  fun smooth(points: List<GpsPoint>, params: SmoothingParams = SmoothingParams()): List<GpsPoint> = smoothSegments(points, params).flatten()
 
   /**
    * 記録中の立ち寄りの検出に使う補正（地図の線と距離は、記録中も [smooth] で都度計算する → `TrackView.smoothedPoints`）。各点は [LIVE_LOOKAHEAD] 点先までで決めるので、末尾の [LIVE_LOOKAHEAD] 点より前は点が増えても変わらない。

@@ -90,6 +90,34 @@ class TrackSmootherTest {
   }
 
   @Test
+  fun smooth_whenOnlyCoarseFixesArrive_leavesGapInsteadOfInventedLine() {
+    // 長い移動で衛星を見失い、同じ位置が精度 50km で 10 分届き続けた。そこは測れていないので、線を作らず途切れにする。
+    val before = (0..9).map { i -> at(i, i * 50.0) }
+    val lost = (10..69).map { i -> at(i, 450.0, accuracy = 50_000f) }
+    val after = (70..79).map { i -> at(i, 20_000.0 + (i - 70) * 50.0) }
+
+    val segments = TrackSmoother.smoothSegments(before + lost + after)
+
+    assertEquals(listOf(10, 10), segments.map { it.size })
+    assertEquals("途切れは直線で補う", offsetMeters(before.first(), after.last()), TrackSmoother.totalDistanceMeters(segments.flatten()), 10.0)
+    assertTrue("測れた点が無ければ空", TrackSmoother.smooth(lost).isEmpty())
+  }
+
+  @Test
+  fun smooth_whenFarFixArrivesAfterPause_doesNotShootPastIt() {
+    // 1 分空いて 11.9km 先の点が届く（古い位置が残っていたときに起きる）。秒速 200m の速度が付くと、次の点が 1km 以上ずれる。
+    val stale = (0..5).map { i -> at(i, 0.0, accuracy = 100f) }
+    val moving = (0..5).map { i -> at(12 + i, 11_900.0 + i * 330.0) }
+
+    val result = TrackSmoother.smooth(stale + moving)
+
+    moving.forEach { p ->
+      val offset = offsetMeters(p, result.single { it.timestamp == p.timestamp })
+      assertTrue("${p.id} 番目のずれ ${offset}m", offset < 100.0)
+    }
+  }
+
+  @Test
   fun smooth_atRightAngleTurn_doesNotCutTheCornerMuch() {
     // 秒速 10m で北へ 10 点、そこから東へ 10 点（10 秒間隔）。
     val points = (0..20).map { i -> at(i, north = minOf(i, 10) * 100.0, east = maxOf(i - 10, 0) * 100.0) }

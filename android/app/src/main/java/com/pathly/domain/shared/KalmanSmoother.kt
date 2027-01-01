@@ -1,6 +1,7 @@
 package com.pathly.domain.shared
 
 import kotlin.math.cos
+import kotlin.math.hypot
 
 /**
  * 途切れていない 1 区間を、等速モデルのカルマンフィルタと後ろ向きの平滑化（RTS）で補正する（→ docs/designs/smoothing.md・adr/0096）。
@@ -21,6 +22,9 @@ internal object KalmanSmoother {
 
   /** 外れた点でも、最後に使った点より accuracy がこの倍数以上良ければ、そちらを信じてすぐやり直す。 */
   private const val TRUSTED_ACCURACY_RATIO = 2.0
+
+  /** 受け入れるとこれより速く進むことになる点は、外れ値とみなす（m/s）。新幹線（約 89 m/s）は通し、行き過ぎる線を作らない。 */
+  private const val MAX_SPEED_MPS = 100.0
 
   private const val METERS_PER_DEGREE_LATITUDE = 110_540.0
   private const val METERS_PER_DEGREE_LONGITUDE_AT_EQUATOR = 111_320.0
@@ -99,7 +103,16 @@ internal object KalmanSmoother {
       val innovationVariance = predictedCovariance.position + observationVariance
       val eastError = east[i] - predicted.east
       val northError = north[i] - predicted.north
-      val outlier = (eastError * eastError + northError * northError) / innovationVariance > params.gateSigma * params.gateSigma
+      val positionGain = predictedCovariance.position / innovationVariance
+      val speedGain = predictedCovariance.cross / innovationVariance
+      val filtered = State(
+        east = predicted.east + positionGain * eastError,
+        eastSpeed = predicted.eastSpeed + speedGain * eastError,
+        north = predicted.north + positionGain * northError,
+        northSpeed = predicted.northSpeed + speedGain * northError,
+      )
+      val outlier = (eastError * eastError + northError * northError) / innovationVariance > params.gateSigma * params.gateSigma ||
+        hypot(filtered.eastSpeed, filtered.northSpeed) > MAX_SPEED_MPS
       val trusted = observationVariance * TRUSTED_ACCURACY_RATIO * TRUSTED_ACCURACY_RATIO <= usedVariance
       if (outlier && !trusted && rejected < MAX_CONSECUTIVE_REJECTS) {
         rejected++
@@ -112,14 +125,6 @@ internal object KalmanSmoother {
         steps.add(Step(dt, predicted, predictedCovariance, startState(i), startCovariance(i), restarted = true))
         continue
       }
-      val positionGain = predictedCovariance.position / innovationVariance
-      val speedGain = predictedCovariance.cross / innovationVariance
-      val filtered = State(
-        east = predicted.east + positionGain * eastError,
-        eastSpeed = predicted.eastSpeed + speedGain * eastError,
-        north = predicted.north + positionGain * northError,
-        northSpeed = predicted.northSpeed + speedGain * northError,
-      )
       val filteredCovariance = Covariance(
         position = (1 - positionGain) * predictedCovariance.position,
         cross = (1 - positionGain) * predictedCovariance.cross,
