@@ -257,7 +257,7 @@ private class PreviewPlaces(stops: List<StopView>, private val registeredPlaces:
 
     is NewStopPlace.Detected -> {
       val d = place.candidate.detected
-      provisional(stop.id, name = null, d.latitude, d.longitude, place.candidate.googlePlaceId?.let { PickedFacility.Confirmed(it, place.candidate.name) }, googleName = place.candidate.name)
+      provisional(stop.id, name = null, d.latitude, d.longitude, place.candidate.googlePlaceId?.let { PickedFacility.Confirmed(it, place.candidate.name) }, googleName = place.candidate.name, isAutoDetected = true)
     }
   }
 
@@ -289,7 +289,7 @@ private class PreviewPlaces(stops: List<StopView>, private val registeredPlaces:
   }
 
   /** まだ無い場所（保存のときに寄せるか作る）。立ち寄りごとに 1 つ。 */
-  private fun provisional(stopId: StopId, name: String?, latitude: Double, longitude: Double, facility: PickedFacility?, googleName: String? = facility?.name): PlaceId {
+  private fun provisional(stopId: StopId, name: String?, latitude: Double, longitude: Double, facility: PickedFacility?, googleName: String? = facility?.name, isAutoDetected: Boolean = false): PlaceId {
     val id = PlaceId(stopId.value)
     // もう自分の仮の場所がある立ち寄りを選び直した: 同じ場所のほかの立ち寄りは、今の場所のまま残す。前の場所の旗は引き継がない。
     track.stops.firstOrNull { it.placeId == id && it.id != stopId }?.let { handOver(id, it.id) }
@@ -307,6 +307,7 @@ private class PreviewPlaces(stops: List<StopView>, private val registeredPlaces:
       googlePlaceId = (facility as? PickedFacility.Confirmed)?.googlePlaceId,
       createdAt = Date(0),
       updatedAt = Date(0),
+      isAutoDetected = isAutoDetected,
     )
     pending += id
     return id

@@ -670,7 +670,11 @@ internal fun RouteMapContent(
         anchor = icon.anchor,
         bubbleColor = PathlyMapColors.Stop,
         onClick = { onStopClick(stop) },
-        bubbleAction = if (canReassign) "場所を選び直す ›" else null,
+        bubbleAction = when {
+          !canReassign -> null
+          stop.place.needsPlaceChoice -> "場所を選ぶ ›"
+          else -> "場所を選び直す ›"
+        },
         onInfoWindowClick = onStopReassign?.let { { it(stop) } },
         centerOnClick = centerOnStopClick,
         // 立ち寄りを足している・場所を選んでいる間のタップは、その場所を選ぶ操作なので閉じる操作にしない。

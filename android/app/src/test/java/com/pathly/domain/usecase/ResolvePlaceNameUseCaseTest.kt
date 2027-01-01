@@ -121,7 +121,7 @@ class ResolvePlaceNameUseCaseTest {
     pendingMapPoi(uuid(1))
     lookup.result = PlaceNameLookup.Result.Found(FacilityLink("gp-next", "隣の店"))
 
-    assertEquals(ResolvePlaceNameUseCase.Outcome.DONE, useCase.resolveDeferred(PlaceId(uuid(1))))
+    assertEquals(ResolvePlaceNameUseCase.Outcome.NOT_FOUND, useCase.resolveDeferred(PlaceId(uuid(1))))
 
     assertNull(places[uuid(1)]?.facility)
     assertEquals(FacilityResolution(now), places[uuid(1)]?.resolution)
@@ -262,11 +262,20 @@ class ResolvePlaceNameUseCaseTest {
 
     // 場所 1 はカフェ、場所 3 は神社（場所 2 が持っている）と分かる。
     lookup.during = { if (lookup.calls == 2) lookup.result = PlaceNameLookup.Result.Found(shrine) }
-    val refused = useCase.resolveAgain(uuid(9))
+    val result = useCase.resolveAgain(uuid(9))
 
     assertEquals(2, lookup.calls)
     assertEquals("gp-cafe", places[uuid(1)]?.facility?.googlePlaceId)
-    assertEquals(1, refused)
+    assertEquals(ResolvePlaceNameUseCase.ResolveAgainResult(refused = 1, notFound = 0), result)
     assertEquals("gp-shrine", places[uuid(3)]?.resolution?.sameFacilityGooglePlaceId)
+  }
+
+  @Test
+  fun resolveAgain_countsPlacesThatStayUndecided() = runTest {
+    places.put(testPlace(uuid(1), resolution = FacilityResolution(Instant.parse("2026-01-01T00:00:00Z"))))
+    targets.byTrack[TrackId(uuid(9))] = listOf(PlaceId(uuid(1)))
+    lookup.result = PlaceNameLookup.Result.NoMatch
+
+    assertEquals(ResolvePlaceNameUseCase.ResolveAgainResult(refused = 0, notFound = 1), useCase.resolveAgain(uuid(9)))
   }
 }

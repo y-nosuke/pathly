@@ -25,7 +25,7 @@ class StopPlaceCandidatesUseCase @Inject constructor(
 ) {
 
   /**
-   * 開いたときに並べる、[origin] から 30m 以内の場所。座標で寄せるときと同じ半径・同じ順（先に作った順）で、先頭が今までなら黙って寄せていた先
+   * 開いたときに並べる、[origin] から 30m 以内の場所。座標で寄せるときと同じ半径・同じ順（近い順）で、先頭が今までなら黙って寄せていた先
    * （「今ここ」はこれを既定に選ぶ）。
    */
   suspend fun nearby(origin: Coordinate): List<NearbyPlace> = allocationQueries.loadPlacesWithin(origin, PlaceAllocation.SAME_PLACE_RADIUS_METERS)

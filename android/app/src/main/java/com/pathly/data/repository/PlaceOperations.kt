@@ -9,6 +9,7 @@ import com.pathly.data.local.entity.PlaceEntity
 import com.pathly.data.local.entity.SmoothedPointEntity
 import com.pathly.data.local.entity.StopWithPlace
 import com.pathly.domain.place.PlaceCategory
+import com.pathly.domain.place.PlaceSource
 import com.pathly.domain.query.PlaceView
 import com.pathly.domain.query.StopView
 import com.pathly.domain.shared.GpsPoint
@@ -54,6 +55,7 @@ internal fun PlaceEntity.toPlace(google: GooglePlaceWithCategory?, mapPois: List
   googlePlaceId = google?.google?.googlePlaceId,
   createdAt = createdAt,
   updatedAt = updatedAt,
+  isAutoDetected = source == PlaceSource.DETECTED.name,
 )
 
 internal fun SmoothedPointEntity.toGpsPoint(): GpsPoint = GpsPoint(

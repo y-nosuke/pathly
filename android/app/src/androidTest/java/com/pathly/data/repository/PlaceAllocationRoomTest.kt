@@ -69,7 +69,17 @@ class PlaceAllocationRoomTest {
 
     assertEquals(listOf(older.value, newer.value), within.map { it.placeId })
     assertEquals(listOf("古い方", "新しい方"), within.map { it.name })
-    assertEquals("先頭が座標で寄せる先", queries.loadFirstPlaceWithin(here, 30.0), older)
+    assertEquals("先頭が座標で寄せる先", queries.loadNearestPlaceWithin(here, 30.0), older)
+  }
+
+  @Test
+  fun nearestPlace_isJoined_evenWhenAnOlderOneIsWithinRange() = runBlocking {
+    val older = createNew(anchor = Coordinate(35.0002, 139.0), name = "古いが遠い").placeId // 約 22m 先
+    val newer = createNew(anchor = Coordinate(35.00002, 139.0), name = "新しくて近い").placeId
+    val queries = RoomPlaceAllocationQueries(database.placeAggregateDao())
+
+    assertEquals(newer, queries.loadNearestPlaceWithin(here, 30.0))
+    assertEquals(listOf(newer.value, older.value), queries.loadPlacesWithin(here, 30.0).map { it.placeId })
   }
 
   @Test

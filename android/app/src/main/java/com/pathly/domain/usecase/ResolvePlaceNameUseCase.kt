@@ -42,8 +42,11 @@ class ResolvePlaceNameUseCase @Inject constructor(
 
   /** 1 つの場所を引いた結果。 */
   enum class Outcome {
-    /** 施設を付けた・同じ施設の場所へまとめた・見つからなかったと記録した・引くまでもなかった（もう引いてある・場所が無い）。 */
+    /** 施設を付けた・同じ施設の場所へまとめた・引くまでもなかった（もう引いてある・場所が無い）。 */
     DONE,
+
+    /** 決められる施設が無かった（無い・競っている）。引いた記録だけ残した。 */
+    NOT_FOUND,
 
     /** 同じ施設をほかの場所が持っていて、まとめられないので施設を付けなかった（確認待ち → adr/0037）。 */
     REFUSED,
@@ -69,18 +72,26 @@ class ResolvePlaceNameUseCase @Inject constructor(
   /**
    * [trackId] の立ち寄りの、施設が付いていない場所を引き直す（手動。[PlaceNameQueries.loadPlacesWithoutFacility]）。
    *
-   * @return 同じ施設をほかの場所が持っていたので施設を付けなかった件数（画面がまとめるかを聞くのに使う → adr/0037）。
+   * @return 施設を付けられなかった件数（画面がまとめるかを聞き、決められなかったことを知らせるのに使う）。
    */
-  suspend fun resolveAgain(trackId: Uuid): Int {
+  suspend fun resolveAgain(trackId: Uuid): ResolveAgainResult {
     val found = unitOfWork.run {
       loadAll(places, targets.loadPlacesWithoutFacility(TrackId(trackId))).map { it.id to LookupTarget(it) }
     }
-    var refused = 0
-    for ((placeId, target) in found) {
-      if (resolve(placeId, target, force = true, request = null) == Outcome.REFUSED) refused++
-    }
-    return refused
+    val outcomes = found.map { (placeId, target) -> resolve(placeId, target, force = true, request = null) }
+    return ResolveAgainResult(
+      refused = outcomes.count { it == Outcome.REFUSED },
+      notFound = outcomes.count { it == Outcome.NOT_FOUND },
+    )
   }
+
+  /**
+   * 手で引き直した結果のうち、施設を付けられなかったもの。
+   *
+   * @property refused 同じ施設をほかの場所が持っていた件数（→ adr/0037）。
+   * @property notFound 決められる施設が無かった件数（無い・競っている → adr/0097）。
+   */
+  data class ResolveAgainResult(val refused: Int, val notFound: Int)
 
   /**
    * [target] で引き、[placeId] の場所に書く。[force] が false なら、書く時点で解決の記録がもうあれば何もしない（ほかで引いた）。
@@ -100,7 +111,7 @@ class ResolvePlaceNameUseCase @Inject constructor(
         PlaceNameLookup.Result.NoMatch -> {
           // 見つからなかった印を付ける（以後、自動では引かない）。手動で引き直したときは、もう印があるのでそのまま。
           if (place.markFacilityResolved(now)) save(places, place)
-          Outcome.DONE
+          Outcome.NOT_FOUND
         }
 
         PlaceNameLookup.Result.NotAttempted -> error("上で返している")

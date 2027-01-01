@@ -39,7 +39,7 @@ import kotlin.uuid.Uuid
  * 画面ごとに違うところは持ち主の ViewModel から受ける:
  * - [trackId]: 対象の経路（開いている経路・記録中の経路）。null の間は何もしない。
  * - [placeEdit]: 同じ施設の確認待ちを「まとめる」（場所の編集と同じ取り消しのスナックバーに乗せる）。
- * - [onError]: 失敗を出す先。
+ * - [onError]: 失敗（と、場所を引き直して決められなかったこと）を出す先。
  */
 @OptIn(ExperimentalCoroutinesApi::class)
 class StopEditActions internal constructor(
@@ -207,8 +207,10 @@ class StopEditActions internal constructor(
     val id = trackId.value ?: return
     scope.launch {
       try {
-        val skipped = resolvePlaceName.resolveAgain(id)
-        if (skipped > 0) _sameFacilityDialogOpen.value = true
+        val result = resolvePlaceName.resolveAgain(id)
+        if (result.refused > 0) _sameFacilityDialogOpen.value = true
+        // 帯が残ったまま何も起きないように見えないよう、決められなかったことを知らせる。
+        if (result.notFound > 0) onError("${result.notFound}件は施設を決められませんでした。立ち寄りの行から場所を選んでください")
       } catch (e: CancellationException) {
         throw e
       } catch (e: Exception) {

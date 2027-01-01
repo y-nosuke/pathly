@@ -19,6 +19,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.material3.AssistChip
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -711,6 +712,10 @@ internal fun StopRow(
       // 着いた時刻の天気（添える立ち寄りだけ）。
       if (weather != null) {
         StopWeatherBadge(weather, modifier = Modifier.padding(top = PathlySpacing.xxs))
+      }
+      // 自動で名前を決められなかった場所は、行から選べるようにする。
+      if (!selectionMode && stop.place.needsPlaceChoice) {
+        AssistChip(onClick = onReassign, label = { Text("場所を選ぶ ›") })
       }
       // メモがあれば時刻の下にインライン表示（長文は省略）。
       if (note != null) {

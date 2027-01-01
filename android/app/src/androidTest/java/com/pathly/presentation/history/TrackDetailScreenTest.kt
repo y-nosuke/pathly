@@ -491,6 +491,27 @@ class TrackDetailScreenTest {
   }
 
   @Test
+  fun trackDetailScreen_unnamedDetectedStop_offersToChoosePlace() {
+    val track = createSampleTrack()
+    val unnamed = sampleStop(id = uuid(1), placeId = uuid(1))
+    val stops = listOf(
+      unnamed.copy(place = unnamed.place.copy(isAutoDetected = true)),
+      // 自分で選んだ未命名の場所には出さない。
+      sampleStop(id = uuid(2), placeId = uuid(2)),
+    )
+
+    composeTestRule.setContent {
+      PathlyAndroidTheme {
+        TrackDetailScreen(track = track, onBackClick = mockOnBackClick, mapContent = {}, stops = stops)
+      }
+    }
+
+    composeTestRule.onAllNodesWithText("場所を選ぶ ›").assertCountEquals(1)
+    composeTestRule.onNodeWithText("場所を選ぶ ›").performSemanticsAction(SemanticsActions.OnClick)
+    composeTestRule.onNodeWithText("場所を選び直す").assertExists()
+  }
+
+  @Test
   fun trackDetailScreen_editButton_opensDialogAndSaveTriggersCallback() {
     val onEdit = mockk<(StopView, String) -> Unit>(relaxed = true)
     val track = createSampleTrack()

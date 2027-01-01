@@ -13,8 +13,11 @@ import com.google.android.libraries.places.api.net.FetchPlaceRequest
 import com.google.android.libraries.places.api.net.PlacesClient
 import com.google.android.libraries.places.api.net.PlacesStatusCodes
 import com.google.android.libraries.places.api.net.SearchNearbyRequest
+import com.pathly.domain.place.NearbyFacilityChoice
 import com.pathly.domain.place.PlaceCategory
 import com.pathly.domain.place.PlaceSearchResult
+import com.pathly.domain.shared.Coordinate
+import com.pathly.domain.shared.Geo
 import com.pathly.util.Logger
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.Dispatchers
@@ -24,12 +27,13 @@ import javax.inject.Inject
 import javax.inject.Singleton
 
 /**
- * 座標から最寄りの施設名を取得する（Places SDK for Android / New）。
+ * 座標から近くの施設名を取得する（Places SDK for Android / New）。
  * 詳細は docs/designs/places-and-stops.md を参照。
  *
  * 結果は [Outcome] で 3 通りを区別する:
  *  - [Outcome.Found]        … POI が見つかった（places 更新＋解決ログに googlePlaceId）
- *  - [Outcome.NoMatch]      … オンラインで叩いたが POI 無し（解決ログに null 行＝自動では二度と叩かない）
+ *  - [Outcome.NoMatch]      … オンラインで叩いたが決められる POI 無し（無い・競っている → [NearbyFacilityChoice]。
+ *    解決ログに null 行＝自動では二度と叩かない）
  *  - [Outcome.NotAttempted] … 未実施（オフライン・未初期化・例外）。解決ログを残さず、アウトボックスが後で引き直す
  */
 @Singleton
@@ -69,12 +73,18 @@ class PlacesNameResolver @Inject constructor(
     try {
       val circle = CircularBounds.newInstance(LatLng(latitude, longitude), SEARCH_RADIUS_METERS)
       val request = SearchNearbyRequest.builder(circle, PLACE_DETAIL_FIELDS)
-        .setMaxResultCount(1)
+        .setMaxResultCount(AUTO_CANDIDATE_COUNT)
         .setRankPreference(SearchNearbyRequest.RankPreference.DISTANCE)
         .build()
 
       val response = Tasks.await(placesClient.searchNearby(request))
-      response.places.firstOrNull()?.toOutcome() ?: Outcome.NoMatch
+      val here = Coordinate(latitude, longitude)
+      val chosen = NearbyFacilityChoice.choose(
+        response.places,
+        categoryCode = { it.primaryType },
+        distanceMeters = { place -> place.location?.let { Geo.distanceMeters(here.latitude, here.longitude, it.latitude, it.longitude) } },
+      )
+      chosen?.toOutcome() ?: Outcome.NoMatch
     } catch (e: Exception) {
       logger.w("searchNearby failed", e)
       Outcome.NotAttempted
@@ -158,6 +168,9 @@ class PlacesNameResolver @Inject constructor(
 
   companion object {
     private const val SEARCH_RADIUS_METERS = 50.0
+
+    // 除く業種と、競っているかを見るために、最寄りの 1 件でなく複数引く（1 回の呼び出しなので料金は変わらない）。
+    private const val AUTO_CANDIDATE_COUNT = 10
 
     /** その ID の施設が無い（閉店・ID が変わった・壊れた ID）。引き直しても変わらない。 */
     private val GONE_STATUS_CODES = setOf(PlacesStatusCodes.NOT_FOUND, PlacesStatusCodes.INVALID_REQUEST)

@@ -288,11 +288,14 @@ class RoomPlaceStopsQueries @Inject constructor(private val dao: PlaceAggregateD
 @Singleton
 class RoomPlaceAllocationQueries @Inject constructor(private val dao: PlaceAggregateDao) : PlaceAllocationQueries {
 
-  override suspend fun loadFirstPlaceWithin(center: Coordinate, radiusMeters: Double): PlaceId? {
+  override suspend fun loadNearestPlaceWithin(center: Coordinate, radiusMeters: Double): PlaceId? {
     val bounds = Geo.boundsAround(center.latitude, center.longitude, radiusMeters)
+    // 問い合わせは作った順なので、同じ距離なら古い方が残る。
     return dao.anchorsInBounds(bounds.minLatitude, bounds.maxLatitude, bounds.minLongitude, bounds.maxLongitude)
-      .firstOrNull { Geo.distanceMeters(it.latitude, it.longitude, center.latitude, center.longitude) <= radiusMeters }
-      ?.let { PlaceId(it.id) }
+      .map { it to Geo.distanceMeters(it.latitude, it.longitude, center.latitude, center.longitude) }
+      .filter { (_, distance) -> distance <= radiusMeters }
+      .minByOrNull { (_, distance) -> distance }
+      ?.let { (row, _) -> PlaceId(row.id) }
   }
 
   override suspend fun loadPlacesWithin(center: Coordinate, radiusMeters: Double): List<NearbyPlace> {
@@ -300,6 +303,7 @@ class RoomPlaceAllocationQueries @Inject constructor(private val dao: PlaceAggre
     return dao.namedAnchorsInBounds(bounds.minLatitude, bounds.maxLatitude, bounds.minLongitude, bounds.maxLongitude)
       .map { it.toNearbyPlace(center) }
       .filter { it.distanceMeters <= radiusMeters }
+      .sortedBy { it.distanceMeters }
   }
 
   override suspend fun loadPlacesInArea(area: GeoBounds, from: Coordinate): List<NearbyPlace> {
