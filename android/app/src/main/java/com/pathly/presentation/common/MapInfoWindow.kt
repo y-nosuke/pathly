@@ -172,11 +172,15 @@ internal fun MapMarker(
   zIndex: Float = DEFAULT_MARKER_Z_INDEX,
   // 吹き出しを薄く染める色（ふつうはマーカーの地の色）。null なら染めない。
   bubbleColor: Color? = null,
-  onClick: () -> Unit = {},
+  // 吹き出しを出すほかに、押すとすること。null なら吹き出しを出すだけ。
+  onClick: (() -> Unit)? = null,
   // 吹き出しの末尾に添える、押すと何が起きるかの 1 行（「計画を開く ›」）。[onInfoWindowClick] と一緒に渡す。
   bubbleAction: String? = null,
   // 吹き出しを押したとき。null なら押しても何もしない（地図の既定）。画面を移ってよい（[rememberMapInfoBubbleClick] を通す）。
   onInfoWindowClick: (() -> Unit)? = null,
+  // 吹き出しが出ているときにもう一度押すと閉じるか。閉じるときは [onClick] を呼ばず、地図も動かさない。
+  // 既定では、押すと吹き出しを出すだけのピンは閉じる（押すとほかのこともするピンは、そちらが優先）。
+  closeOnReclick: Boolean = onClick == null && dismissWithBack,
   // MarkerComposable と同じく、中身は地図ではなく通常の UI として描く（ビットマップに焼く）。
   content: @Composable @UiComposable () -> Unit,
 ) {
@@ -184,10 +188,14 @@ internal fun MapMarker(
     onDispose { infoWindow.onMarkerDisposed(state) }
   }
   val handleClick: (com.google.android.gms.maps.model.Marker) -> Boolean = {
-    if (dismissWithBack) infoWindow.onMarkerClick(state)
-    onClick()
-    // false = 吹き出しを出す・カメラを寄せる、という地図の既定の挙動に任せる。
-    false
+    if (closeOnReclick && infoWindow.closeOnReclick(state)) {
+      true
+    } else {
+      if (dismissWithBack) infoWindow.onMarkerClick(state)
+      onClick?.invoke()
+      // false = 吹き出しを出す・カメラを寄せる、という地図の既定の挙動に任せる。
+      false
+    }
   }
   // 名前の無い（空の）マーカーは吹き出しを出さない（地図の既定と同じ）。
   val bubbleTitle = title?.takeIf { it.isNotBlank() }
@@ -264,14 +272,14 @@ internal fun MapMarker(
   zIndex: Float = DEFAULT_MARKER_Z_INDEX,
   // 吹き出しを薄く染める色（ふつうはマーカーの地の色）。null なら染めない。
   bubbleColor: Color? = null,
-  onClick: () -> Unit = {},
+  onClick: (() -> Unit)? = null,
   // 吹き出しの末尾の 1 行と、吹き出しを押したとき（上の [MapMarker] と同じ）。
   bubbleAction: String? = null,
   onInfoWindowClick: (() -> Unit)? = null,
   // false なら、押しても地図の既定の「真ん中へ寄せる」をさせない（[onClick] が寄せるとき。2 つの動きが競うと、どちらが残るか決まらない）。
   centerOnClick: Boolean = true,
-  // 吹き出しが出ているときにもう一度押すと閉じるか。閉じるときは [onClick] を呼ばず、地図も動かさない。
-  closeOnReclick: Boolean = false,
+  // 吹き出しが出ているときにもう一度押すと閉じるか（上の [MapMarker] と同じ）。
+  closeOnReclick: Boolean = onClick == null && dismissWithBack,
 ) {
   DisposableEffect(state) {
     onDispose { infoWindow.onMarkerDisposed(state) }
@@ -283,7 +291,7 @@ internal fun MapMarker(
       if (dismissWithBack) infoWindow.onMarkerClick(state)
       // 既定の動きを止めると吹き出しも出ないので、自分で出す。
       if (!centerOnClick) state.showInfoWindow()
-      onClick()
+      onClick?.invoke()
       !centerOnClick
     }
   }

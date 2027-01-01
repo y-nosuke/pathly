@@ -699,7 +699,6 @@ internal fun RouteMapContent(
       snippet = "%.5f, %.5f".format(stop.place.latitude, stop.place.longitude) + LIST_SEPARATOR + formatStay(stop.durationMinutes),
       anchor = icon.anchor,
       bubbleColor = PathlyMapColors.CurrentStop,
-      closeOnReclick = true,
     )
   }
 }
