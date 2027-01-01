@@ -146,8 +146,6 @@ class RoomTrackQueries @Inject constructor(
 
   override suspend fun loadFinishedTrackIdsWithoutDistance(): List<Uuid> = gpsTrackDao.getFinishedTrackIdsWithoutDistance()
 
-  override suspend fun hasActiveTrack(): Boolean = gpsTrackDao.getActiveTrack() != null
-
   private fun GpsTrackEntity.toGpsTrack(
     points: List<GpsPoint> = emptyList(),
     stopCount: Int = 0,

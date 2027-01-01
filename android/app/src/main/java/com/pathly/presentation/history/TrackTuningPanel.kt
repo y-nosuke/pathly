@@ -43,6 +43,8 @@ internal fun TuningSheet(
   val smKm = (TrackSmoother.totalDistanceMeters(smoothed) / 1000.0 * 100).roundToInt() / 100.0
   val rawTurn = TrackSmoother.totalTurningDegrees(track.points).roundToInt()
   val smTurn = TrackSmoother.totalTurningDegrees(smoothed).roundToInt()
+  val legacy = remember(track) { legacySmooth(track.points) }
+  val legacyKm = (TrackSmoother.totalDistanceMeters(legacy) / 1000.0 * 100).roundToInt() / 100.0
 
   Column(
     modifier = modifier
@@ -57,7 +59,7 @@ internal fun TuningSheet(
       fontWeight = FontWeight.Bold,
     )
     Text(
-      text = "距離: 生 ${rawKm}km → 補正 ${smKm}km",
+      text = "距離: 生 ${rawKm}km → 以前 ${legacyKm}km → 補正 ${smKm}km",
       style = MaterialTheme.typography.bodySmall,
       color = MaterialTheme.colorScheme.onSurfaceVariant,
     )
@@ -67,29 +69,32 @@ internal fun TuningSheet(
       color = MaterialTheme.colorScheme.onSurfaceVariant,
     )
 
-    ParamSlider(
-      label = "速度上限（ジャンプ除外）: ${params.maxSpeedMps.roundToInt()} m/s",
-      value = params.maxSpeedMps.toFloat(),
-      valueRange = 10f..100f,
-      onChange = { onParamsChange(params.copy(maxSpeedMps = it.toDouble())) },
+    Text(
+      text = "線の色: 紫＝生、青＝以前の補正、橙＝新しい補正",
+      style = MaterialTheme.typography.bodySmall,
     )
     ParamSlider(
-      label = "平滑窓: ${params.window}",
-      value = params.window.toFloat(),
-      valueRange = 1f..15f,
-      onChange = {
-        val window = it.roundToInt().let { v -> if (v % 2 == 0) v + 1 else v }.coerceIn(1, 15)
-        onParamsChange(params.copy(window = window))
-      },
+      label = "速度の変わり方: ${params.accelerationMps2.toTenths()} m/s²（小さいほど滑らか）",
+      value = params.accelerationMps2.toFloat(),
+      valueRange = 0.2f..4f,
+      onChange = { onParamsChange(params.copy(accelerationMps2 = it.toDouble().toTenths())) },
+    )
+    ParamSlider(
+      label = "外れ値のしきい値: ${params.gateSigma.toTenths()} σ",
+      value = params.gateSigma.toFloat(),
+      valueRange = 2f..8f,
+      onChange = { onParamsChange(params.copy(gateSigma = it.toDouble().toTenths())) },
     )
 
     Text(
-      text = "MAX_SPEED=${params.maxSpeedMps.roundToInt()}, WINDOW=${params.window}",
+      text = "ACCELERATION=${params.accelerationMps2.toTenths()}, GATE_SIGMA=${params.gateSigma.toTenths()}",
       style = MaterialTheme.typography.bodySmall,
       color = MaterialTheme.colorScheme.primary,
     )
   }
 }
+
+private fun Double.toTenths(): Double = (this * 10).roundToInt() / 10.0
 
 @Composable
 internal fun ParamSlider(

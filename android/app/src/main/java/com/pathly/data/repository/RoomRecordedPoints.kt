@@ -12,7 +12,7 @@ import javax.inject.Inject
 import javax.inject.Singleton
 import kotlin.uuid.Uuid
 
-/** [RecordedPoints] の実装（Room の `gps_points`・`smoothed_points`。どちらも書き足すだけ）。 */
+/** [RecordedPoints] の実装（Room の `gps_points`・`smoothed_points`。記録中は書き足すだけ）。 */
 @Singleton
 class RoomRecordedPoints @Inject constructor(
   private val gpsPointDao: GpsPointDao,

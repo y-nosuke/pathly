@@ -366,20 +366,22 @@ classDiagram
 | コマンド                                | 出すイベント                                                      |
 | --------------------------------------- | ----------------------------------------------------------------- |
 | 点を受ける（`recordPoints`）            | `PointsRecorded`・`StopStarted`・`StopEnded`・`StayPlaceReleased` |
+| 終える前の点の確定（`recordPoints`）    | `PointsSmoothed`・`StopEnded`・`StayPlaceReleased`                |
 | 今ここを立ち寄り（`startStay`）・やめる | `StayPlaceAssigned`・`StayPlaceReleased`                          |
 | 立ち寄り中のメモ・到着を直す            | なし                                                              |
 | 場所をまとめた（ポリシーから）          | なし                                                              |
 | 終える（`finish`）                      | `RecordingFinished`                                               |
 
-- 生の点（`gps_points`）と補正の点（`smoothed_points`）は集約の外の書き足すだけの列（`RecordedPoints`）。生の点は Unit of Work の前に書く
-  （判断が失敗しても点は残り、次のバッチで追いつく）。補正の点は `PointsRecorded` を受ける投影が書く。
+- 生の点（`gps_points`）と補正の点（`smoothed_points`）は集約の外の点の列（`RecordedPoints`）。生の点は Unit of Work の前に書く
+  （判断が失敗しても点は残り、次のバッチで追いつく）。補正の点は投影が書く（記録中は `PointsRecorded` で書き足し、
+  終えるときは `PointsSmoothed` で丸ごと差し替える → ADR-0096）。
 - 点を受けるたびに、アプリケーションサービス（`RecordingUseCase`）が Unit of Work の中で集約を読み、生の点を全部補正して渡し、保存する（メモリに持たない）。
 - 検出は到達点より後の補正の点だけを見る（→ ADR-0002）。到達点は削除で下げないので、記録中に消した立ち寄りを検出がまた足さない。
 - 末尾の滞在（立ち寄り中）を初めて見せるときに `StopStarted` を出し、ポリシーが場所を確保して集約に覚えさせる（1 つの滞在に 1 回 → ADR-0023）。
   立ち寄り中に場所が決まると `StayPlaceAssigned` を出す（名前を後で引くため。`StopStarted` の時点では場所がまだ無い）。
   離れたら `StopEnded` で経路に足す。手で始めた立ち寄り中と重なる検出は保存しない。
 - 検出の立ち寄り中を直す（メモ・到着・やめる）と、手で始めた立ち寄り中として引き継ぐ（押した地点は滞在の重心）。
-- 終えるのは 1 つの Unit of Work: 末尾を確定（`StopEnded`）→ `RecordingFinished`（総移動距離・経路を閉じる）→ 集約を消す。イベントの順が ADR-0021 の順。
+- 終えるのは 1 つの Unit of Work: 全体を補正し直して末尾を確定（`PointsSmoothed`・`StopEnded`）→ `RecordingFinished`（総移動距離・経路を閉じる）→ 集約を消す。イベントの順が ADR-0021 の順。
   計画を完了にするか聞くかは、終える操作の戻り値で画面に渡す（何も書かないため）。
 - 記録中の滞在が使っている場所は、まだ立ち寄りの行が無くても使われている（消す・回収するときに `RecordingQueries.heldPlaces` で見る）。
 
@@ -395,6 +397,7 @@ classDiagram
 | 記録     | `StopEnded`                      | 経路に立ち寄りを足す（場所が無ければ確保する）   | 経路                   |
 | 記録     | `RecordingFinished`              | 総移動距離を焼き込み、経路を閉じる               | 経路                   |
 | 記録     | `PointsRecorded`                 | 補正の点を足す（投影）                           | 補正後の点             |
+| 記録     | `PointsSmoothed`                 | 補正の点を差し替える（投影）                     | 補正後の点             |
 | 経路     | `TrackResmoothed`                | 補正の点を差し替える（投影）                     | 補正後の点             |
 | 記録     | `StayPlaceReleased`              | 手放した場所がどこからも使われなければ片付ける   | 場所                   |
 | 経路     | `TrackDeleted`                   | 記録中の集約を消す                               | 記録                   |

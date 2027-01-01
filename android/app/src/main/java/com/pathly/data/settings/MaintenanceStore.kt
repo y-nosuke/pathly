@@ -20,7 +20,7 @@ class MaintenanceStore @Inject constructor(
 
   /**
    * 保存済みの補正点（smoothed_points）を作った平滑化の世代
-   * （`TrackSmoother.GENERATION`）。0 は「記録していない＝欠落をまたいで平均していた頃」。
+   * （`TrackSmoother.GENERATION`）。0 は「記録していない＝欠落をまたいで平均していた頃」。古ければ起動時に作り直す。
    */
   var smoothingGeneration: Int
     get() = prefs.getInt(KEY_SMOOTHING_GENERATION, 0)

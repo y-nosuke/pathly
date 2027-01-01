@@ -5,9 +5,9 @@ import com.pathly.domain.shared.Coordinate
 import com.pathly.domain.shared.GpsPoint
 import com.pathly.domain.shared.Note
 import com.pathly.domain.shared.PlaceId
-import com.pathly.domain.shared.SmoothingParams
 import com.pathly.domain.shared.StayPeriod
 import com.pathly.domain.shared.TrackId
+import com.pathly.domain.shared.TrackSmoother
 import java.time.Instant
 
 /**
@@ -61,8 +61,10 @@ class Recording(
   /**
    * 点を受け、補正の点を確定し、記録中の立ち寄りを進める。
    *
-   * - 補正の点: [smoothed]（生の点を全部補正したもの）のうち、[persistedSmoothedCount] から先で確定したものを [PointsRecorded] で出す。
-   *   末尾の窓の半分はまだ動くので、[isFinal] でなければ残す。
+   * - 補正の点: 記録中は、[smoothed]（生の点を全部、記録中の補正にかけたもの）のうち [persistedSmoothedCount] から先で確定したものを
+   *   [PointsRecorded] で出す。末尾の [TrackSmoother.LIVE_LOOKAHEAD] 点はまだ動くので残す。[isFinal] なら書き足さず、
+   *   経路全体を補正し直した [rewritten] に丸ごと差し替えるよう [PointsSmoothed] で出す（立ち寄りは [smoothed] のほうで決めるので、
+   *   記録中に見せた立ち寄り中と食い違わない）。
    * - 手で始めた立ち寄り中: 押した地点から半径の外に出たのが 1 分続いた（または [isFinal]）なら確定し、[StopEnded] を出す（やめたものは出さない）。
    * - 検出: [storedTail]（保存済みで、到達点より後の補正の点）と、いま確定した補正の点から立ち寄りを検出する。離れた滞在は [StopEnded] を出し、
    *   到達点を進める。手で始めた立ち寄り中と重なる滞在は保存しない。末尾の滞在は立ち寄り中として持ち、初めて見せるときに [StopStarted] を出す。
@@ -75,9 +77,14 @@ class Recording(
     storedTail: List<GpsPoint>,
     latest: GpsPoint?,
     isFinal: Boolean,
+    rewritten: List<GpsPoint> = smoothed,
   ) {
     val newSmoothed = confirmSmoothed(smoothed, persistedSmoothedCount, isFinal)
-    if (newSmoothed.isNotEmpty()) record(PointsRecorded(id, persistedSmoothedCount, newSmoothed))
+    if (isFinal) {
+      if (rewritten.isNotEmpty()) record(PointsSmoothed(id, rewritten))
+    } else if (newSmoothed.isNotEmpty()) {
+      record(PointsRecorded(id, persistedSmoothedCount, newSmoothed))
+    }
 
     val manualFinish = advanceManualStay(latest, isFinal)
     val manualActive = manualStay
@@ -138,8 +145,7 @@ class Recording(
 
   /** 補正の点のうち、いま確定したもの（[persisted] から先）。 */
   private fun confirmSmoothed(smoothed: List<GpsPoint>, persisted: Int, isFinal: Boolean): List<GpsPoint> {
-    val half = SmoothingParams().window / 2
-    val confirmed = if (isFinal) smoothed.size else (smoothed.size - half).coerceAtLeast(0)
+    val confirmed = if (isFinal) smoothed.size else (smoothed.size - TrackSmoother.LIVE_LOOKAHEAD).coerceAtLeast(0)
     return if (confirmed > persisted) smoothed.subList(persisted, confirmed).toList() else emptyList()
   }
 
