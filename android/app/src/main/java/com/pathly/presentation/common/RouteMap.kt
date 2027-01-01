@@ -673,6 +673,8 @@ internal fun RouteMapContent(
         bubbleAction = if (canReassign) "場所を選び直す ›" else null,
         onInfoWindowClick = onStopReassign?.let { { it(stop) } },
         centerOnClick = centerOnStopClick,
+        // 立ち寄りを足している・場所を選んでいる間のタップは、その場所を選ぶ操作なので閉じる操作にしない。
+        closeOnReclick = canReassign,
       )
     }
   }
@@ -697,6 +699,7 @@ internal fun RouteMapContent(
       snippet = "%.5f, %.5f".format(stop.place.latitude, stop.place.longitude) + LIST_SEPARATOR + formatStay(stop.durationMinutes),
       anchor = icon.anchor,
       bubbleColor = PathlyMapColors.CurrentStop,
+      closeOnReclick = true,
     )
   }
 }

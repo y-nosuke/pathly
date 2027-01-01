@@ -1,5 +1,6 @@
 package com.pathly.presentation.common
 
+import android.os.SystemClock
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
@@ -49,6 +50,9 @@ import kotlinx.coroutines.launch
 // 放っておくとシステムバックの対象にならない。一度出すと地図の別の場所をタップするまで消えず、
 // バックで画面を戻ってもそのままに見える。ここで開閉を捕まえて、バックで閉じられるようにする。
 
+// 「閉じた」と「タップ」の知らせが、同じ 1 回のタップのものとみなす間隔（実測は 1ms ほど。人が押し直すより十分短い）。
+private const val SAME_TAP_MS = 100L
+
 /**
  * 地図の吹き出しの開閉状態。**GoogleMap 1 つにつき 1 つ**持つ。
  *
@@ -58,8 +62,12 @@ import kotlinx.coroutines.launch
  * 開いたばかりの B を取りこぼす。
  */
 @Stable
-internal class MapInfoWindowState {
+internal class MapInfoWindowState(private val now: () -> Long = SystemClock::uptimeMillis) {
   private var openMarker by mutableStateOf<MarkerState?>(null)
+
+  // 地図が最後に閉じた吹き出しと、その時刻（→ [closeOnReclick]）。
+  private var lastClosed: MarkerState? = null
+  private var lastClosedAt = 0L
 
   val isOpen: Boolean get() = openMarker != null
 
@@ -70,7 +78,10 @@ internal class MapInfoWindowState {
 
   /** 地図の他の場所をタップするなどして閉じたとき。 */
   fun onInfoWindowClose(state: MarkerState) {
-    if (openMarker === state) openMarker = null
+    if (openMarker !== state) return
+    openMarker = null
+    lastClosed = state
+    lastClosedAt = now()
   }
 
   /**
@@ -79,6 +90,22 @@ internal class MapInfoWindowState {
    */
   fun onMarkerDisposed(state: MarkerState) {
     if (openMarker === state) openMarker = null
+  }
+
+  /**
+   * [state] のタップが、出ている吹き出しを閉じるためのものなら、閉じて true を返す。
+   *
+   * 出ているピンをもう一度押すと、地図は「閉じた → タップ」の順に続けて知らせるので、タップの時点ではもう閉じている。
+   * 直前に閉じたばかりの同じピンなら、そのタップで閉じたとみなす（開き直さない）。
+   */
+  fun closeOnReclick(state: MarkerState): Boolean {
+    val closedByThisTap = lastClosed === state && now() - lastClosedAt <= SAME_TAP_MS
+    lastClosed = null
+    if (openMarker === state) {
+      close()
+      return true
+    }
+    return closedByThisTap
   }
 
   /** 開いていれば閉じる。マーカーが地図から外れていれば MarkerState 側で無視される。 */
@@ -243,16 +270,22 @@ internal fun MapMarker(
   onInfoWindowClick: (() -> Unit)? = null,
   // false なら、押しても地図の既定の「真ん中へ寄せる」をさせない（[onClick] が寄せるとき。2 つの動きが競うと、どちらが残るか決まらない）。
   centerOnClick: Boolean = true,
+  // 吹き出しが出ているときにもう一度押すと閉じるか。閉じるときは [onClick] を呼ばず、地図も動かさない。
+  closeOnReclick: Boolean = false,
 ) {
   DisposableEffect(state) {
     onDispose { infoWindow.onMarkerDisposed(state) }
   }
   val handleClick: (com.google.android.gms.maps.model.Marker) -> Boolean = {
-    if (dismissWithBack) infoWindow.onMarkerClick(state)
-    // 既定の動きを止めると吹き出しも出ないので、自分で出す。
-    if (!centerOnClick) state.showInfoWindow()
-    onClick()
-    !centerOnClick
+    if (closeOnReclick && infoWindow.closeOnReclick(state)) {
+      true
+    } else {
+      if (dismissWithBack) infoWindow.onMarkerClick(state)
+      // 既定の動きを止めると吹き出しも出ないので、自分で出す。
+      if (!centerOnClick) state.showInfoWindow()
+      onClick()
+      !centerOnClick
+    }
   }
   val bubbleTitle = title?.takeIf { it.isNotBlank() }
   if (bubbleTitle == null) {
