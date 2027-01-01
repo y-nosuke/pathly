@@ -108,7 +108,7 @@ class BackupArchiveTest {
       putInt("interval", 5)
       putString("added_later", "x")
     }
-    assertEquals(3, db.gpsTrackDao().getTrackCount())
+    assertEquals(3, db.gpsTrackDao().getTrackListRows().first().size)
 
     val candidate = extract(bytes, "candidate")
     val summary = BackupArchive.inspect(candidate, PathlyDatabase.VERSION)
@@ -126,7 +126,7 @@ class BackupArchiveTest {
     assertFalse("予約は消える", pending.exists())
 
     val reopened = openDatabase()
-    assertEquals(2, reopened.gpsTrackDao().getTrackCount())
+    assertEquals(2, reopened.gpsTrackDao().getTrackListRows().first().size)
     val settings = context.getSharedPreferences(PREFS[0], Context.MODE_PRIVATE)
     assertEquals(30, settings.getInt("interval", 0))
     assertEquals("high", settings.getString("accuracy", null))

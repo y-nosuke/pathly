@@ -233,32 +233,6 @@ class HistoryScreenTest {
     composeTestRule.onNodeWithTag("listStatsCard").assertDoesNotExist()
   }
 
-  @Test
-  fun historyScreen_trackItem_hasClickAction() {
-    // Given
-    val track = createSampleTrack()
-    uiStateFlow.value = HistoryState(
-      tracks = listOf(track),
-      isLoading = false,
-      errorMessage = null,
-    )
-
-    composeTestRule.setContent {
-      PathlyAndroidTheme {
-        HistoryScreen(
-          viewModel = mockViewModel,
-          onTrackClick = mockOnTrackClick,
-        )
-      }
-    }
-
-    // When & Then - 名前を付けるメニュー（その他）がクリック可能。
-    composeTestRule
-      .onNodeWithContentDescription("その他")
-      .assertIsDisplayed()
-      .assertHasClickAction()
-  }
-
   // 削除は行のメニューから外し、経路詳細の ⋮ へ移した（一覧の型: 削除はしまう）。
   @Test
   fun historyScreen_rowMenu_hasRenameOnly() {
