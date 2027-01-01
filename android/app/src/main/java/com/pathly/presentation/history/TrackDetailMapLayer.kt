@@ -58,6 +58,8 @@ internal fun TrackDetailMapLayer(
   infoWindow: MapInfoWindowState,
   bottomPadding: Dp,
   onStopSelected: (StopView) -> Unit,
+  // 立ち寄りの吹き出しの「場所を選び直す ›」。通常表示のときだけ出す。
+  onStopReassign: ((StopView) -> Unit)?,
   showMyLocation: Boolean = false,
   // 「このエリアで探す」（場所を選ぶシート）が映っている範囲と中心を読むため、カメラは画面が持つ。
   cameraPositionState: CameraPositionState = rememberCameraPositionState(),
@@ -178,7 +180,7 @@ internal fun TrackDetailMapLayer(
       }
     },
     // 地図の立ち寄りピンをタップ: 手動追加モード＝その場所にもう 1 件立ち寄りを足す（登録済みマーカーと同じ）／
-    // 通常＝一覧の該当行を強調＆スクロール＋「選び直し」を出す（記録画面と統一）。
+    // 通常＝一覧の該当行を強調＆スクロール（記録画面と統一。選び直しは吹き出しか行の ⋮ から → adr/0095）。
     onStopClick = { stop ->
       if (manualMode) {
         // 場所がまだ無い立ち寄り（下書きで足した・選び直した）のピンは仮の場所（id は立ち寄りの id）を指し、保存のときに
@@ -189,6 +191,7 @@ internal fun TrackDetailMapLayer(
         onStopSelected(stop)
       }
     },
+    onStopReassign = onStopReassign.takeUnless { specialMode },
     // 登録済みマーカーのタップ: 手動追加モード＝既存placeへ紐付け（滞在調整ありのオーバーレイ）／
     // 通常モード＝場所シートでその場編集（詳細も開ける）。
     onRegisteredPlaceClick = { place ->

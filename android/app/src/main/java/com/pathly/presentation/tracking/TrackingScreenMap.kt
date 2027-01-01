@@ -77,15 +77,16 @@ internal fun TrackingScreenMap(
       }
     },
     // 立ち寄りマーカー: 手動追加モード＝その場所にもう 1 件立ち寄りを足す（登録済みマーカーと同じ）／
-    // 通常＝「場所を選び直す」（誤検知の訂正）。
+    // 通常＝一覧の該当行を強調＆スクロール（経路詳細と統一。選び直しは吹き出しか行の ⋮ から → adr/0095）。
     onStopClick = { stop ->
       val target = ManualStopTarget(
         stop.place.latitude,
         stop.place.longitude,
         ManualStopOrigin.ExistingPlace(stop.place.id, stop.place.displayName),
       )
-      screen.onMapTap(isTracking, target, focusInNormal = false) { screen.reassign(stop) }
+      screen.onMapTap(isTracking, target, focusInNormal = false) { screen.highlightStop(stop) }
     },
+    onStopReassign = if (screen.canReassignFromMap) screen::reassign else null,
     modifier = Modifier.fillMaxSize(),
     registeredPlaces = registeredPlaces,
     // 手動追加・滞在時間の編集で選んでいる滞在区間。

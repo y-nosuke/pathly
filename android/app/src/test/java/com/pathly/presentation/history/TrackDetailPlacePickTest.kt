@@ -56,6 +56,21 @@ class TrackDetailPlacePickTest {
     assertEquals(StopPlaceChoice.Facility(PickedFacility.OnMap("g-book", "本屋"), 35.001, 139.0), picker.toStopPlaceChoice())
   }
 
+  // ピンのタップは見るだけ（→ docs/specs/map.md の「通常モード」）。同じピンを押し直しても、行へ送る合図が出る。
+  @Test
+  fun tappingAStopPin_highlightsItsRow_withoutOpeningThePicker() {
+    val state = TrackDetailScreenState()
+
+    state.highlightStop(stop)
+    val first = state.highlightNonce
+    state.highlightStop(stop)
+
+    assertEquals(stop.id, state.highlightedStopId)
+    assertEquals(first + 1, state.highlightNonce)
+    assertFalse(state.manualMode)
+    assertNull(state.placePicker)
+  }
+
   @Test
   fun cancellingThePicker_leavesTheManualModeAltogether() {
     val state = TrackDetailScreenState()

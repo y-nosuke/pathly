@@ -54,7 +54,7 @@ internal fun recordTabActions(
     todos = todos,
     onRenameTrack = { screen.renamingTrack = true },
     rowActions = RecordingStopRowActions(
-      onFocus = screen::focusOn,
+      onFocus = screen::focusOnRow,
       onToggleWishlist = { stop -> stopEdit.toggleWishlist(stop.place.id) },
       onEditName = { stop -> screen.editingStop = stop },
       onEditNote = { stop -> screen.editingNoteStop = stop },
@@ -72,6 +72,11 @@ internal fun recordTabActions(
         },
         onDismiss = { stopEdit.dismissLiveStop() },
       ),
+    ),
+    selection = RecordingStopSelection(
+      highlightedId = screen.highlightedStopId,
+      scrollToId = screen.scrollToStopId,
+      onScrolled = screen::onStopListScrolled,
     ),
     wishlistFlags = remember(registeredPlaces) {
       registeredPlaces.associate { it.placeId to WishlistFlag.of(it.isWishlisted, it.fulfilledWishCount) }

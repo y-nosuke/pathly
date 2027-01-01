@@ -91,6 +91,7 @@ import com.pathly.domain.shared.GeoBounds
 import com.pathly.domain.shared.GpsPoint
 import com.pathly.presentation.common.CloseInfoWindowWithSheet
 import com.pathly.presentation.common.LIST_SEPARATOR
+import com.pathly.presentation.common.ManualPickMapMarker
 import com.pathly.presentation.common.MapControls
 import com.pathly.presentation.common.MapInfoWindowState
 import com.pathly.presentation.common.MapMarker
@@ -148,6 +149,8 @@ internal fun TrackingMapView(
   onPoiClick: (PointOfInterest) -> Unit,
   onMapClick: (LatLng) -> Unit,
   onStopClick: (StopView) -> Unit,
+  // 立ち寄りの吹き出しの「場所を選び直す ›」。選び直せない間は null（→ [RouteMapContent]）。
+  onStopReassign: ((StopView) -> Unit)?,
   modifier: Modifier = Modifier,
   registeredPlaces: List<RegisteredPlace> = emptyList(),
   onRegisteredPlaceClick: (RegisteredPlace) -> Unit = {},
@@ -189,6 +192,7 @@ internal fun TrackingMapView(
 
   val context = LocalContext.current
   val scope = rememberCoroutineScope()
+  val showStopBubble = rememberStopBubbleCamera(cameraPositionState)
   val fusedClient = remember { LocationServices.getFusedLocationProviderClient(context) }
 
   fun applyCamera(latitude: Double, longitude: Double, animate: Boolean) {
@@ -340,7 +344,14 @@ internal fun TrackingMapView(
           currentStopSegment = currentSeg,
           // 記録中は端末の現在地ドットがあるので、終了/現在地マーカーは重複を避けて出さない。
           showEndMarker = false,
-          onStopClick = onStopClick,
+          // 押したピンへ地図が寄る。追従を止めないと、次の現在地の更新で引き戻されて吹き出しが画面の外へ出る。
+          onStopClick = { stop ->
+            followUser = false
+            // 立ち寄りを足している・場所を選んでいる間は、画面がピンへ寄せる。
+            if (onStopReassign != null) showStopBubble(stop)
+            onStopClick(stop)
+          },
+          onStopReassign = onStopReassign,
         )
       }
       // 手動追加: 選んだ滞在区間を青い太線で見せる（経路詳細と同じ描き分け）。
@@ -352,20 +363,7 @@ internal fun TrackingMapView(
         )
       }
       // 手動追加で指した地点（青いピン）。いま自分で置いている最中のもの。
-      manualPickTarget?.let { pick ->
-        val pickMarkerState = remember(pick) { MarkerState(position = pick) }
-        MapMarker(
-          "manual-pick",
-          pick.latitude,
-          pick.longitude,
-          infoWindow = infoWindow,
-          state = pickMarkerState,
-          title = "足す地点",
-          bubbleColor = PathlyMapColors.Picked,
-        ) {
-          MapPinMarker(bg = PathlyMapColors.Picked, glyph = R.drawable.ic_add)
-        }
-      }
+      manualPickTarget?.let { ManualPickMapMarker(it, infoWindow) }
       // 登録済みの場所（トグルON）。トラック未確定でも出せるよう、経路描画とは独立して描く。
       // ただし、この経路の立ち寄り（確定＝紫番号／滞在中＝ティール）と同じ場所は二重に出さない
       // （登録済みピンが立ち寄りマーカーを覆って分かりにくくなるのを防ぐ）。

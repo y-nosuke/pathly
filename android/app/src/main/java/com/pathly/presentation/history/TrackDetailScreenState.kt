@@ -111,6 +111,10 @@ internal class TrackDetailScreenState(
   /** 地図↔一覧の連動用: 選択中の立ち寄り。地図のピン/一覧の行どちらから選んでも相互に強調・スクロールする。 */
   var highlightedStopId by mutableStateOf<Uuid?>(null)
 
+  /** 強調した行を一覧の見える位置へ送る合図（同じピンを押し直しても効くよう、押すたびに増やす）。 */
+  var highlightNonce by mutableIntStateOf(0)
+    private set
+
   /** 複数選択。長押しで選択モードに入り、チェックで選ぶ。 */
   var selectionMode by mutableStateOf(false)
   val selectedStopIds = mutableStateListOf<Uuid>()
@@ -186,6 +190,12 @@ internal class TrackDetailScreenState(
   fun focusOnStop(stop: StopView) {
     highlightedStopId = stop.id
     focusOn(LatLng(stop.place.latitude, stop.place.longitude))
+  }
+
+  /** 地図のピンから立ち寄りを選ぶ: 一覧の行を強調して見える位置へ送る。地図はピンのタップの既定の動きに任せ、拡大しない。 */
+  fun highlightStop(stop: StopView) {
+    highlightedStopId = stop.id
+    highlightNonce++
   }
 
   fun fitTrack() {

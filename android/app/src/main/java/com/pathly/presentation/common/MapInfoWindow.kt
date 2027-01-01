@@ -238,6 +238,9 @@ internal fun MapMarker(
   // 吹き出しを薄く染める色（ふつうはマーカーの地の色）。null なら染めない。
   bubbleColor: Color? = null,
   onClick: () -> Unit = {},
+  // 吹き出しの末尾の 1 行と、吹き出しを押したとき（上の [MapMarker] と同じ）。
+  bubbleAction: String? = null,
+  onInfoWindowClick: (() -> Unit)? = null,
 ) {
   DisposableEffect(state) {
     onDispose { infoWindow.onMarkerDisposed(state) }
@@ -258,6 +261,7 @@ internal fun MapMarker(
       onInfoWindowClose = { infoWindow.onInfoWindowClose(state) },
     )
   } else {
+    val handleBubbleClick = rememberMapInfoBubbleClick { onInfoWindowClick?.invoke() }
     MarkerInfoWindow(
       state = state,
       icon = icon,
@@ -266,8 +270,9 @@ internal fun MapMarker(
       anchor = anchor,
       zIndex = zIndex,
       onClick = handleClick,
+      onInfoWindowClick = { handleBubbleClick() },
       onInfoWindowClose = { infoWindow.onInfoWindowClose(state) },
-      content = { MapInfoBubble(title = bubbleTitle, snippet = snippet, color = bubbleColor) },
+      content = { MapInfoBubble(title = bubbleTitle, snippet = snippet, color = bubbleColor, action = bubbleAction) },
     )
   }
 }

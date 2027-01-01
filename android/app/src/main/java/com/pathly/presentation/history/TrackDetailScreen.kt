@@ -159,8 +159,9 @@ fun TrackDetailScreen(
         } else {
           state.mapBottomPadding(candidateMode, candidateOverlayHeight, sheets)
         },
-        // 通常モードの立ち寄りピン: 一覧の該当行を強調＋「場所を選び直す」のシートを出す（記録画面と統一）。
-        onStopSelected = state::reassign,
+        // 通常モードの立ち寄りピン: 一覧の該当行を強調する。「場所を選び直す」は吹き出しから（記録画面と統一）。
+        onStopSelected = state::highlightStop,
+        onStopReassign = if (state.selectionMode) null else state::reassign,
         photos = if (photos.showOnMap) photos.photos else emptyList(),
         onPinPhotosSelected = { pinPhotos -> state.openPinPhotos(pinPhotos.map { it.id }) },
       )
