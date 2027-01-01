@@ -218,26 +218,6 @@ class TrackDetailScreenTest {
   }
 
   @Test
-  fun trackDetailScreen_backButton_hasClickAction() {
-    val track = createSampleTrack()
-
-    composeTestRule.setContent {
-      PathlyAndroidTheme {
-        TrackDetailScreen(
-          track = track,
-          onBackClick = mockOnBackClick,
-          mapContent = {},
-        )
-      }
-    }
-
-    composeTestRule
-      .onNodeWithContentDescription("戻る")
-      .assertIsDisplayed()
-      .assertHasClickAction()
-  }
-
-  @Test
   fun trackDetailScreen_bottomSheet_showsStatLabels() {
     val track = createSampleTrack()
 

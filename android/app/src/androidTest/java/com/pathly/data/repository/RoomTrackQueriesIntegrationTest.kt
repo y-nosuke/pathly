@@ -118,8 +118,7 @@ class RoomTrackQueriesIntegrationTest {
       createdAt = startTime2,
     )
 
-    track1Points.forEach { database.gpsPointDao().insertPoint(it) }
-    database.gpsPointDao().insertPoint(track2Point)
+    database.gpsPointDao().insertPoints(track1Points + track2Point)
 
     // When
     // 一覧は点をロードせず、距離は確定時に焼き込んだ値を読む。エンティティを直接入れた
@@ -189,7 +188,7 @@ class RoomTrackQueriesIntegrationTest {
       ),
     )
 
-    points.forEach { database.gpsPointDao().insertPoint(it) }
+    database.gpsPointDao().insertPoints(points)
 
     // When
     val retrievedTrack = repository.loadTrack(trackId)
@@ -258,7 +257,7 @@ class RoomTrackQueriesIntegrationTest {
       createdAt = Date(),
     )
 
-    database.gpsPointDao().insertPoint(point)
+    database.gpsPointDao().insertPoints(listOf(point))
 
     // When
     val retrievedActiveTrack = repository.loadActiveTrack()
@@ -294,7 +293,7 @@ class RoomTrackQueriesIntegrationTest {
       createdAt = startTime,
     )
 
-    database.gpsPointDao().insertPoint(point)
+    database.gpsPointDao().insertPoints(listOf(point))
 
     // Create TrackView domain object
     val domainTrack = TrackView(
@@ -383,7 +382,7 @@ class RoomTrackQueriesIntegrationTest {
       ),
     )
 
-    gpsPoints.forEach { database.gpsPointDao().insertPoint(it) }
+    database.gpsPointDao().insertPoints(gpsPoints)
 
     // 3. 記録を終了
     val endTime = Date(startTime.time + 90000)

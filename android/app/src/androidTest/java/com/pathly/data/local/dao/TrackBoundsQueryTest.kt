@@ -46,8 +46,10 @@ class TrackBoundsQueryTest {
     val now = Date()
     val id = GpsTrackEntity(startTime = now, endTime = if (active) null else now, isActive = active, createdAt = now, updatedAt = now).also { gpsTrackDao.insertTrack(it) }.id
     points.forEach { (lat, lng) ->
-      database.gpsPointDao().insertPoint(
-        GpsPointEntity(trackId = id, latitude = lat, longitude = lng, accuracy = 5f, timestamp = now, createdAt = now),
+      database.gpsPointDao().insertPoints(
+        listOf(
+          GpsPointEntity(trackId = id, latitude = lat, longitude = lng, accuracy = 5f, timestamp = now, createdAt = now),
+        ),
       )
     }
     return id

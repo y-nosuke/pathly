@@ -32,6 +32,8 @@ import com.google.android.gms.maps.model.LatLng
 import com.google.android.gms.maps.model.PointOfInterest
 import com.pathly.domain.place.PickedFacility
 import com.pathly.domain.place.PlaceSearchResult
+import com.pathly.domain.place.Priority
+import com.pathly.domain.place.WishFulfillmentSource
 import com.pathly.domain.query.PlaceListItem
 import com.pathly.domain.query.PlaceView
 import com.pathly.domain.query.PlaceVisit
@@ -39,6 +41,7 @@ import com.pathly.domain.query.PlanSummary
 import com.pathly.domain.query.PlanUsingPlace
 import com.pathly.domain.query.PlanView
 import com.pathly.domain.query.SameFacilityPlace
+import com.pathly.domain.query.WishHistoryEntry
 import com.pathly.domain.settings.MapPlaceFilter
 import com.pathly.presentation.common.ListMapMode
 import com.pathly.presentation.common.MapRegisteredPlaces
@@ -58,7 +61,8 @@ import kotlin.uuid.Uuid
 
 /**
  * 場所のシートを出す画面ごとに、シートの「開く・閉じる・戻る」がつながっているか
- * （→ docs/specs/places.md の「登録済みの施設を選んだらその場所を開く」）。
+ * （→ docs/specs/places.md の「登録済みの施設を選んだらその場所を開く」）。「地図で選ぶ」「検索して登録」は、行きたいの履歴から
+ * 経路の詳細を開けるかも見る（→ docs/specs/places.md の「一覧と詳細」）。
  *
  * シートの中の動きは入口によらず同じなので、ほかのテスト（[PlaceUnsavedChangesTest]・[PlaceSheetScrollTest] など）が共通の部品で
  * 見ている。ここは**画面が部品に渡し忘れていないか**を、画面の部品そのものを使って見る。場所のシートを出す画面を足したら、ここにも足す。
@@ -85,12 +89,16 @@ class PlaceSheetEntriesTest {
     priority = null,
     markedVisitedAt = null,
     visitCount = visits.size,
+    fulfilledWishCount = 1,
   )
   private val placeEdit = object : PlaceEditUi by PlaceEditUi.None {
     override suspend fun registeredPlaceFor(facility: PickedFacility) = SameFacilityPlace(placeId, "喫茶ひなた")
     override fun observePlace(placeId: Uuid): Flow<PlaceListItem?> = flowOf(item)
     override fun visitsFor(placeId: Uuid): Flow<List<PlaceVisit>> = flowOf(visits)
     override fun plansFor(placeId: Uuid): Flow<List<PlanUsingPlace>> = flowOf(plans)
+    override fun wishHistoryFor(placeId: Uuid): Flow<List<WishHistoryEntry>> = flowOf(
+      listOf(WishHistoryEntry(uuid(31), WishFulfillmentSource.STOP, Date(0), uuid(22), "春の旅", Date(0), uuid(12), Date(0), Priority.MEDIUM)),
+    )
   }
   private val poi = PlaceSheetTarget.NewPoi(PointOfInterest(LatLng(35.32, 139.55), "poi-1", "喫茶ひなた"))
 
@@ -134,6 +142,12 @@ class PlaceSheetEntriesTest {
     assertAsksOnlyWhenChanged(EXISTING, reopen = ::pick)
   }
 
+  @Test
+  fun `地図で選ぶ・行きたいの履歴からも経路の詳細を開く`() {
+    openAddByMap()
+    assertWishHistoryOpensTrack()
+  }
+
   // ---- 検索して登録（閉じる・戻るは PlaceSearchUnsavedTest） ----
 
   @Test
@@ -146,6 +160,12 @@ class PlaceSheetEntriesTest {
   fun `検索して登録・計画の行から計画の詳細を開き、戻ると同じ位置のまま`() {
     openSearch()
     assertOpensAndReturns("計画5", "plan:${uuid(15)}")
+  }
+
+  @Test
+  fun `検索して登録・行きたいの履歴からも経路の詳細を開く`() {
+    openSearch()
+    assertWishHistoryOpensTrack()
   }
 
   // ---- 計画の詳細（登録済みの施設でも登録のシートのままなので、お出掛け・計画の行は無い） ----
@@ -184,6 +204,13 @@ class PlaceSheetEntriesTest {
     composeTestRule.onNodeWithText(row).assertIsDisplayed()
     assertEquals(before, scrollPosition())
     composeTestRule.onNodeWithText(TYPED).assertExists()
+  }
+
+  private fun assertWishHistoryOpensTrack() {
+    composeTestRule.onNodeWithText("行きたいで1回行った", substring = true).performScrollTo().performClick()
+    composeTestRule.onNodeWithTag("wishHistoryRow").performClick()
+    composeTestRule.onNodeWithText("別の画面").assertIsDisplayed()
+    assertEquals(listOf("track:${uuid(22)}"), opened)
   }
 
   /** 閉じるボタンとシステムの戻るのどちらも、変えていれば聞き（［編集を続ける］で残り、［破棄］で閉じる）、変えていなければ聞かずに閉じる。 */

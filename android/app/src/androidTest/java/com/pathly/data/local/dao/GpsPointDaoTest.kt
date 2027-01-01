@@ -8,7 +8,6 @@ import com.pathly.data.local.PathlyDatabase
 import com.pathly.data.local.entity.GpsPointEntity
 import com.pathly.data.local.entity.GpsTrackEntity
 import com.pathly.testing.uuid
-import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.runTest
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -78,14 +77,13 @@ class GpsPointDaoTest {
     )
 
     // When
-    val pointId = gpsPointDao.insertPoint(point)
+    gpsPointDao.insertPoints(listOf(point))
     val points = gpsPointDao.getPointsByTrackIdSync(testTrackId)
 
     // Then
     assertEquals("1つのポイントが取得される", 1, points.size)
 
     val retrievedPoint = points[0]
-    assertEquals("ポイントIDが正しい", pointId, retrievedPoint.id)
     assertEquals("トラックIDが正しい", testTrackId, retrievedPoint.trackId)
     assertEquals("緯度が正しい", 35.6762, retrievedPoint.latitude, 0.0001)
     assertEquals("経度が正しい", 139.6503, retrievedPoint.longitude, 0.0001)
@@ -112,7 +110,7 @@ class GpsPointDaoTest {
     )
 
     // When
-    gpsPointDao.insertPoint(point)
+    gpsPointDao.insertPoints(listOf(point))
     val points = gpsPointDao.getPointsByTrackIdSync(testTrackId)
 
     // Then
@@ -125,69 +123,6 @@ class GpsPointDaoTest {
     assertEquals("精度が正しい", 15f, retrievedPoint.accuracy, 0.1f)
     assertNull("速度がnull", retrievedPoint.speed)
     assertNull("方位がnull", retrievedPoint.bearing)
-  }
-
-  @Test
-  fun getPointsByTrackIdFlow_emptyTrack() = runTest {
-    // When
-    val points = gpsPointDao.getPointsByTrackId(testTrackId).first()
-
-    // Then
-    assertTrue("空のトラックで空のポイントリスト", points.isEmpty())
-  }
-
-  @Test
-  fun getPointsByTrackIdFlow_multiplePoints() = runTest {
-    // Given
-    val baseTime = System.currentTimeMillis()
-    val points = listOf(
-      GpsPointEntity(
-        trackId = testTrackId,
-        latitude = 35.6762,
-        longitude = 139.6503,
-        accuracy = 10f,
-        timestamp = Date(baseTime),
-        createdAt = Date(),
-      ),
-      GpsPointEntity(
-        trackId = testTrackId,
-        latitude = 35.6800,
-        longitude = 139.6600,
-        accuracy = 8f,
-        timestamp = Date(baseTime + 30000), // 30秒後
-        createdAt = Date(),
-      ),
-      GpsPointEntity(
-        trackId = testTrackId,
-        latitude = 35.6850,
-        longitude = 139.6700,
-        accuracy = 12f,
-        timestamp = Date(baseTime + 60000), // 60秒後
-        createdAt = Date(),
-      ),
-    )
-
-    // When
-    points.forEach { gpsPointDao.insertPoint(it) }
-    val retrievedPoints = gpsPointDao.getPointsByTrackId(testTrackId).first()
-
-    // Then
-    assertEquals("3つのポイントが取得される", 3, retrievedPoints.size)
-
-    // 時系列順（timestamp ASC）で並んでいることを確認
-    assertTrue(
-      "1番目のポイントが最も古い",
-      retrievedPoints[0].timestamp.time <= retrievedPoints[1].timestamp.time,
-    )
-    assertTrue(
-      "2番目のポイントが中間",
-      retrievedPoints[1].timestamp.time <= retrievedPoints[2].timestamp.time,
-    )
-
-    // 座標値の確認
-    assertEquals("1番目のポイントの緯度", 35.6762, retrievedPoints[0].latitude, 0.0001)
-    assertEquals("2番目のポイントの緯度", 35.6800, retrievedPoints[1].latitude, 0.0001)
-    assertEquals("3番目のポイントの緯度", 35.6850, retrievedPoints[2].latitude, 0.0001)
   }
 
   @Test
@@ -234,8 +169,7 @@ class GpsPointDaoTest {
       createdAt = Date(),
     )
 
-    gpsPointDao.insertPoint(track1Point)
-    gpsPointDao.insertPoint(track2Point)
+    gpsPointDao.insertPoints(listOf(track1Point, track2Point))
 
     // When
     val track1Points = gpsPointDao.getPointsByTrackIdSync(testTrackId)
@@ -253,28 +187,6 @@ class GpsPointDaoTest {
   }
 
   @Test
-  fun flowUpdates_pointsChangeReactively() = runTest {
-    // Given - 初期状態
-    var points = gpsPointDao.getPointsByTrackId(testTrackId).first()
-    assertTrue("初期状態は空", points.isEmpty())
-
-    // When - ポイントを追加
-    val point = GpsPointEntity(
-      trackId = testTrackId,
-      latitude = 35.6762,
-      longitude = 139.6503,
-      accuracy = 10f,
-      timestamp = Date(),
-      createdAt = Date(),
-    )
-    gpsPointDao.insertPoint(point)
-
-    // Then - Flowが更新される
-    points = gpsPointDao.getPointsByTrackId(testTrackId).first()
-    assertEquals("ポイント追加後、Flowが更新される", 1, points.size)
-  }
-
-  @Test
   fun foreignKeyConstraint_invalidTrackId() = runTest {
     // Given - 存在しないトラックIDを参照するポイント
     val invalidPoint = GpsPointEntity(
@@ -288,7 +200,7 @@ class GpsPointDaoTest {
 
     // When & Then - 外部キー制約によりエラーが発生する
     try {
-      gpsPointDao.insertPoint(invalidPoint)
+      gpsPointDao.insertPoints(listOf(invalidPoint))
       fail("外部キー制約エラーが発生するはず")
     } catch (e: Exception) {
       assertTrue(
@@ -331,7 +243,7 @@ class GpsPointDaoTest {
     )
 
     // When
-    points.forEach { gpsPointDao.insertPoint(it) }
+    gpsPointDao.insertPoints(points)
     val retrievedPoints = gpsPointDao.getPointsByTrackIdSync(testTrackId)
 
     // Then

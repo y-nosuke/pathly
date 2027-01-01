@@ -15,13 +15,6 @@ import kotlin.uuid.Uuid
 @Dao
 interface GpsTrackDao {
 
-  @Query("SELECT * FROM gps_tracks ORDER BY startTime DESC")
-  fun getAllTracks(): Flow<List<GpsTrackEntity>>
-
-  @Transaction
-  @Query("SELECT * FROM gps_tracks ORDER BY startTime DESC")
-  fun getAllTracksWithPoints(): Flow<List<GpsTrackWithPoints>>
-
   /**
    * 履歴一覧用。点はロードせず件数だけを集計する（距離は gps_tracks の焼き込み値を使う）。
    * 点の増減でも再発行されるが、完了済み経路の行は値が変わらないため、
@@ -81,15 +74,6 @@ interface GpsTrackDao {
   @Insert
   suspend fun insertTrack(track: GpsTrackEntity)
 
-  @Insert
-  suspend fun insertTracks(tracks: List<GpsTrackEntity>)
-
   @Update
   suspend fun updateTrack(track: GpsTrackEntity)
-
-  @Query("SELECT COUNT(*) FROM gps_tracks")
-  suspend fun getTrackCount(): Int
-
-  @Query("SELECT * FROM gps_tracks ORDER BY startTime DESC")
-  suspend fun getAllTracksSync(): List<GpsTrackEntity>
 }
