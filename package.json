@@ -3,6 +3,6 @@
   "private": true,
   "description": "Markdown の整形などの開発の道具の版を固定する（アプリは android/）。→ docs/development/branch-and-pr.md",
   "devDependencies": {
-    "prettier": "3.10.2"
+    "prettier": "3.10.3"
   }
 }
