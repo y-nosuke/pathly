@@ -140,7 +140,6 @@ internal fun TrackDetailMapLayer(
     currentStopSegment = currentStopSegment,
     candidates = if (!manualMode) candidates else emptyList(),
     showRawOverlay = tuningMode,
-    legacyOverlay = remember(track, tuningMode) { if (tuningMode) legacySmooth(track.points) else emptyList() },
     // 手動追加で指した地点・場所を選ぶシートで選んだ場所の青いピン。
     manualPickTarget = if (manualMode) state.pickTargetLatLng else null,
     highlightPoints = rangeHighlight,

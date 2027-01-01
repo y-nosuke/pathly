@@ -83,8 +83,6 @@ internal fun TrackMapView(
   currentStopSegment: List<GpsPoint> = emptyList(),
   candidates: List<StopCandidate> = emptyList(),
   showRawOverlay: Boolean = false,
-  // 調整モードで重ねる以前の補正（#493 の見比べ用。PR を出す前に消す）。
-  legacyOverlay: List<GpsPoint> = emptyList(),
   manualPickTarget: LatLng? = null,
   highlightPoints: List<GpsPoint> = emptyList(),
   stopSegments: List<List<GpsPoint>> = emptyList(),
@@ -194,10 +192,6 @@ internal fun TrackMapView(
           )
         }
       }
-    }
-
-    TrackSegments.split(legacyOverlay).forEach { segment ->
-      if (segment.size >= 2) Polyline(points = segment.map { LatLng(it.latitude, it.longitude) }, color = Color.Blue, width = 6f, zIndex = 1f)
     }
 
     // 軌跡・帯・開始/終了/立ち寄りマーカーは記録画面と共通の描画にまとめる（見た目統一）。

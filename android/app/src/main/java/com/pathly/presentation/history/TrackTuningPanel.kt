@@ -43,8 +43,6 @@ internal fun TuningSheet(
   val smKm = (TrackSmoother.totalDistanceMeters(smoothed) / 1000.0 * 100).roundToInt() / 100.0
   val rawTurn = TrackSmoother.totalTurningDegrees(track.points).roundToInt()
   val smTurn = TrackSmoother.totalTurningDegrees(smoothed).roundToInt()
-  val legacy = remember(track) { legacySmooth(track.points) }
-  val legacyKm = (TrackSmoother.totalDistanceMeters(legacy) / 1000.0 * 100).roundToInt() / 100.0
 
   Column(
     modifier = modifier
@@ -59,7 +57,7 @@ internal fun TuningSheet(
       fontWeight = FontWeight.Bold,
     )
     Text(
-      text = "距離: 生 ${rawKm}km → 以前 ${legacyKm}km → 補正 ${smKm}km",
+      text = "距離: 生 ${rawKm}km → 補正 ${smKm}km",
       style = MaterialTheme.typography.bodySmall,
       color = MaterialTheme.colorScheme.onSurfaceVariant,
     )
@@ -70,7 +68,7 @@ internal fun TuningSheet(
     )
 
     Text(
-      text = "線の色: 紫＝生、青＝以前の補正、橙＝新しい補正",
+      text = "線の色: 紫＝生、橙＝補正",
       style = MaterialTheme.typography.bodySmall,
     )
     ParamSlider(
